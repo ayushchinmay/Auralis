@@ -104,7 +104,7 @@ internal sealed class Ink
         // Keep the silhouette legible on white and dark surfaces. The soft
         // falloff sits behind the body and disappears at the outer boundary.
         float flight = (float)Math.Max(0, Math.Min(1, glow));
-        float radius = 19 + 2 * flight;
+        float radius = 20 + 3 * flight;
         using (var haze = new GraphicsPath())
         {
             haze.AddEllipse(9 - radius, 10 - radius, radius * 2, radius * 2);
@@ -115,9 +115,9 @@ internal sealed class Ink
                     Positions = new[] { 0f, .18f, .48f, 1f },
                     Colors = new[] {
                         System.Drawing.Color.FromArgb(0, 48, 237, 193),
-                        System.Drawing.Color.FromArgb(2, 48, 237, 193),
-                        System.Drawing.Color.FromArgb(6 + (int)(17 * flight), 54, 235, 197),
-                        System.Drawing.Color.FromArgb(32 + (int)(35 * flight), 120, 255, 222)
+                        System.Drawing.Color.FromArgb(5, 44, 193, 255),
+                        System.Drawing.Color.FromArgb(25 + (int)(36 * flight), 22, 230, 189),
+                        System.Drawing.Color.FromArgb(84 + (int)(40 * flight), 130, 255, 218)
                     }
                 };
                 g.FillPath(light, haze);
@@ -125,19 +125,20 @@ internal sealed class Ink
         }
         using (var p = new GraphicsPath())
         {
-            // Broad rounded lobes with a shallow, tangent-continuous notch.
-            // Keep the nose at the origin as the body lifts and presses.
-            p.AddBezier(.2f, 6.2f, -1.1f, 1.65f, 1.65f, -1.1f, 6.2f, .2f);
-            p.AddLine(6.2f, .2f, 17.8f, 3.65f);
-            p.AddBezier(17.8f, 3.65f, 24.15f, 5.54f, 23.2f, 13.05f, 17.8f, 14.1f);
-            p.AddBezier(17.8f, 14.1f, 15.25f, 14.6f, 14.6f, 15.25f, 14.1f, 17.8f);
-            p.AddBezier(14.1f, 17.8f, 13.05f, 23.2f, 5.54f, 24.15f, 3.65f, 17.8f);
+            // A tapered wedge with a small fillet where the two wings meet.
+            // Keep its nose fixed through the landing compression.
+            p.AddBezier(.12f, 3.4f, -.55f, .68f, .68f, -.55f, 3.4f, .12f);
+            p.AddLine(3.4f, .12f, 16.7f, 4.65f);
+            p.AddBezier(16.7f, 4.65f, 20.3f, 5.9f, 20.1f, 9.6f, 16.5f, 10.7f);
+            p.AddLine(16.5f, 10.7f, 13.7f, 11.55f);
+            p.AddBezier(13.7f, 11.55f, 12.45f, 11.95f, 11.95f, 12.45f, 11.55f, 13.7f);
+            p.AddLine(11.55f, 13.7f, 10.7f, 16.5f);
+            p.AddBezier(10.7f, 16.5f, 9.6f, 20.1f, 5.9f, 20.3f, 4.65f, 16.7f);
             p.CloseFigure();
-            g.TranslateTransform(0, 1.4f);
-            for (int i = 4; i >= 2; i -= 2)
-                using (var shadow = new Pen(System.Drawing.Color.FromArgb(19, 3, 13, 22), i))
-                    g.DrawPath(shadow, p);
-            g.TranslateTransform(0, -1.4f);
+            g.TranslateTransform(0, 1);
+            using (var shadow = new Pen(System.Drawing.Color.FromArgb(45, 4, 15, 22), 3))
+                g.DrawPath(shadow, p);
+            g.TranslateTransform(0, -1);
             g.FillPath(Brushes.Black, p);
             using (var edge = new Pen(System.Drawing.Color.White, 1.6f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
@@ -224,15 +225,12 @@ internal sealed class Ink
                 g.FillPath(bg, p);
                 g.DrawPath(edge, p);
             }
-            if (check < 0 && busy >= 0) {
-                // Keep the status cue inside the existing icon slot so the text never shifts.
-                using (var arc = new Pen(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink),
-                                         2.5f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    g.DrawArc(arc, x + 11 * scale, y + 12 * scale, scale * 12, scale * 12,
-                              (float)(360 * busy - 90), 235);
-            } else if (check < 0) {
-                using (var dot = new SolidBrush(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink)))
-                    g.FillEllipse(dot, x + 13 * scale, y + 14 * scale, scale * 8, scale * 8);
+            if (check < 0) {
+                // Keep the label still as the waiting dot breathes.
+                double wave = busy < 0 ? 0 : .5 - .5 * Math.Cos(2 * Math.PI * busy);
+                float r = (float)(3.5 + 1.5 * wave) * scale;
+                using (var dot = new SolidBrush(System.Drawing.Color.FromArgb((int)(ink.A * visibility * (1 - .38 * wave)), ink)))
+                    g.FillEllipse(dot, x + 17 * scale - r, y + 18 * scale - r, 2*r, 2*r);
             } else if (check > 0) {
                 using (var pen = new Pen(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink), 2.3f * scale)
                     { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
@@ -667,7 +665,7 @@ internal sealed class NavigationPointer : IDisposable
             double dx = End.X - start.X, dy = End.Y - start.Y;
             double distance = Math.Sqrt(dx * dx + dy * dy) / Scale;
             if (distance < 4 || !Screen.Contains(Point.Round(start))) return 0;
-            double normal = speed * Math.Min(188, 94 + .25 * distance);
+            double normal = speed * Math.Min(158, 76 + .22 * distance);
             // A submenu can be invoked and verified in less than two frames.
             // Match that cadence on redirects, keeping deliberate slow motion.
             if (speed > 1 || redirectedAfterMs >= normal) return normal;
@@ -757,7 +755,7 @@ internal sealed class NavigationPointer : IDisposable
             // Front-load travel and brake gently without overshooting the target.
             double t = Ink.Glide(fraction);
             double dx = End.X - start.X, dy = End.Y - start.Y;
-            double bend = 4 * t * (1 - t) * Math.Min(.035, 10 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+            double bend = 4 * t * (1 - t) * Math.Min(.018, 6 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
             double carry = fraction * (1 - fraction) * (1 - fraction);
             return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend + tangent.X*carry)),
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));

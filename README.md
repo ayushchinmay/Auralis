@@ -95,12 +95,12 @@ say or type **Finish puzzle opening**, then click **Finish opening**.
 The agent replaces the verified partial entry in one edit and stops at
 Rule 10 for human verification. Tested with offline puzzle fixtures.
 
-![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
+![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
 This development preview uses the Windows renderer on a sample menu.
-The rounded black pointer lifts into a glide and presses briefly inside the target row. A soft mint glow
-brightens during movement, fades on arrival and
-breathes during longer waits. Try **Tour → Preview example → Start sample** to practice
+The compact black pointer glides to the menu row and presses briefly in place.
+Its mint glow brightens in motion. During longer waits, the dot beside the caption
+pulses gently while the text stays still. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 

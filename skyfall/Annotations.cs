@@ -942,7 +942,7 @@ internal sealed class Annotations : ApplicationContext
                 foreach (double phase in new[] { 0.0, .5, 1.0 }) {
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
-                    var shoulder = probe.GetPixel(52, 41);
+                    var shoulder = probe.GetPixel(49, 40);
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
                 }
@@ -986,7 +986,7 @@ internal sealed class Annotations : ApplicationContext
                         if (pixel.A > 200) pixels++;
                     }
                 if (pixels < 100) return false;
-                // A half turn animates the halo and status icon, leaving the label still.
+                // Half a cycle animates the halo and waiting dot, leaving the label still.
                 foreach (var frame in new[] { approach, landed })
                     using (var g = Graphics.FromImage(frame)) {
                         g.Clear(Color.Transparent);

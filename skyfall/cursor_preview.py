@@ -1,5 +1,5 @@
 """In-window cursor practice. No desktop input, target selection or overlay permissions."""
-from math import ceil, sin, pi
+from math import ceil
 from time import monotonic
 import tkinter as tk
 
@@ -69,7 +69,7 @@ class Preview:
 
         def paint(t):
             u = glide((t-.23)/.77)
-            self.draw(w*(.15+.43*u), y-5*s-8*s*sin(pi*u), 0 < u < 1)
+            self.draw(w*(.15+.43*u), y-5*s-min(.018*w*.43, 6*s)*4*u*(1-u), 0 < u < 1)
 
         # Stretch the one hop for practice. The lesson never advances by itself.
         self.play(.85 * MOTION[motion], paint)
