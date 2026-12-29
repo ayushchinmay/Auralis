@@ -414,6 +414,32 @@ static class SettingsTabsFixture
                 AutomationProperties.SetName(protectedEdit,aliases ? "Sample rate" : exact ? "Playback offset" : "Audio output");
                 if (mode.Contains("-neutral")) AutomationProperties.SetName(protectedEdit,"Lookahead");
                 player.Children.Add(protectedEdit);
+                if (mode.Contains("-rows")) {
+                    // The provider exposes one flat group of caption/selector pairs.
+                    var rows = new StackPanel();
+                    var first = new Slider { Height = 24, Width = 180, Maximum = 192, Value = 48 };
+                    first.ValueChanged += delegate { ++changes; window.Title = "changed"; };
+                    rows.Children.Add(new TextBlock { Text = aliases ? "Sampling frequency (kHz):" : "Playback volume (dB):", Height = 19 });
+                    rows.Children.Add(first);
+                    var label = new TextBlock { Text = aliases ? "Audio buffer length (samples):" : "Playback offset (ms):", Height = 19 };
+                    if (mode.Contains("-overlap")) label.Margin = new Thickness(0,-12,0,0);
+                    rows.Children.Add(label);
+                    if (aliases) {
+                        var second = new Slider { Height = 24, Width = 180, Maximum = 4096, Value = 256 };
+                        second.ValueChanged += delegate { ++changes; window.Title = "changed"; };
+                        rows.Children.Add(second);
+                    } else {
+                        AutomationProperties.SetName(output,"");
+                        rows.Children.Add(output);
+                    }
+                    if (mode.EndsWith("-duplicate") || mode.Contains("-edit")) {
+                        rows.Children.Add(new TextBlock { Text = "Playback offset", Height = 19 });
+                        if (mode.Contains("-edit")) rows.Children.Add(new PasswordBox { Height = 22 });
+                        else rows.Children.Add(new Slider { Height = 22 });
+                    }
+                    player.Children.Add(new GroupBox { Content = rows });
+                    return;
+                }
                 if (mode.EndsWith("-read")) {
                     var buffer = new Slider { Height = 24, Width = 180, Maximum = 4096, Value = 256 };
                     buffer.ValueChanged += delegate { ++changes; window.Title = "changed"; };
@@ -480,9 +506,15 @@ static class SettingsTabsFixture
             if (mode.EndsWith("-read") && list.SelectedIndex == 2 && audio.SelectedIndex == 3) {
                 var replacement = new Slider { Height = 24, Width = 180, Maximum = 4096, Value = 512 };
                 replacement.ValueChanged += delegate { ++changes; window.Title = "changed"; };
-                AutomationProperties.SetName(replacement,"Audio buffer length (samples)");
-                player.Children.RemoveAt(2);
-                player.Children.Insert(2,replacement);
+                if (mode.Contains("-rows")) {
+                    var rows = (StackPanel)((GroupBox)player.Children[2]).Content;
+                    rows.Children.RemoveAt(3);
+                    rows.Children.Insert(3,replacement);
+                } else {
+                    AutomationProperties.SetName(replacement,"Audio buffer length (samples)");
+                    player.Children.RemoveAt(2);
+                    player.Children.Insert(2,replacement);
+                }
             } else if (mode.EndsWith("-replay") && list.SelectedIndex == 2 && audio.SelectedIndex == 1) {
                 devices.Children.Remove(output);
                 player.Children.Add(output);

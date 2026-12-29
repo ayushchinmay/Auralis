@@ -364,35 +364,59 @@ static partial class TreeNav
         return null;
     }
 
-    // An unnamed selector may have a separate static caption. Never use
-    // the selected value as a label or look through an editable dropdown.
-    static string RowEvidence(AutomationElement parent, AutomationElementCollection siblings,
-                              AutomationElement selector, out int index)
+    // A flat group may contain several independent rows. Validate its
+    // complete structure once before trusting any positional relationship.
+    // Do not read caption text until the roles and geometry are established.
+    static bool CaptionRows(AutomationElement parent, AutomationElementCollection children)
+    {
+        if (children.Count < 2 || children.Count > 16 || children.Count % 2 != 0 ||
+            parent.Current.ControlType != ControlType.Group) return false;
+        double bottom = Double.NegativeInfinity;
+        for (int i = 0; i < children.Count; i += 2) {
+            Check();
+            var caption = children[i];
+            var selector = children[i+1];
+            var type = selector.Cached.ControlType;
+            if (caption.Cached.ControlType != ControlType.Text ||
+                (type != ControlType.ComboBox && type != ControlType.Slider &&
+                 type != ControlType.CheckBox && type != ControlType.RadioButton)) return false;
+            if (!Safe(caption) || !Safe(selector) || !DirectChild(parent,caption) ||
+                !DirectChild(parent,selector)) return false;
+            if (type == ControlType.ComboBox) {
+                object pattern;
+                if (!selector.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern) ||
+                    ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState != ExpandCollapseState.Collapsed ||
+                    selector.FindFirst(TreeScope.Children,Filters.UnsafeHeader) != null) return false;
+            }
+            var link = selector.Current.LabeledBy;
+            if (link != null && !Automation.Compare(link,caption)) return false;
+            var a = caption.Current.BoundingRectangle;
+            var b = selector.Current.BoundingRectangle;
+            if (a.IsEmpty || b.IsEmpty || a.Width < 2 || a.Height < 2 || b.Width < 2 || b.Height < 2 ||
+                Math.Min(a.Top,b.Top) < bottom) return false;
+            bool above = a.Bottom <= b.Top && b.Top - a.Bottom <= a.Height &&
+                         a.Left < b.Right && b.Left < a.Right;
+            bool beside = a.Right <= b.Left && b.Left - a.Right <= 2*a.Height &&
+                          a.Top < b.Bottom && b.Top < a.Bottom;
+            if (!above && !beside) return false;
+            bottom = Math.Max(a.Bottom,b.Bottom);
+        }
+        return true;
+    }
+
+    static string RowEvidence(AutomationElement parent, AutomationElementCollection children,
+                              int position, ref bool? valid, out int index)
     {
         index = -1;
-        if (siblings.Count != 2 || parent.Current.ControlType != ControlType.Group ||
-            !Automation.Compare(siblings[1],selector)) return null;
-        if (selector.Current.ControlType == ControlType.ComboBox) {
-            object pattern;
-            if (!selector.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern) ||
-                ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState != ExpandCollapseState.Collapsed ||
-                selector.FindFirst(TreeScope.Children,Filters.UnsafeHeader) != null) return null;
-        }
-        var caption = siblings[0];
-        if (caption.Current.ControlType != ControlType.Text || !Safe(caption) ||
-            !DirectChild(parent,caption)) return null;
-        var link = selector.Current.LabeledBy;
+        if (position % 2 == 0) return null;
+        if (!valid.HasValue) valid = CaptionRows(parent,children);
+        if (!valid.Value) return null;
+        var caption = children[position-1];
+        var link = children[position].Current.LabeledBy;
         if (link != null && !Automation.Compare(link,caption)) return null;
         var text = CaptionMatch(caption.Current.Name,out index);
-        if (text == null) return null;
-        var a = caption.Current.BoundingRectangle;
-        var b = selector.Current.BoundingRectangle;
-        if (a.IsEmpty || b.IsEmpty || a.Width < 2 || a.Height < 2) return null;
-        bool above = a.Bottom <= b.Top && b.Top - a.Bottom <= a.Height &&
-                     a.Left < b.Right && b.Left < a.Right;
-        bool beside = a.Right <= b.Left && b.Left - a.Right <= 2*a.Height &&
-                      a.Top < b.Bottom && b.Top < a.Bottom;
-        return above || beside ? "row|" + Id(caption) + (link == null ? "|near|" : "|linked|") + text : null;
+        return text == null ? null : "row|" + position + "|" + Id(caption) +
+                                     (link == null ? "|near|" : "|linked|") + text;
     }
 
     // A question by purpose may refer to a setting rather than a page
@@ -421,7 +445,9 @@ static partial class TreeNav
             var children = ChildrenWithRoles(parent);
             capacity -= children.Count;
             Require(capacity >= 0);
-            foreach (AutomationElement child in children) {
+            bool? validRows = null;
+            for (int position = 0; position < children.Count; ++position) {
+                var child = children[position];
                 var type = child.Cached.ControlType;
                 // A visible progress indicator can coexist with stale selectors.
                 // Never inspect its label, percentage or current value.
@@ -439,11 +465,11 @@ static partial class TreeNav
                 string proof;
                 if (type == ControlType.Slider) {
                     var name = child.Current.Name;
-                    proof = name == "" ? RowEvidence(parent,children,child,out index) : CaptionMatch(name,out index);
-                } else if (children.Count == 2 && Automation.Compare(child,children[1]) &&
+                    proof = name == "" ? RowEvidence(parent,children,position,ref validRows,out index) : CaptionMatch(name,out index);
+                } else if (position % 2 == 1 && children[position-1].Cached.ControlType == ControlType.Text &&
                            parent.Current.ControlType == ControlType.Group &&
                            child.FindFirst(TreeScope.Element,unnamed) != null) {
-                    proof = RowEvidence(parent,children,child,out index);
+                    proof = RowEvidence(parent,children,position,ref validRows,out index);
                 } else if (names.Length > 1) {
                     if (child.FindFirst(TreeScope.Element,condition) == null) continue;
                     int variant = Array.FindIndex(names,n => child.FindFirst(TreeScope.Element,n) != null);
@@ -656,8 +682,9 @@ static partial class TreeNav
     static string FoundControl(Layout state)
     {
         // ChangeTab just matched two complete snapshots 65 ms apart.
-        // A request that starts on this page still needs the second read.
-        if (!state.confirmed) {
+        // ReadAudio already verifies a fresh layout and both values after
+        // 65 ms. Reuse that confirmation when starting on the target page.
+        if (!state.confirmed && !readAudio) {
             Pause(55);
             Require(state.Same(ReadLayout()),"changed");
         }

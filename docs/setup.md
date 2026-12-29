@@ -670,15 +670,20 @@ You can type “Where can I adjust the playback offset setting?”
 A slider caption can include a colon and a unit such as (ms), (Hz),
 (dB), (px) or (%). For an unnamed slider, the app also checks a
 separate caption directly above or to its left when the accessibility
-group contains only that text and slider. It skips crowded groups.
+group contains only that text and slider. The Windows development build
+also recognizes up to eight stacked rows in one group. Each row must
+have one static label followed by one supported selector. Rows must
+stay in order without overlapping. A password field, editable dropdown
+or extra control prevents matching by position in that group.
 
 In Windows 0.171.0, separate captions also work with
 unnamed checkboxes, radio buttons and closed, non-editable dropdowns.
 For example, pick a supported settings window and ask **Where is the
 buffer size?** The cursor can find a dropdown below a static **Audio
 buffer length (samples)** label and mark it without opening it. The
-label and selector must share a group with no other controls. A
-conflicting accessible name or label association blocks this match.
+label and selector must share a group. The 0.182.0 installer requires
+a separate group for each row. A conflicting accessible name or label
+association blocks this match.
 The assistant leaves the selected value alone. **Read sample rate and
 buffer size** still requires two numeric sliders with explicit units.
 

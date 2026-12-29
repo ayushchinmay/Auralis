@@ -8948,6 +8948,24 @@ LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
 the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
 lab branch. The Windows version runs only the generated offscreen test.
 
+## Windows stacked settings rows
+
+Run `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair-rows`
+on a Windows lab branch. The private WPF window puts an unnamed volume
+slider and an unnamed offset dropdown under two static captions in one
+accessibility group. The original navigator returned to General without
+a match. The development build opened Audio and Playback, marked both
+controls, replayed without extra selections and handled interruption.
+No model calls or decoy actions occurred.
+
+Append `-duplicate`, `-edit-split` or `-overlap-split` to that task to
+exercise duplicate captions, a password field or overlapping rows. Each
+case restored the original page without caching a route. The
+`-aliases-read` variant instead uses two numeric sliders. It replaces
+the buffer slider between requests to check that replay reads the new
+value and keeps numeric readings out of the event log. These tests use
+synthetic controls and do not establish coverage of a particular DAW.
+
 ## Cross-app inspection with natural launch wording
 
 In Windows lab run `20261229T021803Z-af58cc7c`, the typed request
