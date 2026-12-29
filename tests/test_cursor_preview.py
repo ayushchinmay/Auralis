@@ -2,7 +2,7 @@ from base64 import b64decode
 from math import ceil
 from struct import unpack
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from skyfall.cursor_frames import FRAMES
 from skyfall.cursor_preview import Preview, glide
@@ -41,11 +41,20 @@ class CursorPreviewTests(TestCase):
         preview.inset = 14
         for pulse in (0, .16, .32, .66, 1):
             preview.draw(80, 55, False, pulse)
-        calls = preview.canvas.create_image.call_args_list
-        self.assertEqual([call.kwargs["image"] for call in calls], [0, 10, 14, 10, 0])
-        self.assertEqual({call.args for call in calls}, {(66, 41)})
+        preview.canvas.create_image.assert_called_once_with(66, 41, anchor="nw", image=0, tags="assistant")
+        self.assertEqual([call.kwargs["image"] for call in preview.canvas.itemconfigure.call_args_list], [10, 14, 10, 0])
+        self.assertEqual({call.args[1:] for call in preview.canvas.coords.call_args_list}, {(66, 41)})
 
-    def test_practice_fades_the_backlight_before_contact(self):
+    def test_late_frame_preserves_cadence_and_stop_cancels_repaint(self):
+        preview = object.__new__(Preview)
+        preview.canvas, preview.timer = Mock(), None
+        with patch("skyfall.cursor_preview.monotonic", side_effect=[0, .031, .032]):
+            preview.play(1, Mock())
+        self.assertEqual(preview.canvas.after.call_args.args[0], 19)
+        preview.stop()
+        preview.canvas.after_cancel.assert_called_once_with(preview.canvas.after.return_value)
+
+    def test_practice_fades_the_travel_sparkle_before_contact(self):
         preview = object.__new__(Preview)
         preview.canvas = Mock()
         preview.canvas.winfo_width.return_value = 320
@@ -54,7 +63,9 @@ class CursorPreviewTests(TestCase):
         preview.images = tuple(range(15))
         preview.play = lambda _, paint: [paint(i/100) for i in range(75)]
         preview.practice("standard")
-        levels = [call.kwargs["image"] for call in preview.canvas.create_image.call_args_list]
+        self.assertEqual(preview.canvas.create_image.call_count, 1)
+        levels = [preview.canvas.create_image.call_args.kwargs["image"]]
+        levels.extend(call.kwargs["image"] for call in preview.canvas.itemconfigure.call_args_list)
         self.assertEqual(set(levels), set(range(7)))
         self.assertEqual((levels[0], levels[-1]), (0, 0))
         self.assertTrue(all(abs(a-b) <= 1 for a, b in zip(levels, levels[1:])))

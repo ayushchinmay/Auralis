@@ -1015,8 +1015,8 @@ internal sealed class Annotations : ApplicationContext
                     for (int i = 0; i <= 24; ++i) {
                         g.Clear(Color.Transparent);
                         var tip = ring.Paint(g, screen, scale, .28 + .62 * i / 24);
-                        int x = (int)(tip.X - screen.Left + scale * (19 * Math.Cos(radians) + 2 * Math.Sin(radians)));
-                        int y = (int)(tip.Y - screen.Top + scale * (19 * Math.Sin(radians) - 2 * Math.Cos(radians)));
+                        int x = (int)(tip.X - screen.Left + scale * 20 * Math.Cos(radians));
+                        int y = (int)(tip.Y - screen.Top + scale * 20 * Math.Sin(radians));
                         var spark = frame.GetPixel(x, y);
                         if (spark.A < 180 || spark.G < 160 || spark.G <= spark.B || spark.B <= spark.R) return false;
                     }
@@ -1024,6 +1024,33 @@ internal sealed class Annotations : ApplicationContext
             }
         }
         return Ink.Turn(180, -90, .5) == 225 && Ink.Turn(-90, 180, .5) == -135;
+    }
+
+    static bool SurfaceTest(Rectangle area)
+    {
+        using (var surface = new InkLayer.CursorSurface()) {
+            // Exercise a wide label, a moving cursor, then the wide view
+            // again. Even pixels outside the middle frame must be clear.
+            var wide = new Rectangle(area.X, area.Y, 311, 123);
+            var small = new Rectangle(area.X + 17, area.Y + 21, 95, 94);
+            if (surface.Draw(wide, g => g.Clear(Color.White)) == null) return false;
+            for (int i = 0; i < 30; ++i) {
+                small.Offset(2, 1);
+                var frame = surface.Draw(small, g => {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    Ink.Pointer(g, new PointF(small.X + 31, small.Y + 29), 1.5f, 0, shine: i / 30.0);
+                });
+                if (frame.Size != small.Size || frame.GetPixel(35, 33).A != 255 ||
+                    frame.GetPixel(0, 0).A != 0 || frame.GetPixel(94, 93).A != 0) return false;
+            }
+            var empty = surface.Draw(wide, g => { });
+            for (int y = 0; y < wide.Height; ++y)
+                for (int x = 0; x < wide.Width; ++x)
+                    if (empty.GetPixel(x, y).A != 0) return false;
+            if (surface.Allocations != 1 || surface.Draw(new Rectangle(0, 0, 2049, 10),
+                    g => { throw new InvalidOperationException(); }) != null) return false;
+            return surface.Draw(area, g => { }).Size == area.Size && surface.Allocations == 2;
+        }
     }
 
     static bool PointerTest(Rectangle area)
@@ -1044,8 +1071,8 @@ internal sealed class Annotations : ApplicationContext
             var corner = new PointF(area.Right - 4, area.Bottom - 4);
             var glide = new NavigationPointer.Move { Mark = last, Screen = area, Scale = 1 };
             if (glide.Facing(corner, 0) != 180 || glide.Facing(corner, .5) != 90 ||
-                glide.Facing(corner, 1) != 0 || glide.Glow(0) != 0 || glide.Glow(.4) != 1 ||
-                Math.Abs(glide.Glow(1)) > .001) return false;
+                glide.Facing(corner, 1) != 0 || glide.Shine(0) != 0 || glide.Shine(.4) != 1 ||
+                Math.Abs(glide.Shine(1)) > .001) return false;
             // Match the midpoint of the Settings preview and slow down near arrival.
             if (Math.Abs(Ink.Glide(.5) - 7.0/12) > .0001 || Ink.Glide(.01) >= .0001 ||
                 Ink.Glide(.99) < .999) return false;
@@ -1103,8 +1130,8 @@ internal sealed class Annotations : ApplicationContext
                 glide.CaptionOpacity(600, 0, false) != 0) return false;
             glide.TemporaryCaption = false;
             if (glide.CaptionOpacity(800, 1, false) != 1 || glide.CaptionDelay(800, 1) != 200) return false;
-            // Keep both glints visible. The mint behind the body must be
-            // faint, fade outwards and disappear before the tile boundary.
+            // Both stars must stay visible. The surrounding desktop remains
+            // transparent even at peak brightness, including mirrored poses.
             using (var sample = new Bitmap(192, 192))
             using (var g = Graphics.FromImage(sample))
                 foreach (float zoom in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
@@ -1113,17 +1140,14 @@ internal sealed class Annotations : ApplicationContext
                         g.Clear(Color.Transparent);
                         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                         Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, active);
-                        foreach (var center in new[] { new Point(19, -2), new Point(12, -5) }) {
+                        foreach (var center in new[] { new Point(20, 0), new Point(13, -3) }) {
                             var spark = sample.GetPixel(96 + (int)Math.Round(center.X * sign * zoom),
                                                         96 + (int)Math.Round(center.Y * sign * zoom));
                             if (spark.A < 200 || spark.G < 190 || spark.G <= spark.B || spark.B <= spark.R) return false;
                         }
                         int y = 96 + (int)(8 * sign * zoom);
-                        var light = sample.GetPixel(96 - (int)(2 * sign * zoom), y);
-                        int outer = sample.GetPixel(96 - (int)(6 * sign * zoom), y).A;
-                        if (light.A < 5 || light.A > (active == 0 ? 17 : 29) ||
-                            light.G <= light.R || light.B <= light.R ||
-                            outer <= 0 || outer >= light.A || sample.GetPixel(96 - (int)(12 * sign * zoom), y).A != 0 ||
+                        if (sample.GetPixel(96 - (int)(3 * sign * zoom), y).A != 0 ||
+                            sample.GetPixel(96 - (int)(6 * sign * zoom), y).A != 0 ||
                             sample.GetPixel(96 + (int)(26 * sign * zoom), 96 + (int)(2 * sign * zoom)).A != 0 ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
                     }
@@ -1136,7 +1160,7 @@ internal sealed class Annotations : ApplicationContext
                     glide.Draw(g, start, glide.End, 1, false, phase);
                     var shoulder = probe.GetPixel(50, 40);
                     // The arrow stays solid and its tip remains fixed throughout contact.
-                    var glint = probe.GetPixel(51, 30);
+                    var glint = probe.GetPixel(52, 32);
                     if (glint.A < 200 || glint.G < 190 || probe.GetPixel(35, 35).R > 55) return false;
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .32)) return false;
@@ -1162,7 +1186,7 @@ internal sealed class Annotations : ApplicationContext
                     hop.Reveal(new PointF(hop.End.X, hop.End.Y + 192 * zoom), .7) != 0) return false;
             }
             // Compare the actual label pixels before and after arrival,
-            // excluding the dart and glow around both tips.
+            // excluding the arrow and stars at both tips.
             using (var approach = new Bitmap(area.Width, area.Height))
             using (var landed = new Bitmap(area.Width, area.Height)) {
                 using (var g = Graphics.FromImage(approach)) {
@@ -1217,8 +1241,8 @@ internal sealed class Annotations : ApplicationContext
                             if (landed.GetPixel(x,y) != approach.GetPixel(x,y)) return false;
                     var next = new NavigationPointer.Move { Mark = right, Screen = area, Scale = 1 };
                     next.ContinueFrom(depart, glide.End, .12);
-                    if (next.Glow(0) != depart.Glow(.12) || next.Activity(0) != depart.Activity(.12) ||
-                        next.Activity(.36) != 0 || Math.Abs(next.Glow(1)) > .001) return false;
+                    if (next.Shine(0) != depart.Shine(.12) || next.Activity(0) != depart.Activity(.12) ||
+                        next.Activity(.36) != 0 || Math.Abs(next.Shine(1)) > .001) return false;
                 }
             }
             // A fast submenu can open while the first press is still down.
@@ -1237,7 +1261,7 @@ internal sealed class Annotations : ApplicationContext
             if (redirected.Lift(0) != follow.Lift(.2)) return false;
             redirected.ContinueFrom(glide, corner, .6);
             if (redirected.Facing(start, 0) != glide.Facing(corner, .6) ||
-                redirected.Glow(0) != glide.Glow(.6) || redirected.Facing(start, 1) != 0) return false;
+                redirected.Shine(0) != glide.Shine(.6) || redirected.Facing(start, 1) != 0) return false;
             // An interrupted glide carries its lean even if velocity cannot
             // be estimated, and settles back to neutral at the exact target.
             var sweep = new NavigationPointer.Move { Mark = right, Screen = area, Scale = 1 };
@@ -1353,6 +1377,7 @@ internal sealed class Annotations : ApplicationContext
         {
             var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);
             if (SystemInformation.VirtualScreen.IntersectsWith(area)) return 23;
+            if (!SurfaceTest(area)) return 47;
             if (!BurstTest(area)) return 38;
             if (!StreamTest(area)) return 40;
             if (!PointerTest(area)) return 37;
@@ -1503,7 +1528,10 @@ internal sealed class Annotations : ApplicationContext
                                     if (image.GetPixel(i, j).A >= 200) pixels++;
                             if (reference == 0) reference = pixels;
                             if (pixels < 200 || pixels < reference * .95 ||
-                                Math.Abs(tip.X - x) > 3 * scale || Math.Abs(tip.Y - y) > 3 * scale) return 30;
+                                Math.Abs(tip.X - x) > 3 * scale || Math.Abs(tip.Y - y) > 3 * scale) {
+                                Console.Error.WriteLine("Edge {0},{1} at {2}x: {3} of {4} pixels", x - area.Left, y - area.Top, scale, pixels, reference);
+                                return 30;
+                            }
                             var label = Ink.CaptionBounds(tip, area, Rectangle.Empty, 150 * scale, 36 * scale, scale);
                             if (label.IsEmpty) return 31;
                             for (int i = (int)label.Left; i < label.Right; i++)

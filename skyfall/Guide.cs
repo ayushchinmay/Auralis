@@ -162,21 +162,22 @@ internal sealed class Ink
         new PointF(2.8f, 13), new PointF(1.4f, 8.5f), new PointF(.3f, 4.5f)
     };
     // Keep the mint highlights legible over white as well as dark surfaces.
-    static void Spark(Graphics g, float x, float y, float radius)
+    static void Spark(Graphics g, float x, float y, float radius, float shine)
     {
         var state = g.Save();
         g.TranslateTransform(x, y);
-        g.ScaleTransform(radius * .84f, radius);
+        g.ScaleTransform(radius * .86f, radius);
         using (var star = new GraphicsPath()) {
             for (int i = 0; i < 4; ++i) {
                 float dx = i == 0 ? 1 : i == 2 ? -1 : 0;
                 float dy = i == 1 ? 1 : i == 3 ? -1 : 0;
-                star.AddBezier(dx, dy, dx*.28f, dy*.28f, -dy*.28f, dx*.28f, -dy, dx);
+                star.AddBezier(dx, dy, dx*.33f, dy*.33f, -dy*.33f, dx*.33f, -dy, dx);
             }
             star.CloseFigure();
-            using (var rim = new Pen(System.Drawing.Color.FromArgb(202, 7, 82, 71), 1.18f / radius)
+            using (var rim = new Pen(System.Drawing.Color.FromArgb(216, 8, 75, 66), 1.10f / radius)
                     { LineJoin = LineJoin.Round })
-            using (var fill = new SolidBrush(System.Drawing.Color.FromArgb(125, 244, 207))) {
+            using (var fill = new SolidBrush(System.Drawing.Color.FromArgb(
+                        108 + (int)(80 * shine), 243 + (int)(12 * shine), 205 + (int)(31 * shine)))) {
                 g.DrawPath(rim, star);
                 g.FillPath(fill, star);
             }
@@ -184,31 +185,8 @@ internal sealed class Ink
         g.Restore(state);
     }
 
-    // A soft pool of light behind the body, confined to the pointer tile.
-    // Interpolate from the transparent perimeter inwards. Keep the radius
-    // fixed so that a change of state never reads as a click ripple.
-    static readonly Blend SoftEdge = new Blend(6) {
-        Positions = new float[] { 0, .15f, .35f, .55f, .80f, 1 },
-        Factors = new float[] { 0, .025f, .18f, .49f, .86f, 1 }
-    };
-
-    static void Backlight(Graphics g, float flight, float activity)
-    {
-        using (var path = new GraphicsPath()) {
-            path.AddEllipse(-10, -10, 36, 36);
-            using (var light = new PathGradientBrush(path)) {
-                // Let only the glints breathe while waiting or listening.
-                int alpha = (int)Math.Round(35 + 26 * Math.Max(0, flight - activity));
-                light.CenterColor = System.Drawing.Color.FromArgb(alpha, 52, 224, 181);
-                light.SurroundColors = new[] { System.Drawing.Color.FromArgb(0, 52, 224, 181) };
-                light.Blend = SoftEdge;
-                g.FillPath(light, path);
-            }
-        }
-    }
-
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
-                               bool left = false, bool up = false, double glow = 0,
+                               bool left = false, bool up = false, double shine = 0,
                                double activity = 0, float press = 0, double phase = 0,
                                float lift = 1)
     {
@@ -217,14 +195,16 @@ internal sealed class Ink
         g.ScaleTransform(left ? -1 : 1, up ? -1 : 1);
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
-        float flight = (float)Math.Max(0, Math.Min(1, glow));
+        float flight = (float)Math.Max(0, Math.Min(1, shine));
         float breath = (float)Math.Max(0, Math.Min(1, activity));
         float twinkle = (float)(.5 - .5 * Math.Cos(phase * 2 * Math.PI));
-        Backlight(g, flight, breath);
-        // Fixed centers, no orbit or flashing. During a wait the small star
-        // yields a little emphasis to its neighbor. Neither covers the tip.
-        Spark(g, 19, -2, 4.05f + .30f * flight + .7f * breath * twinkle + .4f * press);
-        Spark(g, 12, -5, 2.05f + .42f * flight + .4f * breath * (1 - twinkle));
+        // Keep the desktop clear right up to the arrow. The smaller star
+        // catches the light in flight, the larger one on contact. During a
+        // wait, ease the highlight between them without pulsing the body.
+        float primary = Math.Min(1, press + breath * twinkle);
+        float secondary = Math.Min(1, flight + breath * (1 - twinkle));
+        Spark(g, 20, 0, 4.45f + .82f * primary - .42f * secondary, primary);
+        Spark(g, 13, -3, 2.28f + .72f * secondary, .38f + .62f * secondary);
         float bodyScale = lift - .08f * press;
         g.ScaleTransform(bodyScale, bodyScale);
         using (var p = new GraphicsPath())
@@ -410,7 +390,7 @@ internal sealed class Ink
         return phase < 0 ? 0 : .5 - .5 * Math.Cos(2 * Math.PI * phase);
     }
 
-    internal const double WaitGlow = .48, WaitActivity = .62;
+    internal const double WaitActivity = .62;
 
     internal static double Glide(double t)
     {
@@ -532,8 +512,7 @@ internal sealed class Ink
             tip.Y = Math.Max(screen.Top + inset, Math.Min(tip.Y, screen.Bottom - inset));
             double wave = WaitWave(busy);
             Pointer(g, tip, scale, facing ?? (StrokeAngle(screen, scale) - (float)(3 * t)),
-                    glow: busy >= 0 ? WaitGlow * wave :
-                    Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
+                    shine: busy < 0 && Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
                     press: press, phase: Math.Max(0, busy), activity: WaitActivity * wave);
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
@@ -639,6 +618,96 @@ internal class InkLayer : Form
     {
         RenderAt(Bounds, paint, opacity);
     }
+
+    // One top-down, premultiplied surface per navigation thread. Draw directly
+    // into the pixels that Windows will composite. The bitmap view has the
+    // exact current size even when a smaller frame reuses a larger allocation.
+    internal sealed class CursorSurface : IDisposable
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Header
+        {
+            internal int size, width, height;
+            internal ushort planes, depth;
+            internal int compression, bytes, xRes, yRes, colors, important;
+        }
+        [DllImport("gdi32.dll")]
+        static extern IntPtr CreateDIBSection(IntPtr dc, ref Header info, uint usage,
+                                             out IntPtr bits, IntPtr section, uint offset);
+        [DllImport("gdi32.dll")] static extern bool GdiFlush();
+        IntPtr dc, pixels, original, bits;
+        int width, height;
+        Bitmap view;
+        internal int Allocations { get; private set; }
+
+        internal Bitmap Draw(Rectangle frame, Action<Graphics> paint)
+        {
+            // Large ink and unusually large UIA targets use the one-shot path.
+            if (frame.Width <= 0 || frame.Height <= 0 || frame.Width > 2048 || frame.Height > 1024)
+                return null;
+            if (frame.Width > width || frame.Height > height) {
+                int w = Math.Max(width, (frame.Width + 63) & ~63);
+                int h = Math.Max(height, (frame.Height + 63) & ~63);
+                Dispose();
+                var info = new Header { size = Marshal.SizeOf(typeof(Header)), width = w,
+                                        height = -h, planes = 1, depth = 32 };
+                dc = CreateCompatibleDC(IntPtr.Zero);
+                if (dc != IntPtr.Zero)
+                    pixels = CreateDIBSection(dc, ref info, 0, out bits, IntPtr.Zero, 0);
+                if (pixels != IntPtr.Zero && bits != IntPtr.Zero)
+                    original = SelectObject(dc, pixels);
+                if (original == IntPtr.Zero) { Dispose(); return null; }
+                width = w;
+                height = h;
+                ++Allocations;
+            } else {
+                // Finish any queued GDI use before GDI+ writes the same bits.
+                GdiFlush();
+            }
+            if (view == null || view.Size != frame.Size) {
+                if (view != null) view.Dispose();
+                view = new Bitmap(frame.Width, frame.Height, width * 4, PixelFormat.Format32bppPArgb, bits);
+            }
+            using (var g = Graphics.FromImage(view)) {
+                g.Clear(System.Drawing.Color.Transparent);
+                g.TranslateTransform(-frame.Left, -frame.Top);
+                paint(g);
+            }
+            return view;
+        }
+
+        internal void Render(InkLayer layer, Rectangle frame, Action<Graphics> paint)
+        {
+            var bitmap = Draw(frame, paint);
+            if (bitmap == null) layer.RenderAt(frame, paint);
+            else layer.PresentPixels(frame, dc, bitmap, 255);
+        }
+
+        public void Dispose()
+        {
+            if (view != null) view.Dispose();
+            view = null;
+            if (original != IntPtr.Zero) SelectObject(dc, original);
+            if (pixels != IntPtr.Zero) DeleteObject(pixels);
+            if (dc != IntPtr.Zero) DeleteDC(dc);
+            dc = pixels = original = bits = IntPtr.Zero;
+            width = height = 0;
+        }
+    }
+
+    void PresentPixels(Rectangle frame, IntPtr dc, Bitmap bitmap, byte opacity)
+    {
+        var mix = new Blend { opacity = opacity, alpha = 1 };
+        var origin = frame.Location;
+        var size = frame.Size;
+        var blank = Point.Empty;
+        if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref origin, ref size, dc, ref blank, 0, ref mix, 2))
+            throw new InvalidOperationException("layer");
+#if CHROME_MOTION_LAB
+        BrowserNav.RecordInk(frame, bitmap);
+#endif
+    }
+
     internal void RenderAt(Rectangle frame, Action<Graphics> paint, byte opacity = 255)
     {
         using (var bitmap = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppPArgb))
@@ -656,18 +725,7 @@ internal class InkLayer : Form
                 throw new InvalidOperationException("dc");
             }
             var old = SelectObject(dc, pixels);
-            try
-            {
-                var mix = new Blend { opacity = opacity, alpha = 1 };
-                var origin = frame.Location;
-                var size = frame.Size;
-                var blank = Point.Empty;
-                if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref origin, ref size, dc, ref blank, 0, ref mix, 2))
-                    throw new InvalidOperationException("layer");
-#if CHROME_MOTION_LAB
-                BrowserNav.RecordInk(frame, bitmap);
-#endif
-            }
+            try { PresentPixels(frame, dc, bitmap, opacity); }
             finally { SelectObject(dc, old); DeleteObject(pixels); DeleteDC(dc); }
         }
     }
@@ -923,7 +981,7 @@ internal sealed class NavigationPointer : IDisposable
         double forwardWeight;
         float initialTilt;
         float? initialFacing;
-        double initialGlow, initialActivity, initialPhase;
+        double initialShine, initialActivity, initialPhase;
 
         // The resting dart faces into the monitor. Turn through the short arc
         // instead of mirroring the whole bitmap when the tip crosses the rim.
@@ -937,9 +995,9 @@ internal sealed class NavigationPointer : IDisposable
             return Ink.Turn(initialFacing ?? RestAngle(start), RestAngle(End), fraction);
         }
 
-        internal double Glow(double fraction)
+        internal double Shine(double fraction)
         {
-            return initialGlow + (1 - initialGlow) * Ink.Ease(fraction / .36)
+            return initialShine + (1 - initialShine) * Ink.Ease(fraction / .36)
                    - Ink.Ease((fraction - .46) / .54);
         }
 
@@ -983,7 +1041,7 @@ internal sealed class NavigationPointer : IDisposable
             // Start from the last painted highlights, including a wait
             // pulse partway through its cycle or an interrupted departure.
             double wave = Ink.WaitWave(busy);
-            initialGlow = busy < 0 ? prior.Glow(fraction) : Ink.WaitGlow * wave;
+            initialShine = busy < 0 ? prior.Shine(fraction) : 0;
             initialActivity = busy < 0 ? prior.Activity(fraction) : Ink.WaitActivity * wave;
             initialPhase = busy < 0 ? prior.initialPhase : busy;
         }
@@ -1126,7 +1184,7 @@ internal sealed class NavigationPointer : IDisposable
                 Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction) * opacity, side: Mark.CaptionSide);
             }
             float angle = Facing(start, fraction) + Tilt(start, fraction);
-            Ink.Pointer(g, tip, Scale, angle, glow: Glow(fraction), press: Press(fraction, pulse), lift: Lift(fraction),
+            Ink.Pointer(g, tip, Scale, angle, shine: Shine(fraction), press: Press(fraction, pulse), lift: Lift(fraction),
                         activity: Activity(fraction), phase: initialPhase);
         }
     }
@@ -1233,6 +1291,7 @@ internal sealed class NavigationPointer : IDisposable
             var clock = new Stopwatch();
             bool moving = false, caption = true, firstLabel = false, pulsing = false, cold = false;
             double pulseMs = 0, pulse = 1, busy = -1;
+            using (var surface = new InkLayer.CursorSurface())
             using (var timer = new FrameTimer(cancel, wake, speed > 0))
             while (true) {
                 // Include composition time in each frame budget. Keep Stop
@@ -1339,7 +1398,7 @@ internal sealed class NavigationPointer : IDisposable
                 pulsing = !firstLabel && pulse < 1;
                 busy = moving || !inline ? -1 : move.WaitPhase(settledMs, speed);
                 double opacity = move.CaptionOpacity(now, speed, cold);
-                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, inline, pulse, busy, opacity));
+                surface.Render(layer, frame, g => move.Draw(g, start, tip, t, inline, pulse, busy, opacity));
                 if (first) {
                     // Never block a UIA post on a Windows display call.
                     if (closed || cancel.WaitOne(0)) return;

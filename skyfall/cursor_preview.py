@@ -24,6 +24,8 @@ def glide(t):
 
 
 class Preview:
+    item = None
+
     def __init__(self, canvas, scale):
         from .cursor_frames import FRAMES
         self.canvas = canvas
@@ -40,15 +42,24 @@ class Preview:
             self.canvas.after_cancel(self.timer)
             self.timer = None
 
-    def draw(self, x, y, glow, pulse=1):
+    def draw(self, x, y, shine, pulse=1):
         press = ease(pulse / .32) - ease((pulse - .32) / .68)
         step = round(press * 8)
-        index = 6 + step if step else round(6 * max(0, min(1, glow)))
-        self.canvas.create_image(round(x)-self.inset, round(y)-self.inset, anchor="nw",
-                                 image=self.images[index], tags=("ink", "assistant"))
+        index = 6 + step if step else round(6 * max(0, min(1, shine)))
+        pos = round(x)-self.inset, round(y)-self.inset
+        if self.item is None:
+            self.item = self.canvas.create_image(*pos, anchor="nw", image=self.images[index], tags="assistant")
+        else:
+            self.canvas.coords(self.item, *pos)
+            if index != self.index:
+                self.canvas.itemconfigure(self.item, image=self.images[index])
+            self.canvas.tag_raise(self.item)
+        self.index = index
 
     def play(self, duration, paint):
         self.stop()
+        self.canvas.delete("assistant")
+        self.item = None
         start = monotonic()
 
         def frame():
@@ -58,10 +69,10 @@ class Preview:
             self.canvas.delete("ink")
             paint(t)
             if t < 1 and self.canvas.winfo_ismapped():
-                # Aim at the next frame boundary. Charging the draw time on
-                # top of every 16 ms wait makes the ring visibly stutter.
+                # Match the native clock. After a late wake, skip the missed
+                # frame instead of drawing twice a millisecond apart.
                 now = monotonic()-start
-                due = min(duration, (int(now*60) + 1) / 60)
+                due = min(duration, (int(now*60 + .5) + 1) / 60)
                 self.timer = self.canvas.after(max(1, ceil(1000*(due-now))), frame)
         frame()
 
@@ -82,8 +93,8 @@ class Preview:
         def paint(t):
             fraction = (t-.18)/.56
             u = glide(fraction)
-            glow = ease(fraction/.36) - ease((fraction-.46)/.54)
-            self.draw(w*(.15+.43*u), y-5*s-min(.018*w*.43, 6*s)*4*u*(1-u), glow, (t-.74)/.26)
+            shine = ease(fraction/.36) - ease((fraction-.46)/.54)
+            self.draw(w*(.15+.43*u), y-5*s-min(.018*w*.43, 6*s)*4*u*(1-u), shine, (t-.74)/.26)
 
         # Stretch the one hop for practice. The lesson never advances by itself.
         self.play(1.0 * MOTION[motion], paint)

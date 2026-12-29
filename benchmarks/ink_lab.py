@@ -22,7 +22,7 @@ def main():
             capture_output=True, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW,
         )
         if result.returncode or result.stdout.strip() != b"pass":
-            raise RuntimeError(f"Offscreen ink checks failed ({result.returncode})")
+            raise RuntimeError(f"Offscreen ink checks failed ({result.returncode}) {result.stderr[:200]!r}")
         for mode, duration in (("slow", 420), ("standard", 280), ("fast", 140), ("instant", 0)):
             result = subprocess.run(
                 [program, "motion-test"], cwd=run.directory, stdin=subprocess.DEVNULL,
@@ -45,6 +45,7 @@ def main():
         with compiled_helper(run, "InkDemo") as program:
             subprocess.run([program], cwd=run.directory, stdin=subprocess.DEVNULL, capture_output=True,
                            timeout=45, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        print("Cursor close-up", run.directory / "cursor-detail.gif")
         print("Normal speed", run.directory / "cursor-live.gif")
         print("Edge stroke", run.directory / "edge-motion.gif")
         print("Mint cursor", run.directory / "mint-halo.png")

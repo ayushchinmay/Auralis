@@ -77,6 +77,56 @@ internal static class InkDemo
     }
 
 #if !CHROME_MOTION_LAB
+    // A close-up of the actual navigation surface on a synthetic drawing
+    // toolbar. Return to the starting tool so the GIF loops without a cut.
+    static void CursorDetail()
+    {
+        const float scale = 2;
+        const double speed = 1.5;
+        var area = new Rectangle(0, 0, 480, 186);
+        var tools = new[] { new Point(145, 92), new Point(249, 92), new Point(353, 92) };
+        PointF from = tools[0];
+        using (var file = File.Open("cursor-detail.gif", FileMode.CreateNew))
+        using (var surface = new InkLayer.CursorSurface())
+        using (var bar = new Pen(Color.FromArgb(37, 44, 56), 74))
+        using (var line = new Pen(Color.White, 2.5f))
+        {
+            bar.StartCap = bar.EndCap = line.StartCap = line.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+            line.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+            foreach (int tool in new[] { 1, 2, 0 }) {
+                var move = new NavigationPointer.Move { Scale = scale, Screen = area,
+                    Mark = new Ink("point", Color.White, "", tools[tool]) };
+                double duration = move.Duration(from, speed), pulseMs = move.PulseDuration(speed);
+                int count = (int)Math.Ceiling((duration + pulseMs) / 20);
+                for (int n = 0; n <= count; ++n) {
+                    double t = Math.Min(1, n * 20 / duration);
+                    var tip = move.Position(from, t);
+                    var frame = surface.Draw(area, g => {
+                        g.Clear(Color.FromArgb(16, 21, 29));
+                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        g.DrawLine(bar, 126, 83, 354, 83);
+                        foreach (var center in tools) {
+                            int alpha = (int)(255 * Ink.Ease(1 - Math.Abs(center.X - tip.X) / 45));
+                            using (var active = new SolidBrush(Color.FromArgb(alpha, 49, 80, 90)))
+                                g.FillEllipse(active, center.X - 38, 54, 58, 58);
+                        }
+                        g.DrawEllipse(line, 122, 69, 28, 28);
+                        g.DrawLine(line, 229, 94, 251, 72);
+                        g.DrawLines(line, new[] { new Point(234, 72), new Point(251, 72), new Point(251, 89) });
+                        g.DrawLine(line, 332, 71, 356, 71);
+                        g.DrawLine(line, 344, 71, 344, 95);
+                        g.DrawLine(line, 339, 95, 349, 95);
+                        move.Draw(g, from, tip, t, false, (n * 20 - duration) / pulseMs);
+                    });
+                    if (tool == 1 && n == count) frame.Save("detail.png", ImageFormat.Png);
+                    AddFrame(file, frame, (ushort)(n == count ? 45 : 2), menu: true);
+                }
+                from = move.End;
+            }
+            file.WriteByte(59);
+        }
+    }
+
     // The menu frames are opaque. Store just the changed rectangle, including
     // the old pointer footprint, so the README need not reload a whole canvas
     // for every tick of the landing pulse.
@@ -244,7 +294,7 @@ internal static class InkDemo
                         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                         float press = Math.Max(0, index - 6) / 8f;
                         Ink.Pointer(g, new PointF(inset, inset), scale, 0,
-                                    glow: index <= 6 ? index / 6.0 : 0, press: press);
+                                    shine: index <= 6 ? index / 6.0 : 0, press: press);
                         frame.Save("dart-" + dpi + "-" + index + ".png", ImageFormat.Png);
                     }
             }
@@ -258,7 +308,7 @@ internal static class InkDemo
             g.FillRectangle(Brushes.White, 260, 0, 260, 172);
             foreach (int x in new[] { 58, 318 }) {
                 Ink.Pointer(g, new PointF(x, 77), 1, 0);
-                Ink.Pointer(g, new PointF(x + 96, 68), 2, 0, glow: 1);
+                Ink.Pointer(g, new PointF(x + 96, 68), 2, 0, shine: 1);
             }
             preview.Save("mint-halo.png", ImageFormat.Png);
         }
@@ -300,6 +350,7 @@ internal static class InkDemo
             }
             file.WriteByte(59);
         }
+        CursorDetail();
         EdgeMotion();
         MenuMotion(false);
         MenuMotion(true);
