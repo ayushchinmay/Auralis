@@ -1,5 +1,55 @@
 # Open Computer Use measurements
 
+## Windows 0.223.0 Quick bar in more editors
+
+The [Windows installer](SHA256SUMS-0.223.0.txt) ran on inactive desktops
+in disposable profiles with simulated shortcut input and focus. Parser
+tests cover 54 additional Office destinations and 42 additional KiCad
+destinations. The installed checks below tested specific paths.
+
+| Environment | What the test checked |
+| --- | --- |
+| Synthetic Word, Excel and PowerPoint ribbons | The real Quick bar and UI Automation helper reached Page Number → Top of Page, Conditional Formatting → Highlight Cells Rules, and Arrange → Align. Each path fit the footer. Escape and a mid-route stop worked. No gallery item or decoy was activated. This fixture does not test an installed Office ribbon. |
+| KiCad 10 PCB Editor and Schematic Editor | Each real editor opened Preferences in the original process. A separate reader confirmed Grids under PCB Editor and Field Name Templates under Schematic Editor. Both rejected a lookalike window. |
+| KiCad PCB Editor in Ask | A synthetic voice request opened Colors. The panel revisited it, then selected Toolbars, Grids, Editing Options, Display Options, Hotkeys and Common. A reduced action limit blocked opening the dialog. |
+| VS Code | One local request mapped changed files to Source Control and files with errors to Problems. After unloading the model, a second turn repeated both, then a third reused only the first match and opened Output. Typing that last request one character at a time did not trigger a reload. |
+| Chrome | History, Downloads and Extensions opened in order. A second window in the same process stayed unchanged. |
+
+The two KiCad Quick bar checks observed no microphone use, model call,
+app launch by the assistant, project file or library-table change. KiCad
+rewrote the representation of one default in each disposable profile,
+from `0.800000011920929` to `0.8` in `hicontrast_dimming_factor`. The
+test allows only that exact substitution in the checked settings files.
+Separate read-only checks on this laptop accepted the installed executables
+for all five new targets under the app's existing path and signer policy.
+An upgrade from 0.222.0 in a disposable profile passed restart and
+uninstall checks. The recovery copy, preferences, saved routine and test
+note were preserved.
+
+### VS Code suggestion timings
+
+Two isolated runs used the [same two-part question](#windows-02220-quick-bar-planning).
+Both selected `qwen3.5:4b` with no reported VRAM spill. Each row
+represents one observation on this laptop.
+
+| Local AI state | Background preparation | Enter to suggestion | Repeated suggestion after unloading |
+| --- | ---: | ---: | ---: |
+| Cold | Off | 7,480 ms | 6.6 ms |
+| Prepared after idle | 6,520 ms | 504 ms | 6.1 ms |
+
+The second run enabled both optional typing preferences, advanced the
+idle deadline to trigger a real eviction and inserted the first clause.
+The lab waited for the synthetic load to finish before completing the
+question. Pressing Enter sooner would include any remaining wait. The
+repeated suggestion time measures insertion of the full question through
+the bar refresh. These figures exclude app navigation and verification.
+Neither run measured a competitor or physical input on the active desktop.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tools/code-ai-ready tools/code-ai office/tools pcb/tools schematic/tools pcb/named-pages tools/chrome-triple
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.222.0 Quick bar planning
 
 The [packaged build](SHA256SUMS-0.222.0.txt) ran in disposable profiles

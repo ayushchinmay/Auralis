@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.222.0
+# Install Open Computer Use 0.223.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.222.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.222.0.txt)
+1. Get **Open-Computer-Use-0.223.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.223.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -3413,7 +3413,9 @@ and leaves existing servers and GPU environment settings alone.
    insertion during automatic release also counts. The panel waits for
    release to succeed before starting the next load. Esc cancels pending
    preparation. In Quick bar, an unfamiliar description can also start
-   this reload when an AI action appears. Preparation uses GPU memory
+   this reload when an AI action appears. If the bar remembers a verified
+   match for this window, it waits for you to choose an AI action instead.
+   Preparation uses GPU memory
    and a synthetic check. Your words still wait for your selection.
    Windows 0.166.0 also offers **Prepare AI while I speak**.
    Save and reopen the app, enable local AI and choose Listen once or use
