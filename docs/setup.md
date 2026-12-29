@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.198.0
+# Install Open Computer Use 0.199.0
 
 ## Install the Windows preview
 
@@ -14,8 +14,8 @@ use, **Fast** for shorter glides or **Slow** to follow each step.
 Choose **Instant** to skip animation. Use **Preview** to try the motion
 without sending input to another app.
 
-1. Get **Open-Computer-Use-0.198.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.198.0.txt)
+1. Get **Open-Computer-Use-0.199.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.199.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -362,7 +362,7 @@ tab navigation for this connection. Speech supports a
 small fixed vocabulary including these examples. Type other short English
 labels. Picking another window or editing the PID clears automatic permission.
 
-**Unnamed tabs in the Windows development build.** Try “Open the Playback tab”
+**Unnamed tabs in Windows 0.199.0.** Try “Open the Playback tab”
 first. If a supported app draws its own tab labels, choose **Open with OCR**
 when offered. You can also type “Open the Playback tab using Windows OCR”
 and choose that button. Enter and voice cannot approve OCR.
@@ -645,7 +645,7 @@ Pick the app window and try **Open preferences and find the buffer size**.
 The agent checks the dialog owner and selects the matching page without
 editing the value. If the menu label changes while it is checking, it stops.
 
-On the Windows development branch, **Open app preferences** can also use
+In Windows 0.199.0, **Open app preferences** can also use
 an icon-only button on a WPF toolbar. Pick the app window first. A gear
 or blank label needs both a recognized accessibility ID and matching
 help text, such as `PreferencesButton` with “Open application preferences”.

@@ -1,6 +1,22 @@
 # Open Computer Use measurements
 
-## Icon-only toolbar buttons on the Windows development branch
+## Windows 0.199.0 cursor and upgrade
+
+The [sample audio panel](edge-motion.gif) uses the Windows drawing code
+on a synthetic control at normal speed. The offscreen test sampled the
+sparkle during rings near the right edge, bottom edge and lower right
+corner at 100%, 125%, 150% and 200% scale. It also redirected a moving
+pointer between controls and checked that the overlay remained click-through.
+This tests the rendered frames. Display smoothness still depends on the
+monitor, compositor and available CPU time.
+
+The signed-in user's installation was untouched. A disposable profile
+upgraded from 0.198.0, retained its preferences and routine, restarted,
+then uninstalled with the recovery copy and sample note intact. The
+installed tour and settings preview passed Escape, replay and all four
+motion settings on a private desktop.
+
+## Icon-only toolbar buttons in Windows 0.199.0
 
 The private WPF fixture in `benchmarks.editor_navigation_lab` uses a real
 Windows toolbar and an owned modal dialog. The lab simulates foreground
@@ -18,7 +34,7 @@ and cancellation. The fixture checked that no decoy received an action.
 These checks establish the supported control layout only. A third-party
 app supplies its own accessibility metadata.
 
-## Owner-drawn tabs on the Windows development branch
+## Owner-drawn tabs in Windows 0.199.0
 
 Run `python -B -m benchmarks.editor_navigation_lab tabs/painted` on a
 Windows lab branch with Windows OCR. An inactive desktop hosted a
