@@ -24,7 +24,7 @@ from .routine_panel import RoutinePanel, routine_request
 from .rule_play import LABELS as RULE_ACTIONS, NEW_GAME, can_finish, new_game, request as rule_request
 from .session import Session
 from . import system_status
-from .settings_pages import PAGES as WINDOWS_PAGES, request as settings_request
+from .settings_pages import CHILD_PAGES, PAGES as WINDOWS_PAGES, request as settings_request
 from .settings_intent import question as settings_question
 from .explorer_goals import needs_folder, request as explorer_request, with_folder
 from .tabs import Strip
@@ -1693,6 +1693,8 @@ class Panel(RoutinePanel):
             how = ("Enter or voice can open this page." if self.automatic_action()
                    else "Choose Open Settings to continue.")
             notice = ""
+            if page in CHILD_PAGES and self.session.config["safety"]["max_batch"] >= 2:
+                notice = " May follow the matching link on the parent page."
             if page == WINDOWS_PAGES["about"]:
                 notice = " Device identifiers may be visible."
             elif page == WINDOWS_PAGES["installed"]:

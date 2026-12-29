@@ -75,6 +75,10 @@ PAGES = MappingProxyType({
 })
 
 
+# Only these pages may take a second step from their exact parent.
+CHILD_PAGES = tuple(PAGES[key] for key in ("advanceddisplay", "graphics", "mixer", "sounddevices"))
+
+
 def catalog_resource() -> bytes:
     return ("\n".join(sorted({page.uri for page in PAGES.values()})) + "\n").encode("ascii")
 

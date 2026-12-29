@@ -303,11 +303,18 @@ the window again. Turning off local AI clears these session hints.
 Settings window. **Check Windows Settings** means the destination remains
 unconfirmed. Windows version, hardware, language or policy can affect
 availability. [Microsoft documents a Windows 11 exception](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings#system)
-for refresh rate. If Windows stops at Display, choose **Advanced display**.
+for refresh rate. In release 0.182.0, if Windows stops at Display, choose
+**Advanced display**.
 
-Moving the mouse or pressing Esc before the handoff cancels the request.
-After handoff, Windows may still open the page. The cursor sends no
-follow-up clicks. If Settings was already open, use its Back button to
+In the development build, direct requests for **Advanced display** or
+**Graphics** can follow one matching link from Display. **Volume mixer**
+and **All sound devices** can do the same from Sound. This requires a
+batch limit of at least two and one visible, unambiguous navigation link.
+A page chosen by the local model gets only the initial handoff.
+
+Moving the mouse or pressing Esc before dispatch cancels pending navigation.
+Windows may still finish a step already sent. If Settings was already open,
+use its Back button to
 return, or close the window yourself.
 
 ## Find a tab by its controls

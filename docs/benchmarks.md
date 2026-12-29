@@ -838,7 +838,11 @@ Run `python -B -m benchmarks.editor_navigation_lab settings/navigation settings/
 The Windows panel routed 16 synthetic English requests to the expected
 handoff without model calls. The native helper checked the registered
 protocol and ten additional [Windows Settings URIs](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings).
-UI Automation heading checks used a private WPF fixture with decoys.
+The private WPF fixture now invokes its own Advanced display button and
+checks the resulting level-one heading. Duplicate, disabled and wrong-owner
+controls, stale bounds and interruption before invocation must leave the
+button untouched. The helper also refuses mismatched route pairs and exits
+without launching when approval is missing.
 The lab intercepts dispatch, so it cannot establish that a particular
 Windows build displays the expected page or English heading.
 

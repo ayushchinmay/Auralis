@@ -104,13 +104,19 @@ def headings(run, desk, name, home):
         # This pipe cannot carry approval. No application may be activated.
         denied = subprocess.run([helper, "open", "ms-settings:sound", "Sound"], timeout=8, **options)
         check(not denied.returncode and denied.stdout.splitlines() == [b"ready", b"cancelled"], "expected refusal")
+        for page in settings_pages.CHILD_PAGES:
+            denied = subprocess.run([helper, "route", page.uri, page.heading], timeout=8, **options)
+            check(denied.stdout.splitlines() == [b"ready", b"cancelled"], "route without approval")
+        for uri, label in (("ms-settings:sound", "Sound"), ("ms-settings:apps-volume", "Graphics")):
+            denied = subprocess.run([helper, "route", uri, label], timeout=8, **options)
+            check(denied.stdout.strip() == b"unavailable", "unapproved route")
         with (home/"SettingsPage.exe").open("xb") as out:
             out.write(Path(helper).read_bytes())
     with lab.launch(desk, name, [program, name], home) as child:
         check(lab.kernel.WaitForSingleObject(child.process, 16000) == 0, "heading fixture timeout")
     report = (home/"heading.txt").read_text(encoding="utf-8-sig")
     check(report == "ok", report[:128])
-    return dict(registered=True, denied_at_eof=True, uia="fixture heading and decoys", actual_launch=False)
+    return dict(registered=True, denied_at_eof=True, uia="fixture heading, decoys, interruption and navigation", actual_launch=False)
 
 
 def intent(run, config, desk, name):
@@ -198,13 +204,14 @@ def exercise_settings(name, home, job, task):
     calls = []
     pending = None
 
-    def intercept(run, page, stop, boundary):
+    def intercept(run, page, stop, boundary, *, follow=False):
         # This is the final handoff. No Windows URI handler or system process runs.
         lab.isolated(desk, name)
         check(pending is not None and run is session.run and boundary == approval, "unapproved launch")
         key, status = pending
         check(page is settings_pages.PAGES[key] and page.uri == URIS[key], "wrong page "+key)
         check(stop is panel.stop and not stop.is_set(), "missing cancellation guard")
+        check(follow == (page in settings_pages.CHILD_PAGES), "wrong redirect scope")
         calls.append((key, status))
         if status == "cancelled":
             entered.set()
@@ -224,7 +231,8 @@ def exercise_settings(name, home, job, task):
             deadline = time.monotonic() + 12
             while panel.busy:
                 lab.isolated(desk, name)
-                check(time.monotonic() < deadline, "Settings panel timeout")
+                check(time.monotonic() < deadline,
+                      f"Settings panel timeout at {pending}, {len(calls)} handoffs, voice={panel.voice_open}")
                 if cancel and entered.is_set() and not panel.stop.is_set():
                     panel.cancel()
                 root.update()

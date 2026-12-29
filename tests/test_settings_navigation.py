@@ -26,10 +26,43 @@ class SettingsNavigationTests(TestCase):
         self.compile = self.enterContext(patch.object(nav, "compiled_helper", return_value=nullcontext("verified.exe")))
         self.helper = self.enterContext(patch.object(nav, "helper_process"))
 
-    def launch(self, *replies):
+    def launch(self, *replies, follow=False):
         self.pipe, self.receive = BytesIO(), Mock(side_effect=replies)
         self.helper.return_value = nullcontext((SimpleNamespace(stdin=self.pipe), self.receive))
-        return nav.navigate(self.run, self.page, self.stop, self.approval)
+        return nav.navigate(self.run, self.page, self.stop, self.approval, follow=follow)
+
+    def test_redirect_keeps_original_input_tick_and_requires_fresh_guard(self):
+        self.page = PAGES["advanceddisplay"]
+        self.guard.signal.key = "a" * 32
+        self.assertEqual(self.launch("ready", "parent 1234", "verified", None, follow=True), "verified")
+        self.helper.assert_called_once_with("verified.exe", "route", self.page.uri, self.page.heading, run=self.run)
+        self.guard_type.assert_called_with((17, 1234), self.stop)
+        self.assertEqual(self.pipe.getvalue(), b"go 17 30\nfollow " + b"a"*32 + b"\n")
+        self.assertEqual(self.launch("ready", "verified", None, follow=True), "verified")
+        self.assertEqual(self.pipe.getvalue(), b"go 17 30\n")
+        self.guard.check.side_effect = [None, None, ProbeError("tabs_cancelled")]
+        self.assertEqual(self.launch("ready", "parent 1234", follow=True), "uncertain")
+        self.assertEqual(self.pipe.getvalue(), b"go 17 30\n")
+
+    def test_redirect_rejects_wrong_scope_and_repeated_requests(self):
+        with self.assertRaises(ProbeError):
+            self.launch(follow=True)
+        self.page = PAGES["mixer"]
+        for handle in ("0", "30", "017", str(2**63), "44 extra"):
+            self.assertEqual(self.launch("ready", "parent " + handle, None, follow=True), "uncertain")
+            self.assertEqual(self.pipe.getvalue(), b"go 17 30\n")
+        self.assertEqual(self.launch("ready", "parent 44", None), "uncertain")
+        self.assertEqual(self.pipe.getvalue(), b"go 17 30\n")
+        self.assertEqual(self.launch("ready", "parent 44", "parent 55", None, follow=True), "uncertain")
+        self.assertEqual(self.pipe.getvalue().count(b"follow "), 1)
+
+    def test_redirect_respects_batch_budget(self):
+        for limit in (1, 2):
+            work = Workspace(SimpleNamespace(run=self.run, config={"safety": {"max_batch": limit}}))
+            with patch.object(nav, "_launch", return_value="verified") as launch:
+                work.open_windows_settings("Where can I change my refresh rate?", ai=False,
+                                           stop=self.stop, boundary=self.approval)
+                self.assertEqual(launch.call_args.kwargs.get("follow", False), limit == 2)
 
     def test_closed_launch_protocol(self):
         self.assertEqual(self.launch("ready", "verified", None), "verified")
@@ -111,6 +144,7 @@ class SettingsNavigationTests(TestCase):
             self.assertFalse(work.windows_meanings)
             self.assertTrue(ask().inferred)
             self.assertEqual(launch.call_count, 3)
+            self.assertFalse(any(call.kwargs.get("follow") for call in launch.call_args_list))
             self.assertTrue(all(call.args[1] is PAGES["mixer"] for call in launch.call_args_list))
             self.assertFalse(work.windows_meanings)
 

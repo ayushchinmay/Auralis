@@ -873,7 +873,9 @@ class Workspace:
             return Review("navigation", "Check the request", "Name one Windows settings page.", "abstain", inferred)
         self.discard()
         self.app_replay = None
-        state = settings_navigation.navigate(self.session.run, page, stop, boundary)
+        follow = (goal is None and page in settings_pages.CHILD_PAGES
+                  and self.session.config["safety"]["max_batch"] >= 2)
+        state = settings_navigation.navigate(self.session.run, page, stop, boundary, follow=follow)
         self.session.run.emit(dict(event="windows_settings", status=state))
         if goal and state == "verified" and not stop.is_set():
             self.windows_meanings[goal.key] = key

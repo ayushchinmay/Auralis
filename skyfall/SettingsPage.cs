@@ -1,10 +1,11 @@
-// One catalog page through the Windows Settings protocol. No commands,
-// synthetic input or preference modification.
+// One catalog destination. An explicit route may follow one exact
+// navigation link from a verified parent. Never modify a preference.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Security.AccessControl;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -190,7 +191,7 @@ static class SettingsPage
         IElement GetElement(int index);
     }
 
-    static int[] MatchHeading(IAutomation api,IntPtr window,int pid,string heading)
+    static IElements Headings(IAutomation api,IntPtr window,int pid,string heading)
     {
         const int HeadingLevelProperty = 30173, LevelOne = 80051;
         var filter = api.CreatePropertyCondition(AutomationElement.ProcessIdProperty.Id,pid);
@@ -199,10 +200,16 @@ static class SettingsPage
             api.CreatePropertyCondition(AutomationElement.IsEnabledProperty.Id,true),
             api.CreatePropertyCondition(AutomationElement.IsOffscreenProperty.Id,false),
             api.CreatePropertyCondition(AutomationElement.ControlTypeProperty.Id,ControlType.Text.Id),
-            api.CreatePropertyCondition(HeadingLevelProperty,LevelOne),
-            api.CreatePropertyCondition(AutomationElement.NameProperty.Id,heading)
+            api.CreatePropertyCondition(HeadingLevelProperty,LevelOne)
         }) filter = api.CreateAndCondition(filter,condition);
-        var matches = api.ElementFromHandle(window).FindAll((int)TreeScope.Descendants,filter);
+        if (heading != null) filter = api.CreateAndCondition(filter,
+            api.CreatePropertyCondition(AutomationElement.NameProperty.Id,heading));
+        return api.ElementFromHandle(window).FindAll((int)TreeScope.Descendants,filter);
+    }
+
+    static int[] MatchHeading(IAutomation api,IntPtr window,int pid,string heading)
+    {
+        var matches = Headings(api,window,pid,heading);
         return matches.Length() == 1 ? matches.GetElement(0).GetRuntimeId() : null;
     }
 
@@ -229,35 +236,106 @@ static class SettingsPage
         }
     }
 
-    static bool Verified(string heading,uint tick)
+    static string ParentPage(string uri,string heading)
+    {
+        if (uri == "ms-settings:display-advanced" && heading == "Advanced display" ||
+            uri == "ms-settings:display-advancedgraphics" && heading == "Graphics") return "Display";
+        if (uri == "ms-settings:apps-volume" && heading == "Volume mixer" ||
+            uri == "ms-settings:sound-devices" && heading == "All sound devices") return "Sound";
+        return null;
+    }
+
+    static AutomationElement Link(IntPtr window,int pid,string heading)
+    {
+        var root = AutomationElement.FromHandle(window);
+        var matches = root.FindAll(TreeScope.Descendants,new AndCondition(
+            new PropertyCondition(AutomationElement.ProcessIdProperty,pid),
+            new PropertyCondition(AutomationElement.NameProperty,heading),
+            new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Hyperlink),
+                            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button))));
+        if (matches.Count != 1) return null;
+        var item = matches[0];
+        var c = item.Current;
+        var bounds = c.BoundingRectangle;
+        if (c.IsPassword || !c.IsEnabled || c.IsOffscreen || bounds.IsEmpty || bounds.Width < 2 ||
+            bounds.Height < 2 || !root.Current.BoundingRectangle.Contains(bounds)) return null;
+        object pattern;
+        foreach (var kind in new[] {TogglePattern.Pattern,ExpandCollapsePattern.Pattern,
+                                   SelectionItemPattern.Pattern,ValuePattern.Pattern,RangeValuePattern.Pattern})
+            if (item.TryGetCurrentPattern(kind,out pattern)) return null;
+        return item.TryGetCurrentPattern(InvokePattern.Pattern,out pattern) ? item : null;
+    }
+
+    static bool InvokeLink(IntPtr window,int pid,string heading,AutomationElement first,
+                           System.Windows.Rect bounds,Func<bool> valid)
+    {
+        if (!valid()) return false;
+        var current = Link(window,pid,heading);
+        if (current == null || !Automation.Compare(first,current) ||
+            current.Current.BoundingRectangle != bounds) return false;
+        var action = (InvokePattern)current.GetCurrentPattern(InvokePattern.Pattern);
+        if (!valid()) return false;
+        action.Invoke();
+        return true;
+    }
+
+    static bool Follow(IAutomation api,IntPtr window,int pid,string parent,string heading,uint tick)
+    {
+        string origin = Heading(api,parent);
+        if (origin == null || !origin.StartsWith(pid + "|" + window.ToInt64() + "|",StringComparison.Ordinal) ||
+            Headings(api,window,pid,null).Length() != 1 || !SameInput(tick)) return false;
+        var first = Link(window,pid,heading);
+        if (first == null) return false;
+        var bounds = first.Current.BoundingRectangle;
+        Console.WriteLine("parent " + window.ToInt64());
+        Console.Out.Flush();
+        string reply = Console.ReadLine();
+        if (reply == null || !Regex.IsMatch(reply,@"\Afollow [0-9a-f]{32}\z")) return false;
+        using (var stop = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + reply.Substring(7),EventWaitHandleRights.Synchronize)) {
+            Func<bool> valid = () => !stop.WaitOne(0) && SameInput(tick) &&
+                Headings(api,window,pid,null).Length() == 1 && Heading(api,parent) == origin &&
+                GetForegroundWindow() == window && SameInput(tick) && !stop.WaitOne(0);
+            if (stop.WaitOne(80) || !InvokeLink(window,pid,heading,first,bounds,valid)) return false;
+            return Verified(heading,tick,window) == true && !stop.WaitOne(0);
+        }
+    }
+
+    static bool? Verified(string heading,uint tick,IntPtr required)
     {
         // Do not let an unresponsive provider delay an accepted handoff.
-        bool verified = false;
+        bool? verified = null;
         var observer = new Thread(new ThreadStart(delegate {
             try {
                 var timer = Stopwatch.StartNew();
                 var cls = Type.GetTypeFromCLSID(new Guid("e22ad333-b25f-460c-83d0-0581107395c9"),true);
                 var api = (IAutomation)Activator.CreateInstance(cls);
                 string prior = null;
+                bool sawTarget = false;
                 while (timer.ElapsedMilliseconds < 3000 && SameInput(tick)) {
+                    if (required != IntPtr.Zero && required != GetForegroundWindow()) return;
                     string current = Heading(api,heading);
-                    if (current != null && current == prior && SameInput(tick)) {
+                    if (current != null && current == prior && SameInput(tick) &&
+                        (required == IntPtr.Zero || required == GetForegroundWindow())) {
                         verified = true;
                         return;
                     }
+                    if (current != null) sawTarget = true;
                     prior = current;
                     Thread.Sleep(140);
                 }
+                // A fleeting match is ambiguous. Only a clean miss permits a second step.
+                if (!sawTarget) verified = false;
             } catch (Exception) { /* No verification is safer than a guessed match. */ }
         })) { IsBackground = true };
         observer.Start();
-        return observer.Join(3200) && verified;
+        return observer.Join(3200) ? verified : null;
     }
 
     static string Run(string[] args)
     {
         bool probe = args.Length == 2 && args[0] == "probe";
-        if (!probe && (args.Length != 3 || args[0] != "open" ||
+        string parent = args.Length == 3 && args[0] == "route" ? ParentPage(args[1],args[2]) : null;
+        if (!probe && (args.Length != 3 || (args[0] != "open" && parent == null) ||
             !Regex.IsMatch(args[2],@"\A[A-Za-z0-9][A-Za-z0-9 &'(),.+/-]{0,79}\z"))) return "unavailable";
         if (!Allowed(args[1])) return "unavailable";
         var page = new Uri(args[1],UriKind.Absolute);
@@ -275,7 +353,17 @@ static class SettingsPage
         try {
             if (!Result(Launcher.LaunchUriAsync(page),3000)) return "failed";
         } catch (Exception) { return "uncertain"; }
-        try { return Verified(args[2],tick) ? "verified" : "accepted"; }
+        try {
+            var direct = Verified(args[2],tick,IntPtr.Zero);
+            if (direct == true) return "verified";
+            if (direct == null || parent == null || !SameInput(tick)) return "accepted";
+            var window = GetForegroundWindow();
+            int pid;
+            if (GetWindowThreadProcessId(window,out pid) == 0) return "accepted";
+            var cls = Type.GetTypeFromCLSID(new Guid("e22ad333-b25f-460c-83d0-0581107395c9"),true);
+            var api = (IAutomation)Activator.CreateInstance(cls);
+            return Follow(api,window,pid,parent,args[2],tick) ? "verified" : "accepted";
+        }
         catch (Exception) { return "accepted"; }
     }
 

@@ -59,8 +59,17 @@ The operating system performs the [URI launch](https://learn.microsoft.com/en-us
 Checking registration and launching are separate operations. A compromised
 OS or a concurrent change to the handler is outside this protection.
 The request cannot be withdrawn after dispatch. A page can show account
-or device information or load content. The app issues no preference
-edits, retries or follow-up clicks. It never reads field values here.
+or device information or load content. The app never reads field values,
+edits preferences or retries a dispatched step here.
+
+Direct catalog requests with a batch limit of at least two allow one UI
+Automation invocation from Display to Advanced display or Graphics, or from
+Sound to Volume mixer or All sound devices. This excludes model selections
+and their cached results. A single visible parent heading and a unique
+enabled link or button must match in the pinned Settings process. The helper
+rejects value, toggle, range, selection and expansion controls. It rechecks
+identity, bounds, foreground, input and cancellation before invoking.
+A change after the last check can still race the invocation.
 
 Only the pinned foreground Settings process is eligible for a read-only
 heading check. The same visible non-password top-level heading must
