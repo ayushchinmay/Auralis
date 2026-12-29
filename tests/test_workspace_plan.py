@@ -361,11 +361,19 @@ class WorkspacePlanTests(TestCase):
         self.assertEqual(self.routes("Help me check for compiler warnings and review local changes"),
                          (("code", "problems"), ("code", "scm")))
 
+    def test_recognized_slide_ratio_needs_no_ai_and_keeps_the_launch_gate(self):
+        steps = plans.parse("Open PowerPoint to review the aspect ratio of my slides")
+        step, = steps
+        self.assertFalse(step.purposes)
+        self.assertEqual(step.routes(), (("powerpnt", "menuslidesize"),))
+        self.assertFalse(plans.hands_free(steps, False))
+        self.assertTrue(plans.hands_free(steps, True))
+
     def test_reviewed_tool_plans_are_app_scoped_and_replayable(self):
         examples = (
             ("Open Word to review the space at page edges", "winword", "menumargins"),
             ("Open Excel to see which rows are visible while scrolling", "excel", "menufreezepanes"),
-            ("Open PowerPoint to review the aspect ratio of my slides", "powerpnt", "menuslidesize"),
+            ("Open PowerPoint to review the aspect ratio for widescreen slides", "powerpnt", "menuslidesize"),
             ("Open KiCad PCB Editor to check counts of pads", "pcbnew", "stats"),
             ("Open KiCad Schematic Editor to check electrical violations", "eeschema", "erc"),
             ("Open VLC to inspect audio timing for subtitles", "vlc", "vlcsync"),
