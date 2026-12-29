@@ -1,5 +1,42 @@
 # Open Computer Use measurements
 
+## Windows 0.217.0 preview
+
+The [pointer close-up](cursor-detail.gif) and [menu example](cursor-live.gif)
+use the Windows renderer with synthetic controls. The close-up uses Slow
+motion at 200% scale. The menu sample uses Standard. The settings preview
+uses transparent frames generated from the same pointer code. A GIF
+cannot show the display's actual refresh rate.
+
+The offscreen checks passed at 100%, 125%, 150%, 175% and 200% scaling.
+They checked that the backlight stays constant during flight, both stars
+remain visible, a press keeps the tip fixed and an interrupted glide can
+turn without resetting the pointer. A late paint can now use the next
+tick if at least a quarter of the frame interval remains. Standard glides
+have a 276 ms ceiling. The overlay runs independently of app actions.
+The 24 ms budget for a fast redirect to a closing menu is unchanged.
+
+On private Windows desktops, the panel checked, changed and restored
+Chrome's Home button, bookmarks bar, tab groups and recent tab switching.
+It did the same for Minimap, Breadcrumbs and Sticky Scroll in VS Code.
+The trials used fresh profiles, a simulated input boundary and recognized
+phrases injected at the voice review step. No microphone, speech recognition
+or model was involved. The panel required a separate Apply change press.
+An altered VS Code control identity prevented the write. The sample file
+and unrelated preferences stayed unchanged.
+
+The [installed build](SHA256SUMS-0.217.0.txt) passed the same seven
+checks. A separate temporary profile survived upgrade from 0.216.0,
+restart and uninstall with its previous version in recovery, its saved
+routine, its preferences and a synthetic personal note intact.
+
+```powershell
+python -B -m benchmarks.ink_lab --motion
+python -B -m benchmarks.chrome_appearance_lab --follow --installed
+python -B -m benchmarks.editor_navigation_lab --installed code/options-follow
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.216.0 preview
 
 Ask ran against a disposable WPF editor on private Windows desktops.
