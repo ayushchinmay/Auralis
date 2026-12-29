@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 
 static partial class BrowserNav
 {
@@ -123,7 +124,7 @@ static partial class BrowserNav
 
     // Search a bounded prefix of static text in reading order. Do not request
     // names or values, or traverse forms, nested documents or editable text.
-    static System.Windows.Automation.Text.TextPatternRange TextHit(AutomationElement node, string phrase)
+    static TextPatternRange TextHit(AutomationElement node, string phrase, ref int remaining)
     {
         object pattern;
         var c = node.Current;
@@ -131,11 +132,27 @@ static partial class BrowserNav
             !node.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return null;
         var range = ((TextPattern)pattern).DocumentRange;
         if (!Object.Equals(range.GetAttributeValue(TextPattern.IsReadOnlyAttribute), true)) return null;
-        return range.FindText(phrase, false, true);
+        // Advance within this read-only node, without reading the surrounding
+        // page text. Providers must advance past the full previous match.
+        while (remaining > 0) {
+            Check();
+            var hit = range.FindText(phrase, false, true);
+            if (hit == null) return null;
+            const TextPatternRangeEndpoint start = TextPatternRangeEndpoint.Start;
+            const TextPatternRangeEndpoint end = TextPatternRangeEndpoint.End;
+            Require(hit.CompareEndpoints(start, range, start) >= 0 &&
+                    hit.CompareEndpoints(end, range, end) <= 0 && hit.CompareEndpoints(end, hit, start) > 0);
+            if (--remaining == 0) return hit;
+            range.MoveEndpointByRange(start, hit, end);
+            Require(range.CompareEndpoints(start, hit, end) == 0);
+            if (range.CompareEndpoints(start, range, end) == 0) break;
+        }
+        return null;
     }
 
-    static AutomationElement FirstText(AutomationElement doc, string phrase)
+    static AutomationElement FindOccurrence(AutomationElement doc, string phrase, int remaining, out int local)
     {
+        local = 0;
         var pending = new Stack<AutomationElement>();
         pending.Push(doc);
         int budget = 650;
@@ -143,7 +160,11 @@ static partial class BrowserNav
             Check();
             var item = pending.Pop();
             if (item != doc && item.Cached.ControlType == ControlType.Text) {
-                if (TextHit(item, phrase) != null) return item;
+                int index = remaining;
+                if (TextHit(item, phrase, ref remaining) != null) {
+                    local = index;
+                    return item;
+                }
                 continue;
             }
             var children = Children(item);
@@ -162,8 +183,11 @@ static partial class BrowserNav
 
     static string LocateText()
     {
-        var encoded = Console.ReadLine();
-        Require(encoded != null && encoded.Length <= 88);
+        var line = Console.ReadLine();
+        Require(line != null && line.Length >= 6 && line.Length <= 90 && line[1] == ' ' &&
+                line[0] >= '1' && line[0] <= '5');
+        int ordinal = line[0] - '0';
+        var encoded = line.Substring(2);
         var bytes = Convert.FromBase64String(encoded);
         var phrase = System.Text.Encoding.ASCII.GetString(bytes);
         Require(Convert.ToBase64String(bytes) == encoded &&
@@ -179,7 +203,8 @@ static partial class BrowserNav
         Uri uri;
         Require(Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.UserInfo == "" &&
                 (uri.Scheme == "https" || uri.Scheme == "http" || (uri.IsFile && !uri.IsUnc)));
-        var item = FirstText(doc, phrase);
+        int local;
+        var item = FindOccurrence(doc, phrase, ordinal, out local);
         Action verify = () => {
             Check();
             var current = VisibleDocument();
@@ -188,6 +213,12 @@ static partial class BrowserNav
         };
         verify();
         if (item == null) return "missing";
+        Action verifyOrder = () => {
+            if (ordinal == 1) return;
+            int currentIndex;
+            var current = FindOccurrence(doc, phrase, ordinal, out currentIndex);
+            Require(current != null && Automation.Compare(item, current) && currentIndex == local);
+        };
         bool scroll = item.Current.IsOffscreen;
         if (scroll) {
             var move = (ScrollItemPattern)item.GetCurrentPattern(ScrollItemPattern.Pattern);
@@ -195,27 +226,41 @@ static partial class BrowserNav
             Console.Out.Flush();
             Require(Console.ReadLine() == "scroll");
             verify();
-            Require(TextHit(item, phrase) != null && item.Current.IsOffscreen);
+            verifyOrder();
+            int index = local;
+            Require(TextHit(item, phrase, ref index) != null && item.Current.IsOffscreen);
             Check();
             stage = "scroll";
             move.ScrollIntoView();
         }
         Func<System.Windows.Rect> bounds = () => {
-            var hit = TextHit(item, phrase);
+            int index = local;
+            var hit = TextHit(item, phrase, ref index);
             if (hit != null && !item.Current.IsOffscreen)
                 foreach (var r in hit.GetBoundingRectangles())
                     if (r.Width >= 2 && r.Width <= 3000 && r.Height >= 5 && r.Height <= 180 &&
                         doc.Current.BoundingRectangle.Contains(r)) return r;
             return System.Windows.Rect.Empty;
         };
-        if (!DestinationWait.Confirm(cancel, 1300, verify, () => !bounds().IsEmpty)) return "changed";
-        var match = bounds();
-        Require(!match.IsEmpty);
+        // A scroll can expose a range before its final layout. Wait for stable
+        // geometry without scrolling again or switching to a different target.
+        var match = System.Windows.Rect.Empty;
+        var stable = System.Diagnostics.Stopwatch.StartNew();
+        if (!DestinationWait.Confirm(cancel, 1300, verify, () => {
+            var next = bounds();
+            if (next != match) {
+                match = next;
+                stable.Restart();
+            }
+            return !match.IsEmpty && (!scroll || stable.ElapsedMilliseconds >= 100);
+        })) return "changed";
+        verifyOrder();
+        Require(!match.IsEmpty && bounds() == match);
         var box = System.Drawing.Rectangle.Ceiling(new System.Drawing.RectangleF(
             (float)match.X, (float)match.Y, (float)match.Width, (float)match.Height));
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
         Require(screen.Contains(box));
-        var mark = Ink.ForControl("pen", box, screen, "Text found");
+        var mark = Ink.ForControl("pen", box, screen, ordinal == 1 ? "Text found" : "Match " + ordinal);
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
         // Keep the underline only while the same range is in the same place.
         var frame = InkLayer.DrawingBounds(mark, screen, scale);
@@ -242,6 +287,7 @@ static partial class BrowserNav
             } while (clock.ElapsedMilliseconds < duration + 950 && !cancel.WaitOne(16));
         }
         verify();
+        verifyOrder();
         Require(bounds() == match);
         return scroll ? "opened" : "present";
     }

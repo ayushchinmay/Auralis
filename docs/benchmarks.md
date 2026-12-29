@@ -9337,3 +9337,17 @@ match on repeat. With `--installed` on 0.187.0, Chrome passed. Edge reported
 a changed target at the scroll step. A fresh isolated Edge run passed.
 The reason for the intermittent result remains unknown. The lab does not
 test physical mouse or keyboard takeover on a live desktop.
+
+## Numbered page matches on Windows
+
+Run `python -B -m benchmarks.browser_navigation_lab --occurrences` on the
+Windows development branch. In isolated offline Chrome and Edge, a fixture
+animates the first matching paragraph on scroll. Two matches share that
+paragraph and a third is farther down. Both browsers found the first two
+in view, rejected a fourth without showing a layer, scrolled down for the
+third and back for the second. The test observed a rightward shift of the
+click-through overlay window for the second match in the same paragraph.
+It checks window geometry, not individual underline pixels. The native
+input clock ran unchanged, with a simulated Python foreground and timestamp
+pair on the private desktop. This run does not establish the cause of the
+earlier intermittent Edge result.

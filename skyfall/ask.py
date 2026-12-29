@@ -482,7 +482,7 @@ class Workspace:
         self.discard()
         state = locate(self, text, boundary, stop)
         title, detail = {
-            "opened": ("Text found", "Scrolled to the first matching passage and underlined it."),
+            "opened": ("Text found", "Scrolled to the requested match and underlined it."),
             "present": ("Text found", "Underlined the matching passage in view."),
             "missing": ("No match in checked text", "Try fewer words. Forms and some page content are skipped."),
             "changed": ("Check the page", "The match moved or could not be verified after scrolling."),

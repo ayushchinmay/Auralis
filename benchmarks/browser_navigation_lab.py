@@ -65,6 +65,43 @@ def text_trial(desk, name, pid, hwnd, window, app):
                 check(result.outcome == status, f"{app} {status} got {result.outcome}")
                 check(window() == [(hwnd, pid)], "unexpected page interaction")
                 states.append(result.outcome)
+            if os.environ.get("OCU_OCCURRENCES") == "1":
+                from benchmarks.browser_guide_lab import bounds
+                from concurrent.futures import ThreadPoolExecutor
+
+                @contextmanager
+                def observe_layer(*args, **kwargs):
+                    with launch(*args, **kwargs) as channel, ThreadPoolExecutor(max_workers=1) as pool:
+                        done = Event()
+
+                        def watch():
+                            while not done.wait(.025):
+                                for left, _, right, _ in bounds(desk, channel[0].pid):
+                                    centers.append((left + right) // 2)
+
+                        observer = pool.submit(watch)
+                        try:
+                            yield channel
+                        finally:
+                            done.set()
+                            observer.result()
+
+                first = None
+                for ordinal, expected in (("first", "present"), ("second", "present"), ("fourth", "missing"),
+                                          ("third", "opened"), ("second", "opened")):
+                    lab.isolated(desk, name)
+                    command = f'Find the {ordinal} occurrence of "marzipan example" on this page in {app}'
+                    centers = []
+                    with patch.object(page_text, "helper_process", observe_layer):
+                        result = work.locate_text(command, boundary=boundary, stop=ApprovalStop())
+                    check(result.outcome == expected, f"{app} {ordinal} expected {expected}, got {result.outcome}")
+                    check(window() == [(hwnd, pid)], "unexpected page interaction")
+                    check(bool(centers) == (expected != "missing"), "unexpected overlay visibility")
+                    if ordinal == "first":
+                        first = centers[-1]
+                    elif ordinal == "second":
+                        check(centers[-1] > first + 40, "underline did not advance within paragraph")
+                    states.append(result.outcome)
             check(not session.router and "biscuit" not in str(run.events).lower() and
                   "marzipan" not in str(run.events).lower(), "unexpected inference or text retained")
     run.finish(False)
@@ -397,7 +434,9 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.187.0") if "--installed" in sys.argv else None
-        if "--text" in sys.argv:
+        if "--text" in sys.argv or "--occurrences" in sys.argv:
+            if "--occurrences" in sys.argv:
+                os.environ["OCU_OCCURRENCES"] = "1"
             os.environ["OCU_TEXT_TRIAL"] = "1"
             for app in ("Chrome", "Edge"):
                 print(json.dumps(trial(app, package, paths=2)), flush=True)

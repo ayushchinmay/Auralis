@@ -3001,6 +3001,12 @@ It can scroll once and briefly underline a match. It skips editable fields.
 Use 3 to 64 English letters, spaces or hyphens inside the quotes. A page
 can observe scrolling. Do not include private information in commands.
 
+On the Windows development branch, try **Find the third "shipping details"
+on this page in Chrome**. You can specify first, second, third, fourth or
+fifth. The cursor counts accessible matches from the start of the document.
+It checks the match again after scrolling and stops if the passage changed.
+For a moving page, wait until the layout settles before trying again.
+
 To open the browser's own search box, ask **Open the find bar in Chrome**.
 The assistant leaves the box untouched.
 

@@ -148,6 +148,14 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                                          '<div contenteditable="true">Draft biscuit</div></div>'
                                          '<div style="height:1900px"></div>'
                                          '<p>One marzipan example in a paragraph</p>', 1)
+                if os.environ.get("OCU_OCCURRENCES") == "1":
+                    page_html = page_html.replace('<p>One marzipan example in a paragraph</p>',
+                        '<p id="moving">One marzipan example, another Marzipan Example.</p>'
+                        '<div style="height:1900px"></div><p>Third marzipan example.</p>'
+                        '<script>addEventListener("scroll",()=>{'
+                        'document.getElementById("moving").animate([{transform:"translateX(0)"},'
+                        '{transform:"translateX(70px)"}],{duration:320,fill:"forwards"})'
+                        '},{once:true})</script>')
             else:
                 page_html = PAGE
             if paths == 3:

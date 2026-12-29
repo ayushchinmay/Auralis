@@ -12,8 +12,10 @@ from .tab_titles import BROWSERS
 from .windows import compiled_helper, helper_process
 
 
+_ORDINALS = ("first", "second", "third", "fourth", "fifth")
 _COMMAND = re.compile(
-    r'(?:please )?(?:find|locate|highlight) (?:the phrase )?"([a-z][a-z -]{1,62}[a-z])" '
+    r'(?:please )?(?:find|locate|highlight) (?:(?:the )?(first|second|third|fourth|fifth) (?:occurrence of )?|the phrase )?'
+    r'"([a-z][a-z -]{1,62}[a-z])" '
     r'on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _PRIVATE = re.compile(r"\b(?:passwords?|passcodes?|credentials?|secrets?|tokens?|pin|login|api key|private key)\b", re.I)
 
@@ -22,15 +24,16 @@ def request(text, image=None):
     if type(text) is not str or len(text) > 150 or not text.isprintable():
         return None
     match = _COMMAND.fullmatch(text.strip().replace(chr(8220), '"').replace(chr(8221), '"'))
-    if not match or _PRIVATE.search(match[1]):
+    if not match or _PRIVATE.search(match[2]):
         return None
-    app = BROWSERS.get((match[2] or "").lower())
+    app = BROWSERS.get((match[3] or "").lower())
     if image is not None:
         picked = {"chrome.exe": "chrome", "msedge.exe": "msedge"}.get(str(image).lower())
         if not picked or (app and app != picked):
             return None
         app = picked
-    return (app, match[1]) if app else None
+    ordinal = _ORDINALS.index((match[1] or "first").lower()) + 1
+    return (app, match[2], ordinal) if app else None
 
 
 def locate(work, text, boundary, stop):
@@ -44,7 +47,7 @@ def locate(work, text, boundary, stop):
     task = request(text, (work.check.image_name() or "") if picked else None)
     if not task or work.session.config["safety"]["max_batch"] < 1:
         raise ProbeError("tabs_window")
-    app, phrase = task
+    app, phrase, ordinal = task
     run = work.session.run
     with ExitStack() as stack:
         path = stack.enter_context(launch.executable(app, named_window.Desktop()))
@@ -64,7 +67,7 @@ def locate(work, text, boundary, stop):
         guard.check()
         with helper_process(program, str(pid), str(handle), app, "pagetext", guard.signal.key, run=run) as channel:
             child, receive = channel
-            child.stdin.write(b64encode(phrase.encode("ascii")) + b"\n")
+            child.stdin.write(f"{ordinal} ".encode("ascii") + b64encode(phrase.encode("ascii")) + b"\n")
             child.stdin.flush()
             state = receive(cancelled=stop)
             scrolling = state == "ready"

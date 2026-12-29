@@ -704,6 +704,11 @@ or enable automatic navigation. The cursor scrolls once if needed and
 briefly underlines the first accessible match. Moving the mouse or pressing
 Esc interrupts the search. A scroll that already happened stays in place.
 
+On the Windows development branch, try **Find the second occurrence of
+"shipping details" on this page in Edge**. You can request the first
+through fifth match. The assistant counts non-overlapping matches in
+accessible reading order, including repeats in the same paragraph.
+
 Use double quotes around 3 to 64 English letters, spaces or hyphens.
 The search runs locally through Windows accessibility, without typing the
 phrase into the page or sending it to a model. It skips editable fields
