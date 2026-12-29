@@ -24,7 +24,7 @@ COMMANDS = {
 LABELS = {"start": "Play opening", "solve": "Solve opening", "continue": "Continue opening",
           "finish": "Finish opening", "undo": "Undo opening"}
 NEW_GAME = "Open & solve"
-READY = re.compile(r"ready ([0-9a-f]{64}) ([0-9]|10)( symbols)?")
+READY = re.compile(r"ready ([0-9a-f]{64}) ([0-9]|10)( symbols)?( extend)?")
 
 
 def request(text):
@@ -78,7 +78,7 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
     """A reply certifies the previous edit and supplies the next visible rule.
     Only fixed, program-generated game pieces can travel toward the browser.
     """
-    from .rule_solver import candidate, complete, planned
+    from .rule_solver import candidate, complete, extended, planned
     fresh = task in ("start", "solve")
     prior = work.rule_receipt if not fresh else None
     if task not in LABELS or (not fresh and (type(prior) is not Receipt or not prior.valid(work))):
@@ -122,6 +122,8 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
             if identity and bool(match[3]) != (finishing and not pending):
                 raise Refused()
             identity, rule = match[1], int(match[2])
+            if match[4] and (launched or finishing or match[3] or rule != 9 or answer != candidate(8)):
+                raise Refused()
             if pending:
                 if rule < last or (part and part != len(answer)-1):
                     raise Refused()
@@ -155,6 +157,8 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
                 return "limit"
             if task in ("solve", "finish"):
                 proposal = planned(datetime.now(timezone.utc)) if match[3] else candidate(9)
+            elif match[4]:
+                proposal = extended(datetime.now(timezone.utc))
             else:
                 proposal = candidate(rule)
             if proposal == answer or not (complete(proposal) or

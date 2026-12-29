@@ -8997,6 +8997,18 @@ After approval the offline board matched the solution, and undo restored
 the clues. The cropped mixed-font case still highlighted four inferred
 digits. These fixtures do not measure accuracy on arbitrary websites.
 
+## Step-by-step puzzle openings on Windows
+
+Run `python -B -m benchmarks.editor_navigation_lab rules/chrome-staged rules/msedge rules/chrome-password rules/msedge-multiple`
+on a Windows lab branch. A private Chrome fixture reveals the first
+three rule labels at 0, 450 and 950 ms. Chrome and Edge both reached the
+human handoff after a one-move limit and continuation, and in uninterrupted
+play. The fixture checked for a two-letter element, leap year, atomic total
+of 200, one moon and an egg. It did not verify the astronomical phase.
+The password field and multiple-editor fixtures recorded zero mutations.
+The lab helper accepts only the pinned offline page. The production helper
+refused that page. The public game was not run.
+
 ## Chrome content defaults on Windows
 
 Run `python -B -m benchmarks.browser_settings_lab --content` on a Windows

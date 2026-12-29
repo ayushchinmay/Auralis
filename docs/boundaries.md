@@ -421,10 +421,13 @@ instructions, clipboard, global input injection, submission, OCR, model
 prompt or arbitrary user text participate. The initial entry must be empty,
 allowing an empty paragraph break.
 
-The native helper accepts only exact incremental opening prefixes, the
-complete ASCII opening or a separate fixed compact entry with a phase
-index from 0 through 7. No partial compact entry is a valid command.
-It expands that index to a moon and an egg before the last Roman numeral.
+The native helper accepts only exact incremental opening prefixes and
+fixed complete entries. The compact opening and the final incremental move
+can carry a phase index from 0 through 7. No partial compact entry is a
+valid command. The helper expands the index to a moon and an egg before
+the last Roman numeral. The incremental variant requires the existing
+tab's verified Rule 8 prefix, a visible Rule 9 and a single writable edit
+box. Undo checks the exact symbols from the original turn.
 The estimate uses UTC and a short lunar longitude approximation. It does
 not rely on an external service. The opening plans for later rules without
 reading any human response. A visible Rule 11 through 35 label blocks

@@ -133,6 +133,27 @@ class RulePlayTests(TestCase):
             self.assertEqual(self.commands, [f"resume {IDENTITY} {old.answer}", "clear"])
             self.assertIsNone(self.work.rule_receipt)
 
+    def test_incremental_symbols_require_an_exact_verified_prefix_at_rule_nine(self):
+        ready = f"ready {IDENTITY} 9 extend"
+        prefix = candidate(8)
+        with patch.object(play, "datetime") as clock:
+            clock.now.return_value = datetime(2026, 2, 1, 22, 9, tzinfo=timezone.utc)
+            self.assertEqual(self.interact([0, 3, 4, 5, 6, 7, 8, ready, 10]), "handoff")
+            final = prefix + "~4VII"
+            self.assertEqual(self.commands[-3:], ["set " + prefix, "set " + final, "stop"])
+            self.assertEqual(self.interact([10, "cleared"], "undo"), "undone")
+            self.assertEqual(self.commands, [f"resume {IDENTITY} {final}", "clear"])
+            self.work.rule_receipt = play.Receipt(25, 154, IDENTITY, prefix, 9)
+            self.assertEqual(self.interact([ready, 10], "continue"), "handoff")
+            self.assertEqual(self.commands, [f"resume {IDENTITY} {prefix}", "set " + final, "stop"])
+            clock.now.assert_called_with(timezone.utc)
+        for reply in (ready, f"ready {IDENTITY} 8 extend", f"ready {IDENTITY} 9 symbols extend"):
+            self.work.rule_receipt = play.Receipt(25, 154, IDENTITY, candidate(7), 8)
+            self.assertEqual(self.interact([reply], "continue"), "changed")
+            self.assertEqual(len(self.commands), 1)
+        self.assertEqual(self.interact([0, ready]), "uncertain")
+        self.assertIsNone(self.work.rule_receipt)
+
     def test_bounded_progress_rechecks_and_preserves_prefix(self):
         self.session.config["safety"]["max_batch"] = 1
         self.assertEqual(self.interact([0, 3]), "limit")

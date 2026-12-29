@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import re
 from unittest import TestCase
 
-from skyfall.rule_solver import Constraints, atomic_total, candidate, compact, complete, moon_phase, planned, satisfies, solve
+from skyfall.rule_solver import Constraints, atomic_total, candidate, compact, complete, extended, moon_phase, planned, satisfies, solve
 
 
 class RuleSolverTests(TestCase):
@@ -45,6 +45,11 @@ class RuleSolverTests(TestCase):
             self.assertEqual(moon_phase(utc.astimezone(timezone(timedelta(hours=-6)))), phase)
             self.assertEqual(planned(utc), f"{compact()}~{phase}")
             self.assertTrue(complete(planned(utc)))
+            token = extended(utc)
+            self.assertTrue(complete(token))
+            self.assertEqual(token.replace(f"~{phase}", ""), candidate(9))
+            self.assertFalse(complete(token[:-1]))
+            self.assertFalse(complete(compact() + f"~{phase}VII"))
         with self.assertRaises(ValueError):
             planned(datetime(2026, 1, 18))
         for suffix in ("~", "~8", "~00", "~1\n", "~４", "~1~2", "\U0001f311", "any"):

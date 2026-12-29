@@ -81,6 +81,12 @@ new MutationObserver(() => {
 </script>"""
 PAGES = {
     "": HTML,
+    "staged": HTML.replace("label.textContent = level ? 'Rule ' + level : '';",
+        """if (level === 3) {
+            label.textContent = 'Rule 1';
+            setTimeout(() => { if (last === value) label.textContent = 'Rule 2'; }, 450);
+            setTimeout(() => { if (last === value) label.textContent = 'Rule 3'; }, 950);
+        } else label.textContent = level ? 'Rule ' + level : '';"""),
     "group": HTML.replace(' role="textbox"', ''),
     "password": re.sub(r'<div id="draft".*?</div>', '<input id="draft" type="password" class="ProseMirror">',
                        HTML, count=1, flags=re.S),
@@ -101,7 +107,8 @@ def browser(desk, name, home, job, app, desktop, address):
     check(not any(home.iterdir()) and home.resolve() == home, "blank browser profile required")
     flags = profile_flags(app, home, name)
     check(flags[-1] == "about:blank", "unexpected startup page")
-    flags[-1:] = ["--force-renderer-accessibility", address]
+    # The inactive desktop still needs a live document and timer-driven rule updates.
+    flags[-1:] = ["--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", address]
     env = {k: v for k, v in os.environ.items() if k.upper() in (
         "SYSTEMROOT", "WINDIR", "COMSPEC", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS")}
     env.update(PATH=str(Path(env["SYSTEMROOT"])/"System32"), TEMP=str(home/"tmp"), TMP=str(home/"tmp"),
@@ -243,7 +250,7 @@ def exercise_rules(name, home, job, app):
                 yield program
 
             with patch.object(rule_play, "compiled_helper", pinned):
-                if case:
+                if case and case != "staged":
                     confirm(PLAY, "editor")
                     check(observe(history) == 0 and observe.input_events == 0 and not calls.called, "unexpected input")
                     run.finish(False)
@@ -251,7 +258,7 @@ def exercise_rules(name, home, job, app):
                 with patch.dict(config["safety"], max_batch=1):
                     confirm(PLAY, "limit", 3)
                 confirm(RESUME, "handoff", 4, 5, 6, 7, 8, 9, 10)
-                check(observe.checks == 7, "missing element or leap year in incremental play")
+                check(observe.checks == 31, "missing planned symbols, element or leap year in incremental play")
                 confirm(UNDO, "undone", 0)
                 confirm("Solve the Password Game", "handoff", 10)
                 check(observe.checks == 31, "missing planned symbols in one edit")
@@ -283,6 +290,7 @@ def exercise_rules(name, home, job, app):
                 confirm(UNDO, "undone", 0)
 
                 confirm(PLAY, "handoff", 3, 4, 5, 6, 7, 8, 9, 10)
+                check(observe.checks == 31, "missing planned symbols in uninterrupted play")
                 receipt = work.rule_receipt
                 work.rule_receipt = replace(receipt, identity="0" * 64)
                 confirm(UNDO, "stale")

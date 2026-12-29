@@ -1905,7 +1905,11 @@ different capitalizations of a sponsor name so its letters can also supply
 element symbols. It counts the elements in the Roman numerals too and
 balances the total to 200.
 **Solve opening** and **Open & solve** also include an egg and an estimated
-moon phase in supported editors. These prepare for [later game rules](https://dotesports.com/word-games/news/every-password-game-rule-full-list).
+moon phase in supported editors. In the Windows development build,
+**Play opening** and **Continue opening** include them in the final move
+when Rule 9 appears with the expected entry. If the first move reveals
+Rules 1 and 2 in stages, the cursor waits up to about two seconds for
+Rule 3 without typing the same text again. These prepare for [later game rules](https://dotesports.com/word-games/news/every-password-game-rule-full-list).
 They do not advance past the human check. The game may choose a different
 moon near a phase boundary. Adding text later can change the sums.
 

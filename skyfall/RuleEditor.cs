@@ -16,12 +16,14 @@ static partial class BrowserNav
     const string Opening = "play1A!1968mayVpepsiArZnVII";
     const string CompactOpening = "1996V!maypePSiKVII";
 
+    static readonly string RuleNinePrefix = Opening.Substring(0,Opening.Length-3);
+
     // The input language is finite, even for a picked tab. A tilde and
     // one digit encode the moon and egg as two Unicode scalar values.
     // Insert both before the final factor so the handoff remains last.
     static string GameEntry(string token, bool full, bool symbols)
     {
-        Require(Regex.IsMatch(token,@"\A[A-Za-z0-9!]{1,64}(?:~[0-7])?\z"));
+        Require(Regex.IsMatch(token,@"\A[A-Za-z0-9!]{1,64}(?:~[0-7](?:VII)?)?\z"));
         var parts = token.Split('~');
         string core = parts[0];
         if (parts.Length == 1) {
@@ -30,7 +32,9 @@ static partial class BrowserNav
             if (full) Require(Digest(core) == OpeningDigest);
             return core;
         }
-        Require(symbols && core == CompactOpening);
+        Require(symbols && ((core == CompactOpening && parts[1].Length == 1) ||
+                (!full && core == RuleNinePrefix && parts[1].Length == 4)));
+        if (core == RuleNinePrefix) core = Opening;
         string moon = Char.ConvertFromUtf32(0x1f311 + parts[1][0] - '0');
         return core.Insert(core.Length-3,moon + Char.ConvertFromUtf32(0x1f95a));
     }
@@ -328,7 +332,10 @@ static partial class BrowserNav
                 high = after.number;
                 since = now;
             } else if (now - since >= 200) {
-                bool advanced = opening ? high == 10 : high > before.number;
+                // The first prefix already meets the length and digit rules.
+                // A staggered reveal of badges 1 and 2 is not a new move.
+                bool advanced = opening ? high == 10 :
+                    high > before.number && (next.Length != 5 || high >= 3);
                 if (next == "" || advanced || now - start >= 2000) return after;
             }
             Require(now - start < 3000);
@@ -348,7 +355,7 @@ static partial class BrowserNav
             bool finishing = line.StartsWith("finish ",StringComparison.Ordinal);
             if (finishing)
                 Require(Regex.IsMatch(line,@"\Afinish [a-f0-9]{64} [A-Za-z0-9!]{1,64} [0-9]\z"));
-            else Require(!resume || Regex.IsMatch(line,@"\Aresume [a-f0-9]{64} [A-Za-z0-9!]{1,64}(?:~[0-7])?\z"));
+            else Require(!resume || Regex.IsMatch(line,@"\Aresume [a-f0-9]{64} [A-Za-z0-9!]{1,64}(?:~[0-7](?:VII)?)?\z"));
             string expected = resume ? GameEntry(line.Split(' ')[2],false,true) : "";
             var view = FirstView();
             if (resume) {
@@ -364,7 +371,10 @@ static partial class BrowserNav
             int writes = 0;
             while (true) {
                 Check();
-                Console.WriteLine("ready " + view.identity + " " + view.number + (symbols && writes == 0 ? " symbols" : ""));
+                bool extend = !launched && !finishing && view.number == 9 && expected == RuleNinePrefix &&
+                              view.field.Current.ControlType == ControlType.Edit;
+                string capability = extend ? " extend" : symbols && writes == 0 ? " symbols" : "";
+                Console.WriteLine("ready " + view.identity + " " + view.number + capability);
                 Console.Out.Flush();
                 line = Console.ReadLine();
                 if (line == null || line == "stop") return 0;
@@ -379,7 +389,8 @@ static partial class BrowserNav
                 Require(view.number < 10 && line.StartsWith("set ",StringComparison.Ordinal));
                 string token = line.Substring(4);
                 Require(!finishing || token.Contains("~"));
-                string next = GameEntry(token,launched || finishing,symbols && writes == 1);
+                Require(token.StartsWith(RuleNinePrefix + "~",StringComparison.Ordinal) == extend);
+                string next = GameEntry(token,launched || finishing,extend || (symbols && writes == 1));
                 Require(next != expected);
                 view = WriteRule(view,expected,next,token == Opening || token.Contains("~"));
                 expected = next;

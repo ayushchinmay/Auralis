@@ -267,10 +267,16 @@ def planned(when: datetime) -> str:
     return f"{compact()}~{moon_phase(when)}"
 
 
+def extended(when: datetime) -> str:
+    """Keep the verified Rule 8 prefix. The writer adds the symbols and final factor."""
+    return f"{candidate(8)}~{moon_phase(when)}VII"
+
+
 def complete(token: str) -> bool:
     if type(token) is not str:
         return False
     if token == candidate(9):
         return True
     base, marker, phase = token.partition("~")
-    return bool(marker and re.fullmatch("[0-7]", phase) and base == compact())
+    return bool(marker and ((base == compact() and re.fullmatch("[0-7]", phase))
+                            or (base == candidate(8) and re.fullmatch("[0-7]VII", phase))))
