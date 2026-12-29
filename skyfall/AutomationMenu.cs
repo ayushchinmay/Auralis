@@ -272,8 +272,27 @@ static partial class TreeNav
         return "exhausted";
     }
 
-    // Generic menu navigation is expansion-only. Never ask an arbitrary
-    // item for a default action or fall through to preference invocation.
+    // Only fixed, structural WPF headings can use the same passive path
+    // as Preferences. Unknown labels always require explicit Expand.
+    static readonly HashSet<string> FastHeadings = new HashSet<string>(StringComparer.Ordinal) {
+        "file", "edit", "view", "format", "insert", "tools", "window", "layout",
+        "appearance", "display", "workspace", "panels", "toolbars", "themes",
+        "color themes", "color theme", "fonts", "font size", "text size", "zoom",
+        "audio", "audio devices", "input devices", "output devices", "playback"
+    };
+
+    static bool PopupHeading(ILegacyAccessible peer)
+    {
+        // STATE_SYSTEM flags from WinUser.h and OleAcc.h. Never dispatch
+        // through a disabled, checked, open, hidden or protected peer.
+        const uint disabled = 0x1, marked = 0x10, mixed = 0x20, expanded = 0x200, collapsed = 0x400;
+        const uint invisible = 0x8000, offscreen = 0x10000, password = 0x20000000, hasPopup = 0x40000000;
+        const uint blocked = disabled | marked | mixed | expanded | invisible | offscreen | password;
+        uint state = peer.CurrentState();
+        Require(peer.CurrentRole() == 0x0c && (state & blocked) == 0, "changed");
+        return (state & (hasPopup | collapsed)) != 0;
+    }
+
     sealed class BranchNode
     {
         public string key;
@@ -369,12 +388,22 @@ static partial class TreeNav
         Require(state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.Expanded, "not_branch");
         Require(PointAt(new Target(node.box, null, false, false), caption));
         PermitMenu(permit);
+        ILegacyAccessible heading = null;
+        if (state == ExpandCollapseState.Collapsed && FastHeadings.Contains(path[opened.Count])) {
+            var peer = MenuAction(node.item);
+            if (PopupHeading(peer)) heading = peer;
+        }
         var fresh = ReadBranch(path, opened);
         Require(node.Same(fresh) && fresh.expand.Current.ExpandCollapseState == state, "changed");
         if (state == ExpandCollapseState.Collapsed) {
-            Check();
-            pending = true;
-            fresh.expand.Expand();
+            if (heading != null) {
+                Require(PopupHeading(heading), "changed");
+                DispatchMenu(heading);
+            } else {
+                Check();
+                pending = true;
+                fresh.expand.Expand();
+            }
         }
         long deadline = age.ElapsedMilliseconds + 1100;
         IntPtr popup = IntPtr.Zero;

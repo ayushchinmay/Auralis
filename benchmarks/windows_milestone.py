@@ -22,6 +22,10 @@ def main():
         # Each trial closes its helper processes and session before the next
         # model request. Do not run AI fixtures concurrently on a 6 GB GPU.
         for app, task in (("setup", "cursor"),
+                          ("tree", "menu-uia-path-option-spoken"),
+                          ("tree", "menu-uia-path-option-becomes-command"),
+                          ("tree", "menu-uia-path-option-becomes-toggle"),
+                          ("tree", "sidebar-lettering-spoken"),
                           ("launch", "sequence-routines"),
                           ("launch", "sequence-file-ai"),
                           ("tree", "sidebar-routing-control-pair"),

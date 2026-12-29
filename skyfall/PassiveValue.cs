@@ -53,6 +53,9 @@ static partial class BrowserNav
         void DoDefaultAction();
         void _VtblGap1_5();
         uint CurrentRole();
+#if TREE_NAV
+        uint CurrentState();
+#endif
 #else
         void _VtblGap1_1();
         void DoDefaultAction();

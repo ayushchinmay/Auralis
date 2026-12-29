@@ -230,13 +230,22 @@ static class SettingsTabsFixture
                         };
                         dismissPath.Start();
                     }
-                    if (mode.EndsWith("-stale")) {
+                    if (mode.EndsWith("-stale") || mode.EndsWith("-becomes-command") ||
+                        mode.EndsWith("-becomes-toggle")) {
                         var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
                         rename.Tick += delegate {
                             var folder = AppDomain.CurrentDomain.BaseDirectory;
                             if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
                             rename.Stop();
-                            appearance.Header = "Something else";
+                            // Keep the same MenuItem and caption. Only the role
+                            // changes after the third expansion is proposed.
+                            if (mode.EndsWith("-stale")) appearance.Header = "Something else";
+                            else {
+                                themes.Click += delegate { ++actions; report(); };
+                                if (mode.EndsWith("-becomes-command")) themes.Items.Clear();
+                                else themes.IsCheckable = true;
+                                themes.UpdateLayout();
+                            }
                             menu.UpdateLayout();
                             System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"renamed.flag"),"");
                         };

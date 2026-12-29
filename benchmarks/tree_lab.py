@@ -123,6 +123,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-spoken", "sidebar-lettering-spoken",
                    "menu-uia-path-option-cold-spoken", "sidebar-lettering-cold-spoken",
                    "menu-uia-path-option-toggle", "menu-uia-path-option-stop", "menu-uia-path-option-stale",
+                   "menu-uia-path-option-becomes-command", "menu-uia-path-option-becomes-toggle",
                    "menu-uia-path-option-back", "menu-uia-path-option-replace", "menu-uia-path-option-disabled",
                    "menu-uia-deeper", "menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
                    "menu-uia-stale", "menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate",
@@ -1088,10 +1089,11 @@ def exercise_tree(name, home, job, task):
                     phrase = "Open the Wave Palette menu"
                 if task.endswith("-budget"):
                     panel.work.session.config["safety"]["max_batch"] = 2
-            if task.endswith("-toggle"):
+            role_change = task.endswith(("-becomes-command", "-becomes-toggle"))
+            if task.endswith("-toggle") and not role_change:
                 phrase = "Open menu View > Grid Lines"
             if option:
-                phrase = "Open the menu containing " + ("Grid Lines" if task.endswith("-toggle") else "Dark Mode")
+                phrase = "Open the menu containing " + ("Grid Lines" if task.endswith("-toggle") and not role_change else "Dark Mode")
             if task.endswith("-leaf"):
                 phrase = "Find the Full Screen menu" if search else phrase + " > Night Sky"
             draft = None
@@ -1121,7 +1123,7 @@ def exercise_tree(name, home, job, task):
                 prepared = idle.slot[1][0]
                 check(prepared.poll() is None and not lab.layers(desk, prepared.pid), "preview drew a pointer")
             check(not panel.busy and not focus and state() == (1,0,0,0,0,0,0), "preview opened a menu")
-            if task.endswith(("-stop", "-stale", "-replace")):
+            if role_change or task.endswith(("-stop", "-stale", "-replace")):
                 stop = ApprovalStop()
                 def interrupt(index, total, label):
                     if task.endswith("-replace"):
@@ -1148,7 +1150,8 @@ def exercise_tree(name, home, job, task):
                 except ProbeError as error:
                     check(task.endswith("-stop") and str(error) == "tabs_cancelled", str(error))
                     outcome = "cancelled"
-                check(outcome == ("cancelled" if task.endswith("-stop") else "changed"), "stale dispatch " + outcome)
+                allowed = ("changed", "not_branch") if role_change else ("cancelled" if task.endswith("-stop") else "changed",)
+                check(outcome in allowed, "stale dispatch " + outcome)
                 results.append(outcome)
                 mask = 7 if task.endswith("-replace") else 3
                 if task.endswith("-replace"):
