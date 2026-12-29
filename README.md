@@ -180,7 +180,9 @@ requests, review the local AI suggestion in Ask. You can reuse verified
 views in the same window with AI turned off. On the Windows development
 branch, you can repeat the app name too. Try **In VS Code, show me files
 with pending edits**, then repeat it with **then open Output** and choose
-**Reuse views**. [Try a follow-up](docs/setup.md).
+**Reuse views**. With automatic navigation enabled, a verified repeat
+can run on Enter or voice in the same window for two minutes. [Try a
+spoken follow-up](docs/setup.md#describe-the-next-view-in-the-same-app).
 
 After opening Search in VS Code, say
 **Now open Extensions**. After checking Chrome tab CPU usage, ask

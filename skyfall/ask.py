@@ -725,7 +725,8 @@ class Workspace:
             self.plan_memory.remember(steps, self.app_replay)
         return result
 
-    def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False, repeat=False):
+    def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False, repeat=False,
+                       replay_context=None):
         """Grant only this request. Never connect the discovered app to other tools."""
         from . import launch
         from .interruption import DispatchGuard
@@ -734,6 +735,12 @@ class Workspace:
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 boundary is None or stop is None):
             raise ProbeError("tabs_window")
+        if replay_context is not None:
+            from .navigation import automatic_views
+            if (self.tool_context is not replay_context or stop.is_set()
+                    or not automatic_views(replay_context, text, self.session.config["safety"]["max_batch"])):
+                raise ProbeError("named_changed")
+            ai, allow_start, repeat = False, False, True
         routes = ()
         goals = repeated_goals(self.tool_context, text, ai=ai)
         prior = self.tool_context if continuing(text) or goals else None
@@ -792,6 +799,8 @@ class Workspace:
                 if launched or pid != prior.pid or not recent_tool(prior):
                     raise ProbeError("named_changed")
                 if handle != prior.handle:
+                    if replay_context is not None:
+                        raise ProbeError("named_changed")
                     # select() can return the original editor's validated Preferences
                     # dialog after a first request opened it. Check ownership again.
                     from . import named_window

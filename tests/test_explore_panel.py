@@ -138,6 +138,40 @@ class ExplorePanelTests(TestCase):
         p.app_choices.winfo_manager.return_value = ""
         p.auto_toggle.winfo_manager.return_value = ""
 
+    def test_verified_voice_repeat_is_opt_in_and_carries_no_launch_or_model_grant(self):
+        from skyfall.navigation import ToolContext, next_goals
+        p = self.p
+        p.work.pid, p.target_image = None, ""
+        p.pid_text.set("")
+        text = "Now show me the files changed with Git then open Output"
+        ctx = ToolContext("code", 11, 12)
+        verified = ctx.after_success(11, 12, next_goals(ctx, text, ai=True),
+                                     (("code", "scm"), ("code", "output")))
+        p.work.tool_context = verified
+        p.text.set(text)
+        p.ai.set(True)
+        p.allow_start.set(True)
+        p.preview_request = Mock()
+        self.assertEqual(p.navigation_action(), "Reuse views")
+        self.assertFalse(p.automatic_action())
+        p.open_destination(automatic=True)
+        p.work.navigate_named.assert_not_called()
+        p.auto_open.set(True)
+        p.session.config["safety"]["max_batch"] = 1
+        self.assertFalse(p.automatic_action())
+        p.session.config["safety"]["max_batch"] = 8
+        self.assertTrue(p.automatic_action())
+        p.open_destination(preview=True)
+        p.voice_draft(voice.Draft(text, "draft", 800, 25, True, True), origin=(17, 33))
+        p.voice_draft(voice.Draft(text, "draft", 800, 25, True), origin=(16, 33))
+        p.work.navigate_named.assert_not_called()
+        p.work.navigate_named.return_value = SimpleNamespace(title="Output", detail="Verified", outcome="opened")
+        p.voice_draft(voice.Draft(text, "draft", 800, 25, True), origin=(17, 33))
+        p.work.navigate_named.assert_called_once_with(text, boundary=(17, 33), stop=p.stop, ai=False,
+                                                      allow_start=False, replay_context=verified)
+        p.text.set("Now show me the files changed with Git then show me unresolved compiler warnings")
+        self.assertFalse(p.automatic_action())
+
     def test_forget_hints_removes_named_view_choices(self):
         from skyfall.navigation import ToolContext, next_goals
         p = self.p

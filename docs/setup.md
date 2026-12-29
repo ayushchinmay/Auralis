@@ -1537,8 +1537,16 @@ running them.
 After the example above, you can switch local AI off. Type **Now open
 Search** and open that view. Then type or say **Now show me the files changed
 with Git then open Output**. Preview shows Source Control followed by
-Output. Choose **Reuse views** to open both. Enter and voice alone
-cannot run a remembered description.
+Output. Choose **Reuse views** to open both.
+
+On the Windows development branch, enable automatic navigation in Ask
+to use Enter or voice for a verified repeat. Try saying **Now show me
+the files changed with Git then open Output**. The assistant checks
+the previous window and step limit again. It can combine a remembered
+description with a supported command like **open Output**. It cannot
+start an app or call the model during replay. A new description that
+needs inference still requires review. Leave automatic navigation off
+to keep the button confirmation.
 
 In Windows 0.171.0, the first request can also name the
 app directly. With local AI enabled, try **In VS Code, show me files with

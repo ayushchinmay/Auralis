@@ -18,7 +18,8 @@ from skyfall.config import load_config
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
 
-SPEECH = {"stats": "open board statistics", "palette": "open command palette",
+SPEECH = {"named-reuse": "now show me the files changed with git then open output",
+          "stats": "open board statistics", "palette": "open command palette",
           "player-voice": "where are preferences in v l c",
           "equalizer-voice": "open equalizer in v l c",
           "video-voice": "open video effects in v l c",
@@ -342,9 +343,15 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                                                    discover=task == "discover")
                 elif task == "named-reuse":
                     from skyfall import goal_views
+                    with compiled_helper(run, "SpeechBridge") as engine:
+                        speech_only(engine)
+                        spoken_repeat = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                                    Event(), ask=True, browser="named")
+                        check(spoken_repeat.text == "Now show me the files changed with Git then open Output",
+                              "voice repeat mismatch")
                     panel.checkbox.invoke()
                     wait()
-                    panel.text.set("In VS Code, show me files with pending edits then show me unresolved compiler warnings")
+                    panel.text.set("In VS Code, show me the files changed with Git then show me unresolved compiler warnings")
                     check(panel.navigation_action() == "Open with AI", "initial request")
                     with foreground(desk, name, hwnd, root.winfo_id()):
                         panel.open_button.invoke()
@@ -353,25 +360,28 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     panel.checkbox.invoke()
                     wait()
                     check(not panel.ai.get(), "AI still enabled")
-                    panel.text.set("Now show me files with pending edits then open Output")
+                    panel.text.set(spoken_repeat.text)
                     check(panel.navigation_action() == "Reuse views", "missing initial choices")
                     with (patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")),
                           foreground(desk, name, hwnd, root.winfo_id())):
                         panel.preview()
                         wait()
                         check(not panel.automatic_action(), "unexpected automatic grant")
-                        panel.open_button.invoke()
+                        panel.auto_toggle.invoke()
+                        check(panel.automatic_action(), "speech repeat not armed")
+                        panel.voice_draft(spoken_repeat, origin=(100, root.winfo_id()))
                         result(["scm", "output"])
                         panel.text.set("In VS Code, show me unresolved compiler warnings then open Search")
                         check(panel.navigation_action() == "Reuse views", "explicit name lost the verified choice")
                         panel.preview()
                         wait()
-                        check(not panel.automatic_action(), "explicit repeat granted automatic action")
-                        panel.open_button.invoke()
+                        check(panel.automatic_action(), "explicit repeat lost opt-in")
+                        panel.open_destination(automatic=True)
                         result(["problems", "find"])
                     panel.checkbox.invoke()
                     wait()
-                    panel.text.set("In VS Code, show me files with pending edits then show me the shortcut keys for commands")
+                    panel.text.set("In VS Code, show me the files changed with Git then show me the shortcut keys for commands")
+                    check(not panel.automatic_action(), "unseen goal ran without review")
                     with (patch.object(goal_views, "_choose", wraps=goal_views._choose) as choose,
                           foreground(desk, name, hwnd, root.winfo_id())):
                         panel.open_button.invoke()
@@ -379,7 +389,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                         check(choose.call_count == 1 and [p.phrase for p in choose.call_args.args[1]]
                               == ["the shortcut keys for commands"], "repeated inference")
                     check(not panel.work.pid and not panel.work.writable and not panel.work.check, "leaked target")
-                    panel.text.set("In VS Code, show me files with pending edits")
+                    panel.text.set("In VS Code, show me the files changed with Git")
                     wait()
                     check(panel.navigation_action() == "Reuse views", "repeat not offered")
                     with (patch("skyfall.navigation.monotonic", return_value=panel.work.tool_context.created+121),
@@ -389,7 +399,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                         wait()
                         check(panel.summary.cget("text") == "Follow-up expired", "stale repeat button")
                     options = dict(verified=rows, model=model, reused_with_ai_off=True, new_questions=1,
-                                   expired_repeat_blocked=True)
+                                   expired_repeat_blocked=True, hands_free_voice=True)
                 elif named:
                     from skyfall.voice import named_commands
                     panel.text.set("Open settings")

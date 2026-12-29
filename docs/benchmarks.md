@@ -521,6 +521,18 @@ loads used Qwen 3.5 4B with a 2,048-token context and at least
 verifies selection order and clean shutdown. A single forced failure
 cannot establish the frequency of natural failures or a typical time saving.
 
+## Hands-free repeat on the Windows development branch
+
+In the updated `code/named-reuse` lab, Qwen 3.5 4B chose Source Control
+and Problems in a disposable VS Code profile. With AI switched off and
+model calls set to fail, the Windows recognizer decoded a synthetic Zira
+request for the files changed with Git followed by Output. Enabling
+automatic navigation ran both steps. A second request naming VS Code
+reused Problems and opened Search. The next request needed one new
+inference for Keyboard Shortcuts and waited for review. An expired
+button stopped before dispatch. The lab used real UI Automation with
+simulated foreground and input state on a private desktop.
+
 ## Verified follow-ups in a named VS Code window
 
 In `python -B -m benchmarks.editor_navigation_lab code/named-reuse`, the

@@ -382,6 +382,39 @@ class NamedWindowTests(TestCase):
             start.assert_not_called()
             self.session.model_call.assert_not_called()
 
+    def test_automatic_repeat_is_bound_to_the_approved_context(self):
+        from dataclasses import replace
+        from skyfall.navigation import ToolContext, next_goals
+        text = "Now show me the toolbar themes"
+        ctx = ToolContext("chrome", 99, 501)
+        saved = ctx.after_success(99, 501, next_goals(ctx, text, ai=True), (("chrome", "appearance"),))
+        def replay(request=text):
+            return self.work.navigate_named(request, boundary=(77, 900), stop=self.signal, ai=True,
+                                            allow_start=True, replay_context=saved)
+        with (self.windows(), patch("skyfall.launch.start") as start,
+              patch("skyfall.navigation.navigate_many", return_value=["present"]) as native):
+            self.work.tool_context = replace(saved)
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                replay()
+            self.work.tool_context = saved
+            for bad in ("Open Chrome", text+" then show me how to reduce battery usage",
+                        "Show me the toolbar themes in Edge", "Now open Settings"):
+                with self.assertRaisesRegex(ProbeError, "named_changed"):
+                    replay(bad)
+            self.session.config["safety"]["max_batch"] = 1
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                replay()
+            self.session.config["safety"]["max_batch"] = 8
+            self.assertEqual(replay().outcome, "present")
+            self.work.tool_context = saved
+            self.desktop.roots.return_value = [(99, 502, 12)]
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                replay()
+            self.assertIsNone(self.work.tool_context)
+            native.assert_called_once()
+            start.assert_not_called()
+            self.session.model_call.assert_not_called()
+
     def test_reuse_checks_window_again_and_expires_on_failure(self):
         from skyfall.navigation import ToolContext, next_goals
         text = "Now show me the toolbar themes"

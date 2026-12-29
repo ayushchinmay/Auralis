@@ -340,6 +340,17 @@ def reuse_goals(goals, saved, *, ai):
     return tuple(result)
 
 
+def automatic_views(context, text, limit):
+    """Reprice a fully resolved same-window request without consulting a model."""
+    from .goal_views import valid_routes
+    goals = next_goals(context, text, ai=False)
+    if (not goals or not any(p.phrase for p in goals)
+            or any(not p.exact or p.permission_read or p.exact == "audtiming" for p in goals)):
+        return False
+    routes = tuple((p.app, p.exact) for p in goals)
+    return valid_routes(goals, routes) and cost(routes) <= limit
+
+
 def next_tool(context, text):
     """Only resolve complete, fixed navigation requests in the last verified app."""
     if (not continuing(text) or not text.isprintable() or len(text) > 240

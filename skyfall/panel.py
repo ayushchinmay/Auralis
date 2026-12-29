@@ -1090,6 +1090,10 @@ class Panel(RoutinePanel):
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action == "Reuse views":
+            from .navigation import automatic_views
+            return (self.auto_open.get() is True and self.work.pid is None
+                    and automatic_views(self.work.tool_context, self.text.get(), self.session.config["safety"]["max_batch"]))
         if action == "Open with AI" and _follow_tool(self, self.text.get()):
             return False
         if action == "Run tools" and any(s.when and s.purposes for s in self.app_steps()):
@@ -1825,7 +1829,15 @@ class Panel(RoutinePanel):
             return
         if action == "Open" and (preview or (automatic and not self.automatic_action())):
             return self.preview_request()
-        if action in ("Open with AI", "Reuse views") and _follow_tool(self, self.text.get()) and (preview or automatic):
+        replay_context = None
+        if action == "Reuse views":
+            if preview or (automatic and not self.automatic_action()):
+                return self.preview_request()
+            if automatic:
+                replay_context = self.work.tool_context
+                if replay_context is None:
+                    return self.preview_request()
+        if action == "Open with AI" and _follow_tool(self, self.text.get()) and (preview or automatic):
             return self.preview_request()
         if action == "Run routine":
             if preview or automatic:
@@ -1888,7 +1900,8 @@ class Panel(RoutinePanel):
         if origin is None:
             self.stop.clear()
         follow = _follow_tool(self, text)
-        if expected is not None and not follow:
+        if ((expected is not None and not follow) or (replay_context is not None and
+                (not follow or replay_context is not self.work.tool_context or not self.automatic_action()))):
             return self.message("Follow-up expired", "Review the request again. No app was opened.")
         if not follow:
             self.work.tool_context = None
@@ -2024,6 +2037,10 @@ class Panel(RoutinePanel):
         named = self.named_app()
         navigate = self.work.navigate_named if named else self.work.navigate
         options = {"allow_start": not follow and (self.allow_start.get() or action == "Open app")} if named else {}
+        if replay_context is not None:
+            if not named or named != replay_context.app:
+                return self.message("Follow-up expired", "Review the request again. No app was opened.")
+            options["replay_context"] = replay_context
         if named and follow and not continuing(text):
             options["repeat"] = True
 
@@ -2040,7 +2057,7 @@ class Panel(RoutinePanel):
                                   else "What about notifications?")
                 if action == "Open with AI" and self.work.tool_context and self.work.tool_context.choices:
                     detail += ('\nFor two minutes, repeat a description with "Now show me" in this window. '
-                               'Choose Reuse views to skip the model.')
+                               'Verified repeats skip the model.')
                 else:
                     detail += f'\nFor two minutes, try "{suggestion}" in the same {CATALOG[named].title} window.'
                 self.detail.configure(height=0)
@@ -2987,7 +3004,8 @@ class Panel(RoutinePanel):
                     path = " then ".join(" or ".join(LABELS[key] for key, _ in goal.choices)
                                          for goal in goals)
                     if all(p.exact for p in goals):
-                        path = path + ". Choose Reuse views to open without a model call"
+                        path += (". Enter or voice can reuse these views without a model call"
+                                 if self.automatic_action() else ". Choose Reuse views to open without a model call")
                     else:
                         path = "Possible views include " + path + ". Choose Open with AI to continue"
                 self.detail.configure(height=0)
