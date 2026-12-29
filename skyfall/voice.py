@@ -316,6 +316,21 @@ def desktop_tab_commands():
     return {text.lower(): text for text in requests}
 
 
+def passage_commands(browser):
+    """Public examples only. No page content or live titles in the grammar."""
+    examples = {
+        "shipping details": "orders", "delivery time": "shipping",
+        "system requirements": "downloads", "installation": "documentation",
+        "getting started": "documentation", "keyboard shortcuts": "help",
+        "release notes": "downloads", "known issues": "release notes",
+        "action items": "meeting notes", "agenda": "meeting notes",
+    }
+    for suffix in ((" in Chrome", " in Edge") if browser == "named" else ("",)):
+        for phrase, title in examples.items():
+            for scope in ("on this page", f"in the {title} tab"):
+                yield f"find {phrase} {scope}{suffix.lower()}", f'Find "{phrase}" {scope}{suffix}'
+
+
 def title_commands(browser):
     """Only public names go into speech recognition. Never feed it a live tab list."""
     sites = ("YouTube", "Gmail", "Google Drive", "Google Docs", "Google Sheets", "Google Slides",
@@ -495,6 +510,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     for device in (*names, *(" and ".join(pair) for pair in permutations(names, 2))):
                         devices = f"Check {device} permissions" + (" in Chrome" if browser == "named" else "")
                         phrases[devices.lower()] = devices
+                if not continuing:
+                    phrases.update(passage_commands(browser))
                 phrases.update(title_commands(browser))
                 for suffix in ((" in Chrome", " in Edge") if browser == "named" else ("",)):
                     for position in ("next", "previous", "second"):
@@ -640,7 +657,7 @@ def decode(reply, phrases, minimum):
     return tuple(phrases.values())[int(match[1])] if int(match[2]) >= minimum else None
 
 
-def decode_natural(reply, phrases, minimum, ask, confirm=None):
+def decode_natural(reply, phrases, minimum, ask, confirm=None, *, browser="named"):
     """Only a confident, exact entry in the current grammar can use automatic actions."""
     from .advice import REVIEW, SENSITIVE
     if reply == b"abstain":
@@ -664,6 +681,10 @@ def decode_natural(reply, phrases, minimum, ask, confirm=None):
             or SENSITIVE.search(text) or any(re.search(pattern, text) for _, pattern in REVIEW)
             or re.search(r"\b(?:approve|confirm|apply|run|execute|install|uninstall|type|paste|enter)\b", text)):
         return None, False
+    if text.startswith("find ") and re.search(r"\b(?:on this page|in the .+ tab)\b", text):
+        from .page_text import spoken_request
+        command = spoken_request(text, None if browser == "named" else browser)
+        return command, command is not None
     return re.sub(r"\bi\b", "I", text.capitalize()), True
 
 
@@ -818,7 +839,7 @@ def transcribe(program, source, finder, settings, stop, *, ask=False, browser=No
             if detector.state == "end":
                 if natural:
                     text, review = decode_natural(reply[0], phrases, settings["min_confidence"], ask and not finder,
-                                                  confirm if replay is not None else None)
+                                                  confirm if replay is not None else None, browser=browser)
                 else:
                     text = decode(reply[0], phrases, settings["min_confidence"])
             outcome = ("draft" if text else "abstain") if detector.state == "end" else detector.state

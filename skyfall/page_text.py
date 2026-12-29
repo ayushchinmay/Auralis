@@ -63,6 +63,32 @@ def tab_request(text, image=None):
         return search, switch[1]
 
 
+def spoken_request(text, image=None):
+    """Quote a lowercase ASR transcript for review. Never infer a live target."""
+    # Vosk can hear the final "in Chrome" as "and Chrome". Only this
+    # review-only path may repair it, after a complete page or tab scope.
+    text = re.sub(r"\b(page|tab) and (chrome|edge)$", r"\1 in \2", text)
+    match = re.fullmatch(
+        r'find (?:the (first|second|third|fourth|fifth) occurrence of )?'
+        r'([a-z ]+?) (on this page|in the [a-z ]+? tab)( in (?:google chrome|chrome|microsoft edge|edge))?',
+        text)
+    if not match:
+        return None
+    ordinal, words, scope, suffix = match.groups()
+    if (words.count(" after ") > 1 or re.search(
+            r"\b(?:then|also|instead|except|not|never|tab|tabs|occurrence|before|open|close|switch|click|"
+            r"chrome|edge|and|or)\b|\bon this page\b", words)):
+        return None
+    phrase, _, anchor = words.partition(" after ")
+    if any("after" in part.split() for part in (phrase, anchor)):
+        return None
+    prefix = f"the {ordinal} occurrence of " if ordinal else ""
+    context = f' after "{anchor}"' if anchor else ""
+    command = f'Find {prefix}"{phrase}"{context} {scope}{suffix or ""}'
+    parse = request if scope == "on this page" else tab_request
+    return command if parse(command, image) else None
+
+
 def locate(work, text, boundary, stop):
     if os.name != "nt" or stop is None or not boundary or stop.is_set():
         raise ProbeError("tabs_cancelled")

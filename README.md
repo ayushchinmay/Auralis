@@ -707,6 +707,11 @@ verifies the native Find bar. Your browser may show a previous search
 or selected text. The assistant leaves the search field untouched.
 Use this as a standalone request.
 
+On the Windows development branch, try saying **Find action items in the
+meeting notes tab in Chrome** or **Find shipping details on this page in
+Edge**. The optional offline English speech pack can draft other passage
+searches for review.
+
 In Windows 0.190.0, type **Find "shipping details" in the
 Orders tab in Chrome**. Choose **Find in tab** to switch to an existing tab
 and jump to the passage. If two titles match, specify **the second Orders

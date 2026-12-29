@@ -16,6 +16,40 @@ QUERY = 'Find "shipping details" on this page'
 
 
 class PageText(TestCase):
+    def test_spoken_search_uses_existing_scope_and_review_rules(self):
+        from skyfall.voice import decode_natural, passage_commands, vocabulary
+        for browser in ("named", "chrome.exe", "msedge.exe"):
+            grammar = vocabulary(False, ask=True, browser=browser)
+            image = None if browser == "named" else browser
+            for words, command in passage_commands(browser):
+                self.assertEqual(grammar[words], command)
+                self.assertTrue(page_text.tab_request(command, image) or page_text.request(command, image))
+                for score, review in ((97, False), (78, True)):
+                    self.assertEqual(decode_natural(f"match {score} {words}".encode(), grammar, 70, True,
+                                                    browser=browser), (command, review))
+            self.assertFalse(set(dict(passage_commands(browser))) & set(vocabulary(True, ask=True, browser=browser)))
+        self.assertFalse(set(dict(passage_commands("named"))) & set(vocabulary(False, ask=True, browser="puzzle")))
+
+    def test_free_speech_passages_are_only_drafts(self):
+        from skyfall.voice import decode_natural
+        def hear(words, browser="named"):
+            return decode_natural(b"match 99 find " + words.encode(), {}, 70, True, browser=browser)
+        self.assertEqual(hear("the second occurrence of lodging costs after travel budget in the notes tab in edge"),
+                         ('Find the second occurrence of "lodging costs" after "travel budget" in the notes tab in edge', True))
+        self.assertEqual(hear("delivery time on this page", "chrome.exe"),
+                         ('Find "delivery time" on this page', True))
+        self.assertEqual(hear("delivery time on this page in edge", "chrome.exe"), (None, False))
+        self.assertEqual(hear("delivery time after shipping details on this page and chrome"),
+                         ('Find "delivery time" after "shipping details" on this page in chrome', True))
+        self.assertEqual(hear("delivery time on this page and edge", "chrome.exe"), (None, False))
+        self.assertEqual(hear("action items in the meeting notes tab and chrome"),
+                         ('Find "action items" in the meeting notes tab in chrome', True))
+        self.assertEqual(hear("lodging costs in the notes tab and open chrome"), (None, False))
+        for words in ("private key", "password", "after budget", "shipping after", "one after two after three",
+                      "shipping then open downloads", "costs or close", "notes in the old tab"):
+            self.assertEqual(hear(words + " in the project tab in chrome"), (None, False))
+        self.assertEqual(hear("lodging costs in the notes tab"), (None, False))
+
     def test_scope(self):
         self.assertEqual(page_text.request(QUERY + " in Edge"), ("msedge", "shipping details", 1, None))
         self.assertEqual(page_text.request(QUERY, "chrome.exe"), ("chrome", "shipping details", 1, None))

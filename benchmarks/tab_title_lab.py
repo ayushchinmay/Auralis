@@ -15,11 +15,11 @@ DECOY = """<div role=tablist aria-label="Tabs"><div role=tab>Decoy tab</div>
 
 
 def pages(home):
-    for index, title in enumerate(("Project Atlas - GitHub", "Project Alpine", "Workshop Notes", "Studio 2026")):
+    for index, title in enumerate(("Project Atlas - GitHub", "Project Alpine", "Workshop Notes - Meeting Notes", "Studio 2026")):
         path = home/("page%d.html" % index)
         with path.open("x", encoding="utf-8") as f:
-            passage = ('<div style="height:1900px"></div><p>Travel budget and lodging costs</p>'
-                       if title == "Workshop Notes" else "")
+            passage = ('<div style="height:1900px"></div><p>Travel budget and lodging costs</p><p>Action items</p>'
+                       if title.startswith("Workshop Notes") else "")
             f.write(PAGE.replace("OCU test ready", title).replace("<script>", DECOY+passage+"<script>"))
         yield path.as_uri()
 
@@ -123,6 +123,14 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 picked_voice = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
                                           ask=True, browser="msedge.exe" if app == "Edge" else "chrome.exe")
                 check(picked_voice.text == "Switch to GitHub tab", "picked voice grammar")
+                from skyfall import voice
+                passage = None
+                if hasattr(voice, "passage_commands"):
+                    audio = synthesize(sample, "find action items in the meeting notes tab in "+app.lower(), "Zira")
+                    passage = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
+                                         ask=True, browser="named")
+                    check(passage.text == 'Find "action items" in the meeting notes tab in '+app,
+                          "passage voice mismatch")
             panel.voice_draft(draft)
             check(not panel.busy and not panel.auto_open.get(), "voice triggered without permission")
             panel.preview()
@@ -139,6 +147,13 @@ def exercise(desk, name, pid, hwnd, app, compact):
             with foreground(desk, name, hwnd, root.winfo_id()):
                 panel.open_button.invoke()
                 expect("Tab restored", "OCU test ready")
+            if passage:
+                with foreground(desk, name, hwnd, root.winfo_id()):
+                    panel.voice_draft(passage)
+                    expect("Text found", "Workshop Notes")
+                    panel.undo.invoke()
+                    panel.open_button.invoke()
+                    expect("Tab restored", "OCU test ready")
             panel.attach(pid, hwnd)
             wait()
             check(not panel.auto_open.get() and panel.work.title_receipt is None, "picked state")

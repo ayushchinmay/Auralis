@@ -3059,6 +3059,19 @@ both matches explicitly. An ambiguous title stops before selection. A
 missing passage leaves the selected tab open. **Review undo** restores the
 prior tab if the strip still matches. It does not undo scrolling.
 
+On the Windows development branch, open Ask and try saying **Find action
+items in the meeting notes tab in Chrome** or **Find shipping details on
+this page in Edge**. With a browser picked, leave off the browser name.
+The built-in speech grammar uses fixed examples and never loads your
+open tab names. Automatic navigation requires the existing opt-in.
+
+With the optional offline English speech pack, other phrases can appear
+as editable drafts. Try **Find delivery time after shipping details on
+this page in Chrome**. Check the quoted words, tab and browser before
+running the draft. If the recognizer hears "and Chrome" or "and Edge"
+at the end of a page or tab request, the correction always needs review.
+Low-confidence speech may be declined.
+
 To open the browser's own search box, ask **Open the find bar in Chrome**.
 The assistant leaves the box untouched.
 
