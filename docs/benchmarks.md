@@ -1,5 +1,59 @@
 # Open Computer Use measurements
 
+## Windows 0.218.0 preview
+
+**Starting partway through a browser menu.** A private desktop fixture
+interrupted Find as the main menu opened. The first request stayed
+cancelled. A new request finished from the still-open menu. The previous
+0.217.0 installer stopped at the open window in the Chrome control run.
+
+For submenus, the fixture opened More tools or Bookmarks and lists, then
+asked for a different branch. The browser kept the same popup windows
+and rows. A fresh, matching request reached the requested destination.
+The Chrome bookmarks included two lookalikes named after real commands.
+The independent observer verified the internal Bookmarks address.
+
+| Starting point and requested tool | Chrome | Edge |
+| --- | ---: | ---: |
+| Main menu → Find | 367 ms | 408 ms |
+| More tools → Task Manager | 455 ms | 432 ms |
+| Bookmarks and lists → Bookmarks manager | 453 ms | Outside this test |
+
+Each cell is a single installed run including helper startup and
+verification. It starts with a new navigation request, after interruption
+and menu setup. It excludes speech and independent observation. The real
+browsers used disposable offline profiles and simulated input boundaries.
+
+In a separate source trace on an inactive desktop, the initial Chrome
+toolbar expansion still took 2,010–2,019 ms across three requests in
+one window. Submenu expansion took 3 ms in both nested requests. The
+open-menu path avoids repeating the first call when the required menu
+is already visible. Active-desktop timing remains unverified.
+
+**Recognized speech and recovery.** The [Windows build](SHA256SUMS-0.218.0.txt)
+recognized 11 distinct synthetic Zira commands across Chrome and VS Code
+using local Windows speech recognition. Separate manual approvals changed
+the four browser and three editor preferences. Each was restored and
+verified. A stale editor identity prevented the write. No microphone,
+personal profile or model was used. An earlier source trial lost final
+confirmation during a Home button restore. The controller stopped after
+the first toggle. The cause is unresolved. New tests cover a missing or
+invalid final readback without issuing a second toggle.
+
+A separate installed run started Chrome and reached Task Manager from
+a closed menu. Upgrade tests from 0.213.0 and 0.217.0 preserved a recovery
+copy, the test note, saved routine and preferences through restart and
+uninstall in temporary Windows profiles.
+
+```powershell
+python -B -m benchmarks.browser_navigation_lab --resume-menu --installed
+python -B -m benchmarks.editor_navigation_lab --installed launch/chrome
+python -B -m benchmarks.chrome_appearance_lab --follow --installed
+python -B -m benchmarks.editor_navigation_lab --installed code/options-follow
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.windows_upgrade_lab --from-version 0.213.0
+```
+
 ## Windows 0.217.0 preview
 
 The [pointer close-up](cursor-detail.gif) and [menu example](cursor-live.gif)

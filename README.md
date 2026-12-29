@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.213.0/Open-Computer-Use-0.213.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.218.0/Open-Computer-Use-0.218.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.213.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.218.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,14 @@ work without a language model.
 
 ## Features
 
-**Windows 0.217.0 development preview** · The assistant pointer has
+**Windows 0.218.0 preview** · If you stop a browser action with the menu
+still open, you can [ask again from that menu](docs/setup.md#continue-from-an-open-browser-menu).
+Chrome and Edge can continue from **More tools** to Task Manager.
+An unrelated submenu stays untouched. You can also ask **Is my minimap
+enabled?** in a picked VS Code window and follow up with **Switch it off**.
+Review the setting before applying the change.
+
+**Cursor and overlays** · The assistant pointer has
 a rounded white edge, a faint steady mint backlight and two small sparkles.
 Try **Settings → Cursor & overlays → Preview glide**. The sample stays inside
 Settings. [Watch a menu at normal speed](docs/cursor-live.gif) or
@@ -31,11 +38,9 @@ Settings. [Watch a menu at normal speed](docs/cursor-live.gif) or
 
 ![Close-up of the Windows pointer moving between three sample drawing tools](docs/cursor-detail.gif)
 
-In a picked VS Code window, ask **Is the minimap on?** and follow up
-with **Turn it off**. Choose **Apply change** to confirm. The assistant
-rechecks the menu and verifies the change. [Try all seven Chrome and
+Choose **Apply change** to confirm a preference change. The assistant
+rechecks the control and verifies the change. [Try all seven Chrome and
 VS Code settings](docs/setup.md#ask-about-a-display-setting).
-The public download above still installs 0.213.0.
 
 <details>
 <summary>Earlier previews and more examples</summary>
@@ -473,12 +478,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.213.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.218.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.213.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.218.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
