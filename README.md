@@ -90,6 +90,7 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
+This development preview uses the Windows renderer on a sample menu.
 The rounded black pointer has a thin white edge. A soft mint glow
 brightens during movement, fades on arrival and
 breathes during longer waits. Try **Tour → Preview example → Start sample** to practice
@@ -185,11 +186,11 @@ The assistant leaves the physical mouse where you put it.
 
 This synthetic preview shows the Windows development build at one quarter
 speed with pauses at each destination. Watch how **More tools** appears
-beside the menu while the pointer is still moving. The caption points
-at the row and switches sides if it would run off the screen. The tip stays fixed as the
+beside the menu while the pointer is still moving. The caption aligns
+with the row and switches sides if it would run off the screen. The tip stays fixed as the
 pointer presses down and releases. Live commands can finish before you see every label.
 
-The pointer turns away from the screen edge as it glides.
+The pointer turns only when its body would cross the screen edge.
 If a submenu opens early, the [mid-flight turn](docs/menu-redirect.gif)
 continues from the current position, angle and brightness. Instant mode
 keeps a steady halo without motion. Menu commands never wait for the animation.

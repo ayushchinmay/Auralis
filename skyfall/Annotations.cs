@@ -900,6 +900,9 @@ internal sealed class Annotations : ApplicationContext
             if (glide.Facing(corner, 0) != 180 || glide.Facing(corner, .5) != 90 ||
                 glide.Facing(corner, 1) != 0 || glide.Glow(0) != 0 || glide.Glow(.4) != 1 ||
                 Math.Abs(glide.Glow(1)) > .001) return false;
+            // The glow may clip at a toolbar edge without spinning the pointer.
+            if (glide.RestAngle(new PointF(area.Right - 24, 100)) != 0 ||
+                glide.RestAngle(new PointF(area.Right - 8, 100)) != 90) return false;
             glide.Bounds = InkLayer.DrawingBounds(last, area, 1);
             if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 160) return false;
             if (glide.WaitPhase(399, 1) >= 0 || glide.WaitPhase(900, 0) >= 0 ||
@@ -932,7 +935,7 @@ internal sealed class Annotations : ApplicationContext
                 foreach (double phase in new[] { 0.0, .5, 1.0 }) {
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
-                    var shoulder = probe.GetPixel(52, 41);
+                    var shoulder = probe.GetPixel(51, 41);
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
                 }
@@ -1001,7 +1004,7 @@ internal sealed class Annotations : ApplicationContext
             refresh.Bounds = InkLayer.DrawingBounds(refresh.Mark, area, 1);
             if (follow.Refresh(glide) || !follow.Refresh(refresh) || follow.Mark.Caption != "Updated" ||
                 follow.Bounds != refresh.Bounds || follow.Size(0, 1) != glide.Size(1, .32) ||
-                Math.Abs(follow.Size(0, 1) - .875f) > .001 || follow.Size(.3, 1) <= follow.Size(0, 1) ||
+                Math.Abs(follow.Size(0, 1) - .905f) > .001 || follow.Size(.3, 1) <= follow.Size(0, 1) ||
                 follow.Size(.6, 1) <= 1 || follow.Size(1, 1) != 1) return false;
             var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
             redirected.ContinueFrom(follow, glide.End, .2);
@@ -1091,7 +1094,7 @@ internal sealed class Annotations : ApplicationContext
                     var label = Ink.CaptionBounds(mark.Path[0], crop, row, 150 * zoom, 36 * zoom, zoom, mark.CaptionSide);
                     if (label.IsEmpty || !((RectangleF)crop).Contains(label) ||
                         (side < 0 ? label.Right >= row.Left : label.Left <= row.Right)) return 39;
-                    // A clipped preferred side must still produce an aligned, mirrored lip.
+                    // Keep a clear gap on either side of the menu, including during the fade.
                     var fallback = Ink.CaptionBounds(mark.Path[0], crop, row, 150 * zoom, 36 * zoom, zoom, -side);
                     if (fallback != label) return 39;
                     using (var sample = new Bitmap(crop.Width, crop.Height))
@@ -1102,8 +1105,9 @@ internal sealed class Annotations : ApplicationContext
                             Ink.Pill(g, mark.Caption, mark.Path[0], crop, mark.Color, zoom, row, reveal, side: -side);
                             int edge = (side < 0 ? row.Left : row.Right) - crop.Left;
                             int mid = (int)(label.Top + label.Height / 2) - crop.Top;
-                            int lip = edge + side * 9 * zoom;
-                            if (sample.GetPixel(lip, mid).A < 100 || sample.GetPixel(lip, mid + 8 * zoom).A > 80 ||
+                            int inside = edge + side * 18 * zoom;
+                            if (sample.GetPixel(inside, mid).A < 100 ||
+                                sample.GetPixel(edge + side * 9 * zoom, mid).A > 80 ||
                                 sample.GetPixel(edge - side * zoom, mid).A != 0) return 39;
                         }
                     }
