@@ -223,11 +223,45 @@ if ($env:SCREEN_GRID -eq '1') {
                 check(highlighted == [20, 27, 39, 76], f"missing inferred clue highlights {highlighted}")
             if not attempt:
                 review.cells[0].insert(0, "?")
+                if hasattr(review, "solve_here"):
+                    review.actions[0].invoke()
+                    check(not review.pending and not review.steps, "unclear grid solved")
                 review.submit(browser)
                 check(review.window.winfo_exists() and not children, "invalid clue accepted")
                 review.close()
                 wait()
                 check(not children, "cancel launched")
+    # Older installed releases only offer browser solving.
+    if hasattr(review, "solve_here") or os.environ.get("OCU_LOCAL_GRID_LAB") == "1":
+        review.actions[0].invoke()
+        deadline = time.monotonic() + 8
+        while review.pending:
+            check(time.monotonic() < deadline, "local solution timeout")
+            wait()
+            time.sleep(.01)
+        def visible():
+            return "".join(cell.get() or "0" for cell in review.cells)
+        check(visible() == SOLUTION.translate(SHUFFLE) and review.position == SECOND.count("0"), "local solution")
+        check(not children and not requested and not panel.session.router, "external action")
+        buttons = {w.cget("text"): w for w in review.replay.winfo_children()}
+        buttons["Previous"].invoke()
+        check(visible().count("0") == 1 and "Row" in review.note.cget("text"), "previous step")
+        buttons["Next"].invoke()
+        check(visible() == SOLUTION.translate(SHUFFLE), "next step")
+        buttons["Start"].invoke()
+        check(visible() == SECOND, "initial clues")
+        buttons["Next"].invoke()
+        check(visible().count("0") == SECOND.count("0")-1 and "Step 1 of" in review.note.cget("text"), "first step")
+        buttons["Solution"].invoke()
+        check(visible() == SOLUTION.translate(SHUFFLE), "show final solution")
+        buttons["Edit clues"].invoke()
+        check(visible() == SECOND and not review.steps and not children, "edited clues lost")
+        if os.environ.get("OCU_LOCAL_GRID_LAB") == "1":
+            review.actions[0].invoke()
+            review.close()
+            wait()
+            check(review.cancelled.is_set() and review.timer is None and not children and not requested, "late solve")
+            return dict(scanned=True, solved=SECOND.count("0"), restored=True, replay=True, browser_launches=0)
     generated.append(SECOND)
     review.submit(browser)
     wait()

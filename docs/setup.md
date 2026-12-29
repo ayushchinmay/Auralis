@@ -2021,7 +2021,12 @@ Choose **Puzzle** for a draft, or type one of these requests.
    If the preview shows the wrong grid, cancel and crop the image first.
 3. Compare every clue against the preview. Type digits to correct mistakes,
    use Backspace or 0 for blanks and replace every question mark.
-4. Choose **Solve in Chrome** or **Solve in Edge**. The solver checks for
+4. On the development branch, choose **Solve here** for an in-app solution.
+   The solver fills blanks only after verifying a single solution. Use **Start**
+   and **Next** to review the reasoning from the first move. **Previous**
+   steps back and **Solution** jumps to the end. **Edit clues** returns to
+   your corrections. No browser, model or network connection is required.
+5. For a browser board, choose **Solve in Chrome** or **Solve in Edge**. The solver checks for
    exactly one solution before opening a new private offline board. To
    restore the clues, choose **Review undo** and confirm on the unchanged board.
 

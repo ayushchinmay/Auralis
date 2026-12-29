@@ -333,6 +333,29 @@ def move_plan(grid, answer):
     return moves
 
 
+def walkthrough(grid, check):
+    """Prove uniqueness before explaining any steps on the reviewed board."""
+    status, answers = _solutions(grid, check)
+    check()
+    if status != "unique":
+        return status, ()
+    answer, = answers
+    board = list(grid)
+    steps = []
+    for _ in range(grid.count("0")):
+        check()
+        move = _deduction(board)
+        i = move[0]
+        if board[i] != "0":
+            raise ValueError("Expected an empty Sudoku cell")
+        board[i] = answer[i]
+        steps.append((i, answer[i], _explain(move, answer)))
+    check()
+    if "".join(board) != answer:
+        raise ValueError("Unexpected Sudoku result")
+    return status, tuple(steps)
+
+
 def explain_step(receipt):
     return _explain(_deduction(receipt.before), receipt.after)
 

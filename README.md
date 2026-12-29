@@ -620,6 +620,12 @@ Choose **Open** once, or enable automatic editor navigation
 for this connection. The cursor checks the result and leaves the tool
 open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 
+**Solve from an image without a browser.** On the Windows development branch,
+choose **Ask → Convert → Sudoku from PNG**, review the clues, then select
+**Solve here**. The solver checks for a unique solution locally. Choose
+**Start** and **Next** to follow the reasoning, **Solution** to jump ahead,
+or **Edit clues** to return to your reviewed puzzle. The PNG stays unchanged.
+
 **Import a printed Sudoku.** In Ask
 with no window selected, choose **Convert > Sudoku from PNG**. Select a
 local PNG of one square 9 by 9 board with visible grid lines. The Windows

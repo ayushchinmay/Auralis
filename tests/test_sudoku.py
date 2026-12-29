@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 from skyfall.audit import public_row
 from skyfall.ollama import ProbeError
-from skyfall.sudoku import PRACTICE, Receipt, exchange, explain_step, generate, move_plan, practice_request, proposal, request, sheet, solve
+from skyfall.sudoku import PRACTICE, Receipt, exchange, explain_step, generate, move_plan, practice_request, proposal, request, sheet, solve, walkthrough
 from skyfall.voice import grammar_frame, vocabulary
 
 
@@ -18,6 +18,24 @@ KEY = "a"*64
 
 
 class SudokuTests(TestCase):
+    def test_walkthrough_only_fills_blanks_after_uniqueness(self):
+        status, steps = walkthrough(PRACTICE, lambda: None)
+        self.assertEqual(status, "unique")
+        grid = list(PRACTICE)
+        for i, digit, explanation in steps:
+            self.assertEqual(grid[i], "0")
+            self.assertIn(f"Row {i//9+1}, column {i%9+1}", explanation)
+            self.assertIn(digit, explanation)
+            grid[i] = digit
+        self.assertEqual("".join(grid), SOLUTION)
+        for grid, status in (("0"*81, "ambiguous"), ("1"*81, "invalid"), (SOLUTION, "complete")):
+            self.assertEqual(walkthrough(grid, lambda: None), (status, ()))
+
+    def test_stop_while_explaining(self):
+        check = Mock(side_effect=[None]*5 + [InterruptedError()])
+        with self.assertRaises(InterruptedError):
+            walkthrough(PRACTICE, check)
+
     def test_board_and_ambiguous_puzzles(self):
         self.assertEqual(solve(PRACTICE), ("unique", SOLUTION))
         self.assertEqual(solve(SOLUTION), ("complete", SOLUTION))

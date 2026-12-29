@@ -6,6 +6,7 @@ import os
 import re
 import struct
 import subprocess
+from threading import Event
 import tkinter as tk
 from tkinter import filedialog
 import zlib
@@ -179,16 +180,24 @@ def choose(panel):
 class Review:
     def __init__(self, panel, board):
         self.panel = panel
+        self.cancelled = Event()
+        self.timer = None
+        self.pending = None
+        self.steps = ()
+        self.position = 0
         window = self.window = tk.Toplevel(panel.root)
         window.title("Review Sudoku")
         window.transient(panel.root)
         window.configure(bg=theme.BASE, padx=18, pady=16)
         window.bind("<Escape>", lambda _: self.close())
+        window.bind("<Destroy>", self.destroyed)
         window.protocol("WM_DELETE_WINDOW", self.close)
-        tk.Label(window, text="Check every clue against the image", font=("Segoe UI", 14, "bold"),
-                 bg=theme.BASE, fg=theme.TEXT).grid(row=0, columnspan=2, sticky="w")
-        tk.Label(window, text="Correct any ? marks. Clear a cell with Backspace or 0.",
-                 bg=theme.BASE, fg=theme.MUTED).grid(row=1, columnspan=2, sticky="w", pady=(2, 12))
+        self.title = tk.Label(window, text="Check every clue against the image", font=("Segoe UI", 14, "bold"),
+                              bg=theme.BASE, fg=theme.TEXT)
+        self.title.grid(row=0, columnspan=2, sticky="w")
+        self.hint = tk.Label(window, text="Correct any ? marks. Clear a cell with Backspace or 0.",
+                             bg=theme.BASE, fg=theme.MUTED)
+        self.hint.grid(row=1, columnspan=2, sticky="w", pady=(2, 12))
         photo = tk.PhotoImage(master=window, data=board.png, format="png")
         left, top, right, bottom = board.bounds or (0, 0, photo.width(), photo.height())
         step = (max(right-left, bottom-top)+359)//360
@@ -212,26 +221,137 @@ class Review:
             cell.bind("<Key>", lambda e, n=i: self.key(n, e))
             cell.bind("<<Paste>>", lambda _: "break")
             self.cells.append(cell)
-        self.note = tk.Label(window, bg=theme.BASE, fg=theme.MUTED,
-                             text="Only the clues go to a new private, offline browser board.")
+        self.note = tk.Label(window, bg=theme.BASE, fg=theme.MUTED, wraplength=520, height=3,
+                             text="Solve here keeps the puzzle in this window. Browser options send the clues to an offline board.")
         if board.inferred:
             self.note.configure(text=f"Check the highlighted clues inferred from Sudoku rules ({len(board.inferred)}).",
                                 fg=theme.ACCENT)
         self.note.grid(row=3, columnspan=2, pady=12)
-        bar = tk.Frame(window, bg=theme.BASE)
+        self.review_note = self.note.cget("text")
+        bar = self.bar = tk.Frame(window, bg=theme.BASE)
         bar.grid(row=4, columnspan=2, sticky="ew")
         tk.Button(bar, text="Cancel", command=self.close, relief="flat", bg=theme.SURFACE,
                   fg=theme.TEXT, padx=12).pack(side="left")
-        for name in ("Edge", "Chrome"):
-            tk.Button(bar, text="Solve in "+name, command=lambda b=name: self.submit(b),
-                      bg=theme.PRIMARY, fg=theme.ON_PRIMARY, relief="flat", padx=12).pack(side="right", padx=4)
+        self.actions = []
+        for name, command in (("Solve here", self.solve_here), ("Solve in Edge", lambda: self.submit("Edge")),
+                              ("Solve in Chrome", lambda: self.submit("Chrome"))):
+            button = tk.Button(bar, text=name, command=command, relief="flat", padx=12,
+                               bg=theme.PRIMARY if not self.actions else theme.SURFACE,
+                               fg=theme.ON_PRIMARY if not self.actions else theme.TEXT)
+            self.actions.append(button)
+            button.pack(side="right", padx=4)
+        self.replay = tk.Frame(window, bg=theme.BASE)
+        for text, command in (("Edit clues", self.restore), ("Start", lambda: self.show(0)),
+                              ("Previous", lambda: self.show(self.position-1)),
+                              ("Next", lambda: self.show(self.position+1)), ("Solution", lambda: self.show(len(self.steps)))):
+            tk.Button(self.replay, text=text, command=command, bg=theme.SURFACE, fg=theme.TEXT,
+                      relief="flat", padx=12).pack(side="left", padx=4)
+        self.replay.grid(row=4, columnspan=2, sticky="ew")
+        self.replay.grid_remove()
         window.update_idletasks()
         theme.titlebar(window)
         window.grab_set()
         first = board.inferred[0] if board.inferred else 0
         self.cells[board.grid.index("?") if "?" in board.grid else first].focus_set()
 
+    def solve_here(self):
+        from .sudoku import walkthrough
+        if self.pending or self.steps or not ready(self.panel) or self.panel.stop.is_set():
+            return
+        grid = "".join(cell.get() or "0" for cell in self.cells)
+        if not re.fullmatch("[0-9]{81}", grid):
+            return self.note.configure(text="Correct all unclear digits first.", fg=theme.ERROR)
+        stop, cancelled = self.panel.stop, self.cancelled
+
+        def check():
+            if stop.is_set() or cancelled.is_set():
+                raise InterruptedError
+
+        self.note.configure(text="Checking for a unique solution… Esc to stop.", fg=theme.ACCENT)
+        for cell in self.cells:
+            cell.configure(state="readonly", readonlybackground=cell.cget("bg"))
+        for button in self.actions:
+            button.configure(state="disabled")
+        self.pending = self.panel.executor.submit(walkthrough, grid, check)
+        self.timer = self.window.after(16, self.poll)
+
+    def destroyed(self, event):
+        if event.widget == self.window:
+            self.cancelled.set()
+            if self.timer is not None:
+                self.window.after_cancel(self.timer)
+                self.timer = None
+
+    def poll(self):
+        self.timer = None
+        if self.cancelled.is_set():
+            return
+        if not self.pending.done():
+            self.timer = self.window.after(16, self.poll)
+            return
+        future, self.pending = self.pending, None
+        try:
+            status, steps = future.result()
+        except (InterruptedError, ValueError):
+            status, steps = "stopped", ()
+        if self.panel.stop.is_set() or not ready(self.panel):
+            return self.close()
+        for button in self.actions:
+            button.configure(state="normal")
+        if not steps:
+            for cell in self.cells:
+                cell.configure(state="normal")
+            message = {"ambiguous": "Multiple solutions. Check for missing clues.",
+                       "complete": "This board is already solved.",
+                       "invalid": "No solution. Check the clues against the image.",
+                       "limit": "Search limit reached. Check the clues and try again."}
+            self.note.configure(text=message.get(status, "Stopped. No clues changed."),
+                                fg=theme.ACCENT if status == "complete" else theme.ERROR)
+            return
+        self.steps = steps
+        self.title.configure(text="Solved locally")
+        self.hint.configure(text="Mint digits fill the blanks. Use Previous and Next to review the reasoning.")
+        self.bar.grid_remove()
+        self.replay.grid()
+        self.show(len(steps))
+        self.cells[steps[-1][0]].focus_set()
+
+    def show(self, position):
+        previous = self.position
+        self.position = max(0, min(len(self.steps), position))
+        # Only update the range that changed and the two focus highlights.
+        for n in range(max(0, min(previous, self.position)-1), max(previous, self.position)):
+            i, digit, _ = self.steps[n]
+            cell = self.cells[i]
+            cell.configure(state="normal")
+            cell.delete(0, "end")
+            if n < self.position:
+                cell.insert(0, digit)
+            cell.configure(state="readonly", fg=theme.ACCENT,
+                           readonlybackground=theme.SELECTED if n == self.position-1 else theme.FIELD)
+        if self.position:
+            reason = self.steps[self.position-1][2]
+            self.note.configure(text=f"Step {self.position} of {len(self.steps)}   {reason}", fg=theme.TEXT)
+        else:
+            self.note.configure(text="Starting clues. Choose Next to see the first move.", fg=theme.TEXT)
+
+    def restore(self):
+        self.show(0)
+        self.steps = ()
+        for cell in self.cells:
+            cell.configure(state="normal")
+        self.replay.grid_remove()
+        self.bar.grid()
+        self.title.configure(text="Check every clue against the image")
+        self.hint.configure(text="Correct any ? marks. Clear a cell with Backspace or 0.")
+        self.note.configure(text=self.review_note, fg=theme.MUTED)
+
     def key(self, i, event):
+        if self.steps and event.keysym in ("Left", "Right"):
+            self.show(self.position + (1 if event.keysym == "Right" else -1))
+            return "break"
+        if self.pending or self.steps:
+            return
         if event.keysym in ("Tab", "Escape"):
             return
         step = {"Up": -9, "Down": 9, "Left": -1, "Right": 1}.get(event.keysym)
@@ -248,9 +368,11 @@ class Review:
 
     def close(self):
         self.window.destroy()
-        self.panel.message("Review closed", "No puzzle opened.")
+        self.panel.message("Review closed", "No browser opened. The original image is unchanged.")
 
     def submit(self, browser):
+        if self.pending or self.steps:
+            return
         panel = self.panel
         grid = "".join(cell.get() or "0" for cell in self.cells)
         if not re.fullmatch("[0-9]{81}", grid):
