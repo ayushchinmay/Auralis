@@ -33,6 +33,10 @@
    run `python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-unknown-voice tree/menu-uia-path-option-unknown-back tree/menu-uia-path-option-unknown-renamed tree/menu-uia-path-find-unknown-budget`.
    The fixture checks its own open menus and counts decoy actions. The
    speech trial uses synthetic Zira audio. No microphone or model is needed.
+   For the Win32 application preferences path, run
+   `python -B -m benchmarks.editor_navigation_lab tree/menu-native-natural tree/menu-native-stale tree/menu-native-collision tree/menu-native-private tree/menu-native-wrong`.
+   These trials use a disposable native menu, an owned dialog and a
+   synthetic command handler that records unexpected invocations.
 5. Publish the digest through a trusted channel with the exact file
    tested. Compiler timestamps can change the digest of a rebuild.
    Do not replace an existing binary of the same version or assume

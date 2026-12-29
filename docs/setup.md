@@ -605,6 +605,21 @@ the unique enabled command directly. Inspection and invocation use two moves
 at either depth. Leave at least one more move for the destination page.
 If the path changes before dispatch, the assistant stops.
 
+On the Windows development branch, **Open app preferences** can also
+find a settings command under unfamiliar headings in a standard Win32
+menu. For example, **Studio → Workbench → Layout → Tuning → Application
+Preferences** opens the app’s dialog. Say **Now find audio devices** to
+continue there, or ask **Open preferences and find the buffer size** in
+one step.
+
+For these paths the command must explicitly start with **Application** or
+**Program** followed by **Preferences**, **Options** or **Settings**.
+An unrelated **Options** command stays untouched. The assistant reads
+up to four menu levels without opening each one, then checks the full
+path, the unique command ID and the picked window before dispatch.
+The resulting dialog must belong to that app and have a matching title.
+If the wrong window opens, the assistant stops without interacting with it.
+
 When you preview an explicit request to open app preferences, the panel
 can prepare one local Windows helper in the background. It receives no
 window, process ID or command during preparation. It expires after 20

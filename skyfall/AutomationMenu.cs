@@ -457,11 +457,16 @@ static partial class TreeNav
         return parts;
     }
 
+    static bool PublicMenuHeading(string name)
+    {
+        return name.Length >= 2 && name.Length <= 48 &&
+               Regex.IsMatch(name, @"\A[a-z]+(?:[ -][a-z]+){0,4}\z") &&
+               !SensitiveBranch.IsMatch(name) && !ExcludedHeading.IsMatch(name);
+    }
+
     static string HeadingTag(string name)
     {
-        if (menuScope == null || name.Length < 2 || name.Length > 48 ||
-            !Regex.IsMatch(name, @"\A[a-z]+(?:[ -][a-z]+){0,4}\z") ||
-            SensitiveBranch.IsMatch(name) || ExcludedHeading.IsMatch(name)) return null;
+        if (menuScope == null || !PublicMenuHeading(name)) return null;
         using (var mac = new HMACSHA256(menuScope)) {
             var hash = mac.ComputeHash(Encoding.ASCII.GetBytes(name));
             return "~" + BitConverter.ToString(hash, 0, 16).Replace("-", "").ToLowerInvariant();

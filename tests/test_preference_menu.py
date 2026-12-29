@@ -233,6 +233,38 @@ class MenuController(TestCase):
         self.assertEqual(steps, ["Checking File → Preferences → Options", "Opening Settings"])
         self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"menu 3", b"go", b"go"])
 
+    def test_discovered_native_command_is_bound_to_the_inspection(self):
+        for command in ("preferences", "options", "settings"):
+            with self.subTest(command=command):
+                steps = []
+                self.guard = MenuGuard((60, 70), self.stop, self.d, 45, 80)
+                self.child.stdin = BytesIO()
+                lines = [f"inspect application {command}", f"invoke {command}", "dispatched"]
+                result = self.exchange(lines, limit=3, locate=True,
+                                       progress=lambda n, _, label: steps.append(label))
+                self.assertEqual(result, (None, 1))
+                self.assertEqual(steps, [f"Checking app {command}", f"Opening {command.title()}"])
+                self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"locate 3", b"go", b"go"])
+                self.assertIsNone(self.guard.heading)
+                self.assertEqual(self.guard.command, command)
+
+    def test_discovered_command_cannot_be_substituted_repeated_or_used_after_stop(self):
+        first = "inspect application preferences"
+        for lines, moves in ((["inspect application apply"], 0),
+                             (["inspect application preferences other"], 0),
+                             ([first, "invoke options"], 1), ([first, "dispatched"], 1),
+                             ([first, "expand tools"], 1), ([first, first], 1)):
+            self.child.stdin = BytesIO()
+            with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+                self.exchange(lines)
+            self.assertEqual(self.child.stdin.getvalue().splitlines().count(b"go"), moves)
+            self.assertIsNone(self.guard.command)
+        self.child.stdin = BytesIO()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange([first, "invoke preferences"], progress=lambda n, *_: self.stop.set() if n == 2 else None)
+        self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"menu 6", b"go"])
+        self.assertIsNone(self.guard.command)
+
     def test_invalid_action_receives_no_approval(self):
         for lines, allowed in ((["invoke preferences"], 0), (["dispatched"], 0), (["inspect file"], 0),
                                (["inspect file options options"], 0), (["inspect edit options settings preferences"], 0),

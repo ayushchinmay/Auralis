@@ -104,6 +104,9 @@ def exercise_tree(name, home, job, task):
     check(os.name == "nt" and branch().startswith("lab/") and
           task in ("navigation", "discover", "stalled", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone", "standalone-preview",
                    "menu-nested-deep", "menu-nested-deep-disabled", "menu-nested-deep-duplicate",
+                   "menu-native-page", "menu-native-dialog", "menu-native-natural", "menu-native-wrong",
+                   "menu-native-stop", "menu-native-stale", "menu-native-disabled", "menu-native-checked",
+                   "menu-native-generic", "menu-native-private", "menu-native-duplicate", "menu-native-collision",
                    "menu-nested-deep-stale", "menu-nested-deep-stop", "menu-nested-deep-repeat",
                    "menu-nested", "menu-nested-disabled", "menu-nested-duplicate", "menu-nested-stale",
                    "menu-bar-qualified-stale", "menu-bar-stop",
@@ -1272,7 +1275,7 @@ def exercise_tree(name, home, job, task):
                       "custom menu text or route in panel or audit")
 
         def menu_pages():
-            if task in ("menu-dialog", "menu-dialog-ai", "menu-uia-dialog", "menu-dialog-wrong"):
+            if task in ("menu-dialog", "menu-dialog-ai", "menu-uia-dialog", "menu-dialog-wrong", "menu-native-dialog"):
                 text = "Where are the app settings?"
                 panel.text.set(text)
                 panel.preview()
@@ -1331,6 +1334,14 @@ def exercise_tree(name, home, job, task):
                 navigate(text, "budget")
                 check((natural or not focus) and target_window() == hwnd and state() == (1,0,0,0,0,0,0),
                       "insufficient budget dispatched an action")
+            if task in ("menu-native-checked", "menu-native-disabled", "menu-native-duplicate", "menu-native-collision",
+                        "menu-native-generic", "menu-native-private"):
+                expected = {"generic": "menu_missing", "private": "menu_missing", "collision": "ambiguous",
+                            "duplicate": "ambiguous"}.get(task.split("-")[-1], "changed")
+                navigate(text, expected)
+                check(target_window() == hwnd and state() == (1,0,0,0,0,0,0)
+                      and not panel.work.tree_replay and not panel.work.settings_dialog, "unsafe native command")
+                return
             if task in ("menu-nested-disabled", "menu-nested-duplicate", "menu-nested-deep-disabled",
                         "menu-nested-deep-repeat", "menu-nested-deep-duplicate"):
                 navigate(text, "ambiguous" if task.endswith("duplicate") else "changed")
@@ -1367,7 +1378,7 @@ def exercise_tree(name, home, job, task):
                     navigate(text, "menu_limit")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "nested menu overspent")
                 return
-            if task in ("menu-bar-qualified-stale", "menu-bar-stop",
+            if task in ("menu-bar-qualified-stale", "menu-bar-stop", "menu-native-stale", "menu-native-stop",
                         "menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
                         "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
                         "menu-nested-stale", "menu-nested-deep-stop", "menu-nested-deep-stale", "menu-uia-stop", "menu-uia-stale"):
@@ -1388,7 +1399,9 @@ def exercise_tree(name, home, job, task):
                         time.sleep(.02)
                 review = panel.work.navigate_tree(text, boundary=(70,origin), stop=stop, progress=interrupt)
                 expected = "interrupted" if task.endswith("-stop") else "changed"
-                if task.startswith("menu-nested-deep"):
+                if task.startswith("menu-native-"):
+                    check(steps == ["Checking app preferences", "Opening Preferences"], "unexpected app heading")
+                elif task.startswith("menu-nested-deep"):
                     check(steps == ["Checking File → Preferences → Options", "Opening Settings"], f"wrong route {steps}")
                 elif task.startswith("menu-uia-deeper"):
                     check(steps == ["Opening Tools", "Opening Tools → Options",
@@ -1416,7 +1429,7 @@ def exercise_tree(name, home, job, task):
                 navigate(text, "changed" if task == "menu-toggle" else "ambiguous")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "unsafe command")
                 return
-            if task == "menu-wrong":
+            if task in ("menu-wrong", "menu-native-wrong"):
                 navigate(text, "interrupted")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "wrong modal accepted")
                 return
@@ -1763,6 +1776,9 @@ def exercise_tree(name, home, job, task):
                 menu_path()
             elif menu:
                 menu_pages()
+                if task.startswith("menu-native-"):
+                    check(not any(label in str(run.events).lower() for label in ("studio", "workbench", "tuning")),
+                          "native application headings in audit")
             elif task in ("sidebar-stale", "sidebar-stop"):
                 stop, moves = ApprovalStop(), []
                 def before_selection(index, total, label):

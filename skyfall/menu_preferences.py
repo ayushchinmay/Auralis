@@ -146,6 +146,7 @@ class MenuGuard(DispatchGuard):
         child.stdin.write(f"{mode} {limit}{hint}\n".encode("ascii"))
         child.stdin.flush()
         checked, expanded, nested, seen = False, None, [], set()
+        expected_command = None
         reserve = 0 if self.audacity else 1
         for moves in range(limit + 1):
             line = receive(cancelled=self.stop)
@@ -164,7 +165,13 @@ class MenuGuard(DispatchGuard):
                 raise ProbeError("tabs_unverified")
             if self.audacity and (moves > 1 or line != ("inspect edit", "invoke preferences")[moves]):
                 raise ProbeError("tabs_unverified")
-            if moves == 0 and (step := re.fullmatch(
+            if moves == 0 and (step := re.fullmatch(r"inspect application (settings|preferences|options)", line)):
+                if limit < 2 + reserve:
+                    raise ProbeError("tabs_unverified")
+                checked = True
+                expected_command = step[1]
+                caption = "Checking app " + expected_command
+            elif moves == 0 and (step := re.fullmatch(
                     r"inspect (tools|edit|settings|toolbar|(?:tools|edit|settings|file)(?: (?:preferences|settings|options)){1,2})",
                     line)):
                 categories = step[1].split()[1:]
@@ -188,6 +195,8 @@ class MenuGuard(DispatchGuard):
                 caption = "Closing " + expanded.title()
                 expanded = None
             elif (expanded or checked) and (step := re.fullmatch(r"invoke (settings|preferences|options)", line)):
+                if expected_command and expected_command != step[1]:
+                    raise ProbeError("tabs_unverified")
                 caption = "Opening " + step[1].title()
             else:
                 raise ProbeError("tabs_unverified")
