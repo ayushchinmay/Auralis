@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.177.0/Open-Computer-Use-0.177.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.178.0/Open-Computer-Use-0.178.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.177.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.178.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,10 +26,19 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.177.0** · The Windows assistant has a mint halo that expands in
-motion and settles over the target. Menu captions point to the active row
-and switch sides near the screen edge. Choose **Instant** in Settings for
-a steady cursor.
+**New in 0.178.0** · Try **Where can I find the equalizer in VLC?**
+With automatic navigation on, the assistant opens the dialog, selects
+Audio Effects and verifies Equalizer. It can reach 11 effects pages
+without a model and leaves the controls unchanged.
+
+**Pick up after an interruption** · If you stop between supported apps,
+choose **Review remaining steps** to see what hasn't started. Review
+the destinations and choose **Open** to continue. Verified steps stay
+out of the new request.
+
+**Cursor motion** · A rounded black pointer with a white edge glides
+between controls. The mint glow brightens in motion and softens on
+arrival. Choose **Instant** in Settings for a steady cursor.
 
 **Conditional navigation** · With Chrome and VS Code running, try **Check
 microphone permissions in Chrome then if blocked open Search in VS Code**.
@@ -84,7 +93,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.177.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.178.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -260,7 +269,7 @@ Both previews use the Windows renderer with simulated input.
 
 ## Screenshots
 
-![Chrome with More tools open and the mint pointer beside Task manager](docs/chrome-task-menu.png)
+![Chrome in 0.177.0 with More tools open and the pointer beside Task manager](docs/chrome-task-menu.png)
 
 The Windows assistant heard a synthetic voice request, opened **More tools**
 and selected **Task manager**. The test verified that the Task Manager window
