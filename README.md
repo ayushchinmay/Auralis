@@ -23,11 +23,17 @@ work without a language model.
 
 ## Features
 
+**Windows 0.202.0 preview** · Pick a trusted WPF app in **Ask** and try
+**Open preferences and find the buffer size**. The assistant can
+[search unfamiliar menus](docs/setup.md#find-preferences-under-unfamiliar-headings),
+back out of a dead end and verify the settings page. It can also reuse
+the open Task Manager in Chrome and Edge for faster tab reports.
+The download above points to the public 0.200.0 release.
+
 **Windows 0.201.0 preview** · The assistant has a rounded dark pointer
 with two mint sparkles and a soft shadow. It glides through menu changes
 and slows down as it lands. [Watch the normal-speed demo](docs/cursor-live.gif)
-or try **Settings → Cursor & overlays → Preview**. The download above
-currently points to the previous public version.
+or try **Settings → Cursor & overlays → Preview**.
 
 Ask “Does Chrome pause unused tabs to free up
 RAM and use my GPU?” with local AI enabled. The assistant opens Performance
@@ -556,7 +562,7 @@ or "Which Edge tab uses the most CPU?" The cursor compares numeric
 readings for visible tabs and flags unavailable counters. CPU usage
 can change between refreshes.
 
-In the Windows source build, **Reading tab CPU** appears beside the
+In the Windows 0.202.0 preview, **Reading tab CPU** appears beside the
 cursor while the browser fills in its counters. Leave Task Manager
 open for a faster follow-up, such as **What about memory?**
 

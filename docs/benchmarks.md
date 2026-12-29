@@ -1,5 +1,63 @@
 # Open Computer Use measurements
 
+## Windows 0.202.0 installer
+
+The temporary-profile test verified the [installer checksum](SHA256SUMS-0.202.0.txt),
+upgraded 0.201.0 to 0.202.0, checked the recovery copy and restarted with
+saved preferences. Uninstall preserved the routine, settings, synthetic
+note and recovery copy. The installer is unsigned.
+
+In a fresh profile, the installed assistant took 11.60 seconds to find
+the buffer-size page through a dead end, 0.47 seconds to verify it was
+still open and 6.60 seconds to reopen it with the saved order. After
+the fixture moved the command, the assistant reached Audio Devices in
+8.37 seconds. No decoy was activated. A renamed ancestor and Stop each
+blocked invocation. One earlier installed run stopped with an uncertain
+result on the moved command. The failure has not been isolated. One
+fresh install hit the 90-second lab timeout during a clock jump. The
+retry used the same installer and timeout.
+
+In the offline Chrome fixture, the initial CPU request took 2.35 seconds
+to open and identify Task Manager, then 4.20 seconds to finish sampling.
+With Task Manager open, a memory follow-up took 736 ms and a combined
+CPU and memory question took 520 ms. Each request used a single helper.
+Interrupting the first handoff prevented the read grant. Simulated
+input before and after focus transfer suppressed follow-up results.
+These are individual installed runs under the conditions described below.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-scan-stale tree/menu-uia-scan-stop launch/sequence-cpu-stop launch/sequence-cpu tree/menu-uia-scan-back
+```
+
+## Finding Preferences through unfamiliar Windows menus
+
+On an inactive Windows desktop, a WPF fixture put **Application
+Preferences** under **Studio → Workbench**. The assistant opened the owned
+dialog, visited Audio and selected Audio Buffer Size. Another fixture used
+**Tools → Workbench**. Neither required an app guide or a model. The
+fixture kept WPF popups open and the test simulated foreground changes.
+
+The source test with an extra dead end took 13.99 seconds on the first
+search and 7.33 seconds when it reopened the dialog using the last
+verified order. The second run had only four menu and page moves
+available. When the fixture moved the command and replaced its old
+branch with an unrelated Options command, the assistant found the new
+location in 9.09 seconds. No decoy was activated. These single runs
+include helper setup. An earlier attempt stopped with an uncertain
+result before a selection. The cause is unresolved. Expanding an
+unfamiliar heading still took roughly two seconds in this environment.
+
+Separate cases exercised duplicate commands, a changed parent menu,
+a command becoming a checkbox, cancellation before invocation, a bare
+Options command and insufficient remaining moves. All ended without
+selecting a page or activating a decoy.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-scan tree/menu-uia-scan-known tree/menu-uia-scan-back
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-scan-duplicate tree/menu-uia-scan-stale tree/menu-uia-scan-toggle tree/menu-uia-scan-stop tree/menu-uia-scan-generic tree/menu-uia-scan-budget
+```
+
 ## Windows tab reports after 0.201.0 (source)
 
 An isolated Chrome run took 1.85 seconds to answer a new CPU and memory

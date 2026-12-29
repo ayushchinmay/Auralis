@@ -213,6 +213,22 @@ def exercise_tree(name, home, job, task):
     observer = None
     from skyfall import tree_navigation
     original_helper = tree_navigation.helper_process
+    original_take = tree_navigation._take_standby
+
+    def observed_take(*args, **kwargs):
+        channel = original_take(*args, **kwargs)
+        if channel is None or not started or not task.startswith("menu-uia-scan"):
+            return channel
+        child, receive = channel
+        trace = traces[-1]
+        trace.append(("standby", round(1000 * (time.perf_counter() - started))))
+        def observed(**options):
+            reply = receive(**options)
+            stage = reply.partition(" ")[0] if reply else "eof"
+            if stage in ("scan", "return", "invoke", "dispatched", "uncertain", "changed", "visit", "opened"):
+                trace.append((stage, round(1000 * (time.perf_counter() - started))))
+            return reply
+        return child, observed
 
     @contextmanager
     def timed_helper(*args, **kwargs):
@@ -249,6 +265,7 @@ def exercise_tree(name, home, job, task):
     stop_metrics = {}
     desktop = named_window.Desktop()
     with (patch.object(tree_navigation, "helper_process", timed_helper),
+          patch.object(tree_navigation, "_take_standby", observed_take),
           fixture(desk, name, home, job, mode=mode) as ((pid, hwnd, state), restart_fixture),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
         root = panel.root
@@ -330,7 +347,7 @@ def exercise_tree(name, home, job, task):
             started = 0
             rows = [e["status"] for e in run.events[start:] if e["event"] == "tree_navigation"]
             check(rows == [status], f"expected {status}, received {rows}, state {state()}, "
-                  f"{[s for s, _ in traces[-1] if s not in ('pipe','read')]}, {panel.summary.cget('text')}")
+                  f"{[(s,t) for s,t in traces[-1] if s not in ('pipe','read')]}, {panel.summary.cget('text')}")
             results.append(status)
 
         def relocate():

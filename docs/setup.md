@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.201.0
+# Install Open Computer Use 0.202.0
 
 ## Install the Windows preview
 
@@ -14,8 +14,8 @@ use, **Fast** for shorter glides or **Slow** to follow each step.
 Choose **Instant** to skip animation. Use **Preview** to try the motion
 without sending input to another app.
 
-1. Get **Open-Computer-Use-0.201.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.201.0.txt)
+1. Get **Open-Computer-Use-0.202.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.202.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -690,6 +690,31 @@ or Preferences. It checks the menu path again before opening the dialog.
 If two commands match or the target changes, it stops. Allow at least
 four steps for a submenu, dialog and page, including the first heading.
 A deeper page may need the full eight-step budget.
+
+### Find Preferences under unfamiliar headings
+
+In the Windows 0.202.0 preview, pick a trusted WPF app in **Ask** and
+request **Open preferences and find the buffer size**. Choose **Open page**
+or use automatic navigation for that connection. The assistant can search
+up to four levels of standard WPF menus, back out of a dead end and
+continue through a path such as **Studio → Workbench → Application
+Preferences**. It checks the dialog owner and title before looking for
+the requested page. It leaves the setting unchanged.
+
+On an unfamiliar path, the final command must say **Application** or
+**Program** followed by **Preferences**, **Options** or **Settings**.
+A bare **Options** command on that path stays untouched. Duplicate
+commands in a popup, changes during verification and physical input
+stop the request. Custom headings must use short English words.
+The search skips sensitive categories such as recent files and passwords.
+Opening and closing menus counts toward the action limit.
+
+For two minutes after success, another request to open Preferences in
+the same picked window can try the verified headings first. This hint
+stays in memory as temporary identifiers. The assistant rechecks each
+control and can look elsewhere if a command moved between requests.
+Disconnecting clears the hint. A follow-up starting with **Now find**
+still requires the original dialog to be open.
 
 Open Computer Use can follow two distinct WPF submenus.
 For example, **Open preferences and find the buffer size** can follow
@@ -1663,7 +1688,7 @@ a momentary reading. A dash counts as unavailable. If no numeric
 reading can be verified, the window stays open for inspection.
 The assistant never ends a process or closes a tab during this check.
 
-In the Windows source build, the cursor can show **Reading tab CPU**
+In the Windows 0.202.0 preview, the cursor can show **Reading tab CPU**
 or **Reading tab RAM** during the check. A newly opened Task Manager can
 show dashes for several seconds. The assistant waits for two matching
 readings. Move the mouse or use Stop to cancel. For a faster second
