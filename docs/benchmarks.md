@@ -1,5 +1,42 @@
 # Open Computer Use measurements
 
+## Windows 0.222.0 Quick bar planning
+
+The [packaged build](SHA256SUMS-0.222.0.txt) ran in disposable profiles
+on inactive Windows desktops. Both AI trials used this request in VS Code.
+
+> Show me which files I changed then show me the files that have errors
+
+| Mode | What the installed app did |
+| --- | --- |
+| Automatic opening enabled | One Enter triggered one local request. Source Control opened, followed by Problems in the same window. |
+| Review before opening | The first Enter displayed the plan. No navigation took place until a second Enter. Both views opened in order. |
+| Repeat after unloading the model | A new prompt in the same window showed the verified plan. A fresh Enter checked both destinations without another model call. |
+| Built-in tools, AI off | Chrome opened History, Downloads and Extensions in order using eight actions. Edge opened Extensions. The second window of each browser was unchanged. VS Code opened Source Control and Problems. |
+
+The local router selected `qwen3.5:4b` in both AI trials and reported
+no VRAM spill. The automatic trial recorded 3,574 ms load and 141 ms
+probe. The review trial took 8,350 ms from the first Enter to the
+proposal, including a 4,093 ms load and a 138 ms probe. Showing the
+reused plan took 11.5 ms from inserting the complete question to
+refreshing the already-open bar. Neither display measurement includes
+opening the views. Each was one observation on this laptop.
+
+Independent UI Automation checks confirmed the VS Code views. Both
+browser fixtures checked Escape, stale selection rejection and that
+closing the original window never launched a replacement. The lab
+simulated input and foreground transfers, kept the microphone off and
+did not compare other products. Physical shortcut delivery, focus and
+interruption on the active desktop still need a hands-on check.
+
+Upgrading a disposable profile from 0.221.0, restarting and uninstalling
+preserved the saved routine, preferences, recovery copy and test note.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tools/code-ai-auto tools/code-ai tools/chrome-triple tools/msedge tools/code
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.221.0 Quick bar
 
 The [Windows installer](SHA256SUMS-0.221.0.txt) ran in a temporary profile.

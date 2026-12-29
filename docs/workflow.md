@@ -36,6 +36,12 @@
    focus and input, synthetic Windows English speech and a local model.
    It expects VS Code, Chrome, Zira and an installed router candidate.
    Inference trials run sequentially. Model downloads are off.
+   The [Quick bar checks](benchmarks.md#windows-02220-quick-bar-planning)
+   use two isolated VS Code sessions with the local router. They check
+   automatic navigation, review and reuse after unloading the model.
+   The other three cases exercise built-in tools without inference.
+   For those alone, run
+   `python -B -m benchmarks.editor_navigation_lab --installed tools/chrome-triple tools/msedge tools/code`.
    The unfamiliar-menu trials use a synthetic WPF app on an inactive
    desktop. To run the source checks separately on a Windows lab branch,
    run `python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-unknown-voice tree/menu-uia-path-option-unknown-back tree/menu-uia-path-option-unknown-renamed tree/menu-uia-path-find-unknown-budget`.

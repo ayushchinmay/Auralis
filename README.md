@@ -23,19 +23,24 @@ work without a language model.
 
 ## Features
 
-**Quick bar in the 0.221.0 prerelease** · In Ask, leave the window
+**Quick bar in the 0.222.0 prerelease** · In Ask, leave the window
 picker empty and choose **Quick bar**. In Chrome, Edge or VS Code, hold
 **Ctrl + left Alt + Space** until the bar appears. Release the keys,
 type a request and press **Enter** on the highlighted destination.
-Try **downloads** in Chrome or **git then errors** in VS Code.
-The latter opens Source Control and then Problems in the same window.
-No microphone or model is required.
+Try **history then downloads then extensions** in Chrome or **git then
+errors** in VS Code. These work without a microphone or model.
 
-![Quick bar with Source Control selected in VS Code](docs/quick-bar.png)
+If you don't know the tool names, enable **Use local AI for unfamiliar
+phrases** in Ask. Describe what you need in the Quick bar. By default
+you can review the destinations before opening them. Turn on automatic
+opening in Ask for **Find and open with local AI**. The assistant checks
+each view in the original window before moving on.
 
-[Download the unsigned Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.221.0/Open-Computer-Use-0.221.0-Windows-x64-Setup.exe) ·
+![Quick bar proposing Source Control and Problems in VS Code](docs/quick-bar-plan.png)
+
+[Download the unsigned Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.222.0/Open-Computer-Use-0.222.0-Windows-x64-Setup.exe) ·
 [Quick bar instructions](docs/setup.md#type-in-the-quick-bar) ·
-[See a two-step request](docs/quick-bar-pair.png)
+[See a three-step request](docs/quick-bar-three.png)
 
 **Voice shortcut** · Turn off Quick bar first. In Ask, leave the window
 picker empty and choose **Voice → Enable Ctrl+Alt+Space for this session**.
