@@ -588,6 +588,7 @@ def grammar_frame(phrases):
             for prefix, marker in (("where is the ", "~"), ("where are the ", "^"),
                                    ("where is ", "?"), ("open ", "!"),
                                    ("where are ", "@"), ("switch to ", "+"),
+                                   ("now open ", ">"), ("now show ", "<"),
                                    ("if free ram exceeds ", "#")):
                 if word.startswith(prefix):
                     return marker + word[len(prefix):]

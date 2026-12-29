@@ -1749,6 +1749,15 @@ group and the English interface. The assistant checks the built-in page
 controls and leaves an already open page in place. A file named Settings
 does not count as the Settings page.
 
+On the Windows development branch, ask **Where can I change the editor
+font size in VS Code?** The assistant opens Settings, selects Text Editor
+and then Font, and checks that the Font heading appears in the settings
+pane. You can also ask for **Formatting Settings**, **Minimap Settings**,
+**Cursor Settings**, **Files Settings**, **Text Editor Settings**,
+**Workbench Settings** or **Window Settings**. Use the English interface
+with the settings contents list visible. A filtered list or hidden category
+can stop navigation. The assistant leaves the setting values unchanged.
+
 Going through **View** for a missing sidebar tab costs one extra
 action. Opening the compact menu costs one more. The cursor reserves
 the actions for later steps and app launches first. If there is no

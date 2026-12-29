@@ -28,6 +28,7 @@ def main():
         examples = ("where is the task manager in chrome", "where is task manager in chrome",
                     "where can i fix subtitle delay in v l c", "where can i freeze the top row in excel",
                     "where can i change page orientation in word", "open video effects in v l c",
+                    "where can i change the editor font size in vs code",
                     "where is my password in chrome")
         for speaker in ("Zira", "David"):
             for i, spoken in enumerate(examples):

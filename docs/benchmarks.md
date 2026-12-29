@@ -8927,3 +8927,17 @@ network-isolated Linux guest with Xvfb, XInput, Tk, python-pptx 1.0.2,
 LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
 the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
 lab branch. The Windows version runs only the generated offscreen test.
+
+## VS Code settings navigation on Windows
+
+Run `python -B -m benchmarks.editor_navigation_lab code/layout-categories-tabs code/layout-categories-compact`
+on a Windows lab branch. In each fresh profile the panel opened eight
+settings categories and repeated each request. All 32 requests passed.
+The observer independently checked the selected contents row and matching
+visible heading in the settings tree. A dummy file named Settings was open
+in the tabbed case. The compact case used the application menu and modal
+editor. Input sampling was simulated on the private desktop. No model ran.
+
+The separate `python -B -m benchmarks.voice_catalog_lab` test matched
+the editor font size question using synthetic Zira and David speech.
+It does not measure microphone accuracy.

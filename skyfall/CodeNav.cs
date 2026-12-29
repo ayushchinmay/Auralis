@@ -410,8 +410,82 @@ static partial class EditorNav
         return folded ? "opened-overflow" : fallback ? "opened-menu" : "opened";
     }
 
+    static readonly Dictionary<string,string[]> Categories = new Dictionary<string,string[]> {
+        {"codetext",new[] {"Text Editor"}},
+        {"codefont",new[] {"Text Editor","Font"}},
+        {"codeformat",new[] {"Text Editor","Formatting"}},
+        {"codeminimap",new[] {"Text Editor","Minimap"}},
+        {"codecursor",new[] {"Text Editor","Cursor"}},
+        {"codefiles",new[] {"Text Editor","Files"}},
+        {"codebench",new[] {"Workbench"}},
+        {"codewindow",new[] {"Window"}}
+    };
+
+    // Only walk the active built-in settings editor. Never read setting values.
+    static AutomationElement SettingsPage(AutomationElement work)
+    {
+        if (!At(work,"codeprefs")) return null;
+        var modal = Modal(work);
+        var editor = modal == null ?
+            Children(work,ControlType.Group).SingleOrDefault(n => Visible(n) && Has(n,"part") && Has(n,"editor")) :
+            Children(modal,ControlType.Window,"Settings").SingleOrDefault(n => Visible(n) && Has(n,"modal-editor-part"));
+        if (editor == null) return null;
+        var instance = Children(editor,ControlType.Group).SingleOrDefault(n => Visible(n) && Has(n,"editor-instance"));
+        return instance == null ? null : Children(instance,ControlType.Group)
+            .SingleOrDefault(n => Visible(n) && Has(n,"settings-editor"));
+    }
+
+    static AutomationElement Category(AutomationElement page, string title)
+    {
+        var wrapper = Children(page,ControlType.Group,"Settings")
+            .SingleOrDefault(n => Visible(n) && Has(n,"settings-toc-wrapper"));
+        if (wrapper == null) return null;
+        var tree = Children(wrapper,ControlType.Tree,"Settings Table of Contents")
+            .SingleOrDefault(n => Visible(n) && Has(n,"monaco-list"));
+        return tree == null ? null : Children(tree,ControlType.TreeItem,title + ", group")
+            .SingleOrDefault(n => Visible(n) && Has(n,"monaco-list-row"));
+    }
+
+    static bool SelectedCategory(AutomationElement page, string title)
+    {
+        var row = Category(page,title);
+        if (row == null || !Has(row,"selected") ||
+            !((SelectionItemPattern)row.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected)
+            return false;
+        var pane = Children(page,ControlType.Tree,"Settings")
+            .SingleOrDefault(n => Visible(n) && Has(n,"settings-editor-tree") && Has(n,"monaco-list"));
+        return pane != null && Children(pane,ControlType.TreeItem,title)
+            .Any(n => Visible(n) && Has(n,"monaco-list-row"));
+    }
+
+    static string OpenCategory(string[] path, string previous, bool alternate, bool overflow)
+    {
+        string result = Code("codeprefs",previous,alternate,overflow);
+        if (result == "budget") return result;
+        stage = "verify";
+        var work = WaitFor(Workbench,1200);
+        var page = WaitFor(() => SettingsPage(work),1200);
+        if (SelectedCategory(page,path.Last())) return result;
+        foreach (string title in path) {
+            // Selecting an already expanded parent can collapse its children.
+            if (title != path.Last() && Category(page,path.Last()) != null) continue;
+            if (SelectedCategory(page,title)) continue;
+            var row = WaitFor(() => Category(page,title),1000);
+            var select = (SelectionItemPattern)row.GetCurrentPattern(SelectionItemPattern.Pattern);
+            PointAt(Bounds(row),title);
+            Require(Automation.Compare(page,SettingsPage(work)) && Automation.Compare(row,Category(page,title)));
+            Check();
+            select.Select();
+            WaitFor(() => SelectedCategory(page,title) ? page : null,1400);
+        }
+        Require(Automation.Compare(page,SettingsPage(work)) && SelectedCategory(page,path.Last()));
+        Check();
+        return result == "present" ? "opened" : result;
+    }
+
     static string Code(string action, string previous, bool alternate, bool overflow)
     {
+        if (Categories.ContainsKey(action)) return OpenCategory(Categories[action],previous,alternate,overflow);
         Require(Activity.ContainsKey(action) || CodePaths.ContainsKey(action));
         stage = "window";
         var work = WaitFor(Workbench, 1700);

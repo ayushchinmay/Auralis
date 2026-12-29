@@ -31,6 +31,15 @@ class EditorNavigation(unittest.TestCase):
         ]:
             self.assertEqual(plan(questions[words], image+".exe"), ((image, expected),))
 
+    def test_code_settings_categories_reserve_each_level_and_stop_at_settings(self):
+        route = plan("Open Search then Font Settings", "code.exe")
+        self.assertEqual(route, (("code", "find"), ("code", "codefont")))
+        self.assertEqual(cost(route), 6)
+        for phrase in ("Set editor font size to 22", "Open Font Settings then Output",
+                       "Turn on format on save", "Open Font Settings in Chrome",
+                       "Open Font Settings then change font size"):
+            self.assertFalse(plan(phrase, "code.exe"), phrase)
+
     def test_known_actions_and_no_ambiguous_scope(self):
         self.assertEqual(plan("Please open VS Code settings", "Code.exe"), (("code", "codeprefs"),))
         self.assertEqual(plan("Where is the DRC in KiCad?", "pcbnew.exe"), (("pcbnew", "drc"),))

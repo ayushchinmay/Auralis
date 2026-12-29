@@ -123,6 +123,8 @@ def main():
                 result = exercise_audacity(name, home, job, task, audio)
             elif app in ("code", "native", "custom"):
                 layout = task.removeprefix("layout-") if task.startswith("layout-") else None
+                if task.startswith("layout-categories-"):
+                    layout = task.removeprefix("layout-categories-")
                 if task == "layout-stop":
                     layout = "compact"
                 if app == "code" and (task == "options" or task.startswith("options-")):
@@ -183,6 +185,16 @@ foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendant
     if($type -eq 'Button' -and $c.Name -ceq 'Run and Debug'){$debug=$true}
     if($type -eq 'Edit' -and $c.Name.StartsWith('Search: Type Search Term')){$find=$true}
     if($type -in 'List','ToolBar' -and $c.Name -ceq 'Source Control actions'){$source=$true}
+    if($type -eq 'TreeItem' -and $c.ClassName.Split(' ') -contains 'selected' -and $c.Name.EndsWith(', group')){
+        $category=$c.Name.Split(',')[0]
+    }
+    if($type -eq 'TreeItem' -and $category -and $c.Name -ceq $category){
+        $parent=[System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($node)
+        if($parent.Current.ClassName.Split(' ') -contains 'settings-editor-tree'){
+            $seen=@{'Font'='codefont';'Text Editor'='codetext';'Window'='codewindow';'Workbench'='codebench';
+                    'Minimap'='codeminimap';'Files'='codefiles';'Formatting'='codeformat';'Cursor'='codecursor'}[$category]
+        }
+    }
     # VS Code exposes the search placeholder as Text in a fresh profile.
     if($type -eq 'Window' -and $c.Name -eq 'Settings'){$settings=$true}
     if($type -eq 'Group' -and $c.Name -ceq 'Settings' -and
@@ -209,7 +221,7 @@ foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendant
         if($c.Name -match '^Showing [0-9]+ Keybindings'){"bindings"}
     }
 }
-if($settings -and $search){"codeprefs"}
+if($settings -and $search){"codeprefs";$seen}
 if($additional -and $problemActions -and $filter){"problems"}
 if($additional -and $outputActions -and $outputView){"output"}
 if(HIDDEN_VALUE){
@@ -386,6 +398,17 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     def events():
                         return [r for r in run.events if r["event"] == "editor_navigation"]
 
+                    if task.startswith("layout-categories-"):
+                        for title, key in (("Font", "codefont"), ("Formatting", "codeformat"),
+                                           ("Minimap", "codeminimap"), ("Cursor", "codecursor"),
+                                           ("Files", "codefiles"), ("Text Editor", "codetext"),
+                                           ("Workbench", "codebench"), ("Window", "codewindow")):
+                            for status in ("opened", "present"):
+                                request("Open "+title+" Settings")
+                                result([key])
+                                check(events()[-1]["status"] == status, "wrong category "+key)
+                        check(not session.router, "unexpected inference")
+                        return dict(verified=rows, no_toggle=True)
                     if task in ("layout-tabs", "layout-single", "layout-none"):
                         for title, key in (("Settings", "codeprefs"), ("Keyboard Shortcuts", "bindings"),
                                            ("Settings", "codeprefs")):

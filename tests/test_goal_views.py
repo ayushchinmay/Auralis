@@ -36,6 +36,12 @@ class PurposeTests(TestCase):
             self.router.choose.return_value = (answers[0], 7)
         return goals.resolve(self.session, goals.groups(text), (2, 6), self.stop)
 
+    def test_editor_typeface_can_only_offer_font_settings(self):
+        goals_for_code = goals.single("In VS Code, show me where to adjust my typeface", "code.exe")
+        self.assertTrue(goals.valid_routes(goals_for_code, (("code", "codefont"),)))
+        self.assertFalse(goals.valid_routes(goals_for_code, (("code", "codeformat"),)))
+        self.assertFalse(goals.valid_routes(goals_for_code, (("code", "codeprefs"),)))
+
     def test_only_a_picked_window_can_supply_an_omitted_app(self):
         text = SINGLE.removeprefix("In VS Code, ")
         self.assertFalse(goals.single(text, "code.exe"))

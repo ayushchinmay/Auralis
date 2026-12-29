@@ -157,6 +157,11 @@ AUDACITY_CAPTIONS = frozenset("Preferences: " + page.path.rsplit(" → ", 1)[1]
                               for page in AUDACITY.values() if page.preference_path)
 
 
+def code_category(path, *aliases):
+    root = menu(CODE_MENUS, "Settings").path
+    return Destination(path[-1] + " Settings", " → ".join((root, *path)), aliases)
+
+
 DESTINATIONS = {
     **{app: ribbon_destinations(app) for app in OFFICE},
     "audacity": AUDACITY,
@@ -174,6 +179,14 @@ DESTINATIONS = {
         **SIDEBAR,
         "palette": menu(CODE_MENUS, "Command palette", "commands"),
         "quick": menu(CODE_MENUS, "Quick open", "go to file", "find file", "file picker"),
+        "codetext": code_category(("Text Editor",), "editor settings", "indentation settings"),
+        "codefont": code_category(("Text Editor", "Font"), "editor font size", "font size", "editor font settings"),
+        "codeformat": code_category(("Text Editor", "Formatting"), "format on save", "formatting preferences"),
+        "codeminimap": code_category(("Text Editor", "Minimap"), "minimap preferences"),
+        "codecursor": code_category(("Text Editor", "Cursor"), "editor cursor settings"),
+        "codefiles": code_category(("Text Editor", "Files"), "auto save settings", "file settings"),
+        "codebench": code_category(("Workbench",), "workbench preferences"),
+        "codewindow": code_category(("Window",), "window preferences"),
         "codeprefs": menu(CODE_MENUS, "Settings", "user settings", "preferences"),
         "bindings": menu(CODE_MENUS, "Keyboard Shortcuts", "keybindings", "key bindings", "hotkeys"),
         "problems": Destination("Problems", "View → Problems", ("problems panel", "error list")),
