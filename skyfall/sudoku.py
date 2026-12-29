@@ -91,6 +91,10 @@ UNITS = tuple((i // 9, 9 + i % 9, 18 + i // 27 * 3 + i % 9 // 3) for i in range(
 HOUSES = tuple(tuple(i for i, groups in enumerate(UNITS) if u in groups) for u in range(27))
 
 
+_PEERS = tuple(tuple(sorted(set().union(*(HOUSES[u] for u in units)) - {i}))
+               for i, units in enumerate(UNITS))
+
+
 def _house(unit):
     return f"{('row', 'column', 'box')[unit // 9]} {unit % 9 + 1}"
 
@@ -204,7 +208,7 @@ class _Chain:
 def _chain(options):
     """Follow forced alternatives in cells with two candidates, shortest paths first."""
     pairs = {i: mask for i, mask in options.items() if mask.bit_count() == 2}
-    peers = {i: set().union(*(HOUSES[u] for u in UNITS[i])) - {i} for i in pairs}
+    peers = {i: set(_PEERS[i]) for i in pairs}
     links = {i: sorted(peers[i].intersection(pairs)) for i in pairs}
     queue = deque()
     seen = set()
@@ -241,6 +245,48 @@ def _chain(options):
     return None
 
 
+def _refute(options, start, assumed):
+    # Retain only deductions responsible for the conflict, so the
+    # cursor skips unrelated singles. Each bit indexes one prior step.
+    trial = options.copy()
+    causes = {}
+    queue = deque([(start, assumed)])
+    steps = []
+    while queue and len(steps) < 12:
+        cell, bit = queue.popleft()
+        del trial[cell]
+        steps.append((cell, bit.bit_length() - 1))
+        path = causes.get(cell, 0) | (1 << (len(steps) - 1))
+        for peer in _PEERS[cell]:
+            if not trial.get(peer, 0) & bit:
+                continue
+            trial[peer] ^= bit
+            causes[peer] = causes.get(peer, 0) | path
+            if not trial[peer]:
+                return [step for n, step in enumerate(steps) if causes[peer] & (1 << n)] + [(peer, 0)]
+            if trial[peer].bit_count() == 1:
+                queue.append((peer, trial[peer]))
+
+
+def _contradiction(options):
+    """Refute one of two candidates using at most four forced placements."""
+    best = None
+    for start, choices in options.items():
+        if choices.bit_count() != 2:
+            continue
+        low = choices & -choices
+        for assumed in (low, choices ^ low):
+            proof = _refute(options, start, assumed)
+            if proof and 3 <= len(proof) <= 6 and (not best or len(proof) < len(best)):
+                best = proof
+    if best:
+        first, rejected = best[0]
+        forced = ", ".join(f"{_cell(i)}={digit}" for i, digit in best[1:-1])
+        reason = (f"Assuming {_cell(first)}={rejected} forces {forced}. "
+                  f"Then {_cell(best[-1][0])} has no legal digit. Use the other candidate.")
+        return first, "D", _Chain(tuple(i for i, _ in best), reason)
+
+
 def _deduction(grid):
     """Rank moves on an already verified unique board."""
     used = [0] * 27
@@ -266,7 +312,7 @@ def _deduction(grid):
         single = seen & ~repeated
         if single:
             return next(i for i in cells if options.get(i, 0) & single), "RCB"[unit // 9], None
-    return (_elimination(options) or _patterns(options) or _chain(options)
+    return (_elimination(options) or _patterns(options) or _chain(options) or _contradiction(options)
             or (min(options, key=lambda i: options[i].bit_count()), "U", None))
 
 
@@ -440,7 +486,7 @@ def generate(check, *, hard=False, rng=None):
         grid, answer = result
         check()
         if hard:
-            if grid.count("0") >= 52 and any(kind in "PLTWYU" for _, kind in move_plan(grid, answer)):
+            if grid.count("0") >= 52 and any(kind in "PLTWYDU" for _, kind in move_plan(grid, answer)):
                 return grid
         elif grid.count("0") >= 45:
             return grid

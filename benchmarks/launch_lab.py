@@ -1231,6 +1231,7 @@ def exercise_start(name, home, job, task):
         task = "follow-ai"
     check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","follow-ai","pcbnew","eeschema",
                                                 "puzzle-chrome", "puzzle-msedge", "fresh-chrome", "fresh-msedge", "fresh-patterns-msedge", "fresh-chain-chrome",
+                                                "fresh-proof-chrome",
                                                 "image-chrome", "image-msedge", "image-mixed-chrome",
                                                 "store-voice", *SEQUENCES), "lab request")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
@@ -1493,7 +1494,8 @@ def exercise_start(name, home, job, task):
                 if fresh:
                     from benchmarks.sudoku_lab import fresh_puzzle
                     return fresh_puzzle(panel, app, children, requested, run, wait, generated,
-                                        patterns=task == "fresh-patterns-msedge", chain=task == "fresh-chain-chrome")
+                                        patterns=task == "fresh-patterns-msedge", chain=task == "fresh-chain-chrome",
+                                        proof=task == "fresh-proof-chrome")
                 return named_puzzle(panel, app, children, requested, run, wait,
                                     lambda: owned(desk, job, images[0]))
             if task == "sequence-guide":

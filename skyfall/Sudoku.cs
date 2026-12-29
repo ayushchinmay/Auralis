@@ -121,6 +121,7 @@ static partial class BrowserNav
             case 'L': return "Locked digit";
             case 'T': return "Naked triple";
             case 'W': return "X-Wing";
+            case 'D': return "Contradiction";
             case 'Y': return "XY-chain";
             case 'U': return "Unique solution";
             default: throw new InvalidOperationException();
@@ -140,17 +141,37 @@ static partial class BrowserNav
                (a / 27 == b / 27 && a % 9 / 3 == b % 9 / 3);
     }
 
-    static void TraceChain(AutomationElement doc, string address, Grid grid, string path)
+    static void TraceChain(AutomationElement doc, string address, Grid grid, string path, int target, string move)
     {
         var trail = Enumerable.Range(0, path.Length / 2).Select(n => Int32.Parse(path.Substring(2*n,2))).ToArray();
         Require(trail.Distinct().Count() == trail.Length);
         var labels = new string[trail.Length];
+        bool contradiction = move[1] == 'D';
+        var scratch = grid.digits.ToCharArray();
+        if (contradiction) Require(trail[0] == target);
         for (int n = 0; n < trail.Length; ++n) {
             int i = trail[n];
             Require(i < 81 && grid.digits[i] == '0' && grid.cells[i].Cached.ClassName == "d0" &&
-                    (n == 0 || SudokuPeers(i, trail[n-1])));
+                    (contradiction || n == 0 || SudokuPeers(i, trail[n-1])));
             var choices = "123456789".Where(d => !Enumerable.Range(0,81).Any(
-                j => SudokuPeers(i,j) && grid.digits[j] == d)).ToArray();
+                j => SudokuPeers(i,j) && scratch[j] == d)).ToArray();
+            if (contradiction) {
+                // Replay the proof in memory only. The last cell must lose
+                // every candidate under the opposite of the suggested digit.
+                if (n == 0) {
+                    Require(choices.Length == 2 && choices.Contains(move[0]));
+                    scratch[i] = choices.Single(d => d != move[0]);
+                    labels[n] = "Suppose " + scratch[i];
+                } else if (n == trail.Length - 1) {
+                    Require(choices.Length == 0);
+                    labels[n] = "No digit fits";
+                } else {
+                    Require(choices.Length == 1);
+                    scratch[i] = choices[0];
+                    labels[n] = "This forces " + scratch[i];
+                }
+                continue;
+            }
             Require(choices.Length == 2);
             labels[n] = "Link " + (n+1) + "/" + trail.Length + "  " + choices[0] + " or " + choices[1];
         }
@@ -176,9 +197,9 @@ static partial class BrowserNav
         string request = Console.ReadLine();
         if (request == "stop") return 0;
         bool mark = request != "verify";
-        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint [0-9]{2} [1-9](?:[SRCBPLTWU]|Y (?:[0-9]{2}){3,6})|review [0-9]{2}|choice [0-9]{2} [1-9]{2})\z"));
+        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint [0-9]{2} [1-9](?:[SRCBPLTWU]|[YD] (?:[0-9]{2}){3,6})|review [0-9]{2}|choice [0-9]{2} [1-9]{2})\z"));
         var fields = request.Split(' ');
-        if (fields.Length == 4) TraceChain(doc, address, grid, fields[3]);
+        if (fields.Length == 4) TraceChain(doc, address, grid, fields[3], Int32.Parse(fields[1]), fields[2]);
         for (int pass = 0; pass < (mark ? 2 : 1); ++pass) {
             Check();
             var visible = VisibleDocument();
@@ -292,9 +313,9 @@ static partial class BrowserNav
                 command = Console.ReadLine();
                 if (command == null || command == "stop") return 0;
                 if (correct) Require(Regex.IsMatch(command, @"\Akeep [1-9]{81} (?:[0-9]{2}X){1,81}\z"));
-                else Require(Regex.IsMatch(command, @"\Amend [1-9]{81} (?:[0-9]{2}X)*(?:[0-9]{2}[SRCBPLTWYU])*\z"));
+                else Require(Regex.IsMatch(command, @"\Amend [1-9]{81} (?:[0-9]{2}X)*(?:[0-9]{2}[SRCBPLTWYDU])*\z"));
             } else {
-                Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBPLTWYU]){1,81}|(?:undo|back) [0-9]{81})\z"));
+                Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBPLTWYDU]){1,81}|(?:undo|back) [0-9]{81})\z"));
             }
             bool restore = command.StartsWith("back ", StringComparison.Ordinal);
             Require(restore == (mode == "restoregrid"));

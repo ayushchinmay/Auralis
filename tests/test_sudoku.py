@@ -67,10 +67,10 @@ class SudokuTests(TestCase):
             self.assertTrue(52 <= hard.count("0") <= 58)
             expected, = completions(hard)
             moves = move_plan(hard, expected)
-            self.assertTrue(any(kind in "PLTWYU" for _, kind in moves))
+            self.assertTrue(any(kind in "PLTWYDU" for _, kind in moves))
             board = list(hard)
             for i, kind in moves:
-                if kind in "PLTWYU":
+                if kind in "PLTWYDU":
                     break
                 board[i] = expected[i]
             options = {i: set("123456789") - {board[j] for j in peers[i]}
@@ -195,6 +195,33 @@ class SudokuTests(TestCase):
                 self.assertEqual((status, report.index, receipt), ("hint", index, None))
                 self.assertIn(proof, report.detail)
                 self.assertEqual(proc.stdin.getvalue(), f"inspect\nhint {index:02d} {digit}{kind}\n".encode())
+
+    def test_contradiction_hint_uses_only_forced_steps_on_a_scratch_board(self):
+        from skyfall.sudoku import _deduction
+        grid = "030462000786315942412978365001739000000841700070526003100687500000190080000250001"
+        index, kind, proof = _deduction(grid)
+        self.assertEqual((index, kind, solve(grid)[1][index]), (78, "D", "6"))
+        board = list(grid)
+        for pos, cell in enumerate(proof.cells):
+            row, col = divmod(cell, 9)
+            used = {value for j, value in enumerate(board)
+                    if j//9 == row or j%9 == col or (j//27, j%9//3) == (row//3, col//3)}
+            available = set("123456789") - used
+            self.assertEqual(board[cell], "0")
+            if pos == 0:
+                self.assertEqual(available, {"4", "6"})
+                board[cell] = "4"
+            elif pos == len(proof.cells)-1:
+                self.assertFalse(available)
+            else:
+                self.assertEqual(len(available), 1)
+                board[cell] = available.pop()
+        for preview in (True, False):
+            proc = self.planning("verified", grid, grid)
+            status, report, receipt = exchange(proc, "hint", None, preview, Mock())
+            self.assertEqual((status, report.index, receipt), ("hint", 78, None))
+            message = "verify" if preview else "hint 78 6D 786277447971"
+            self.assertEqual(proc.stdin.getvalue(), f"inspect\n{message}\n".encode())
 
     def test_chain_hint_transmits_only_the_verified_path_and_preview_stays_passive(self):
         for grid, move, path in (
