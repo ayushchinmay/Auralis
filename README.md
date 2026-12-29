@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.180.0/Open-Computer-Use-0.180.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.181.0/Open-Computer-Use-0.181.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.180.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.181.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,11 +26,12 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.180.0** · Try **Where can I change the editor font size in VS Code?**
-The assistant opens Settings, selects Text Editor and Font, and checks the
-heading. Your font size stays unchanged. In Chrome, the updated pointer
-catches up when a submenu opens mid-glide. Sudoku hints can now show why
-a candidate fails without typing any trial digits.
+**New in 0.181.0** · Ask **Where can I make the code easier to read in VS Code?**
+The assistant opens Settings and finds Editor Font Size without changing it.
+It can locate eight individual controls, including Format On Save and Auto
+Save Delay. In a picked preferences dialog, try **Where are Lookahead and
+Threshold in preferences?** to find both controls together. The Windows
+cursor now has a broader shape, a softer mint glow and a smoother landing.
 
 **Tab rankings** · Try **Which three Chrome tabs use the most memory?**
 or **Which three Edge tabs use the most CPU?** Ask shows up to three
@@ -105,7 +106,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.180.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.181.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
