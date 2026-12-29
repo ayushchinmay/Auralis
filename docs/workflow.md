@@ -37,7 +37,14 @@
    `python -B -m benchmarks.editor_navigation_lab tree/menu-native-natural tree/menu-native-stale tree/menu-native-collision tree/menu-native-private tree/menu-native-wrong`.
    These trials use a disposable native menu, an owned dialog and a
    synthetic command handler that records unexpected invocations.
-5. Publish the digest through a trusted channel with the exact file
+5. On a clean release checkout run `python -B tools/verify_windows.py`
+   with the five build outputs and both pinned runtime archives present.
+   It checks the committed digest list, compares the wheel with source,
+   reads the installer's embedded ZIP in memory, verifies the runtime
+   against the original archives and reconstructs the expected setup and
+   launch manifest. Native helper checks cover the embedded pins. They
+   do not independently establish how the binaries were compiled.
+6. Publish the digest through a trusted channel with the exact file
    tested. Compiler timestamps can change the digest of a rebuild.
    Do not replace an existing binary of the same version or assume
    that an embedded integrity check authenticates the publisher.
