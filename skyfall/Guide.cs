@@ -59,7 +59,11 @@ internal sealed class Ink
                 return new Ink("ring", blue, caption, new Point(box.Left - 4, box.Top - 3),
                     new Point(box.Right + 4, baseline)) { Follow = true, Target = box };
             case "point":
-                return new Ink("point", blue, caption, new Point(mid, box.Bottom - 2)) {
+                // Land inside the row, clear of the usual left-aligned menu text.
+                // Only the display anchor changes. UIA still invokes the control.
+                int inset = Math.Min(box.Height / 3, 14);
+                int anchor = box.Width >= 4 * box.Height ? mid + Math.Min(box.Width / 5, 72) : mid;
+                return new Ink("point", blue, caption, new Point(anchor, box.Bottom - Math.Max(1, inset))) {
                     Target = box, CaptionSide = box.Width < 4 * box.Height ? 0 :
                         (mid - screen.Left > screen.Right - mid ? -1 : 1)
                 };
@@ -112,8 +116,8 @@ internal sealed class Ink
                     Colors = new[] {
                         System.Drawing.Color.FromArgb(0, 48, 237, 193),
                         System.Drawing.Color.FromArgb(2, 48, 237, 193),
-                        System.Drawing.Color.FromArgb(10 + (int)(19 * flight), 54, 235, 197),
-                        System.Drawing.Color.FromArgb(42 + (int)(34 * flight), 120, 255, 222)
+                        System.Drawing.Color.FromArgb(6 + (int)(17 * flight), 54, 235, 197),
+                        System.Drawing.Color.FromArgb(32 + (int)(35 * flight), 120, 255, 222)
                     }
                 };
                 g.FillPath(light, haze);
@@ -121,12 +125,13 @@ internal sealed class Ink
         }
         using (var p = new GraphicsPath())
         {
-            // A continuous curve from the rounded nose to the two shoulders.
-            p.AddBezier(.3f, 6.1f, -.9f, 1.5f, 1.7f, -1.15f, 6.1f, .55f);
-            p.AddLine(6.1f, .55f, 17.8f, 5.05f);
-            p.AddBezier(17.8f, 5.05f, 22.9f, 7.05f, 21.7f, 13.45f, 17.2f, 14.05f);
-            p.AddBezier(17.2f, 14.05f, 14.1f, 14.5f, 13.65f, 15.15f, 13.15f, 18.55f);
-            p.AddBezier(13.15f, 18.55f, 12.4f, 23.85f, 5.85f, 24.15f, 4.4f, 19.1f);
+            // Broad rounded lobes with a shallow, tangent-continuous notch.
+            // Keep the nose at the origin as the body lifts and presses.
+            p.AddBezier(.2f, 6.2f, -1.1f, 1.65f, 1.65f, -1.1f, 6.2f, .2f);
+            p.AddLine(6.2f, .2f, 17.8f, 3.65f);
+            p.AddBezier(17.8f, 3.65f, 24.15f, 5.54f, 23.2f, 13.05f, 17.8f, 14.1f);
+            p.AddBezier(17.8f, 14.1f, 15.25f, 14.6f, 14.6f, 15.25f, 14.1f, 17.8f);
+            p.AddBezier(14.1f, 17.8f, 13.05f, 23.2f, 5.54f, 24.15f, 3.65f, 17.8f);
             p.CloseFigure();
             g.TranslateTransform(0, 1.4f);
             for (int i = 4; i >= 2; i -= 2)
@@ -134,7 +139,7 @@ internal sealed class Ink
                     g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1.4f);
             g.FillPath(Brushes.Black, p);
-            using (var edge = new Pen(System.Drawing.Color.White, 1.45f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.White, 1.6f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -266,7 +271,8 @@ internal sealed class Ink
         t = Math.Max(0, Math.Min(1, t));
         // A short acceleration and a longer brake. Keep velocity at zero
         // at both ends so redirections can carry the previous tangent.
-        return t * t * (6 - t * (8 - 3 * t));
+        t += .32 * t * (1 - t);
+        return t*t*t * (10 + t * (6*t - 15));
     }
 
     internal static double Ease(double fraction)
@@ -704,11 +710,11 @@ internal sealed class NavigationPointer : IDisposable
         {
             if (fraction < 1) {
                 // Grow into the glide, including when redirected during a press.
-                float lifted = initialSize + (1.025f - initialSize) * (float)Ink.Ease(fraction / .42);
-                return lifted - .025f * (float)Ink.Ease((fraction - .42) / .58);
+                float lifted = initialSize + (1.065f - initialSize) * (float)Ink.Ease(fraction / .42);
+                return lifted - .065f * (float)Ink.Ease((fraction - .42) / .58);
             }
             if (pulse < 0 || pulse >= 1) return 1;
-            return 1 - .095f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
+            return 1 - .125f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
         }
 
         internal bool Refresh(Move next)
@@ -751,7 +757,7 @@ internal sealed class NavigationPointer : IDisposable
             // Front-load travel and brake gently without overshooting the target.
             double t = Ink.Glide(fraction);
             double dx = End.X - start.X, dy = End.Y - start.Y;
-            double bend = 4 * t * (1 - t) * Math.Min(.018, 8 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+            double bend = 4 * t * (1 - t) * Math.Min(.035, 10 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
             double carry = fraction * (1 - fraction) * (1 - fraction);
             return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend + tangent.X*carry)),
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));

@@ -900,6 +900,9 @@ internal sealed class Annotations : ApplicationContext
             if (glide.Facing(corner, 0) != 180 || glide.Facing(corner, .5) != 90 ||
                 glide.Facing(corner, 1) != 0 || glide.Glow(0) != 0 || glide.Glow(.4) != 1 ||
                 Math.Abs(glide.Glow(1)) > .001) return false;
+            // Match the midpoint of the Settings preview and slow down near arrival.
+            if (Math.Abs(Ink.Glide(.5) - .64746) > .0001 || Ink.Glide(.01) >= .0001 ||
+                Ink.Glide(.99) < .999) return false;
             // The glow may clip at a toolbar edge without spinning the pointer.
             if (glide.RestAngle(new PointF(area.Right - 24, 100)) != 0 ||
                 glide.RestAngle(new PointF(area.Right - 8, 100)) != 90) return false;
@@ -911,7 +914,7 @@ internal sealed class Annotations : ApplicationContext
             if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 160) return false;
             if (glide.WaitPhase(399, 1) >= 0 || glide.WaitPhase(900, 0) >= 0 ||
                 glide.WaitPhase(900, 1) != .5 || glide.WaitPhase(1150, 1.5) != .5) return false;
-            if (glide.Size(0, 1) != 1 || Math.Abs(glide.Size(.42, 1) - 1.025f) > .001 ||
+            if (glide.Size(0, 1) != 1 || Math.Abs(glide.Size(.42, 1) - 1.065f) > .001 ||
                 glide.Size(.85, 1) >= glide.Size(.42, 1) || glide.Size(1, 1) != 1) return false;
             glide.TemporaryCaption = true;
             if (glide.WaitPhase(900, 1) >= 0) return false;
@@ -939,7 +942,7 @@ internal sealed class Annotations : ApplicationContext
                 foreach (double phase in new[] { 0.0, .5, 1.0 }) {
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
-                    var shoulder = probe.GetPixel(51, 41);
+                    var shoulder = probe.GetPixel(52, 41);
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
                 }
@@ -955,6 +958,8 @@ internal sealed class Annotations : ApplicationContext
                 var target = new Rectangle((int)(-800 * zoom), (int)(400 * zoom), (int)(240 * zoom), (int)(32 * zoom));
                 var menu = Ink.ForControl("point", target, desktop, "More tools");
                 var hop = new NavigationPointer.Move { Mark = menu, Screen = desktop, Scale = zoom };
+                if (!target.Contains(Point.Round(hop.End)) || hop.End.X <= target.Left + target.Width / 2 ||
+                    hop.End.Y > target.Bottom - 6 * zoom) return false;
                 hop.Bounds = InkLayer.DrawingBounds(menu, desktop, zoom);
                 var from = new PointF(hop.End.X + 180 * zoom, hop.End.Y);
                 if (hop.Reveal(hop.Position(from, .5), .5) != 1 ||
@@ -1008,7 +1013,7 @@ internal sealed class Annotations : ApplicationContext
             refresh.Bounds = InkLayer.DrawingBounds(refresh.Mark, area, 1);
             if (follow.Refresh(glide) || !follow.Refresh(refresh) || follow.Mark.Caption != "Updated" ||
                 follow.Bounds != refresh.Bounds || follow.Size(0, 1) != glide.Size(1, .32) ||
-                Math.Abs(follow.Size(0, 1) - .905f) > .001 || follow.Size(.3, 1) <= follow.Size(0, 1) ||
+                Math.Abs(follow.Size(0, 1) - .875f) > .001 || follow.Size(.3, 1) <= follow.Size(0, 1) ||
                 follow.Size(.6, 1) <= 1 || follow.Size(1, 1) != 1) return false;
             var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
             redirected.ContinueFrom(follow, glide.End, .2);

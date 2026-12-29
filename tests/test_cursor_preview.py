@@ -24,6 +24,6 @@ class CursorPreviewTests(TestCase):
         self.assertEqual(positions[:2], [0, 0])
         self.assertEqual(positions[-2:], [1, 1])
         self.assertLess(glide(.01), .0001)
-        self.assertGreater(glide(.5), .5)
+        self.assertAlmostEqual(glide(.5), .64746, places=4)
         self.assertLess(glide(.5), .7)
         self.assertLess(1-glide(.99), .001)
