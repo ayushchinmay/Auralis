@@ -937,6 +937,37 @@ internal sealed class Annotations : ApplicationContext
         }
     }
 
+    static bool EdgeStrokeTest()
+    {
+        // The glint must stay on the same side of the tip for the whole
+        // stroke, even as the trace repeatedly crosses the edge threshold.
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f }) {
+            var screen = new Rectangle(-900, 0, 900, 520);
+            using (var frame = new Bitmap(screen.Width, screen.Height))
+            using (var g = Graphics.FromImage(frame)) {
+                g.TranslateTransform(-screen.Left, -screen.Top);
+                foreach (int edge in new[] { 1, 2, 3 }) {
+                    bool right = (edge & 1) != 0, bottom = (edge & 2) != 0;
+                    var target = new Rectangle((right ? screen.Right : -260) - (int)(134 * scale),
+                        (bottom ? screen.Bottom : 300) - (int)(56 * scale), (int)(120 * scale), (int)(40 * scale));
+                    var ring = Ink.ForControl("ring", target, screen, "");
+                    float angle = right ? (bottom ? 180 : 90) : -90;
+                    if (ring.StrokeAngle(screen, scale) != angle) return false;
+                    double radians = angle * Math.PI / 180;
+                    for (int i = 0; i <= 24; ++i) {
+                        g.Clear(Color.Transparent);
+                        var tip = ring.Paint(g, screen, scale, .28 + .62 * i / 24);
+                        int x = (int)(tip.X - screen.Left + scale * (19 * Math.Cos(radians) + 2 * Math.Sin(radians)));
+                        int y = (int)(tip.Y - screen.Top + scale * (19 * Math.Sin(radians) - 2 * Math.Cos(radians)));
+                        var spark = frame.GetPixel(x, y);
+                        if (spark.A < 180 || spark.G < 160 || spark.G <= spark.B || spark.B <= spark.R) return false;
+                    }
+                }
+            }
+        }
+        return Ink.Turn(180, -90, .5) == 225 && Ink.Turn(-90, 180, .5) == -135;
+    }
+
     static bool PointerTest(Rectangle area)
     {
         using (var stop = new ManualResetEvent(false))
@@ -1205,6 +1236,7 @@ internal sealed class Annotations : ApplicationContext
             if (!BurstTest(area)) return 38;
             if (!StreamTest(area)) return 40;
             if (!PointerTest(area)) return 37;
+            if (!EdgeStrokeTest()) return 46;
             foreach (int zoom in new[] { 1, 2 })
                 foreach (int side in new[] { -1, 1 }) {
                     var monitor = new Rectangle(-1600 * zoom, 0, 1600 * zoom, 900 * zoom);

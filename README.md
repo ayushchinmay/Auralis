@@ -171,6 +171,9 @@ Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
+In the Windows development build, the arrow keeps its direction while drawing
+near a screen edge. [Watch it circle a control on a sample audio panel](docs/edge-motion.gif).
+
 ![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
 
 The sparkle responds to your voice above the **Listening** label.

@@ -231,12 +231,43 @@ internal sealed class Ink
         g.Restore(state);
     }
 
+    internal static float RestAngle(PointF tip, Rectangle screen, float scale)
+    {
+        bool left = tip.X + 22 * scale > screen.Right;
+        bool up = tip.Y + 24 * scale > screen.Bottom;
+        return left ? (up ? 180 : 90) : (up ? -90 : 0);
+    }
+
+    internal static float Turn(float from, float to, double fraction)
+    {
+        float delta = (to - from) % 360;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        return from + delta * (float)Ease(fraction);
+    }
+
+    // Choose a side for the complete stroke. Testing the moving tip on each
+    // paint used to turn the arrow 90 degrees twice per ring at a screen edge.
+    internal float StrokeAngle(Rectangle screen, float scale)
+    {
+        if (!Follow) return RestAngle(Path[Path.Length - 1], screen, scale);
+        int right = Path[0].X, bottom = Path[0].Y;
+        foreach (var point in Path) {
+            right = Math.Max(right, point.X);
+            bottom = Math.Max(bottom, point.Y);
+        }
+        // Allow for the hand-drawn curve extending past its control points.
+        float pad = (Tool == "ring" ? 5 : Tool == "arrow" ? 24 : 3) * scale;
+        return RestAngle(new PointF(right + pad, bottom + pad), screen, scale);
+    }
+
     internal static RectangleF CursorBounds(PointF tip, Rectangle screen, float scale)
     {
         float reach = 33 * scale, rim = 15 * scale;
         // Keep the usual attitude when only the soft shadow crosses an edge.
-        float x = tip.X + 22 * scale > screen.Right ? tip.X - reach : tip.X - rim;
-        float y = tip.Y + 24 * scale > screen.Bottom ? tip.Y - reach : tip.Y - rim;
+        float angle = RestAngle(tip, screen, scale);
+        float x = angle > 0 ? tip.X - reach : tip.X - rim;
+        float y = angle == -90 || angle == 180 ? tip.Y - reach : tip.Y - rim;
         return new RectangleF(x, y, reach + rim, reach + rim);
     }
 
@@ -412,7 +443,7 @@ internal sealed class Ink
 
     public PointF Paint(Graphics g, Rectangle screen, float scale, double progress, bool pointer = true,
                         PointF? approach = null, double busy = -1, float pointerSize = 1, float press = 0,
-                        double captionOpacity = 1)
+                        double captionOpacity = 1, float? facing = null)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
@@ -472,19 +503,16 @@ internal sealed class Ink
         {
             double t = Follow ? 1 - Glide(progress / .28) : 1 - Glide(progress);
             float sx = tip.X + 130 * scale > screen.Right ? -1 : 1;
-            var origin = approach ?? new PointF(tip.X + sx * 108 * scale, tip.Y + 62 * scale);
+            float sy = tip.Y + 86 * scale > screen.Bottom ? -1 : 1;
+            var origin = approach ?? new PointF(tip.X + sx * 108 * scale, tip.Y + sy * 62 * scale);
             tip.X += (float)((origin.X - tip.X) * t);
             tip.Y += (float)((origin.Y - tip.Y) * t - scale * 9 * Math.Sin(t * Math.PI));
             // Keep the tip near the stroke even when the stroke extends beyond the display.
             float inset = 3 * scale;
             tip.X = Math.Max(screen.Left + inset, Math.Min(tip.X, screen.Right - inset));
             tip.Y = Math.Max(screen.Top + inset, Math.Min(tip.Y, screen.Bottom - inset));
-            var cursor = CursorBounds(tip, screen, scale);
-            bool left = cursor.Left + cursor.Width / 2 < tip.X;
-            bool up = cursor.Top + cursor.Height / 2 < tip.Y;
-            float facing = left ? (up ? 180 : 90) : (up ? -90 : 0);
             double wave = WaitWave(busy);
-            Pointer(g, tip, scale * pointerSize, facing - (float)(3 * t),
+            Pointer(g, tip, scale * pointerSize, facing ?? (StrokeAngle(screen, scale) - (float)(3 * t)),
                     glow: busy >= 0 ? WaitGlow * wave :
                     Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
                     press: press, phase: Math.Max(0, busy), activity: WaitActivity * wave);
@@ -664,6 +692,11 @@ internal class InkLayer : Form
         double duration = ink.MotionMs * speed;
         long began = 0;
         PointF? tip = null, approach = null;
+        PointF previous = PointF.Empty;
+        long lastPaint = 0, frameMs = 0;
+        double lastProgress = 1;
+        float destinationAngle = ink.StrokeAngle(screen, scale);
+        float facing = destinationAngle, startAngle = facing;
         Rectangle travel = bounds;
         NavigationPointer.Move hop = null;
         bool animated = duration > 0 && (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
@@ -683,8 +716,12 @@ internal class InkLayer : Form
                     bounds = DrawingBounds(ink, screen, scale);
                     // A verified submenu can arrive halfway through the last
                     // stroke. Start at its displayed tip and drop the old label.
+                    var prior = hop;
+                    var priorStart = approach;
                     began = ms;
                     approach = tip;
+                    startAngle = facing;
+                    destinationAngle = ink.StrokeAngle(screen, scale);
                     travel = bounds;
                     hop = null;
                     duration = ink.MotionMs * speed;
@@ -694,6 +731,11 @@ internal class InkLayer : Form
                                 Mark = ink, Screen = screen, Bounds = bounds, Scale = scale
                             };
                             duration = hop.Duration(approach.Value, speed);
+                            if (prior != null && lastProgress < 1 && ms - lastPaint < 50) {
+                                hop.ContinueFrom(prior, priorStart.Value, lastProgress);
+                                hop.Redirect(previous, approach.Value, frameMs, duration, prior.Tilt(lastProgress));
+                                began -= Math.Min(16, ms - lastPaint);
+                            }
                         } else if (ink.Follow) {
                             int pad = (int)Math.Ceiling(48 * scale);
                             var from = Rectangle.Inflate(new Rectangle(Point.Round(approach.Value), Size.Empty), pad, pad);
@@ -709,17 +751,27 @@ internal class InkLayer : Form
             bool fading = speed > 0 && ms > expires - 220;
             if (layer.Finished && !fading) return;
             byte opacity = fading ? (byte)(255 * (expires - ms) / 220) : (byte)255;
+            previous = tip.GetValueOrDefault();
+            frameMs = ms - lastPaint;
+            lastPaint = ms;
+            lastProgress = progress;
             // UpdateLayeredWindow moves and paints atomically. Never flash the
             // previous caption in the new popup or extend the validity deadline.
             if (hop != null && progress < 1) {
                 var start = approach.Value;
                 var position = hop.Position(start, progress);
+                facing = hop.Facing(start, progress) + hop.Tilt(progress);
                 tip = position;
                 layer.RenderAt(hop.Frame(position, progress, true),
                     g => hop.Draw(g, start, position, progress), opacity);
             } else {
                 var frame = progress < .28 ? travel : bounds;
-                layer.RenderAt(frame, g => tip = ink.Paint(g, frame, scale, progress, approach: approach), opacity);
+                // Finish turning before the pen touches down. Carry the
+                // displayed angle into a new stroke even on a rapid redirect.
+                double arrival = ink.Follow ? progress / .28 : progress;
+                facing = Ink.Turn(startAngle, destinationAngle, arrival);
+                layer.RenderAt(frame, g => tip = ink.Paint(g, frame, scale, progress, approach: approach,
+                                                           facing: facing), opacity);
             }
             if (!layer.Finished && progress >= 1)
             {
@@ -854,19 +906,12 @@ internal sealed class NavigationPointer : IDisposable
         // instead of mirroring the whole bitmap when the tip crosses the rim.
         internal float RestAngle(PointF tip)
         {
-            var box = Ink.CursorBounds(tip, Screen, Scale);
-            bool left = box.Left + box.Width / 2 < tip.X;
-            bool up = box.Top + box.Height / 2 < tip.Y;
-            return left ? (up ? 180 : 90) : (up ? -90 : 0);
+            return Ink.RestAngle(tip, Screen, Scale);
         }
 
         internal float Facing(PointF start, double fraction)
         {
-            float from = initialFacing ?? RestAngle(start);
-            float delta = (RestAngle(End) - from) % 360;
-            if (delta > 180) delta -= 360;
-            if (delta < -180) delta += 360;
-            return from + delta * (float)Ink.Ease(fraction);
+            return Ink.Turn(initialFacing ?? RestAngle(start), RestAngle(End), fraction);
         }
 
         internal double Glow(double fraction)

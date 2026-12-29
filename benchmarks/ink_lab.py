@@ -46,6 +46,7 @@ def main():
             subprocess.run([program], cwd=run.directory, stdin=subprocess.DEVNULL, capture_output=True,
                            timeout=45, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         print("Normal speed", run.directory / "cursor-live.gif")
+        print("Edge stroke", run.directory / "edge-motion.gif")
         print("Mint cursor", run.directory / "mint-halo.png")
         print("Animated demo", run.directory / "guide.gif")
         print("Activity badges", run.directory / "activity.gif")

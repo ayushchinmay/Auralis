@@ -191,6 +191,42 @@ internal static class InkDemo
         }
     }
 
+    // A short loop at normal speed, with the control close enough to
+    // the right edge to exercise the orientation of the full stroke.
+    static void EdgeMotion()
+    {
+        var screen = new Rectangle(0, 0, 520, 208);
+        var target = new Rectangle(351, 67, 150, 42);
+        var ring = Ink.ForControl("ring", target, screen, "Buffer size");
+        using (var file = File.Open("edge-motion.gif", FileMode.CreateNew))
+        using (var frame = new Bitmap(screen.Width, screen.Height))
+        using (var title = new Font("Segoe UI", 18, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var body = new Font("Segoe UI", 15, GraphicsUnit.Pixel))
+        using (var muted = new SolidBrush(Color.FromArgb(170, 189, 209)))
+        using (var field = new SolidBrush(Color.FromArgb(49, 60, 76)))
+        using (var arrow = new Pen(Color.White, 1.5f))
+        using (var box = VoiceBadge.Round(target.X, target.Y, target.Width, target.Height, 8)) {
+            int steps = (int)(ring.MotionMs / 20);
+            for (int n = -1; n <= steps; ++n) {
+                using (var g = Graphics.FromImage(frame)) {
+                    g.Clear(Color.FromArgb(19, 24, 34));
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    g.DrawString("Audio settings", title, Brushes.White, 23, 16);
+                    g.DrawString("Buffer size", body, Brushes.White, 23, 68);
+                    g.DrawString("Samples per block", body, muted, 23, 91);
+                    g.FillPath(field, box);
+                    g.DrawString("256 samples", body, Brushes.White, 362, 77);
+                    g.DrawLines(arrow, new[] { new Point(473, 86), new Point(478, 91), new Point(483, 86) });
+                    if (n >= 0) ring.Paint(g, screen, 1.4f, (double)n / steps);
+                }
+                if (n == steps) frame.Save("edge-rest.png", ImageFormat.Png);
+                AddFrame(file, frame, (ushort)(n < 0 ? 45 : n == steps ? 135 : 2));
+            }
+            file.WriteByte(59);
+        }
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
@@ -256,6 +292,7 @@ internal static class InkDemo
             }
             file.WriteByte(59);
         }
+        EdgeMotion();
         MenuMotion(false);
         MenuMotion(true);
         MenuMotion(false, true);
