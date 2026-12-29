@@ -418,6 +418,11 @@ buffer size”, try “Now find audio devices” or “Now open the Fonts page�
 The cursor checks the same app and dialog before moving. If you closed
 Preferences, the follow-up stops without opening another window.
 
+**Open a menu by name.** In Ask, pick a trusted Windows app with a
+standard WPF menu bar. Try **Open menu View > Appearance > Color Themes**.
+The assistant checks each submenu as it opens and leaves commands untouched.
+For two minutes, **Open that menu again** can retrace the path in that window.
+
 **Find an unfamiliar setting.** Pick a trusted app and try “Open
 preferences and find the playback offset setting”. Substitute the exact
 control label. The cursor can follow a settings sidebar and nested tabs

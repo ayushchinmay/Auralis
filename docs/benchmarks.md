@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Windows menu navigation in a WPF fixture
+
+The isolated Windows desktop fixture opened View → Appearance → Color Themes
+by typed path and by two spoken requests. After the fixture closed all
+three menus, “Open that menu again” reopened them. The Windows recognizer
+accepted synthesized Zira audio for that phrase. “Reopen that menu” failed
+the speech check in an earlier run. This did not test a live microphone.
+
+Cancellation before the third expansion, a renamed parent, duplicate
+labels, a checkbox and a leaf command each stopped the sequence. Across
+the seven cases the fixture recorded zero selections, decoy actions and
+model calls. The fixture keeps popups visible on a noninteractive desktop.
+It does not establish compatibility with arbitrary apps or foreground focus
+behavior on a user's desktop.
+
 ## Windows 0.192.0 installed checks
 
 The [Windows installer](SHA256SUMS-0.192.0.txt) passed clean installation,

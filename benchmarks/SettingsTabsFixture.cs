@@ -17,6 +17,11 @@ static class SettingsTabsFixture
     {
         bool opening;
         public bool keepOpen;
+        public void DismissForTest()
+        {
+            opening = false;
+            IsSubmenuOpen = false;
+        }
         static PassiveHeading()
         {
             IsSubmenuOpenProperty.OverrideMetadata(typeof(PassiveHeading),
@@ -142,7 +147,63 @@ static class SettingsTabsFixture
                 PassiveHeading outerMenu = null;
                 editMenu.Items.Add(save);
                 tools.Items.Add(reset);
-                if (mode == "menu-uia-late") editMenu.Items.Add(prefs);
+                if (mode.StartsWith("menu-uia-path", StringComparison.Ordinal)) {
+                    var view = new PassiveHeading { Header = "_View", keepOpen = true };
+                    var appearance = new PassiveHeading { Header = "_Appearance", keepOpen = true };
+                    var themes = new PassiveHeading { Header = "Color _Themes", keepOpen = true };
+                    var night = new MenuItem { Header = "Night Sky" };
+                    var decoyItem = new MenuItem { Header = "Appearance" };
+                    var toggle = new MenuItem { Header = "Grid Lines", IsCheckable = true };
+                    foreach (var item in new[] { night, decoyItem, toggle })
+                        item.Click += delegate { ++actions; report(); };
+                    themes.Items.Add(night);
+                    appearance.Items.Add(themes);
+                    view.Items.Add(appearance);
+                    view.Items.Add(toggle);
+                    if (mode == "menu-uia-path-duplicate") view.Items.Add(decoyItem);
+                    menu.Items.Add(view);
+                    foreach (var item in new[] { view, appearance, themes }) {
+                        var target = item;
+                        int bit = item == view ? 1 : item == appearance ? 2 : 4;
+                        target.SubmenuOpened += (sender, e) => {
+                            if (e.OriginalSource != target) return;
+                            outer |= bit;
+                            ++inner;
+                            report();
+                        };
+                        target.SubmenuClosed += (sender, e) => {
+                            if (e.OriginalSource != target) return;
+                            outer &= ~bit;
+                            report();
+                        };
+                    }
+                    if (mode == "menu-uia-path-voice") {
+                        var dismissPath = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+                        dismissPath.Tick += delegate {
+                            if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(
+                                AppDomain.CurrentDomain.BaseDirectory, "dismiss-path.flag"))) return;
+                            dismissPath.Stop();
+                            themes.DismissForTest();
+                            appearance.DismissForTest();
+                            view.DismissForTest();
+                            window.UpdateLayout();
+                        };
+                        dismissPath.Start();
+                    }
+                    if (mode == "menu-uia-path-stale") {
+                        var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+                        rename.Tick += delegate {
+                            var folder = AppDomain.CurrentDomain.BaseDirectory;
+                            if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
+                            rename.Stop();
+                            appearance.Header = "Something else";
+                            menu.UpdateLayout();
+                            System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"renamed.flag"),"");
+                        };
+                        rename.Start();
+                    }
+                }
+                else if (mode == "menu-uia-late") editMenu.Items.Add(prefs);
                 else if (mode.StartsWith("menu-uia-deep",StringComparison.Ordinal)) {
                     // The inactive desktop cannot sustain WPF capture across two popups.
                     tools.keepOpen = mode != "menu-uia-deep-budget";

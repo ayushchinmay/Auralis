@@ -537,6 +537,17 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(guide_questions(browser))
             if browser == "desktop-tabs":
                 phrases.update(desktop_tab_commands())
+                phrases["reopen that menu"] = "Reopen that menu"
+                phrases["open that menu again"] = "Open that menu again"
+                for title in ("View", "Tools", "File", "Window", "Help"):
+                    prompt = f"Open the {title} menu"
+                    phrases[prompt.lower()] = prompt
+                for child, parent in (("Appearance", "View"), ("Zoom", "View"), ("Export", "File"),
+                                      ("Color Themes", "View"), ("Options", "Tools")):
+                    prompt = f"Open the {child} submenu"
+                    phrases[prompt.lower()] = prompt
+                    prompt = f"Open the {child} submenu of {parent}"
+                    phrases[prompt.lower()] = prompt
                 for target in ("audio devices", "the sample rate", "the buffer size", "keyboard shortcuts",
                                "the Fonts page", "the Colors page under Display"):
                     text = "Now find " + target

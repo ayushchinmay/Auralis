@@ -398,6 +398,13 @@ static partial class TreeNav
         Check();
         string line = Console.ReadLine();
         Require(line != null && line.Length <= 340);
+        if (firstMode == "branches") {
+            var tokens = line.Split(' ');
+            Require(owner == IntPtr.Zero && tokens.Length >= 2 && tokens.Length <= 5 && tokens[0] == "branches");
+            var path = tokens.Skip(1).Select(Label).ToArray();
+            Require(path.Distinct().Count() == path.Length);
+            return OpenBranches(path);
+        }
         // A prepared top-level helper must start in the granted mode.
         // Handoff still requires the ordinary checked menu response and bind.
         if (firstMode == "control" || firstMode == "pair")
@@ -528,11 +535,12 @@ static partial class TreeNav
                 args = grant.Split(' ');
                 age.Restart();
             }
+            if (!standby && args.Length == 4 && args[3] == "branches") firstMode = "branches";
             kicad = args.Length == 4 && args[3] == "preferences";
             bool timing = args.Length == 4 && args[3] == "audtiming";
             audacity = timing || (args.Length == 4 && args[3] == "audacity");
             combined = firstMode == "menu" || firstMode == "locate" || (args.Length == 4 && args[3] == "settings");
-            Require((args.Length == 3 || kicad || audacity || combined) && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
+            Require((args.Length == 3 || kicad || audacity || combined || firstMode == "branches") && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
             window = new IntPtr(long.Parse(args[1]));
             owner = GetWindow(window,4);

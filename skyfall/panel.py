@@ -9,7 +9,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import theme, workspace_plan
+from . import menu_path, theme, workspace_plan
 from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
@@ -318,6 +318,9 @@ class Panel(RoutinePanel):
     def check_idle(self):
         if self.closing:
             return
+        trail = self.work.last_menu
+        if not self.busy and isinstance(trail, menu_path.Trail) and not trail.current(self.work):
+            self.work.last_menu = None
         if getattr(self, "next_due", None) is not None:
             from datetime import datetime
             if datetime.now() >= self.next_due:
@@ -1015,6 +1018,8 @@ class Panel(RoutinePanel):
             return self.preview_settings()
         if action in EXPLORER_ACTIONS:
             return self.preview_explorer()
+        if action == "Open menu":
+            return self.preview_menu_path()
         if tree_request(draft.text, self.target_image):
             return self.preview_tree()
         if action in TAB_ACTIONS:
@@ -1112,6 +1117,8 @@ class Panel(RoutinePanel):
             return False
         if action == "Open Settings" or action in EXPLORER_ACTIONS:
             return self.auto_open.get() is True and self.allow_start.get() is True
+        if action == "Open menu":
+            return _tree_window(self) and self.auto_open.get() is True
         if action == "Open page":
             return _tree_allowed(self) and self.auto_open.get() is True
         if action in TAB_ACTIONS:
@@ -1257,6 +1264,8 @@ class Panel(RoutinePanel):
                 return "Run routine" if self.reviewed_routine and self.routine_scope() else None
             if task := rule_request(self.text.get()):
                 return RULE_ACTIONS[task] if _game_browser(self) else None
+            if _tree_window(self) and menu_path.request(self.text.get(), self.target_image):
+                return "Open menu"
             if new_game(self.text.get()):
                 return NEW_GAME if self.work.pid is None and not self.pid_text.get().strip() and not self.target_image else None
             if tree_request(self.text.get(), self.target_image):
@@ -1541,6 +1550,14 @@ class Panel(RoutinePanel):
         else:
             self.message("Switch by title", "Match one open tab locally. Titles can be misleading. "
                          "Switching can reveal the page or resume its activity.")
+
+    def preview_menu_path(self):
+        path = menu_path.request(self.text.get(), self.target_image)
+        labels = menu_path.resolve(self.work, path) if path else None
+        if not labels:
+            return self.message(*menu_path.OUTCOMES["expired"])
+        self.message("Open menu", " > ".join(name.title() for name in labels) +
+                     "\nExpand these menus in the picked app. No command will be selected.")
 
     def preview_tree(self):
         from .page_goals import Search
@@ -1855,6 +1872,8 @@ class Panel(RoutinePanel):
                     or (action == "Finish opening" and not can_finish(self.work))
                     or (action in ("Continue opening", "Undo opening") and not self.work.rule_receipt)):
                 return self.preview_rules()
+        if action == "Open menu" and (preview or (automatic and not self.automatic_action())):
+            return self.preview_menu_path()
         if action == "Open page" and (preview or not _tree_allowed(self) or (automatic and not self.automatic_action())):
             return self.preview_tree()
         if action == "Run check" and (preview or automatic and not self.automatic_action()):
@@ -1910,6 +1929,8 @@ class Panel(RoutinePanel):
             return self.message("Follow-up expired", "Review the request again. No app was opened.")
         if not follow:
             self.work.tool_context = None
+        if action != "Open menu":
+            self.work.last_menu = None
         if action != "Locate text":
             self.work.passage = None
         if not workspace_plan.follow_metric(text):
@@ -1928,6 +1949,12 @@ class Panel(RoutinePanel):
             self.dispatch(lambda: self.work.show_in_explorer(text, boundary=boundary, stop=self.stop),
                           lambda result: self.explorer_result(result, text))
             return
+        if action == "Open menu":
+            self.message("Opening menu", "Move the mouse or press Esc to stop.")
+            return self.dispatch(lambda: self.work.open_menu(
+                text, boundary=boundary, stop=self.stop,
+                progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
+                lambda result: self.message(result.title, result.detail), cancellable=True)
         if action == "Open page":
             goal = tree_request(text, self.target_image)
             inferred = isinstance(goal, PagePurpose) and not self.work.known_page(
@@ -2338,6 +2365,7 @@ class Panel(RoutinePanel):
         self.clear_routine_permissions()
         self.work.title_receipt = None
         self.work.passage = None
+        self.work.last_menu = None
         self.work.code_receipt = None
         self.work.rule_receipt = None
         self.work.tab_replay = ""
@@ -2434,10 +2462,12 @@ class Panel(RoutinePanel):
                 self.preview_code()
             elif _desktop_tabs(self):
                 if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
-                    self.auto_toggle.configure(text="Open tabs or settings pages on Enter or voice" if _tree_window(self)
+                    self.auto_toggle.configure(text="Open tabs, menus or settings pages on Enter or voice" if _tree_window(self)
                                                else "Open or explore tabs on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
-                if tree_request(self.text.get(), self.target_image):
+                if menu_path.request(self.text.get(), self.target_image):
+                    self.preview_menu_path()
+                elif tree_request(self.text.get(), self.target_image):
                     self.preview_tree()
                 elif self.navigation_action() in TAB_ACTIONS:
                     self.preview_explore()
@@ -2981,6 +3011,8 @@ class Panel(RoutinePanel):
             return self.request_routine(automatic=False)
         if rule_request(text) or new_game(text):
             return self.preview_rules()
+        if _tree_window(self) and menu_path.request(text, self.target_image):
+            return self.preview_menu_path()
         if tree_request(text, self.target_image):
             return self.preview_tree()
         if _code_task(self):

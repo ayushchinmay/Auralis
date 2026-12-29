@@ -113,6 +113,8 @@ def exercise_tree(name, home, job, task):
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
                    "menu-uia-deep", "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-uia-deep-duplicate",
                    "menu-uia-deep-budget", "menu-uia-busy",
+                   "menu-uia-path", "menu-uia-path-stop", "menu-uia-path-duplicate", "menu-uia-path-stale",
+                   "menu-uia-path-toggle", "menu-uia-path-leaf", "menu-uia-path-voice",
                    "menu-uia-deeper", "menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
                    "menu-uia-stale", "menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate",
                    "menu-uia-missing", "menu-uia-forms", "menu-uia-late", "menu-uia-voice",
@@ -1005,6 +1007,83 @@ def exercise_tree(name, home, job, task):
             verify(16, previous[1] + 3, mask | 1)
             check(calls.call_count == 1, "layout change reran inference")
 
+        def menu_path():
+            phrase = "Open menu View > Appearance > Color Themes"
+            if task.endswith("-toggle"):
+                phrase = "Open menu View > Grid Lines"
+            if task.endswith("-leaf"):
+                phrase += " > Night Sky"
+            draft = None
+            if task.endswith("-voice"):
+                phrase = "Open the Appearance submenu of View"
+                with compiled_helper(run, "SpeechSample") as synth, compiled_helper(run, "SpeechBridge") as engine:
+                    def hear(command):
+                        pcm = synthesize(synth, command.lower(), "Zira")
+                        heard = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                           Event(), ask=True, browser="desktop-tabs")
+                        check(heard.text == command and not heard.review_only, "speech mismatch for " + command)
+                        return heard
+                    draft = hear(phrase)
+                    child = hear("Open the Color Themes submenu")
+                    reopen = hear("Open that menu again")
+            panel.text.set(phrase)
+            check(panel.navigation_action() == "Open menu" and panel.open_button.winfo_manager(), "missing menu action")
+            panel.preview()
+            if draft:
+                panel.voice_draft(draft)
+            check(not panel.busy and not focus and state() == (1,0,0,0,0,0,0), "preview opened a menu")
+            if task.endswith(("-stop", "-stale")):
+                stop = ApprovalStop()
+                def interrupt(index, total, label):
+                    if index != 3:
+                        return
+                    if task.endswith("-stop"):
+                        stop.set()
+                    else:
+                        (home/"rename.flag").touch()
+                        until = time.monotonic()+2
+                        while not (home/"renamed.flag").exists():
+                            check(time.monotonic() < until, "rename failed")
+                            time.sleep(.01)
+                from skyfall.ollama import ProbeError
+                try:
+                    outcome = panel.work.open_menu(phrase, boundary=(70,origin), stop=stop, progress=interrupt).outcome
+                except ProbeError as error:
+                    check(task.endswith("-stop") and str(error) == "tabs_cancelled", str(error))
+                    outcome = "cancelled"
+                check(outcome == ("cancelled" if task.endswith("-stop") else "changed"), "stale dispatch " + outcome)
+                results.append(outcome)
+                mask = 3
+            else:
+                if draft:
+                    panel.auto_toggle.invoke()
+                    panel.voice_draft(draft)
+                else:
+                    panel.open_button.invoke()
+                wait()
+                rows = [r["status"] for r in run.events if r["event"] == "tree_navigation"]
+                outcome, mask = {"duplicate": ("ambiguous", 1), "leaf": ("not_branch", 7),
+                                 "toggle": ("changed", 1), "voice": ("opened", 3)}.get(task.split("-")[-1], ("opened", 7))
+                check(rows == [outcome], f"menu outcome {rows}, {state()}, {panel.summary.cget('text')}")
+                results.extend(rows)
+            check(state() == (1,0,mask,mask.bit_count(),0,0,0), f"unexpected menu events {state()}")
+            if draft:
+                for follow, expansions in ((child, 3), (reopen, 6)):
+                    if follow is reopen:
+                        (home/"dismiss-path.flag").touch()
+                        until = time.monotonic() + 3
+                        while state()[2] != 0:
+                            check(time.monotonic() < until, "fixture menu did not close")
+                            time.sleep(.025)
+                    focus.clear()
+                    panel.voice_draft(follow)
+                    wait()
+                    rows = [r["status"] for r in run.events if r["event"] == "tree_navigation"]
+                    check(rows == results + ["opened"] and state() == (1,0,7,expansions,0,0,0),
+                          f"menu follow-up failed {rows}, {state()}, {panel.summary.cget('text')}")
+                    results.append("opened")
+            check("appearance" not in str(run.events).lower(), "menu text in audit")
+
         def menu_pages():
             if task in ("menu-dialog", "menu-dialog-ai", "menu-uia-dialog", "menu-dialog-wrong"):
                 text = "Where are the app settings?"
@@ -1449,6 +1528,8 @@ def exercise_tree(name, home, job, task):
                 navigate(panel.work.tree_replay, "present")
                 navigate("Now find the Colors page under Display", "present")
                 check(focus == [popup] and state() == (1,2,1,1,0,0,0), "repeated selection")
+            elif task.startswith("menu-uia-path"):
+                menu_path()
             elif menu:
                 menu_pages()
             elif task in ("sidebar-stale", "sidebar-stop"):
@@ -1568,13 +1649,14 @@ def exercise_tree(name, home, job, task):
             if task == "menu-pages":
                 check(unused_child.poll() is not None and not unused.worker.is_alive(), "idle process survived detach")
             check(not panel.auto_open.get() and not panel.work.tree_replay and not panel.work.preference_heading
-                  and not panel.work.page_categories and not panel.work.page_meanings and panel.work.settings_dialog is None,
+                  and not panel.work.page_categories and not panel.work.page_meanings and panel.work.settings_dialog is None
+                  and getattr(panel.work, "last_menu", None) is None,
                   "navigation state survived detach")
     run.finish(False)
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations, helper_ms=traces, selection_ms=transitions, **stop_metrics,
-                    speech=ai or task in ("menu-uia-sidebar-routing-control-pair-aliases-read", "menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
+                    speech=ai or task in ("menu-uia-path-voice", "menu-uia-sidebar-routing-control-pair-aliases-read", "menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai and task != "menu-dialog-ai", reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

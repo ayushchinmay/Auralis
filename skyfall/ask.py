@@ -124,6 +124,7 @@ class Workspace:
         self.tab_replay = ""
         self.tree_replay = ""
         self.preference_heading = None
+        self.last_menu = None
         self.menu_hints = None
         self.settings_dialog = None
         self.tree_standby = None
@@ -203,6 +204,7 @@ class Workspace:
         self.app_replay = None
         self.plan_memory.clear()
         self.preference_heading = None
+        self.last_menu = None
         self.menu_hints = None
         self.settings_dialog = None
         if self.tree_standby is not None:
@@ -963,6 +965,15 @@ class Workspace:
                 and record.topic in purpose.choices):
             return Search(_TOPICS[record.topic])
         return None
+
+    def open_menu(self, text, *, boundary, stop, progress=None):
+        from . import menu_path
+        self.discard()
+        self.settings_dialog = None
+        self.tree_replay = ""
+        state = menu_path.navigate(self, text, boundary, stop, progress)
+        self.session.run.emit(dict(event="tree_navigation", status=state))
+        return Review("navigation", *menu_path.OUTCOMES[state], state)
 
     def navigate_tree(self, text, *, boundary, stop, progress=None, ai=False):
         from . import page_goals, page_intent, tree_goals, tree_navigation

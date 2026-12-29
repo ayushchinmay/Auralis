@@ -999,7 +999,7 @@ a page that moved or changed to a recognized name. The model can
 stay off. Changing the selected window or PID clears Replay.
 
 Enter and speech preview by default. To navigate automatically for this
-connection, enable **Open tabs or settings pages on Enter or voice** or
+connection, enable **Open tabs, menus or settings pages on Enter or voice** or
 **Open editor tools or tree pages on Enter or voice** in KiCad. Speech
 supports fixed phrases such as “Open the Colors page under Display”
 and “Where are the color settings” in KiCad. Type other paths.
@@ -1009,6 +1009,24 @@ about which page to show next. The new task clears previous tab replay
 and undo state. Move the mouse or press Esc to stop further steps.
 Check the last page after a stop, a missing label or a duplicate.
 Expanded branches and intermediate selections can remain in place.
+
+### Open a menu in a picked Windows app
+
+In **Ask → Pick window**, choose a trusted app with a standard WPF menu bar.
+Type **Open menu View > Appearance > Color Themes**, substituting exact
+English labels. Choose **Open menu** to proceed. Enter and speech preview
+the path unless automatic navigation is enabled for this connection.
+
+With the example layout, say **Open the Appearance submenu of View**,
+then **Open the Color Themes submenu**. If the menus close, say
+**Open that menu again** within two minutes. Each follow-up checks the same
+window and retraces the last verified path. Type paths outside the voice
+vocabulary. The path can include up to four levels within your action limit.
+
+This action only expands menus. It stops at a command, checkbox, duplicate,
+missing item or changed parent. Apps can load content as a menu opens.
+Move the mouse or press Esc to interrupt. Menus may stay open after a stop.
+Custom menus and other UI frameworks need separate support.
 
 ## Open an application
 
