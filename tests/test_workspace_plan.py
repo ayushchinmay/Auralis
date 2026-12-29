@@ -237,6 +237,30 @@ class WorkspacePlanTests(TestCase):
         memory.forget(steps)
         self.assertFalse(memory.prefill(steps))
 
+    def test_launch_and_inspect_shares_verified_routes_and_permissions(self):
+        direct = plans.parse("Open Chrome to see where my downloaded items land then "
+                             "start VS Code to inspect files with pending Git edits")
+        self.assertEqual([s.app for s in direct], ["chrome", "code"])
+        for join in (" and ", " then ", " and then ", ", "):
+            text = ("Open Chrome" + join + "show me where my downloaded items land then "
+                    "start VS Code" + join + "inspect files with pending Git edits")
+            steps = plans.parse(text)
+            self.assertEqual(steps, direct)
+            self.assertFalse(plans.hands_free(steps, True))
+        for text, metric in (("Open Chrome and show the top three tabs by memory", "topmemory"),
+                             ("Open Chrome then check tab CPU usage", "cpu"),
+                             ("Open Chrome and check tab CPU and memory usage", "both")):
+            steps = plans.parse(text)
+            self.assertTrue(plans.hands_free(steps, True), text)
+            self.assertEqual(steps[0].tab_metric, metric)
+        for text in ("Open Chrome and check camera permissions",
+                     "Open Chrome then launch Edge and check tab CPU usage",
+                     "Open Chrome and check Git changes", "Start VS Code and review Git changes then open Edge",
+                     "Open Chrome private and check tab CPU usage", "Open Chrome and show top 3 Edge tabs by CPU",
+                     "Open VS Code and inspect files with pending Git edits then save all files",
+                     "Open Chrome and check tab CPU usage then open VS Code and review Git changes"):
+            self.assertFalse(plans.parse(text), text)
+
     def test_launch_never_infers_an_app_or_executes_a_partial_prefix(self):
         for text in ("Open Chrome to check Git changes", "Start Chrome to review Git changes in VS Code",
                      "Open Chrome to check tab memory usage and open VS Code to review Git changes",

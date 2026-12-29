@@ -254,6 +254,19 @@ def _tools(text):
     body = match[1] if match else raw.removeprefix("please ")
     body = _CHANGES.sub("git changes", _DIAGNOSTICS.sub(r"\1 diagnostics", body))
     parts = _SEPARATOR.split(body)
+    if explicit:
+        # Bind a standalone launch only to its immediate inspection clause.
+        # A second launch, missing purpose or unknown app invalidates the plan.
+        clauses = iter(parts)
+        parts = []
+        for part in clauses:
+            if not _LAUNCH.fullmatch(part) and (bare := re.fullmatch(r"(?:open|start|launch) ([a-z0-9 ]+)", part)):
+                purpose = next(clauses, "")
+                app = launch.ALIASES.get(bare[1])
+                if not app or launch.request(text) or not (_VERB.fullmatch(purpose) or _ranking(purpose, app)):
+                    return ()
+                part += " to " + purpose
+            parts.append(part)
     if not 1 <= len(parts) <= 4:
         return ()
     items = []
@@ -533,6 +546,11 @@ LAUNCH_SPOKEN = (
     "Open VS Code to prepare for code review then open Chrome to check tab RAM usage",
     "Open Chrome to check tab CPU usage",
     "Open Edge to check tab CPU usage",
+    "Open Chrome and show the top three tabs by memory",
+    "Open Chrome and show the top three tabs by CPU",
+    "Open Edge and show the top three tabs by memory",
+    "Open Edge and show the top three tabs by CPU",
+    "Open VS Code and review Git changes then open Chrome and check tab CPU usage",
     "Open Chrome to show the top three tabs by memory",
     "Open Chrome to show the top three tabs by CPU",
     "Open Edge to show the top three tabs by memory",

@@ -8948,6 +8948,18 @@ LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
 the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
 lab branch. The Windows version runs only the generated offscreen test.
 
+## Cross-app inspection with natural launch wording
+
+In Windows lab run `20261229T021803Z-af58cc7c`, the typed request
+"Open Chrome and show me where my downloaded items land then start VS
+Code and inspect files with pending Git edits" opened Download settings
+and Source Control in disposable profiles. Preview started neither app.
+After **Run plan**, one local planning call selected both views.
+Replay and reversed order rechecked both destinations without another
+planning call. The separate startup probe for `qwen3.5:4b` used a
+2,048-token context and reported no VRAM spill. This run exercised
+typed input for the two-app request.
+
 ## Spoken startup and tab rankings on Windows
 
 Run `python -B -m benchmarks.editor_navigation_lab launch/sequence-rank-review launch/sequence-rank-edge`

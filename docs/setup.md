@@ -1217,8 +1217,13 @@ only the VS Code request. Choose **Open** to run it with fresh window,
 permission and input checks. Editing the request clears this option.
 
 Local AI can also plan the original request. For example, try "Open
-Chrome to see where my downloaded items land then start VS Code to
-inspect files with pending Git edits". If the handoff stops after Chrome,
+Chrome and show me where my downloaded items land then start VS Code and
+inspect files with pending Git edits". Each inspection belongs to the app
+you just named. Choose **Run plan** to let local AI select the views.
+For an exact request like "Open Chrome and show the top three tabs by
+memory", the assistant can use the built-in route without inference.
+
+If the handoff stops after Chrome,
 review the exact VS Code destination the model chose. You can switch off
 local AI before running that preview. The assistant rechecks the choices
 against the original request and keeps the unfinished plan out of the

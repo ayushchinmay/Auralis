@@ -465,7 +465,9 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
     check(draft.text and draft.text.lower() == phrase, "workspace speech")
     text = "Set me up to see where my downloaded items land in Chrome and inspect files with pending Git edits"
     if explicit:
-        text = "Open Chrome to see where my downloaded items land then start VS Code to inspect files with pending Git edits"
+        text = ("Open Chrome to see where my downloaded items land then start VS Code to inspect files with pending Git edits"
+                if interrupt else
+                "Open Chrome and show me where my downloaded items land then start VS Code and inspect files with pending Git edits")
     panel.text.set(text)
     panel.preview()
     check(panel.navigation_action() == "Run plan" and panel.open_button.cget("state") == "disabled"
