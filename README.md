@@ -23,11 +23,17 @@ work without a language model.
 
 ## Features
 
+**Windows 0.208.0 preview** · In a picked app, try **Compare the Mute
+checkbox on the Playback and Recording tabs**. If Windows can’t read
+the tab labels, choose **Open with OCR** when offered. The assistant
+reads the headings locally, checks both settings through accessibility
+and returns to the starting tab. [See supported tab layouts and examples](docs/setup.md#when-an-app-draws-its-own-tab-labels).
+The download above points to the public 0.200.0 release.
+
 **Windows 0.207.0 preview** · Two mint sparkles mark the assistant’s
 cursor. The smaller star brightens as the pointer moves. The larger one
 brightens as it lands. Your regular Windows pointer stays unchanged.
 Try **Settings → Cursor & overlays → Preview** to choose a speed.
-The download above points to the public 0.200.0 release.
 
 ![Windows assistant cursor moving between three drawing tools](docs/cursor-detail.gif)
 

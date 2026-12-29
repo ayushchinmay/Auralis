@@ -106,6 +106,10 @@ def main():
             elif (app, task) == ("tabs", "painted"):
                 from benchmarks.tab_explore_lab import painted
                 result = painted(name)
+            elif (app, task) == ("tabs", "wpf"):
+                from benchmarks.tab_explore_lab import exercise as wpf
+                from skyfall.windows import bundled_helpers
+                result = wpf(installed=bundled_helpers(), desktop=name)
             elif app == "setup":
                 from benchmarks.start_menu_lab import exercise_menu
                 result = exercise_menu(name, home, task)
@@ -153,7 +157,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.207.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.208.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")

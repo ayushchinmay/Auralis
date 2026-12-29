@@ -385,7 +385,8 @@ sealed partial class TabBridge
 #if OFFSCREEN_FIXTURE
         // Inactive desktop only. No production binary defines this symbol.
         Require(active == IntPtr.Zero && app.ProcessName == "TabExploreFixture" &&
-                app.MainWindowTitle == "Open Computer Use painted tab lab", "cancelled");
+                (app.MainWindowTitle == "Open Computer Use painted tab lab" ||
+                 app.MainWindowTitle == "Open Computer Use tab lab"), "cancelled");
         active = window;
 #endif
         Require(active == foreground && InputTick() == lastInput &&

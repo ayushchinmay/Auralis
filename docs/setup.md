@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.207.0
+# Install Open Computer Use 0.208.0
 
 ## Install the Windows preview
 
@@ -16,8 +16,8 @@ use, **Fast** for shorter glides or **Slow** to follow each step.
 Choose **Instant** to skip animation. Use **Preview** to try the motion
 without sending input to another app.
 
-1. Get **Open-Computer-Use-0.207.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.207.0.txt)
+1. Get **Open-Computer-Use-0.208.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.208.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -391,10 +391,28 @@ tab navigation for this connection. Speech supports a
 small fixed vocabulary including these examples. Type other short English
 labels. Picking another window or editing the PID clears automatic permission.
 
-**Unnamed tabs in Windows 0.199.0.** Try “Open the Playback tab”
+### When an app draws its own tab labels
+
+Try “Open the Playback tab”
 first. If a supported app draws its own tab labels, choose **Open with OCR**
 when offered. You can also type “Open the Playback tab using Windows OCR”
 and choose that button. Enter and voice cannot approve OCR.
+
+In the Windows 0.208.0 preview, you can also name a control on a particular
+tab or compare its state on two tabs. Pick the trusted app and try one of
+these requests with the names from that app.
+
+| Ask | What happens after you choose **Open with OCR** |
+| --- | --- |
+| “Find the Monitor button on the Playback tab” | Opens Playback, checks for one accessible Monitor button and leaves the tab open. |
+| “Is the Mute checkbox checked on the Playback tab?” | Reads the checkbox state through Windows accessibility and offers undo if the tab changed. |
+| “Compare the Mute checkbox on the Playback and Recording tabs” | Checks both headings before moving, reads the two states, and returns to the starting tab. |
+
+No button is pressed and no setting changes. For a miss or duplicate
+control, the assistant returns to the starting tab if the window stays
+stable. Interrupting stops further navigation, including a return trip.
+If the tab changes but the old page remains visible, check the app before
+trying again. The assistant cannot verify an answer in that situation.
 
 Windows reads only unnamed tab headers in the picked app. The assistant
 selects one exact match through accessibility and verifies the open tab.
@@ -403,7 +421,10 @@ No images are saved or sent to a model. Use only trusted apps with
 non-sensitive tab names. OCR can misread text. This requires Windows OCR
 language support and a single top row of two to eight standard owner-drawn
 Windows tabs with separate accessible selection items. Custom canvases
-without these items are unsupported.
+without these items are unsupported. Control lookups also require one
+visible native page inside the strip, with a distinct Windows handle per
+tab. Detached pages and custom-painted buttons are unsupported here.
+OCR approval does not carry over to a new request or enable replay.
 
 For a display change, check the tab, marked checkbox and direction before
 choosing **Apply** within 30 seconds. Automatic navigation can open the

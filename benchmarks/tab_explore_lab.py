@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing, contextmanager, ExitStack, nullcontext
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -29,7 +30,7 @@ MAGNIFY = "Open the tab where I can magnify the active illustration"
 
 
 @contextmanager
-def fixture(program, config, run, *, ai=False, painted=False):
+def fixture(program, config, run, *, ai=False, painted=False, private=False):
     with helper_process(program, "painted" if painted else "fixture") as (app, receive):
         ready = re.fullmatch(r"ready ([1-9][0-9]{0,18})", receive())
         check(ready, "fixture placement")
@@ -58,7 +59,7 @@ def fixture(program, config, run, *, ai=False, painted=False):
         with (ExitStack() as mocks, closing(Session(config, run)) as session, closing(Workspace(session)) as work,
               patch.object(session, "model_call", wraps=session.model_call) as calls,
               patch.object(named_window, "focus_window", no_focus)):
-            if painted:
+            if painted or private:
                 from skyfall.interruption import session_tick_reader
                 tick = session_tick_reader()
                 mocks.enter_context(patch("skyfall.interruption.input_reader", return_value=lambda: (tick(), handle)))
@@ -75,9 +76,21 @@ def explore(work, text, *, stop=None, progress=None, ai=False):
                              ai=ai, progress=progress)
 
 
-def painted(name):
+@contextmanager
+def private_bridge(name, run):
     from benchmarks import chrome_lab as lab
     lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), name)
+    # Compile the lab helper once and start a new process for each session.
+    def offscreen(owner, helper):
+        check(owner is run and helper == "TabBridge", "wrong test helper")
+        return nullcontext(bridge)
+
+    with (compiled_helper(run, "TabBridge", offscreen_controls=True) as bridge,
+          patch("skyfall.tabs.compiled_helper", side_effect=offscreen)):
+        yield
+
+
+def painted(name):
     config, run = load_config(Path("config.yaml")), Run()
     config["ollama"]["auto_pull"] = False
     command = DIRECT + " using Windows OCR"
@@ -90,15 +103,7 @@ def painted(name):
         return work.explore_tabs(text, boundary=input_boundary(), stop=stop or ApprovalStop(),
                                  ocr_approved=True, **kwargs)
 
-    # All cases run on this private desktop. Compile its test-only foreground
-    # adapter once, but give each fixture a new bridge process and session.
-    def offscreen(owner, helper):
-        check(owner is run and helper == "TabBridge", "wrong test helper")
-        return nullcontext(bridge)
-
-    with (compiled_helper(run, "TabExploreFixture") as program,
-          compiled_helper(run, "TabBridge", offscreen_controls=True) as bridge,
-          patch("skyfall.tabs.compiled_helper", side_effect=offscreen)):
+    with private_bridge(name, run), compiled_helper(run, "TabExploreFixture") as program:
         with fixture(program, config, run, painted=True) as (work, send):
             before = send("renders")
             for phrase in (find, question, pair):
@@ -423,27 +428,37 @@ def stale_undo(work, send):
     check(send("state") == (2, 1) and work.pending is None and not work.can_undo, "stale undo accepted")
 
 
-def exercise(*, installed=False, ai=False):
+def exercise(*, installed=False, ai=False, desktop=None):
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab branch required")
     check(bundled_helpers() == installed, "unexpected helper source")
     config, run = load_config(Path("config.yaml")), Run()
     config["ollama"]["auto_pull"] = False
     try:
-        with compiled_helper(run, "TabExploreFixture") as program:
+        with compiled_helper(run, "TabExploreFixture") as program, ExitStack() as stack:
+            case = partial(fixture, program, config, run, private=desktop is not None)
+            if desktop is not None:
+                from benchmarks import chrome_lab as lab
+                lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), desktop)
+                # The production binary must reject the simulated foreground
+                # even when Python trusts it. Test this before using the adapter.
+                with case() as (work, send):
+                    refuse(lambda: explore(work, DIRECT), "tabs_cancelled")
+                    check(send("state") == (1, 0), "selection on inactive desktop")
+                stack.enter_context(private_bridge(desktop, run))
             if ai:
-                with fixture(program, config, run, ai=True) as (work, send):
+                with case(ai=True) as (work, send):
                     report = semantic(work, send)
             else:
                 # Same four tabs, three moves and first active request as the 0.102.0 AI trial.
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     reply = explore(work, BIGGER, ai=True)
                     check(not reply.inferred and reply.outcome == "opened" and send("state") == (4, 3),
                           "cold navigation")
                     first, = [row["tab_ms"] for row in run.events if row["event"] == "tabs"]
                     restore(work, send, 4, 3)
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     routes(work, send)
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     # WPF has no owner-drawn native tab handle. Even an OCR
                     # request must use UIA exclusively when all names exist.
                     result = work.explore_tabs(DIRECT + " using Windows OCR", boundary=input_boundary(),
@@ -451,32 +466,32 @@ def exercise(*, installed=False, ai=False):
                     check(result.outcome == "opened" and send("state") == (2, 1)
                           and not work.can_replay, "accessible headers bypassed")
                     restore(work, send, 2, 1)
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     scoped_routes(work, send)
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     compare_routes(work, send)
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     state_routes(work, send)
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     send("secondmute")
                     interrupted(work, send, MATCH_MUTE)
                     check(not work.tab_replay and not work.can_undo, "partial state search retained")
                 for mutation in ("delayed", "delayedempty", "delayedduplicate", "hint"):
-                    with fixture(program, config, run) as (work, send):
+                    with case() as (work, send):
                         delayed_page(work, send, mutation)
                 for mutation in ("forget", "rename", "move", "fallback"):
-                    with fixture(program, config, run) as (work, send):
+                    with case() as (work, send):
                         learned_route(work, send, mutation)
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     interrupted(work, send)
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     send("secondmute")
                     interrupted(work, send, "Compare Mute checkbox on Playback and Recording tabs")
                     check(not work.tab_replay and not work.can_undo, "partial comparison retained")
                 for mutation in ("rename", "replace"):
-                    with fixture(program, config, run) as (work, send):
+                    with case() as (work, send):
                         stale(work, send, mutation)
-                with fixture(program, config, run) as (work, send):
+                with case() as (work, send):
                     stale_undo(work, send)
                 report = dict(state_searches=8, comparisons=3, delayed_checks=4, shortcut_checks=4, scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
         check(run.events and not any(term in str(run.events).lower() for term in (
@@ -484,8 +499,11 @@ def exercise(*, installed=False, ai=False):
             "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger",
             "active illustration")),
               "fixture data in run events")
-        print(json.dumps(dict(installed=installed, replay=True, already_open=True, control_actions=0,
-                              model_calls=int(ai), **report)), flush=True)
+        result = dict(installed=installed, replay=True, already_open=True, control_actions=0,
+                      model_calls=int(ai), **report)
+        if desktop is not None:
+            return dict(result, production_refused_inactive=True, simulated_focus=True)
+        print(json.dumps(result), flush=True)
     finally:
         run.finish(False)
 
@@ -501,7 +519,7 @@ def main():
     from benchmarks.installed_menu_lab import install
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab branch required")
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as folder:
-        app, _ = install(Path(folder)/"private", "0.207.0")
+        app, _ = install(Path(folder)/"private", "0.208.0")
         command = ("import sys, pathlib; sys.path[:0]=[sys.argv[1], str(pathlib.Path.cwd())]; "
                    "import skyfall; assert pathlib.Path(skyfall.__file__).resolve().parent == "
                    "pathlib.Path(sys.argv[1]) / 'skyfall'; "

@@ -1,5 +1,39 @@
 # Open Computer Use measurements
 
+## Windows 0.208.0 preview
+
+Two private desktops exercised the [Windows package](SHA256SUMS-0.208.0.txt)
+with synthetic tabbed windows. Windows reported no foreground window in
+this session. The ordinary WPF trial stopped at the initial input check.
+The private WPF test also confirmed that the shipped bridge rejects a
+simulated foreground handle without changing tabs. For the positive
+trials, the lab compiled a separate bridge from the installed sources
+with a foreground adapter restricted to the two fixture windows.
+Windows UI Automation, OCR, input timestamps and cancellation events
+were real. These tests do not establish behavior in a foreground app.
+
+The owner-drawn fixture had four blank accessible headings. The ordinary
+request offered OCR without a new render. With approval, the assistant
+found the Monitor button on Playback, read Mute as unchecked, and returned
+on reviewed undo. It compared Mute and a nested Stereo radio button on
+Playback and Recording, preserving request order and returning to General.
+The test checked for unintended control changes and labels in run events.
+Neither suite called a model.
+
+The assistant refused duplicate headings, ambiguous controls, two visible
+pages, a page that did not switch, a covered header and a comparison with
+insufficient return budget. Interrupting before the second selection left
+the first requested tab open. The standard WPF suite also covered delayed
+controls, replay, changed tab identities and stale undo.
+
+A temporary profile passed upgrade from 0.207.0, recovery, restart and
+uninstall. Its saved routine, preferences and synthetic note survived.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tabs/painted tabs/wpf
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.207.0 preview
 
 The [cursor close-up](cursor-detail.gif) uses the native navigation
