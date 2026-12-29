@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.200.0/Open-Computer-Use-0.200.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.213.0/Open-Computer-Use-0.213.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.200.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.213.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -18,7 +18,7 @@ Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
 Task Manager and check that the window appeared. Built-in tasks like this work
 without a language model.
 
-**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md)** ·
+**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md)** ·
 [Features](#features) · [Screenshots](#screenshots) · [Settings](#settings)
 
 The desktop app shown here lives on the [Windows development branch](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy).
@@ -26,14 +26,32 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.200.0** Ask **Is Memory Saver on in Chrome?** and follow up
+**New in the Windows 0.213.0 preview** · Two mint sparkles and a soft
+backlight distinguish the assistant from your own mouse pointer. When
+the target changes mid-glide, the arrow curves toward the new control.
+Try **Settings → Cursor & overlays → Preview glide** or **Preview drawing**.
+Both samples stay inside Settings. Choose **Instant** to skip motion.
+
+![The assistant glides between three controls and circles the buffer size](docs/guide-travel.gif)
+
+This sample audio panel uses the Windows overlay renderer.
+[See the cursor up close](docs/cursor-detail.gif) or
+[compare light and dark backgrounds](docs/mint-halo.png).
+
+| Try asking | What to expect |
+| --- | --- |
+| Turn on Word Wrap in the menu | Pick a trusted Windows app with standard WPF menus. Check the current value before choosing **Apply change**. [Review undo](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#change-a-display-option-in-a-menu) is available for two minutes after a verified change. |
+| Find the section about getting my money back on this page in Chrome | With local AI enabled, the assistant can match [a topic to a heading](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#find-a-section-by-topic) such as **Refund policy**. Check the suggested match. |
+| Show the bookmarks bar and the Home button | Pick a Chrome window and review [both preferences](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#change-chrome-appearance) together. Keep the settings tab open for undo. |
+
+**Read a setting** · Ask **Is Memory Saver on in Chrome?** and follow up
 with **What about Energy Saver?** The assistant opens the settings page
 and checks the switches without changing them. You can also use
-**App guide → Tools → Read** to [check a Chrome setting](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md#read-chrome-switches).
+**App guide → Tools → Read** to [check a Chrome setting](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#read-chrome-switches).
 
 With PowerToys running in the tray, try **Where can I remap a key in
 PowerToys?** This experimental feature targets Keyboard Manager.
-[Requirements and test limits](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md#open-a-powertoys-page).
+[Requirements and test limits](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-powertoys-page).
 
 The cursor keeps its position as the check mark appears, then fades away.
 [Watch a simulated task in the Windows renderer](docs/task-motion.gif).
@@ -42,11 +60,6 @@ The cursor keeps its position as the check mark appears, then fades away.
 edge of your screen. [Watch it circle a control](docs/edge-motion.gif).
 It also carries its speed through quick menu turns.
 
-A single mint sparkle identifies the assistant cursor.
-The glow stays faint behind the arrow as it moves between controls.
-Try **Settings → Cursor & overlays → Preview** to choose a speed or
-select **Instant** to skip animation.
-
 **In 0.197.0** The assistant can find a menu even when it has never
 seen the app’s layout. In **Ask → Pick window**, select a trusted Windows
 app. Use **Preview** to check a request, or turn on automatic navigation
@@ -54,8 +67,8 @@ for that connection. Move your mouse or press **Esc** to interrupt.
 
 | Try asking | What the assistant does |
 | --- | --- |
-| Where is the Dark Mode option? | Opens the matching [WPF submenu](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md#open-a-menu-in-a-picked-windows-app) and verifies the option without changing your theme. |
-| Open app preferences | Finds the [settings command](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md#open-a-nested-settings-page) in supported apps, including classic Windows apps with app-specific menu headings. |
+| Where is the Dark Mode option? | Opens the matching [WPF submenu](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-menu-in-a-picked-windows-app) and verifies the option without changing your theme. |
+| Open app preferences | Finds the [settings command](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-nested-settings-page) in supported apps, including classic Windows apps with app-specific menu headings. |
 | Open preferences and find the buffer size | Opens the page without editing the value. On supported WPF toolbars, a gear button needs a matching accessibility ID and help text. |
 | Open the Playback tab | If a Windows app draws its own tabs, choose **Open with OCR** to read unnamed tab headers locally and verify the selected tab. |
 | Where can I make the text bigger? | Opens Preferences and locates the size control in supported dialogs. |
@@ -67,7 +80,7 @@ text with **Draw on screen**.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-The Windows 0.198.0 renderer draws this sample menu at normal speed.
+The Windows renderer draws this sample menu at normal speed.
 Watch how the arrow leaves the menu button, turns and settles on
 **Task manager**. Your own Windows pointer stays unchanged.
 
@@ -78,12 +91,12 @@ Watch how the arrow leaves the menu button, turns and settles on
 **Where can I make the text bigger?** The assistant opens Preferences
 and finds the size control without changing it. With automatic navigation
 enabled, the assistant can prepare while you speak. Common WPF submenus
-open faster. [Try a settings request](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md#find-a-setting-by-describing-it).
+open faster. [Try a settings request](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#find-a-setting-by-describing-it).
 
 **In 0.195.0** Pick a trusted Windows app with a standard WPF menu
 bar and ask **Which menu has Dark Mode?** Choose **Open menu**. The
 assistant opens the menu and points to the option without changing
-your theme. [See the menu guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md#open-a-menu-in-a-picked-windows-app)
+your theme. [See the menu guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-menu-in-a-picked-windows-app)
 for voice commands and other labels.
 
 Try **Open and solve Sudoku in Chrome** or name Edge. During rapid
@@ -101,13 +114,13 @@ in **Ask**. Choose **Open** or enable automatic navigation for this connection.
 | Open the symbol browser in KiCad Schematic Editor | The Symbol Library Browser |
 | Where is the Color Themes menu? | The matching submenu in a picked Windows app with a standard WPF menu bar |
 
-The [KiCad commands](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md#open-a-kicad-tool)
+The [KiCad commands](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-kicad-tool)
 stop at the requested tool and leave your library tables alone.
 Menu search checks common headings, closes dead ends and verifies the
 open submenu. Say **Open that menu again** within two minutes to retrace
 the path in the same window. These requests work without a language model.
 
-**Assistant cursor** A small mint sparkle marks the pointer.
+**Assistant cursor** Two mint sparkles mark the pointer.
 [Watch it turn as a submenu opens](docs/menu-redirect.gif). Choose **Instant** in Settings to skip animation.
 
 **Find a passage.** Try **Find the last occurrence of action items in the meeting notes
@@ -121,7 +134,7 @@ tab in Chrome**, then **Find the previous one**. You can also use Edge.
 
 The Windows pointer stays visible through each press. Its mint glow brightens in motion and settles as the pointer arrives. [Watch the animation](docs/cursor-live.gif).
 
-**Cursor and models** · The mint halo responds to your voice and the arrow compresses on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
+**Cursor and models** · The mint sparkles respond to your voice and the arrow compresses on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
 
 **Browser search** · Type **Find "shipping details" on this page in Chrome**
 or name Edge. The assistant searches accessible text locally and can scroll
@@ -220,19 +233,19 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
 
-While you speak, the sparkle responds to your voice above
+While you speak, the sparkles respond to your voice above
 the **Listening** label. Press **Esc** to cancel. If recognition takes a moment,
-**Checking speech** confirms that the microphone is off. The sparkle pulses while
+**Checking speech** confirms that the microphone is off. The sparkles pulse while
 the agent thinks, then a step counter shows progress. Choose **Instant**
 in Settings to turn off the motion. This preview uses simulated microphone
 levels and task states.
 
-The mint sparkle gently pulses during longer waits. Try **Tour → Preview example → Start sample** to practice
+The mint sparkles gently pulse during longer waits. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -302,7 +315,7 @@ review the choices and choose **Open with AI**. Once the assistant
 verifies the view, **Reuse views** can open it again in that window
 with AI turned off. Enable automatic navigation to repeat the request
 by voice or Enter for two minutes. Try **Now show me the files changed
-with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md#describe-the-next-view-in-the-same-app).
+with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#describe-the-next-view-in-the-same-app).
 
 **More offline commands** - Start in **Ask** without a picked window. Say
 **Open Search in VS Code**, then **Now open Extensions**. Or ask
@@ -319,7 +332,7 @@ checkmark follow your animation speed. Voice prompts tell you when to
 review a request in Ask without displaying the transcript by the cursor.
 
 **Cursor activity** · Follow voice input, local AI activity and app
-navigation beside your cursor. The mint surround responds to your voice while
+navigation beside your cursor. The mint sparkles respond to your voice while
 listening. A progress ring shows which app is active during a sequence. Choose
 **Instant** in **Cursor & overlays** for still indicators.
 
@@ -436,7 +449,7 @@ disposable Chrome profiles. Select either screenshot to enlarge it.
 ## Settings
 
 Open **Settings** in the top bar. Under **Cursor & overlays**, choose a speed
-and select **Preview** to see the guide circle a sample button. Choose
+and select **Preview drawing** to see the guide circle a sample button. Choose
 **Instant** to skip the animation. The same page lets you turn off
 **Show task progress by the cursor**. Select **Save settings** and restart the app
 to apply changes.
@@ -453,7 +466,7 @@ to apply changes.
 
 For hands-free navigation, enable **Open tools, tabs, folders or Settings on
 Enter or voice** in **Ask**. Starting apps, visiting sites and filling Sudoku
-each have a separate checkbox. See the [Windows setup guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.200.0/docs/setup.md) for details.
+each have a separate checkbox. See the [Windows setup guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md) for details.
 
 ## SkyFall diagnostics on main
 
