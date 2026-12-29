@@ -30,6 +30,8 @@ SPEECH = {"named-reuse": "now show me the files changed with git then open outpu
           "audacity-latency": "where can i reduce latency for audio recordings in audacity",
           "erc": "open electrical rules checker", "named-palette": "open command palette in vs code",
           "named-stats": "open board statistics in key cad",
+          "named-footprints": "where are the footprint libraries in key cad",
+          "named-symbollibs": "open symbol libraries in key cad schematic",
           "named-erc": "open electrical rules checker in key cad schematic"}
 
 
@@ -154,6 +156,11 @@ def main():
 
 DIALOGS = {"board": "Board Setup", "stats": "Board Statistics", "hotkeys": "Hotkey List",
            "preferences": "Preferences", "page": "Page Settings", "drc": "Design Rules Checker",
+           "footprints": "Footprint Libraries", "symbollibs": "Symbol Libraries",
+           "kicadpaths": "Configure Paths", "blocklibs": "Design Block Libraries",
+           "footbrowser": "Footprint Library Browser", "symbolbrowser": "Symbol Library Browser",
+           "schematicsetup": "Schematic Setup", "routersettings": "Interactive Router Settings",
+           "ruleeditor": "Design Rule Editor", "zones": "Zone Manager",
            "erc": "Electrical Rules Checker", "bus": "Syntax Help", "fields": "Symbol Fields Table",
            "viewer": "3D Viewer", "simulator": "SPICE Simulator"}
 
@@ -282,6 +289,23 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
     if task in ("named-page-ai", "picked-ai", "picked-reuse", "named-reuse", "field-ai", "chain-ai"):
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False)
     boundary = (100, hwnd)
+    popups = set()
+    tables = {}
+    if app in ("pcb", "schematic") and task.removeprefix("named-") in DIALOGS:
+        folder = home / "KICAD_CONFIG_HOME" / "10.0"
+        tables = {folder / name: (folder / name).read_bytes()
+                  for name in ("fp-lib-table", "sym-lib-table", "design-block-lib-table")}
+
+    def picked_input():
+        # A non-input desktop cannot take foreground. Feed the actual new
+        # popup handle to the production focus guard, keeping the tick fixed.
+        if app in ("pcb", "schematic") and task in DIALOGS:
+            lab.isolated(desk, name)
+            candidates = [h for h, _ in lab.windows(desk, pid) if h != hwnd]
+            if len(candidates) == 1:
+                popups.add(candidates[0])
+                return 100, candidates[0]
+        return boundary
     rows = []
     model = None
     options = None
@@ -313,8 +337,12 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                 check_code(hwnd, pid, rows[-1], hidden=task in ("layout-hidden", "layout-narrow")
                            and rows[-1] in SIDEBAR)
             else:
-                titles = [t for h, t in lab.windows(desk, pid) if h != hwnd]
+                others = [(h, t) for h, t in lab.windows(desk, pid) if h != hwnd]
+                titles = [t for _, t in others]
                 check(len(titles) == 1 and titles[0].endswith(DIALOGS[rows[-1]]), "wrong dialog")
+                if task in DIALOGS:
+                    check(popups == {others[0][0]}, "dialog focus was not observed")
+                check(all(p.read_bytes() == data for p, data in tables.items()), "library table changed")
             check(not panel.work.pending and not panel.work.ticket, "unexpected authority")
 
         try:
@@ -330,7 +358,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
             panel.text.set("Open settings then run a terminal")
             check(not panel.navigation_action(), "accepted unsafe sequence")
             # A hidden desktop cannot be foreground. Substitute only its input clock.
-            with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
+            with patch("skyfall.interruption.input_reader", return_value=picked_input):
                 if app == "code" and (task == "options" or task.startswith("options-")):
                     from benchmarks.code_appearance_lab import exercise_options
                     options = exercise_options(task, home, desk, name, panel, wait)
@@ -410,7 +438,8 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                                 speech_only(engine)
                                 draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                                    Event(), ask=True, browser="named")
-                            expected = ("Show me my uncommitted changes in VS Code" if task == "named-scm"
+                            expected = ("Where are the footprint libraries in KiCad PCB Editor?" if task == "named-footprints"
+                                        else "Show me my uncommitted changes in VS Code" if task == "named-scm"
                                         else named_commands()[SPEECH[task]])
                             check(draft.text == expected, "speech "+task)
                             panel.auto_toggle.invoke()

@@ -454,6 +454,34 @@ the first matching tab only. If the app doesn't expose the state or the
 two observations disagree, the cursor stops without guessing.
 Browsers and supported editors have separate commands.
 
+## Open a KiCad tool
+
+Use an English standalone KiCad 10 PCB or Schematic Editor. In **Ask**,
+pick its main window or name the editor. Choose **Open** after reviewing
+the destination. To go directly on Enter or voice, enable automatic
+navigation for this connection. Use **key cad P C B editor** or
+**key cad schematic** in spoken requests for tools shared by both apps.
+
+| Request | What opens |
+| --- | --- |
+| Where are the footprint libraries in KiCad? | PCB Editor → Preferences → Manage Footprint Libraries |
+| Open the footprint browser in KiCad PCB Editor | View → Footprint Library Browser |
+| Open the symbol libraries in KiCad Schematic Editor | Preferences → Manage Symbol Libraries |
+| Where can I browse symbols in KiCad Schematic Editor? | View → Symbol Library Browser |
+| Open library paths in KiCad PCB Editor | Preferences → Configure Paths |
+| Open design block libraries in KiCad Schematic Editor | Preferences → Manage Design Block Libraries |
+| Open the zone manager in KiCad PCB Editor | Tools → Zone Manager |
+| Open router settings in KiCad PCB Editor | Route → Interactive Router Settings |
+| Open the design rule editor in KiCad PCB Editor | Tools → DRC Rule Editor |
+| Open schematic setup in KiCad Schematic Editor | File → Schematic Setup |
+
+Both editors support library paths, design block libraries and the
+hotkey list. Name the editor for shared tools. The library manager
+shows the library tables. The browser lets you inspect individual parts.
+These commands stop after opening the requested window. They do not
+modify the tables, apply settings, run checks or accept setup prompts.
+If KiCad asks to initialize libraries, review the prompt yourself.
+
 ## Open a nested settings page
 
 For a standalone English KiCad 10 editor, you can leave the window
@@ -512,8 +540,8 @@ changed by the cursor and it never presses OK.
 
 In **Ask → Pick window**, select the main window of a trusted desktop
 app. Type “Where is the buffer size?” Check **Preview**,
-then choose **Open page**. To act on speech or Enter, enable **Open tabs
-or settings pages on Enter or voice** for this connection.
+then choose **Open page**. To act on speech or Enter, enable **Open tabs,
+menus or settings pages on Enter or voice** for this connection.
 
 | Try saying | What the cursor looks for |
 | --- | --- |

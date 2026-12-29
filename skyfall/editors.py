@@ -26,6 +26,10 @@ def menu(entries, title, *aliases):
 SHARED = {
     "preferences": Destination("Preferences", "Preferences → Preferences", ("settings",)),
     "page": Destination("Page Settings", "File → Page Settings", ("page setup",)),
+    "hotkeys": menu(PCB_MENUS, "Hotkey list", "keyboard shortcuts", "hotkeys", "list hotkeys"),
+    "kicadpaths": Destination("Library Paths", "Preferences → Configure Paths", ("paths", "configure paths", "path settings")),
+    "blocklibs": Destination("Design Block Libraries", "Preferences → Manage Design Block Libraries",
+                             ("manage design block libraries", "design block library manager", "manage my design block libraries")),
 }
 
 
@@ -217,13 +221,21 @@ DESTINATIONS = {
         **kicad_pages("PCB Editor"),
         "board": Destination("Board Setup", "File → Board Setup", ("board settings",)),
         "stats": menu(PCB_MENUS, "Board statistics", "board stats", "show board statistics"),
-        "hotkeys": menu(PCB_MENUS, "Hotkey list", "keyboard shortcuts", "hotkeys", "list hotkeys"),
+        "footprints": Destination("Footprint Libraries", "Preferences → Manage Footprint Libraries",
+                                  ("manage footprint libraries", "footprint library manager", "manage my footprint libraries")),
+        "footbrowser": menu(PCB_MENUS, "Footprint Library Browser", "footprint browser"),
+        "routersettings": menu(PCB_MENUS, "Interactive Router Settings", "router settings", "routing settings"),
+        "zones": menu(PCB_MENUS, "Zone Manager", "zones"),
+        "ruleeditor": Destination("Design Rule Editor", "Tools → DRC Rule Editor", ("drc rule editor", "rule editor")),
         "drc": menu(PCB_MENUS, "Design Rules Checker", "drc", "design rule checker"),
         "viewer": menu(PCB_MENUS, "3D Viewer", "three d viewer", "3d view", "board viewer"),
     },
     "eeschema": {
         **SHARED,
         **kicad_pages("Schematic Editor"),
+        "schematicsetup": Destination("Schematic Setup", "File → Schematic Setup", ("schematic settings",)),
+        "symbollibs": menu(SCHEMATIC_MENUS, "Symbol libraries", "manage symbol libraries", "symbol library manager"),
+        "symbolbrowser": menu(SCHEMATIC_MENUS, "Symbol Library Browser", "symbol browser"),
         "erc": menu(SCHEMATIC_MENUS, "Electrical Rules Checker", "erc", "electrical rule checker"),
         "bus": menu(SCHEMATIC_MENUS, "Bus syntax help", "bus syntax", "show bus syntax help"),
         "fields": menu(SCHEMATIC_MENUS, "Symbol fields", "symbol fields table", "bulk edit symbol fields"),

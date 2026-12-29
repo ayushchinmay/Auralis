@@ -770,11 +770,28 @@ class _HubGuard(DispatchGuard):
             return "verify"
 
 
-class _TaskGuard(_HubGuard):
+class _PopupReceipt:
+    """Only a native receipt for the same popup can confirm a handoff."""
+
+    def result(self, reply):
+        self.check()
+        with self.lock:
+            match = re.fullmatch(r"opened ([1-9][0-9]{0,18})", reply)
+            if match and self.dispatched.is_set():
+                self.confirmed = int(match[1])
+                if self.confirmed != self.origin and self.popup in (None, self.confirmed):
+                    return "opened"
+            if self.popup is not None or match or reply == "opened" or self.dispatched.is_set():
+                return "verify"
+            return reply
+
+
+class _TaskGuard(_PopupReceipt, _HubGuard):
     """Allow one tentative browser-to-Task-Manager transition after final dispatch."""
 
     def __init__(self, boundary, stop, handle, pid, dispatched):
         super().__init__(boundary, stop, handle, pid)
+        self.origin = handle
         self.dispatched = dispatched
         self.popup = self.confirmed = None
 
@@ -797,17 +814,42 @@ class _TaskGuard(_HubGuard):
         self.popup = hwnd
         return True
 
-    def result(self, reply):
-        self.check()
-        with self.lock:
-            match = re.fullmatch(r"opened ([1-9][0-9]{0,18})", reply)
-            if match and self.dispatched.is_set():
-                self.confirmed = int(match[1])
-                if self.confirmed != self.browser and self.popup in (None, self.confirmed):
-                    return "opened"
-            if self.popup is not None or match or reply == "opened" or self.dispatched.is_set():
-                return "verify"
-            return reply
+
+class _KiCadGuard(_PopupReceipt, DispatchGuard):
+    """Observe one KiCad dialog or viewer. Never grant it a follow-up action."""
+
+    def __init__(self, boundary, stop, handle, pid, dispatched, action):
+        super().__init__(boundary, stop, target_focus=handle)
+        self.origin, self.pid, self.dispatched = handle, pid, dispatched
+        self.popup = self.confirmed = None
+        self.viewer = action in ("viewer", "simulator", "footbrowser", "symbolbrowser")
+
+    def _candidate(self, hwnd):
+        import ctypes as c
+        from ctypes import wintypes as w
+        from .named_window import Desktop, WX
+        desktop = Desktop()
+        parent, child = w.DWORD(), w.DWORD()
+        thread = desktop.identity(self.origin, c.byref(parent))
+        name = c.create_unicode_buffer(64)
+        if (not thread or parent.value != self.pid or desktop.identity(hwnd, c.byref(child)) != thread
+                or child.value != self.pid or not desktop.visible(hwnd) or not desktop.enabled(hwnd)
+                or not desktop.window_class(hwnd, name, len(name))):
+            return False
+        owner = desktop.owner(hwnd, 4)
+        if self.viewer:
+            return name.value == WX and not owner
+        return name.value == "#32770" and owner == self.origin
+
+    def _allows_focus(self, hwnd):
+        if super()._allows_focus(hwnd):
+            return True
+        if (not hwnd or hwnd in (self.origin, self.boundary[1]) or self.popup is not None
+                or not self.dispatched.is_set() or self.confirmed not in (None, hwnd)
+                or not self._candidate(hwnd)):
+            return False
+        self.popup = hwnd
+        return True
 
 
 class _VlcVideoGuard(DispatchGuard):
@@ -855,15 +897,17 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
     effects = (len(routes) == 1 and routes[0][0] == "vlc" and
                (routes[0][1] in editors.VLC_EFFECT_PAGES or routes[0][1] in ("vlcvideo", "vlceffects", "vlcsync")))
     task = routes[-1] in (("chrome", "tasks"), ("msedge", "tasks"))
+    kicad = len(routes) == 1 and routes[0][0] in ("pcbnew", "eeschema")
     hubs = {("msedge", "downloads"), ("msedge", "favorites"), ("msedge", "history")}.intersection(routes)
     if (any(key == "tasks" for _, key in routes[:-1]) or
             (len(routes) > 1 and any(key == "findpage" for _, key in routes))):
         from .ollama import ProbeError
         raise ProbeError("tabs_invalid_request")
     from .annotations import pointer_batch, pointer_stream
-    with (closing(DispatchNotice()) if task else nullcontext() as dispatched,
+    with (closing(DispatchNotice()) if task or kicad else nullcontext() as dispatched,
           ExitStack() as notices,
-          (_TaskGuard(boundary, stop, handle, pid, dispatched) if task else
+          (_KiCadGuard(boundary, stop, handle, pid, dispatched, routes[0][1]) if kicad else
+           _TaskGuard(boundary, stop, handle, pid, dispatched) if task else
            _HubGuard(boundary, stop, handle, pid) if hubs else
            _VlcVideoGuard(boundary, stop, handle, pid) if effects else
            DispatchGuard(boundary, stop, target_focus=handle)) as guard,
@@ -902,6 +946,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 env["OCU_DEVICE_DEFAULT"] = "1"
             env.pop("OCU_POINTER_STREAM", None)
             env.pop("OCU_TASK_DISPATCH", None)
+            env.pop("OCU_KICAD_DISPATCH", None)
             env.pop("OCU_HUB_DISPATCH", None)
             if (app, action) in hubs:
                 notice = notices.enter_context(closing(DispatchNotice()))
@@ -911,6 +956,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 env["OCU_HUB_DISPATCH"] = notice.key
             if task and index == len(routes) - 1:
                 env["OCU_TASK_DISPATCH"] = dispatched.key
+            if kicad:
+                env["OCU_KICAD_DISPATCH"] = dispatched.key
             if stream is not None:
                 env["OCU_POINTER_STREAM"] = guard.signal.key
             try:
@@ -927,7 +974,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                         state = "verify"
                 if (app, action) in hubs and result.returncode == 0:
                     state = guard.hub_result(state)
-                if task and index == len(routes) - 1 and result.returncode == 0:
+                if (task or kicad) and index == len(routes) - 1 and result.returncode == 0:
                     state = guard.result(state)
                 if overflow and result.returncode == 0 and state == "opened-overflow":
                     spare -= overflow_cost

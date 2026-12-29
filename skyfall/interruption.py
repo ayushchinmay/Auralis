@@ -100,7 +100,7 @@ class StopSignal(_SessionEvent):
 
 
 class DispatchNotice(_SessionEvent):
-    """A separate event signaled just before a checked browser command opens another window."""
+    """A separate event signaled just before a checked command opens another window."""
     prefix = "Local\\OCU-TaskDispatch-"
 
     def is_set(self):

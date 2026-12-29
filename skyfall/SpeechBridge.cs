@@ -73,9 +73,16 @@ static class SpeechBridge
                 var entries = System.Text.Encoding.ASCII.GetString(bytes).Split('|');
                 if (entries.Length > 2500) return 2;
                 var expanded = new System.Collections.Generic.List<string>(entries.Length);
-                foreach (var entry in entries)
+                var apps = new[] { " in chrome", " in edge", " in key cad", " in key cad schematic" };
+                foreach (var encoded in entries)
                 {
+                    string entry = encoded;
                     if (entry.Length == 0 || entry.Length > 80) return 2;
+                    int appIndex = entry[entry.Length-1] - '0';
+                    if (appIndex >= 0 && appIndex < apps.Length) {
+                        if (entry.Length < 2) return 2;
+                        entry = entry.Substring(0, entry.Length-1) + apps[appIndex];
+                    }
                     // A paired entry always occupies two consecutive command
                     // indexes. Do not recursively decode or infer missing forms.
                     string suffix = entry.Substring(1);

@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
+from functools import cache
 import os
 from pathlib import Path
 import re
@@ -35,6 +36,15 @@ SPOKEN_ALIASES = {
 }
 
 
+@cache
+def _shared_kicad_terms():
+    from .app_guide import PCB_MENUS
+    from .editors import SHARED
+    paths = {item.path for item in SHARED.values()}
+    return frozenset(name for title, path, _, aliases in PCB_MENUS if path in paths
+                     for name in (title, *aliases.split("|"), SPOKEN_ALIASES.get(title)) if name)
+
+
 def spoken_guide(app, command):
     """English pronunciation for the local catalog, independent of the desktop."""
     names = {"KiCad PCB Editor": "key cad", "FL Studio": "f l studio",
@@ -45,6 +55,9 @@ def spoken_guide(app, command):
              "PowerToys": "power toys", "Google Chrome": "chrome", "7-Zip": "seven zip",
              "Microsoft Power BI Desktop": "power b i desktop"}
     name = names.get(app, app.lower())
+    # Require the editor name for tools available in both editors.
+    if app == "KiCad PCB Editor" and command in _shared_kicad_terms():
+        name = "key cad p c b editor"
     if name.startswith(("microsoft ", "adobe ")) and app not in ("Microsoft 365", "Microsoft Store"):
         name = name.split(" ", 1)[1]
     topic = command.lower().replace("3d", "three d").replace("-", " ").replace("drc", "d r c").replace("pcb", "p c b")
@@ -637,7 +650,7 @@ def grammar_frame(phrases):
         raise ProbeError("voice_engine")
     payload = "|".join(phrases).encode("ascii")
     if len(phrases) > MAX_ENTRIES or len(payload) > MAX_GRAMMAR_BYTES:
-        # Encode only a leading prefix. The markers are outside the input
+        # Encode a leading prefix and common app suffixes. Markers are outside the input
         # alphabet. SpeechBridge reconstructs the same phrases in order.
         def compress(word):
             for prefix, marker in (("where is the ", "~"), ("where are the ", "^"),
@@ -663,7 +676,15 @@ def grammar_frame(phrases):
             entries.append(word)
         if len(entries) > MAX_ENTRIES:
             raise ProbeError("voice_engine")
-        payload = "|".join(entries).encode("ascii")
+        # Preserve word order and the existing frame limit when the full
+        # named grammar includes both application guides and user routines.
+        suffixes = (" in chrome", " in edge", " in key cad", " in key cad schematic")
+        def compact_app(entry):
+            for index, suffix in enumerate(suffixes):
+                if entry.endswith(suffix) and len(entry) > len(suffix):
+                    return entry[:-len(suffix)] + str(index)
+            return entry
+        payload = "|".join(map(compact_app, entries)).encode("ascii")
     if len(payload) > MAX_GRAMMAR_BYTES:
         raise ProbeError("voice_engine")
     return len(payload).to_bytes(4, "little") + payload

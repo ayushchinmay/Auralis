@@ -14,6 +14,11 @@ _SLIDE = r"slide (?:size|dimensions|aspect ratio)"
 _ROWS = r"(?:the )?(?:rows|columns|(?:first|top|header) row|first column|(?:column )?headers)"
 _SHAPES = (r"shapes(?: menu| gallery)?", r"(?:add|insert|draw) (?:a shape|shapes)")
 _KICAD = {
+    "hotkeys": (r"(?:list of )?(?:keyboard shortcuts|hotkeys)|hotkey list", r"list (?:keyboard shortcuts|hotkeys)"),
+    "kicadpaths": (r"(?:library |environment )?paths|path settings",
+                   r"(?:configure|manage) (?:the )?(?:library |environment )?paths"),
+    "blocklibs": (r"design block (?:libraries|library manager|library table)",
+                  r"manage (?:my |the )?design block libraries"),
     "prefbindings": (r"(?:hotkey|keyboard shortcut|shortcut) (?:settings|preferences)",
                      r"(?:change|set|customize|assign|edit|remap) (?:(?:the|my) )?(?:keyboard shortcuts|shortcuts|hotkeys|key bindings)"),
     "prefcolors": (r"(?:color|colour) (?:scheme|settings|preferences)|colou?rs",
@@ -86,13 +91,21 @@ _ROUTES = {
         "stats": (r"board stat(?:s|istics)|(?:number|count) of (?:pads|vias|components|footprints)"
                   r"|(?:pad|via|component|footprint) counts?|how many (?:pads|vias|components|footprints) are on the board",
                   r"count (?:pads|vias|components|footprints)"),
-        "hotkeys": (r"(?:list of )?(?:keyboard shortcuts|hotkeys)|hotkey list", r"list (?:keyboard shortcuts|hotkeys)"),
+        "footprints": (r"footprint (?:libraries|library manager|library table)",
+                       r"manage (?:my |the )?footprint libraries"),
+        "footbrowser": (r"footprint (?:library )?browser", r"browse (?:the |my )?footprints"),
+        "routersettings": (r"(?:interactive )?(?:router|routing) settings", _ADJUST + r"(?:interactive )?router settings"),
+        "zones": (r"zone manager|zones", r"manage (?:the )?zones"),
+        "ruleeditor": (r"(?:(?:drc|design) )?rule editor", r"edit (?:the )?(?:drc|design) rules"),
         "drc": (r"design rules? (?:checker|checks|violations)|drc", r"check (?:the )?design rules"),
         "viewer": (r"(?:three[ -]dimensional|three d|3d) (?:board )?(?:preview|viewer|view)"
                    r"|board in (?:three dimensions|three d|3d)", r"preview (?:the )?board in (?:three dimensions|three d|3d)"),
     },
     "eeschema": {
         **_KICAD,
+        "schematicsetup": (r"schematic (?:setup|settings)", _ADJUST + r"schematic settings"),
+        "symbollibs": (r"symbol (?:libraries|library manager|library table)", r"manage (?:the |my )?symbol libraries"),
+        "symbolbrowser": (r"symbol (?:library )?browser", r"browse (?:the |my )?symbols"),
         "preffields": (r"field (?:name )?templates", r"(?:edit|change) (?:the )?field (?:name )?templates"),
         "prefsimulation": (r"simulat(?:ion|or) settings", _ADJUST + r"simulat(?:ion|or) (?:settings|preferences)"),
         "erc": (r"electrical rules? (?:checker|checks|violations)|erc", r"check (?:the )?electrical rules"),

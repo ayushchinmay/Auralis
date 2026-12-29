@@ -937,9 +937,11 @@ settings, plugin management, and three export formats. Try `Where is the
 plugin manager in FL Studio?` or `Where is WAV export in FL Studio?`.
 These questions never start a scan or export.
 
-With KiCad PCB Editor connected, try `Where are the footprint libraries?`
-or `Where can I route a differential pair?` The guide checks the menu
-path and its current shortcut. If you ask `Where is routing?`, it asks
+With KiCad PCB Editor connected, try **Where are the footprint libraries?**
+to open the library manager. **Open the footprint browser** opens the
+part viewer. See [KiCad tools](docs/setup.md#open-a-kicad-tool) for more
+examples. For `Where can I route a differential pair?` the guide checks the
+menu path and its current shortcut. If you ask `Where is routing?`, it asks
 which tool you mean. To browse all 24 PCB entries offline,
 search **App guide** for KiCad and scroll the right pane.
 

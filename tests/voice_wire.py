@@ -9,5 +9,7 @@ def expand(header):
                 ">": ("now open ",), "<": ("now show ",),
                 "!": ("open ",), "@": ("where are ",), "+": ("switch to ",), "#": ("if free ram exceeds ",),
                 "$": ("where is the ", "where is "), "%": ("where are the ", "where are ")}
-    return [prefix+item[1:] for item in header[4:].decode("ascii").split("|")
+    apps = {"0": " in chrome", "1": " in edge", "2": " in key cad", "3": " in key cad schematic"}
+    entries = [s[:-1] + apps[s[-1]] if s[-1] in apps else s for s in header[4:].decode("ascii").split("|")]
+    return [prefix+item[1:] for item in entries
             for prefix in prefixes.get(item[0], (item[0],))]
