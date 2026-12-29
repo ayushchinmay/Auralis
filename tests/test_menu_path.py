@@ -102,6 +102,73 @@ class MenuPathTests(TestCase):
                                        text="Open that menu again"), "opened")
         self.assertEqual(self.launch.call_args.args[-1], "branches")
 
+    def test_containing_menu_uses_a_literal_option_in_a_picked_app_only(self):
+        task = menu_path.Discovery("dark mode", containing=True)
+        for text in ("Open the menu containing Dark Mode", "Please find the menu with the Dark Mode.",
+                     "Where is the menu containing Dark Mode?", "Which menu has Dark Mode?",
+                     "Which menu contains the Dark Mode?"):
+            self.assertEqual(menu_path.request(text, APP), task)
+            self.assertIsNone(menu_path.request(text, "chrome.exe"))
+        for text in ("Open the menu containing Dark Mode and apply", "Open the menu with Delete",
+                     "Find the menu containing passwords", "Open menu containing", "Open the menu with Recent",
+                     "Open the menu containing Grid Lines then Save", "Open the menu containing View > Folder"):
+            self.assertIsNone(menu_path.request(text, APP), text)
+        phrases = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        speech = "open the menu containing dark mode"
+        self.assertEqual(menu_path.request(phrases[speech], APP), task)
+        self.assertEqual(menu_path.request(phrases["which menu has dark mode"], APP), task)
+        self.assertNotIn(speech, voice.vocabulary(False, ask=True, browser="chrome.exe"))
+        self.assertNotIn("dark mode", repr(task))
+
+    def test_containing_menu_never_grants_a_move_on_the_option(self):
+        text = "Open the menu containing Dark Mode"
+        choices = menu_path.request(text, APP).choices()
+        route = ("window", "layout", "appearance", "color themes")
+        commands = [f"seek {n} {choices.index(label)}" for n, label in enumerate(route, 1)]
+        self.assertEqual(self.navigate(commands + ["row 4", "located"], text=text), "located")
+        self.assertEqual(self.launch.call_args.args[-1], "containing")
+        self.assertNotIn("dark mode", str(self.launch.call_args))
+        self.assertNotIn("dark mode", repr(self.work.last_menu))
+        self.assertEqual(self.work.last_menu.labels, route)
+        self.assertEqual(self.work.last_menu.item, "dark mode")
+        self.assertTrue(self.pipe.getvalue().endswith(b"go\nverify\n"))
+        self.assertEqual(menu_path.resolve(self.work, ("",)), route)
+        self.assertEqual(self.pipe.getvalue().count(b"go\n"), 4)
+        self.assertLessEqual(len(self.pipe.getvalue().splitlines()[0]), 1024)
+        self.assertEqual(self.navigate([f"seek {n} {n}" for n in range(1, 5)] + ["row 4", "located"], text=text), "located")
+        self.assertEqual(self.work.last_menu.labels, route)
+        self.assertEqual(self.navigate(["branch 1", "branch 2", "branch 3", "branch 4", "opened"],
+                                       text="Reopen that menu"), "opened")
+        self.assertIsNone(self.work.last_menu.item)
+
+    def test_option_and_menu_protocols_cannot_be_mixed(self):
+        text = "Open the menu containing Light Mode"
+        for replies in (["located"], ["seek 1 0"], ["seek 1 1", "seek 2 0"], ["seek 1 1", "opened"],
+                        ["seek 1 1", "located"], ["seek 1 1", "row 2"], ["seek 1 1", "row 1", "row 1"],
+                        ["seek 1 1", "row 1", "seek 2 2"], ["seek 1 1", "row 1", "back 2"],
+                        ["seek 1 1", "back 2", "located"], ["seek 1 1", "present"], ["branch 1"]):
+            self.pipe = BytesIO()
+            with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.navigate(replies, text=text)
+            self.assertLess(self.pipe.getvalue().count(b"go\n"), len(replies))
+            self.assertIsNone(self.work.last_menu)
+        for request in ("Find the Zoom menu", "Open menu View"):
+            with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.navigate(["located"], text=request)
+        self.assertEqual(self.navigate(["seek 1 1", "row 1", "changed"], text=text), "changed")
+        self.assertIsNone(self.work.last_menu)
+
+    def test_check_option_revalidates_the_lease_after_backtracking(self):
+        text = "Open the menu containing Full Screen"
+        def revoke(index, total, label):
+            if total is not None:
+                self.assertEqual((index, total, label), (3, 3, "Checking option"))
+                self.work.check = Mock()
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.navigate(["seek 1 1", "back 2", "seek 3 2", "row 1"], text=text, progress=revoke)
+        self.assertNotIn(b"verify\n", self.pipe.getvalue())
+        self.assertIsNone(self.work.last_menu)
+
     def test_search_discards_unverified_routes_and_rejects_protocol_errors(self):
         for replies in (["opened"], ["seek 1 1", "present"], ["back 1"], ["branch 1"],
                         ["seek 1 99"], ["seek 1 01"], ["seek 1 1", "seek 2 1"],

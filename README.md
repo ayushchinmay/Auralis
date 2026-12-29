@@ -435,6 +435,11 @@ menu?** without giving the path. The assistant checks common headings in
 the selected app, backs out of dead ends, opens the first verified match
 and shows the path in Ask. You can type other exact menu names.
 
+**Know the option but not its menu?** On the Windows development branch,
+ask **Which menu has Dark Mode?** or **Open the menu containing Grid Lines**.
+The cursor opens the menu and points to the verified option. It leaves the
+setting unchanged. Choose **Open that menu again** to return to the menu.
+
 **Find an unfamiliar setting.** Pick a trusted app and try “Open
 preferences and find the playback offset setting”. Substitute the exact
 control label. The cursor can follow a settings sidebar and nested tabs

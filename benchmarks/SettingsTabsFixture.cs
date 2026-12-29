@@ -149,15 +149,36 @@ static class SettingsTabsFixture
                 tools.Items.Add(reset);
                 if (mode.StartsWith("menu-uia-path", StringComparison.Ordinal)) {
                     bool miss = mode == "menu-uia-path-find-miss";
+                    bool option = mode.StartsWith("menu-uia-path-option", StringComparison.Ordinal);
                     var view = new PassiveHeading { Header = "_View", keepOpen = !miss && mode != "menu-uia-path-find-budget" };
                     var appearance = new PassiveHeading { Header = "_Appearance", keepOpen = true };
                     var themes = new PassiveHeading { Header = "Color _Themes", keepOpen = true };
-                    var night = new MenuItem { Header = "Night Sky" };
+                    var night = new MenuItem { Header = option ? "_Dark Mode" : "Night Sky" };
                     var decoyItem = new MenuItem { Header = "Appearance" };
                     var toggle = new MenuItem { Header = "Grid Lines", IsCheckable = true };
                     foreach (var item in new[] { night, decoyItem, toggle })
                         item.Click += delegate { ++actions; report(); };
                     themes.Items.Add(night);
+                    if (option && mode.EndsWith("-disabled")) night.IsEnabled = false;
+                    if (option && mode.EndsWith("-duplicate")) {
+                        decoyItem.Header = "Dark Mode";
+                        themes.Items.Add(decoyItem);
+                    }
+                    if (option && mode.EndsWith("-replace")) {
+                        themes.SubmenuOpened += delegate {
+                            var replace = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+                            replace.Tick += delegate {
+                                var dir = AppDomain.CurrentDomain.BaseDirectory;
+                                if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(dir,"swap.flag"))) return;
+                                replace.Stop();
+                                decoyItem.Header = night.Header;
+                                themes.Items[0] = decoyItem;
+                                window.UpdateLayout();
+                                System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"swapped.flag"),"");
+                            };
+                            replace.Start();
+                        };
+                    }
                     appearance.Items.Add(themes);
                     if (mode == "menu-uia-path-find-custom") themes.Header = "Wave _Palette";
                     if (!miss) view.Items.Add(appearance);
@@ -166,7 +187,7 @@ static class SettingsTabsFixture
                         decoyItem.Header = "Full Screen";
                         view.Items.Add(decoyItem);
                     }
-                    if (mode.EndsWith("-duplicate")) view.Items.Add(decoyItem);
+                    if (!option && mode.EndsWith("-duplicate")) view.Items.Add(decoyItem);
                     if (mode.EndsWith("-moved") || mode.EndsWith("-back")) {
                         view.Header = "_Window";
                         appearance.Header = "_Layout";

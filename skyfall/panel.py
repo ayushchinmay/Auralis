@@ -1554,6 +1554,10 @@ class Panel(RoutinePanel):
     def preview_menu_path(self):
         path = menu_path.request(self.text.get(), self.target_image)
         if isinstance(path, menu_path.Discovery):
+            if path.containing:
+                return self.message("Find " + path.target.title(),
+                                    "Open menus in the picked app until this option is visible. "
+                                    "The cursor will point to it and leave it unchanged.")
             return self.message("Find " + path.target.title(),
                                 "Search common menu headings in the picked app. The assistant may open and "
                                 "close several menus. No command will be selected.")
@@ -1957,8 +1961,11 @@ class Panel(RoutinePanel):
             self.message("Opening menu", "Move the mouse or press Esc to stop.")
             def show_menu(result):
                 trail = self.work.last_menu
-                if result.outcome in ("opened", "present") and isinstance(trail, menu_path.Trail) and trail.current(self.work):
+                if result.outcome in ("opened", "present", "located") and isinstance(trail, menu_path.Trail) and trail.current(self.work):
                     path = " → ".join(label.title() for label in trail.labels)
+                    if trail.item:
+                        return self.message(result.title, path + " → " + trail.item.title() +
+                                            "\nNo option selected. Press Esc to close the menu.")
                     return self.message(result.title, path + "\nPress Esc to close the menu.")
                 self.message(result.title, result.detail)
             return self.dispatch(lambda: self.work.open_menu(

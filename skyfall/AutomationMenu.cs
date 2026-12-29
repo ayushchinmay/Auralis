@@ -56,14 +56,18 @@ static partial class TreeNav
         return box;
     }
 
-    static bool MenuItemOf(AutomationElement parent, AutomationElement item)
+    static bool VisibleMenuRow(AutomationElement parent, AutomationElement item)
     {
-        object pattern;
         var c = item.Current;
         return c.ControlType == ControlType.MenuItem && c.FrameworkId == "WPF" && c.ClassName == "MenuItem" &&
                Safe(item) && DirectChild(parent,item) &&
-               !item.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
                item.FindFirst(TreeScope.Children,Filters.UnsafeHeader) == null;
+    }
+
+    static bool MenuItemOf(AutomationElement parent, AutomationElement item)
+    {
+        object pattern;
+        return VisibleMenuRow(parent,item) && !item.TryGetCurrentPattern(TogglePattern.Pattern,out pattern);
     }
 
     static Dictionary<string,Heading> Headings(AutomationElement menu, string active)
@@ -284,7 +288,7 @@ static partial class TreeNav
         }
     }
 
-    static BranchNode BranchItem(AutomationElement parent, string name, IntPtr expected, bool ancestor)
+    static AutomationElement NamedRow(AutomationElement parent, string name, bool ancestor)
     {
         var matches = parent.FindAll(TreeScope.Children, new AndCondition(
             Automation.ControlViewCondition,
@@ -294,9 +298,15 @@ static partial class TreeNav
         Require(matches.Count > 0, ancestor ? "changed" : "missing");
         Require(matches.Count == 1, "ambiguous");
         var item = matches[0];
+        Require(String.Equals(item.Current.Name, name, StringComparison.OrdinalIgnoreCase), "changed");
+        return item;
+    }
+
+    static BranchNode BranchItem(AutomationElement parent, string name, IntPtr expected, bool ancestor)
+    {
+        var item = NamedRow(parent, name, ancestor);
         object pattern;
-        Require(MenuItemOf(parent, item) &&
-                String.Equals(item.Current.Name, name, StringComparison.OrdinalIgnoreCase), "changed");
+        Require(MenuItemOf(parent, item), "changed");
         Require(!item.TryGetCurrentPattern(InvokePattern.Pattern, out pattern), "not_branch");
         Require(item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern), "not_branch");
         IntPtr surface;
@@ -395,8 +405,9 @@ static partial class TreeNav
 
     // Inspect direct children only. Report positions in the approved vocabulary,
     // never strings supplied by an application. Leave pre-existing popups alone.
-    static int[] BranchChoices(AutomationElement parent, string[] choices)
+    static int[] BranchChoices(AutomationElement parent, string[] choices, out string matchId)
     {
+        matchId = null;
         var rows = parent.FindAll(TreeScope.Children, new AndCondition(Automation.ControlViewCondition,
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
             new PropertyCondition(AutomationElement.IsPasswordProperty, false)));
@@ -417,6 +428,7 @@ static partial class TreeNav
                 active = slot;
             } else Require(state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.LeafNode, "changed");
             if (slot < 0) continue;
+            if (slot == 0) matchId = Id(row);
             if (slot == 0 || (state == ExpandCollapseState.Collapsed && MenuItemOf(parent, row) &&
                               !row.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)))
                 slots.Add(slot);
@@ -447,26 +459,61 @@ static partial class TreeNav
         pending = false;
     }
 
-    static string SeekMenu(string[] choices, int limit)
+    // The requested row can be a command or a checkbox. Return only its
+    // identity and drawing bounds. Never obtain an action for that row.
+    static Tuple<string,Rectangle> OptionRow(string[] path, List<BranchNode> opened, string name)
     {
-        return SeekLevel(choices, limit, new string[4], new List<BranchNode>());
+        var parent = BranchParent(path, opened);
+        var row = NamedRow(parent, name, true);
+        Require(VisibleMenuRow(parent, row), "changed");
+        IntPtr surface;
+        var box = MenuBounds(row, out surface);
+        Require(surface == opened.Last().popup, "changed");
+        return Tuple.Create(Id(row), box);
     }
 
-    static string SeekLevel(string[] choices, int limit, string[] path, List<BranchNode> opened)
+    static string LocateOption(string[] path, List<BranchNode> opened, string name, string matchId)
+    {
+        if (opened.Count == 0) return "missing";
+        var row = OptionRow(path, opened, name);
+        Require(row.Item1 == matchId, "changed");
+        // Ask rechecks the window lease before the read-only marker.
+        // Neither a row label nor an action grant crosses this boundary.
+        Console.WriteLine("row " + opened.Count);
+        Console.Out.Flush();
+        Require(Console.ReadLine() == "verify", "interrupted");
+        Check();
+        Require(row.Equals(OptionRow(path, opened, name)), "changed");
+        Require(PointAt(new Target(row.Item2, null, false, false), "Option found"));
+        // Keep the marker visible briefly. Stop wakes the wait immediately.
+        Pause(650);
+        Require(row.Equals(OptionRow(path, opened, name)), "changed");
+        Check();
+        return "located";
+    }
+
+    static string SeekMenu(string[] choices, int limit, bool containing)
+    {
+        return SeekLevel(choices, limit, new string[4], new List<BranchNode>(), containing);
+    }
+
+    static string SeekLevel(string[] choices, int limit, string[] path, List<BranchNode> opened, bool containing)
     {
         int depth = opened.Count;
         var parent = BranchParent(path, opened);
         var key = Id(parent);
-        var slots = BranchChoices(parent, choices);
+        string matchId;
+        var slots = BranchChoices(parent, choices, out matchId);
         foreach (int slot in slots) {
-            if (slot != 0 && (depth == path.Length - 1 || path.Take(depth).Contains(choices[slot]))) continue;
+            if (slot == 0 && containing) return LocateOption(path, opened, choices[0], matchId);
+            if (slot != 0 && (depth >= path.Length - (containing ? 0 : 1) || path.Take(depth).Contains(choices[slot]))) continue;
             if (menuMoves + (slot == 0 ? 1 : 2) > limit) return "budget";
             path[depth] = choices[slot];
             bool moved = ExpandBranch(path, opened, "seek " + (menuMoves + 1) + " " + slot,
                                       slot == 0 ? "Open menu" : "Checking " + choices[slot]);
             if (slot == 0) return moved ? "opened" : "present";
-            var result = SeekLevel(choices, limit, path, opened);
-            if (result == "opened" || result == "present") return result;
+            var result = SeekLevel(choices, limit, path, opened, containing);
+            if (result == "opened" || result == "present" || result == "located") return result;
             if (!moved) {
                 opened.RemoveAt(depth);
                 return result;
@@ -475,7 +522,7 @@ static partial class TreeNav
             LeaveBranch(path, opened);
             if (result == "budget") return result;
             parent = BranchParent(path, opened);
-            Require(key == Id(parent) && slots.SequenceEqual(BranchChoices(parent, choices)), "changed");
+            Require(key == Id(parent) && slots.SequenceEqual(BranchChoices(parent, choices, out matchId)), "changed");
         }
         return "missing";
     }

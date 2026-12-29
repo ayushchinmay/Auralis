@@ -1069,6 +1069,18 @@ duplicate at the same level stops the search. Ask shows the path after
 verification. For two minutes, a repeated search in the same window
 tries the verified headings first and checks their current layout.
 
+**Find an option inside a menu** on the Windows development branch.
+In a picked WPF app, type **Which menu has Dark Mode?** or **Open the menu
+containing Grid Lines**. Choose **Open menu**. The cursor opens the first
+matching menu and points to the row without selecting it. Ask shows the
+full path. Use the exact English label for other options.
+
+Both phrasings also work by voice for Dark Mode, Light Mode, Grid Lines,
+Full Screen, Word Wrap, Line Numbers, Presentation Mode and High Contrast.
+A duplicate on the same level, a disabled option or a changed row stops
+verification. **Open that menu again** retraces only the verified menu
+headings. Repeat the original question to check the option again.
+
 Menu requests stop at commands and checkboxes and never activate them.
 If a parent changes, the search stops. Apps can load content as a menu opens.
 Move the mouse or press Esc to interrupt. Menus may stay open after a stop.

@@ -15,6 +15,7 @@ from .windows import compiled_helper, helper_process
 OUTCOMES = {
     "opened": ("Menu opened", "Verified the open menu. Choose a command yourself or press Esc."),
     "present": ("Already open", "Verified the same menu is visible."),
+    "located": ("Option found", "Verified the option in its open menu. No command was selected."),
     "expired": ("Name the menu path", "Open the parent menu in the same app first. Follow-ups last two minutes."),
     "budget": ("Move limit reached", "The menu needs more steps. Try a shorter path or press Esc to dismiss it."),
     "not_branch": ("Command left untouched", "The item is not an expandable menu."),
@@ -24,7 +25,7 @@ OUTCOMES = {
     "unavailable": ("Menu unavailable", "Pick a trusted Windows app with an accessible WPF menu bar."),
     "uncertain": ("Check the menu", "The menu may have opened. No action will be retried."),
 }
-_BLOCK = re.compile(r"\b(?:menu|submenu|and|or|then|instead|not|never|except|delete|erase|send|run|execute|"
+_BLOCK = re.compile(r"\b(?:menu|submenu|containing|and|or|then|instead|not|never|except|delete|erase|send|run|execute|"
                     r"install|download|buy|pay|format disk|recent|passwords?|vaults?|billing|payments?)\b")
 
 # Only these headings can be explored without the user naming them. The
@@ -38,16 +39,21 @@ _GROUPS = (
     ("format insert arrange design image layers text paragraph rendering graphics", "layer draw drawing object"),
     ("file project", "export import"),
 )
+_SUBMENUS = ("color themes", "color theme", "color scheme", "theme mode", "font size",
+             "text size", "screen mode", "audio devices", "input devices", "output devices",
+             "playback devices", "audio output", "audio input", "panel layout", "tool windows")
 
 
 @dataclass(frozen=True, repr=False)
 class Discovery:
     target: str
+    containing: bool = False
 
     def choices(self, previous=None):
         words = set(self.target.replace("-", " ").split())
         groups = sorted(_GROUPS, key=lambda g: not words.intersection((g[0] + " " + g[1]).split()))
         categories = [word for group, _ in groups for word in group.split()]
+        categories.extend(_SUBMENUS)
         if previous and previous[-1] == self.target:
             # A verified path can reorder the search. It cannot add new headings.
             categories = [word for word in previous[:-1] if word in categories] + categories
@@ -61,6 +67,7 @@ class Trail:
     handle: int
     labels: tuple[str, ...]
     created: float
+    item: str | None = None
 
     def current(self, work):
         return (work.check is self.lease and work.pid == self.pid and work.handle == self.handle
@@ -80,6 +87,10 @@ def request(text, image):
     command = " ".join(text.lower().split()).removesuffix(".")
     if command in ("reopen that menu", "open that menu again"):
         return ("",)
+    inside = re.fullmatch(r"(?:please )?(?:(?:where is|find(?: and open)?|open) (?:the )?menu "
+                          r"(?:containing|with)|which menu (?:has|contains)) (?:the )?(.+?)\??", command)
+    if inside:
+        return Discovery(inside[1], containing=True) if _valid((inside[1],)) else None
     follow = re.fullmatch(r"(?:please )?open (?:the )?(.+) submenu\??", command)
     if follow and _valid((follow[1],)):
         return ("", follow[1])
@@ -106,15 +117,16 @@ def resolve(work, path):
     return labels if _valid(labels) else None
 
 
-def _step(reply, count, choices, labels):
-    """Mirror the helper's stack. Slot zero alone denotes the requested menu."""
+def _step(reply, count, choices, labels, *, containing=False):
+    """Mirror the helper's stack. Slot zero is the target, never a move for an option."""
     if not labels or labels[-1] != choices[0]:
         if reply == f"back {count}" and labels:
             return labels[:-1]
         match = re.fullmatch(rf"seek {count} (0|[1-9][0-9]?)", reply)
         if match and (index := int(match[1])) < len(choices):
             path = labels + (choices[index],)
-            if _valid(path) and (index == 0 or len(path) < 4):
+            permitted = index != 0 if containing else (index == 0 or len(path) < 4)
+            if permitted and _valid(path):
                 return path
     raise ProbeError("native_incomplete")
 
@@ -129,11 +141,16 @@ def navigate(work, text, boundary, stop, progress=None):
     path = request(text, image)
     if not path:
         raise ProbeError("tabs_invalid_request")
+    containing = isinstance(path, Discovery) and path.containing
     if isinstance(path, Discovery):
         prior = work.last_menu
-        if not isinstance(prior, Trail) or not prior.current(work) or prior.labels[-1] != path.target:
+        if (not isinstance(prior, Trail) or not prior.current(work)
+                or (prior.item if containing else prior.labels[-1]) != path.target):
             prior = None
-        choices = path.choices(prior.labels if prior else None)
+        previous = prior.labels if prior else ()
+        if prior and containing:
+            previous += (prior.item,)
+        choices = path.choices(previous)
         labels = ()
     else:
         choices = ()
@@ -163,33 +180,46 @@ def navigate(work, text, boundary, stop, progress=None):
         verify()
         if guard.boundary[1] != handle:
             raise ProbeError("named_focus")
-        mode = "seek" if choices else "branches"
+        mode = "containing" if containing else "seek" if choices else "branches"
         with helper_process(program, str(pid), str(handle), guard.signal.key, mode, run=run) as channel:
             child, receive = channel
-            prefix = f"seek {limit} " if choices else "branches "
+            prefix = f"{mode} {limit} " if choices else "branches "
             child.stdin.write(prefix.encode() + b" ".join(b64encode(label.encode("ascii"))
                                                            for label in choices or labels) + b"\n")
             child.stdin.flush()
             count = 0
+            verifying = False
             while True:
                 reply = receive(cancelled=stop)
                 if reply == "interrupted":
                     raise ProbeError("tabs_cancelled")
                 if reply in OUTCOMES:
+                    if reply == "located" and not verifying:
+                        raise ProbeError("native_incomplete")
                     if reply in ("opened", "present"):
                         complete = labels[-1:] == choices[:1] if choices else count == len(labels)
-                        if not complete:
+                        if containing or not complete:
                             raise ProbeError("native_incomplete")
                     receive(cancelled=stop, eof=True)
                     verify()
-                    if reply in ("opened", "present"):
-                        work.last_menu = Trail(lease, pid, handle, labels, monotonic())
+                    if reply in ("opened", "present", "located"):
+                        work.last_menu = Trail(lease, pid, handle, labels, monotonic(), choices[0] if containing else None)
                     return reply
+                if verifying:
+                    raise ProbeError("native_incomplete")
+                if containing and labels and reply == f"row {len(labels)}":
+                    if progress:
+                        progress(count, count, "Checking option")
+                    verify()
+                    verifying = True
+                    child.stdin.write(b"verify\n")
+                    child.stdin.flush()
+                    continue
                 count += 1
                 if count > limit:
                     raise ProbeError("native_incomplete")
                 if choices:
-                    labels = _step(reply, count, choices, labels)
+                    labels = _step(reply, count, choices, labels, containing=containing)
                 elif count > len(labels) or reply != f"branch {count}":
                     raise ProbeError("native_incomplete")
                 if progress:
