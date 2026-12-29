@@ -1035,18 +1035,18 @@ class Workspace:
             return purpose.destination(record.topic)
         return None
 
-    def open_menu(self, text, *, boundary, stop, progress=None):
+    def open_menu(self, text, *, boundary, stop, progress=None, ai=False):
         from . import menu_path
         self.discard()
         self.settings_dialog = None
         self.tree_replay = ""
-        state = menu_path.navigate(self, text, boundary, stop, progress)
+        state = menu_path.navigate(self, text, boundary, stop, progress, ai=ai)
         if isinstance(state, menu_path.Checkmark):
             self.session.run.emit(dict(event="tree_navigation", status="located"))
             status = "checked" if state.checked else "unchecked"
             return Review("navigation", f"{menu_path.display_option(state.option)} is {status}",
                           "Verified the menu checkmark. No option was selected.", "located")
-        self.session.run.emit(dict(event="tree_navigation", status="unavailable" if state == "unreadable" else state))
+        self.session.run.emit(dict(event="tree_navigation", status="unavailable" if state in ("unreadable", "unclear") else state))
         return Review("navigation", *menu_path.OUTCOMES[state], state)
 
     def navigate_tree(self, text, *, boundary, stop, progress=None, ai=False):

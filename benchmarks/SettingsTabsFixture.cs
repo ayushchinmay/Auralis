@@ -156,6 +156,8 @@ static class SettingsTabsFixture
                     var appearance = new PassiveHeading { Header = "_Appearance", keepOpen = true };
                     var themes = new PassiveHeading { Header = "Color _Themes", keepOpen = true };
                     var night = new MenuItem { Header = option ? "_Dark Mode" : "Night Sky" };
+                    bool purpose = mode.Contains("-intent-");
+                    if (purpose) night.Header = "_Soft Wrap";
                     if (mode.Contains("-mark-") && !mode.EndsWith("-plain")) {
                         night.IsCheckable = true;
                         night.IsChecked = true;
@@ -182,7 +184,7 @@ static class SettingsTabsFixture
                     themes.Items.Add(night);
                     if (option && mode.EndsWith("-disabled")) night.IsEnabled = false;
                     if (option && mode.EndsWith("-duplicate")) {
-                        decoyItem.Header = "Dark Mode";
+                        decoyItem.Header = purpose ? "Wrap _Lines" : "Dark Mode";
                         themes.Items.Add(decoyItem);
                     }
                     if (option && mode.EndsWith("-replace")) {

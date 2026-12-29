@@ -435,13 +435,17 @@ static partial class TreeNav
         }
     }
 
-    static AutomationElement NamedRow(AutomationElement parent, string name, bool ancestor)
+    static AutomationElement NamedRow(AutomationElement parent, string name, bool ancestor, string[] aliases = null)
     {
+        Func<string,Condition> exact = label =>
+            new PropertyCondition(AutomationElement.NameProperty, label, PropertyConditionFlags.IgnoreCase);
+        // For a purpose search, two different plausible labels in one
+        // popup are just as ambiguous as two copies of the same label.
+        Condition names = aliases == null ? exact(name) : new OrCondition(aliases.Select(exact).ToArray());
         var matches = parent.FindAll(TreeScope.Children, new AndCondition(
             Automation.ControlViewCondition,
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
-            new PropertyCondition(AutomationElement.IsPasswordProperty, false),
-            new PropertyCondition(AutomationElement.NameProperty, name, PropertyConditionFlags.IgnoreCase)));
+            new PropertyCondition(AutomationElement.IsPasswordProperty, false), names));
         Require(matches.Count > 0, ancestor ? "changed" : "missing");
         Require(matches.Count == 1, "ambiguous");
         var item = matches[0];
@@ -558,11 +562,19 @@ static partial class TreeNav
         @"buy|pay|erase|delete|send|install|uninstall|save|remove|reset|clear|exit|close|quit|open|run|start|edit|" +
         @"execute|scripts?|commands?|macros?|launch|connect|share|upload|publish|admin|administrator|shell|terminal)\b");
 
-    static string[] MenuLabels(string[] tokens, int at, bool search)
+    static string[] optionAliases;
+
+    static string[] MenuLabels(string[] tokens, int at, bool search, bool containing = false)
     {
         if (tokens[at].StartsWith("@", StringComparison.Ordinal)) {
             Require(Regex.IsMatch(tokens[at], @"\A@[a-f0-9]{32}\z"));
             menuScope = Encoding.ASCII.GetBytes(tokens[at++].Substring(1));
+        }
+        string[] alternatives = null;
+        if (containing && tokens[at].StartsWith("+", StringComparison.Ordinal)) {
+            alternatives = tokens[at++].Substring(1).Split(',').Select(Label).ToArray();
+            Require(alternatives.Length >= 1 && alternatives.Length <= 3 &&
+                    !alternatives.Any(s => SensitiveBranch.IsMatch(s)) && at < tokens.Length);
         }
         if (search) {
             Require(Regex.IsMatch(tokens[at], @"\A[1-9][0-9]?\z"));
@@ -573,6 +585,10 @@ static partial class TreeNav
                 parts.Distinct().Count() == parts.Length && !parts.Any(s => SensitiveBranch.IsMatch(s)) &&
                 (!search || (menuScope != null && preferredCount <= parts.Length && !OpaqueSegment.IsMatch(parts[0]))) &&
                 (menuScope != null || !parts.Any(s => OpaqueSegment.IsMatch(s))));
+        if (alternatives != null) {
+            Require(alternatives.Distinct().Count() == alternatives.Length && !parts.Intersect(alternatives).Any());
+            optionAliases = parts.Take(1).Concat(alternatives).ToArray();
+        }
         return parts;
     }
 
@@ -636,6 +652,7 @@ static partial class TreeNav
                     row.Current.ClassName == "MenuItem" && DirectChild(parent, row), "changed");
             string name = row.Current.Name.ToLowerInvariant();
             int slot = name.StartsWith("~", StringComparison.Ordinal) ? -1 : Array.IndexOf(choices, name);
+            if (optionAliases != null && optionAliases.Contains(name)) slot = 0;
             object pattern;
             var state = row.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern)
                 ? ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState : ExpandCollapseState.LeafNode;
@@ -699,7 +716,7 @@ static partial class TreeNav
                                               out AutomationElement row)
     {
         var parent = BranchParent(path, opened);
-        row = NamedRow(parent, name, true);
+        row = NamedRow(parent, name, true, optionAliases);
         Require(VisibleMenuRow(parent, row), "changed");
         IntPtr surface;
         var box = MenuBounds(row, out surface);
@@ -729,7 +746,9 @@ static partial class TreeNav
         Require(row.Item1 == matchId, "changed");
         // Ask rechecks the window lease before the read-only marker.
         // Neither a row label nor an action grant crosses this boundary.
-        Console.WriteLine((readCheckmark ? "state " : "row ") + opened.Count);
+        // Send the matched position in the vetted vocabulary, never a UI string.
+        string suffix = optionAliases == null ? "" : " " + Array.IndexOf(optionAliases, name);
+        Console.WriteLine((readCheckmark ? "state " : "row ") + opened.Count + suffix);
         Console.Out.Flush();
         Require(Console.ReadLine() == (readCheckmark ? "read" : "verify"), "interrupted");
         Check();
@@ -761,7 +780,7 @@ static partial class TreeNav
         var slots = BranchChoices(parent, choices);
         foreach (var pick in slots) {
             int slot = pick.slot;
-            if (slot == 0 && containing) return LocateOption(path, opened, choices[0], pick.id);
+            if (slot == 0 && containing) return LocateOption(path, opened, pick.name, pick.id);
             if (slot != 0 && (depth >= path.Length - (containing ? 0 : 1) || path.Take(depth).Contains(pick.name))) continue;
             // Leave enough grants to close every branch we opened on a miss.
             if (menuMoves + (slot == 0 ? 1 : reserve + 2) > limit) return "budget";

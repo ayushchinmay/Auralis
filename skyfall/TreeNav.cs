@@ -397,15 +397,20 @@ static partial class TreeNav
     {
         Check();
         string line = Console.ReadLine();
-        bool searchMenu = firstMode == "seek" || firstMode == "containing" || firstMode == "checkmenu";
-        Require(line != null && line.Length <= (searchMenu ? 1024 : 340));
+        bool containing = firstMode == "containing" || firstMode == "checkmenu";
+        bool searchMenu = firstMode == "seek" || containing;
+        // Three additional base64 labels, two commas, marker and space.
+        // Keep the original budget for the search path and its opaque tags.
+        Require(line != null && line.Length <= (containing ? 1024 + 196 : searchMenu ? 1024 : 340));
         if (searchMenu) {
             var tokens = line.Split(' ');
-            Require(owner == IntPtr.Zero && tokens.Length >= 6 && tokens.Length <= 68 && tokens[0] == firstMode &&
+            Require(owner == IntPtr.Zero && tokens.Length >= 6 && tokens.Length <= 69 && tokens[0] == firstMode &&
                     Regex.IsMatch(tokens[1], @"\A(?:[1-9]|1[0-6])\z"));
-            var choices = MenuLabels(tokens, 2, true);
+            int extra = containing && tokens[3].StartsWith("+", StringComparison.Ordinal) ? tokens[3].Length + 1 : 0;
+            Require(line.Length - extra <= 1024);
+            var choices = MenuLabels(tokens, 2, true, containing);
             readCheckmark = firstMode == "checkmenu";
-            return SeekMenu(choices, int.Parse(tokens[1]), firstMode == "containing" || readCheckmark);
+            return SeekMenu(choices, int.Parse(tokens[1]), containing);
         }
         if (firstMode == "branches") {
             var tokens = line.Split(' ');

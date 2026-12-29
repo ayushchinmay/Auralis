@@ -9,7 +9,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import chrome_intent, chrome_status, menu_path, theme, workspace_plan
+from . import chrome_intent, chrome_status, menu_intent, menu_path, theme, workspace_plan
 from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
@@ -1150,7 +1150,10 @@ class Panel(RoutinePanel):
         if action == "Open Settings" or action in EXPLORER_ACTIONS:
             return self.auto_open.get() is True and self.allow_start.get() is True
         if action == "Open menu":
-            return _tree_window(self) and self.auto_open.get() is True
+            path = menu_path.request(self.text.get(), self.target_image)
+            return (_tree_window(self) and self.auto_open.get() is True
+                    and (not isinstance(path, menu_intent.Purpose) or self.ai.get() is True
+                         or bool(menu_path.remembered(self.work, path))))
         if action == "Open page":
             return _tree_allowed(self) and self.auto_open.get() is True
         if action in TAB_ACTIONS:
@@ -1594,6 +1597,15 @@ class Panel(RoutinePanel):
 
     def preview_menu_path(self):
         path = menu_path.request(self.text.get(), self.target_image)
+        if isinstance(path, menu_intent.Purpose):
+            known = menu_path.remembered(self.work, path)
+            if not known and not self.ai.get():
+                return self.message("Describe a menu option", "Enable local AI for unfamiliar phrases or use "
+                                    "the exact name, such as Which menu has Word Wrap?")
+            source = "Reuse the verified meaning" if known else "Use local AI on your description"
+            result = "read the checkmark" if path.read else "find the option"
+            return self.message("Search menus by purpose", f"{source}, then open menus and {result}. "
+                                "The assistant will leave the option unchanged.")
         search = isinstance(path, menu_path.Discovery)
         labels = menu_path.resolve(self.work, path) if path and not search else None
         if not (search or labels):
@@ -1949,8 +1961,12 @@ class Panel(RoutinePanel):
                     or (action == "Finish opening" and not can_finish(self.work))
                     or (action in ("Continue opening", "Undo opening") and not self.work.rule_receipt)):
                 return self.preview_rules()
-        if action == "Open menu" and (preview or (automatic and not self.automatic_action())):
-            return self.preview_menu_path()
+        if action == "Open menu":
+            path = menu_path.request(self.text.get(), self.target_image)
+            if (preview or (automatic and not self.automatic_action()) or
+                    (isinstance(path, menu_intent.Purpose) and not self.ai.get()
+                     and not menu_path.remembered(self.work, path))):
+                return self.preview_menu_path()
         if action == "Open page" and (preview or not _tree_allowed(self) or (automatic and not self.automatic_action())):
             return self.preview_tree()
         if action == "Run check" and (preview or automatic and not self.automatic_action()):
@@ -2037,12 +2053,12 @@ class Panel(RoutinePanel):
                 if result.outcome in ("opened", "present", "located") and isinstance(trail, menu_path.Trail) and trail.current(self.work):
                     path = menu_path.display_path(trail.labels)
                     if trail.item:
-                        return self.message(result.title, path + " → " + trail.item.title() +
+                        return self.message(result.title, path + " → " + menu_path.display_option(trail.item) +
                                             "\nNo option selected. Press Esc to close the menu.")
                     return self.message(result.title, path + "\nPress Esc to close the menu.")
                 self.message(result.title, result.detail)
             return self.dispatch(lambda: self.work.open_menu(
-                text, boundary=boundary, stop=self.stop,
+                text, boundary=boundary, stop=self.stop, ai=ai,
                 progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
                 show_menu, cancellable=True)
         if action == "Open page":

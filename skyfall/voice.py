@@ -560,7 +560,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(desktop_tab_commands())
                 phrases["reopen that menu"] = "Reopen that menu"
                 phrases["open that menu again"] = "Open that menu again"
+                from .menu_intent import VOICE as menu_questions
                 from .menu_path import DISPLAY_OPTIONS
+                phrases.update((question.lower(), question) for question in menu_questions)
                 for option in DISPLAY_OPTIONS:
                     verb = "Are" if option in ("Grid Lines", "Line Numbers") else "Is"
                     for prompt in (f"Open the menu containing {option}", f"Which menu has {option}",

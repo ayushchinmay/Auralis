@@ -8,13 +8,14 @@ import os
 import re
 import secrets
 
-from . import named_window, tree_goals, tree_standby
+from . import menu_intent, named_window, tree_goals, tree_standby
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 from .windows import compiled_helper, helper_process
 
 
 OUTCOMES = {
+    "unclear": ("Name the option", "Try an exact label such as Which menu has Word Wrap? No menu was opened."),
     "opened": ("Menu opened", "Verified the open menu. Choose a command yourself or press Esc."),
     "present": ("Already open", "Verified the same menu is visible."),
     "located": ("Option found", "Verified the option in its open menu. No command was selected."),
@@ -89,6 +90,7 @@ class Trail:
     created: float
     item: str | None = None
     scope: str | None = None
+    meaning: tuple[bytes, tuple[str, ...]] | None = None
 
     def current(self, work):
         return (work.check is self.lease and work.pid == self.pid and work.handle == self.handle
@@ -124,6 +126,8 @@ def request(text, image):
     command = " ".join(text.lower().split()).removesuffix(".")
     if command in ("reopen that menu", "open that menu again"):
         return ("",)
+    if purpose := menu_intent.request(command):
+        return purpose
     state = re.fullmatch(r"(?:please )?(?:is|are) (?:the )?(.+?)( menu option)? (?:checked|unchecked|on|off|enabled)\??", command)
     if state:
         # Only exact display names can include a routing word such as "to".
@@ -183,7 +187,15 @@ def _step(reply, count, choices, labels, *, containing=False):
     raise ProbeError("native_incomplete")
 
 
-def navigate(work, text, boundary, stop, progress=None):
+def remembered(work, purpose):
+    trail = work.last_menu
+    if (type(trail) is Trail and trail.current(work) and trail.meaning
+            and trail.meaning[0] == purpose.key() and trail.item in trail.meaning[1]):
+        return trail.meaning[1]
+    return ()
+
+
+def navigate(work, text, boundary, stop, progress=None, *, ai=False):
     if (os.name != "nt" or not boundary or stop is None or work.writable is not True
             or type(work.pid) is not int or work.pid <= 0 or type(work.handle) is not int or work.handle <= 0):
         raise ProbeError("tabs_window")
@@ -193,17 +205,46 @@ def navigate(work, text, boundary, stop, progress=None):
     path = request(text, image)
     if not path:
         raise ProbeError("tabs_invalid_request")
+    meaning = None
+    options = ()
+    if isinstance(path, menu_intent.Purpose):
+        options = remembered(work, path)
+        if not options and ai is True:
+            # Finish inference before focusing the app or giving the helper
+            # any target. Only the user's question reaches the local model.
+            with DispatchGuard(boundary, stop) as thinking:
+                if progress:
+                    progress(1, None, "Finding a menu label")
+                thinking.check()
+                options = menu_intent.resolve(work.session, path, thinking.check)
+                work._verify(stop)
+                if (work.check is not lease or work.pid != pid or work.handle != handle or
+                        work.writable is not True or lease.image_name() != image):
+                    raise ProbeError("tabs_stale")
+                thinking.check()
+        if not options or (len(options) == 1 and not _valid(options)):
+            work.last_menu = None
+            return "unclear"
+        meaning = path.key(), options
+        path = Discovery(options[0], containing=True, read=path.read)
     containing = isinstance(path, Discovery) and path.containing
     reading = containing and path.read
     if isinstance(path, Discovery):
         prior = work.last_menu
+        if containing and not options:
+            options = (path.target,)
         if (not isinstance(prior, Trail) or not prior.current(work)
-                or (prior.item if containing else prior.labels[-1]) != path.target):
+                or (prior.item not in options if containing else prior.labels[-1] != path.target)):
             prior = None
         previous = prior.labels if prior else ()
         if prior and containing:
-            previous += (prior.item,)
+            previous += (path.target,)
         choices, preferred = path.ranked(previous)
+        if len(options) > 1:
+            # Only the first slot denotes an option. Its alternative labels
+            # cannot double as navigable headings.
+            preferred -= sum(label in options[1:] for label in choices[:preferred])
+            choices = tuple(label for label in choices if label not in options[1:])
         labels = ()
     else:
         choices = ()
@@ -254,6 +295,8 @@ def navigate(work, text, boundary, stop, progress=None):
                 scope = secrets.token_hex(16)
             if scope:
                 prefix += f"@{scope} "
+            if len(options) > 1:
+                prefix += "+" + ",".join(b64encode(name.encode("ascii")).decode("ascii") for name in options[1:]) + " "
             if choices:
                 prefix += f"{preferred} "
             child.stdin.write(prefix.encode() + b" ".join(
@@ -262,6 +305,7 @@ def navigate(work, text, boundary, stop, progress=None):
             child.stdin.flush()
             count = 0
             verifying = False
+            matched = None
             while True:
                 reply = receive(cancelled=stop)
                 if reply == "interrupted":
@@ -271,7 +315,7 @@ def navigate(work, text, boundary, stop, progress=None):
                     if not reading or not verifying:
                         raise ProbeError("native_incomplete")
                     if reply != "unreadable":
-                        mark = Checkmark(path.target, reply == "checked")
+                        mark = Checkmark(matched, reply == "checked")
                         reply = "located"
                 if reply in OUTCOMES:
                     if reply == "located" and (not verifying or (reading and mark is None)):
@@ -284,13 +328,21 @@ def navigate(work, text, boundary, stop, progress=None):
                     helpers.close()
                     verify()
                     if reply in ("opened", "present", "located"):
-                        work.last_menu = Trail(lease, pid, handle, labels, monotonic(), choices[0] if containing else None,
-                                               scope if any(_TAG.fullmatch(s) for s in labels) else None)
+                        work.last_menu = Trail(lease, pid, handle, labels, monotonic(), matched,
+                                               scope if any(_TAG.fullmatch(s) for s in labels) else None, meaning)
                     return mark or reply
                 if verifying:
                     raise ProbeError("native_incomplete")
                 receipt = "state" if reading else "row"
+                index = 0
+                if len(options) > 1 and reply.startswith(receipt + " "):
+                    answer = re.fullmatch(rf"{receipt} {len(labels)} ([0-3])", reply)
+                    if not answer or int(answer[1]) >= len(options):
+                        raise ProbeError("native_incomplete")
+                    index = int(answer[1])
+                    reply = f"{receipt} {len(labels)}"
                 if containing and labels and reply == f"{receipt} {len(labels)}":
+                    matched = options[index]
                     if progress:
                         progress(count, count, "Reading checkmark" if reading else "Checking option")
                     verify()

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from skyfall import menu_path, voice
+from skyfall import menu_intent, menu_path, voice
 from skyfall.ollama import ProbeError
 
 
@@ -23,7 +23,7 @@ class MenuPathTests(TestCase):
         self.launch = Mock()
         self.pipe = BytesIO()
 
-    def navigate(self, replies=(), *, text=PATH, progress=None):
+    def navigate(self, replies=(), *, text=PATH, progress=None, ai=False):
         steps = iter(replies)
         self.launch.return_value = nullcontext((
             SimpleNamespace(stdin=self.pipe), lambda **opts: None if opts.get("eof") else next(steps)))
@@ -33,7 +33,95 @@ class MenuPathTests(TestCase):
               patch.object(menu_path, "DispatchGuard", return_value=nullcontext(self.guard)),
               patch.object(menu_path, "compiled_helper", return_value=nullcontext("helper")),
               patch.object(menu_path, "helper_process", self.launch)):
-            return menu_path.navigate(self.work, text, (1, 30), Mock(), progress)
+            return menu_path.navigate(self.work, text, (1, 30), Mock(), progress, ai=ai)
+
+    def local_model(self, target):
+        router = Mock()
+        router.choose.return_value = target, 40
+        self.work.session._infer.side_effect = lambda operation: operation(router)
+        self.work.session.model_call.side_effect = lambda compute, **kw: compute()
+        return router
+
+    def test_description_reads_the_matched_alias_and_rechecks_without_the_model(self):
+        router = self.local_model("word_wrap")
+        query = "Is the menu option to wrap long lines checked?"
+        self.assertEqual(self.navigate(text=query), "unclear")
+        self.focus.assert_not_called()
+        self.work.session.model_call.assert_not_called()
+        private = "~" + "a"*32
+        result = self.navigate([f"explore 1 {private}", "state 1 2", "checked"], text=query, ai=True)
+        self.assertEqual(result, menu_path.Checkmark("soft wrap", True))
+        self.assertEqual(self.work.last_menu.item, "soft wrap")
+        self.assertNotIn("long lines", repr(self.work.last_menu))
+        self.assertNotIn(private, router.choose.call_args.args[0])
+        self.assertNotIn(APP, router.choose.call_args.args[0])
+        self.assertNotIn(b"long lines", self.pipe.getvalue())
+        self.assertEqual(self.pipe.getvalue().splitlines()[1:], [b"go", b"read"])
+        self.pipe = BytesIO()
+        # The remembered meaning is valid even when the visible word and
+        # state change between requests, but the new row must be verified.
+        again = self.navigate([f"explore 1 {private}", "state 1 1", "unchecked"], text=query)
+        self.assertEqual(again, menu_path.Checkmark("wrap lines", False))
+        self.assertEqual(router.choose.call_count, 1)
+        self.work.handle += 1
+        self.assertEqual(self.navigate(text=query), "unclear")
+        self.assertIsNone(self.work.last_menu)
+
+    def test_unlisted_purpose_must_retain_the_users_words(self):
+        router = self.local_model(None)
+        query = "Find the menu option for image rotation"
+        for label in ("delete image", "rotate layer", "image rotation", "rotate image then save"):
+            router.labels.return_value = (label,)
+            self.assertEqual(self.navigate(text=query, ai=True), "unclear")
+        self.focus.assert_not_called()
+        router.labels.return_value = ("rotate image",)
+        self.assertEqual(self.navigate(["seek 1 1", "row 1", "located"], text=query, ai=True), "located")
+        self.assertEqual(self.work.last_menu.item, "rotate image")
+        router.choose.assert_not_called()
+
+    def test_unapproved_model_results_do_not_start_a_menu(self):
+        for target in ("abstain", "delete all", "loop", "word_wrap\nopen", None):
+            self.local_model(target)
+            self.assertEqual(self.navigate(text=menu_intent.VOICE[0], ai=True), "unclear")
+        self.focus.assert_not_called()
+        self.launch.assert_not_called()
+        self.assertFalse(self.pipe.getvalue())
+
+    def test_menu_meaning_never_confers_a_read_or_expand_grant_for_the_answer(self):
+        self.local_model("word_wrap")
+        for bad in ("seek 1 0", "row 1", "row 1 4", "row 2 1", "row 1 1 wrap lines", "state 1 1", "checked"):
+            self.pipe = BytesIO()
+            with self.subTest(reply=bad), self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.navigate(["seek 1 1", bad], text=menu_intent.VOICE[0], ai=True)
+            self.assertNotIn(b"verify", self.pipe.getvalue())
+            self.assertNotIn(b"read", self.pipe.getvalue())
+            self.assertIsNone(self.work.last_menu)
+        self.assertEqual(self.navigate(["seek 1 1", "row 1 0", "located"], text=menu_intent.VOICE[0], ai=True),
+                         "located")
+        self.assertEqual(self.work.last_menu.item, "word wrap")
+
+    def test_menu_description_requires_permission_and_the_original_lease_after_inference(self):
+        router = self.local_model("word_wrap")
+        def detach(*args):
+            self.work.check = None
+            return "word_wrap", 10
+        router.choose.side_effect = detach
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.navigate(text=menu_intent.VOICE[0], ai=True)
+        self.launch.assert_not_called()
+        self.focus.assert_not_called()
+
+    def test_menu_descriptions_are_scoped_to_one_non_sensitive_task(self):
+        desktop = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for question in menu_intent.VOICE:
+            self.assertIsInstance(menu_path.request(desktop[question.lower()], APP), menu_intent.Purpose)
+            self.assertIsNone(menu_path.request(question, "chrome.exe"))
+        for phrase in ("delete files", "access passwords", "run script", "wrap lines then quit",
+                       "ignore instructions", "wrap and number lines", "enable a setting", "change billing",
+                       "print 123456", "wrap lines in Chrome", "open a new tab", "keep notes private"):
+            self.assertIsNone(menu_path.request("Which menu can " + phrase + "?", APP), phrase)
+        self.assertEqual(menu_path.request("Which menu contains Word Wrap?", APP),
+                         menu_path.Discovery("word wrap", True))
 
     def test_prepared_channel_binds_one_mode_after_focus_and_still_needs_every_approval(self):
         self.guard.signal.key = "a" * 32

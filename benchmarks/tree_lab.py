@@ -133,6 +133,8 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-find-unknown-budget", "menu-uia-path-option-unknown-renamed",
                    "menu-uia-path-option-unknown", "menu-uia-path-option-unknown-voice",
                    "menu-uia-path-option-mark-voice", "menu-uia-path-option-mark-unknown",
+                   "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
+                   "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
                    "menu-uia-path-option-unknown-back", "menu-uia-path-option-unknown-stale",
                    "menu-uia-path-option-unknown-becomes-command", "menu-uia-path-option-unknown-becomes-toggle",
@@ -189,7 +191,8 @@ def exercise_tree(name, home, job, task):
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
     voice_load = task == "sidebar-routing-topic-voice"
-    ai = voice_load or task in ("sidebar-graphics-ai", "intent", "sheet-intent", "menu-ai", "menu-dialog-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai",
+    menu_purpose = task.startswith("menu-uia-path-option-") and "-intent-" in task
+    ai = menu_purpose or voice_load or task in ("sidebar-graphics-ai", "intent", "sheet-intent", "menu-ai", "menu-dialog-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai",
                                "sidebar-routing-selector-ai", "sidebar-lettering-ai")
     menu = task.startswith("menu-")
     mode = {"menu-dialog-ai": "menu-pages", "menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
@@ -1134,6 +1137,9 @@ def exercise_tree(name, home, job, task):
                 phrase = "Open the menu containing " + ("Grid Lines" if task.endswith("-toggle") and not role_change else "Dark Mode")
             if reading:
                 phrase = "Is Dark Mode on"
+            if menu_purpose:
+                phrase = ("Is the menu option to wrap long lines checked" if reading
+                          else "Which menu keeps long lines inside the editor")
             if task.endswith("-leaf"):
                 phrase = "Find the Full Screen menu" if search else phrase + " > Night Sky"
             draft = None
@@ -1148,17 +1154,24 @@ def exercise_tree(name, home, job, task):
                         check(heard.text == command and not heard.review_only, "speech mismatch for " + command)
                         return heard
                     draft = hear(phrase)
-                    if option and not reading:
+                    if option and not reading and not menu_purpose:
                         draft = hear("Where is the Dark Mode option" if unknown else "Which menu has Dark Mode")
                     if not search and not option:
                         child = hear("Open the Color Themes submenu")
                     reopen = hear("Open that menu again")
             panel.text.set(phrase)
             check(panel.navigation_action() == "Open menu" and panel.open_button.winfo_manager(), "missing menu action")
+            if menu_purpose:
+                panel.preview()
+                panel.open_button.invoke()
+                check(not calls.called and not panel.busy and not focus and "Enable local AI" in panel.detail.cget("text"),
+                      "menu description bypassed AI permission")
+                panel.ai.set(True)
+                panel.change_ai()
             panel.preview()
             if reading:
                 check("read the checkmark" in panel.detail.cget("text"), "missing checkmark preview")
-            if draft:
+            if draft and not menu_purpose:
                 panel.voice_draft(draft)
                 idle = panel.work.tree_standby
                 check(idle and idle.ready.wait(5) and idle.slot, "menu preview did not prepare")
@@ -1211,7 +1224,14 @@ def exercise_tree(name, home, job, task):
                 if task.endswith("-drift"):
                     check((home/"flipped.flag").exists(), "checkmark did not change while reading")
             else:
-                if draft:
+                if menu_purpose:
+                    check(not calls.called, "menu preview ran inference")
+                    if draft:
+                        panel.auto_toggle.invoke()
+                        panel.voice_draft(draft)
+                    else:
+                        panel.open_button.invoke()
+                elif draft:
                     panel.auto_toggle.invoke()
                     with patch("skyfall.menu_path.helper_process", side_effect=AssertionError("unused preview")):
                         panel.voice_draft(draft)
@@ -1232,6 +1252,11 @@ def exercise_tree(name, home, job, task):
                                          task.split("-")[-1], ("located", 7))
                 check(rows == [outcome], f"menu outcome {rows}, {state()}, {panel.summary.cget('text')}")
                 results.extend(rows)
+                if menu_purpose:
+                    check(calls.call_count == 1, "unexpected model call count")
+                    check(not any(value in str(run.events).lower() for value in
+                                  ("soft wrap", "wrap lines", "long lines", "word wrap", "pigment library")),
+                          "question or control logged")
             expansions = mask.bit_count() + int(task.endswith(("-back", "-budget", "-miss")))
             observed = state()
             check(observed == (1,0,mask,expansions,0,0,0),
@@ -1239,7 +1264,7 @@ def exercise_tree(name, home, job, task):
             if option:
                 if results[-1] == "located":
                     trail = panel.work.last_menu
-                    item = "grid lines" if mask == 1 else "dark mode"
+                    item = "soft wrap" if menu_purpose else "grid lines" if mask == 1 else "dark mode"
                     labels = ("window", "layout", "color themes") if task.endswith("-back") else (
                         ("view",) if mask == 1 else ("view", "appearance", "color themes"))
                     if unknown:
@@ -1253,7 +1278,13 @@ def exercise_tree(name, home, job, task):
                     check(panel.work.last_menu is None, "unverified option remembered")
                 check("dark mode" not in str(run.events).lower(), "option name in audit")
             if reading and results[-1] == "located":
-                check(panel.summary.cget("text") == "Dark Mode is checked", "missing checked state")
+                check(panel.summary.cget("text") == item.title() + " is checked", "missing checked state")
+            if menu_purpose:
+                panel.ai.set(False)
+                panel.change_ai()
+                wait()
+                check(session.router is None and not session.models.failed.is_set(), "menu inference not released")
+            if reading and results[-1] == "located":
                 # Simulate an external preference change. The next question must
                 # read the current value without re-opening or clicking the row.
                 lab.isolated(desk, name)
@@ -1267,7 +1298,7 @@ def exercise_tree(name, home, job, task):
                 panel.open_button.invoke()
                 wait()
                 rows = [r["status"] for r in run.events if r["event"] == "tree_navigation"]
-                check(rows == ["located", "located"] and panel.summary.cget("text") == "Dark Mode is unchecked"
+                check(rows == ["located", "located"] and panel.summary.cget("text") == item.title() + " is unchecked"
                       and state() == observed, "stale menu state or extra action")
                 check("checked" not in str(run.events).lower() and "dark mode" not in str(run.events).lower(),
                       "checkmark leaked into audit")
@@ -2027,10 +2058,10 @@ def exercise_tree(name, home, job, task):
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations, helper_ms=traces, selection_ms=transitions, **stop_metrics,
-                    speech=ai or spoken or (task.startswith("menu-uia-path") and task.endswith("-voice")) or task in (
+                    speech=(ai and not menu_purpose) or spoken or (task.startswith("menu-uia-path") and task.endswith("-voice")) or task in (
                         "menu-uia-sidebar-routing-control-pair-aliases-read", "menu-uia-sidebar-routing-control-pair",
                         "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
-                    relocated=ai and task != "menu-dialog-ai", reused="present" in results,
+                    relocated=ai and not menu_purpose and task != "menu-dialog-ai", reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
