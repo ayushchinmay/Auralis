@@ -1553,6 +1553,10 @@ class Panel(RoutinePanel):
 
     def preview_menu_path(self):
         path = menu_path.request(self.text.get(), self.target_image)
+        if isinstance(path, menu_path.Discovery):
+            return self.message("Find " + path.target.title(),
+                                "Search common menu headings in the picked app. The assistant may open and "
+                                "close several menus. No command will be selected.")
         labels = menu_path.resolve(self.work, path) if path else None
         if not labels:
             return self.message(*menu_path.OUTCOMES["expired"])
@@ -1951,10 +1955,16 @@ class Panel(RoutinePanel):
             return
         if action == "Open menu":
             self.message("Opening menu", "Move the mouse or press Esc to stop.")
+            def show_menu(result):
+                trail = self.work.last_menu
+                if result.outcome in ("opened", "present") and isinstance(trail, menu_path.Trail) and trail.current(self.work):
+                    path = " → ".join(label.title() for label in trail.labels)
+                    return self.message(result.title, path + "\nPress Esc to close the menu.")
+                self.message(result.title, result.detail)
             return self.dispatch(lambda: self.work.open_menu(
                 text, boundary=boundary, stop=self.stop,
                 progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
-                lambda result: self.message(result.title, result.detail), cancellable=True)
+                show_menu, cancellable=True)
         if action == "Open page":
             goal = tree_request(text, self.target_image)
             inferred = isinstance(goal, PagePurpose) and not self.work.known_page(

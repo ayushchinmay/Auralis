@@ -397,7 +397,15 @@ static partial class TreeNav
     {
         Check();
         string line = Console.ReadLine();
-        Require(line != null && line.Length <= 340);
+        Require(line != null && line.Length <= (firstMode == "seek" ? 1024 : 340));
+        if (firstMode == "seek") {
+            var tokens = line.Split(' ');
+            Require(owner == IntPtr.Zero && tokens.Length >= 4 && tokens.Length <= 66 && tokens[0] == "seek" &&
+                    Regex.IsMatch(tokens[1], @"\A(?:[1-9]|1[0-6])\z"));
+            var choices = tokens.Skip(2).Select(Label).ToArray();
+            Require(choices.Distinct().Count() == choices.Length && !choices.Any(s => SensitiveBranch.IsMatch(s)));
+            return SeekMenu(choices, int.Parse(tokens[1]));
+        }
         if (firstMode == "branches") {
             var tokens = line.Split(' ');
             Require(owner == IntPtr.Zero && tokens.Length >= 2 && tokens.Length <= 5 && tokens[0] == "branches");
@@ -535,12 +543,13 @@ static partial class TreeNav
                 args = grant.Split(' ');
                 age.Restart();
             }
-            if (!standby && args.Length == 4 && args[3] == "branches") firstMode = "branches";
+            if (!standby && args.Length == 4 && (args[3] == "branches" || args[3] == "seek")) firstMode = args[3];
             kicad = args.Length == 4 && args[3] == "preferences";
             bool timing = args.Length == 4 && args[3] == "audtiming";
             audacity = timing || (args.Length == 4 && args[3] == "audacity");
             combined = firstMode == "menu" || firstMode == "locate" || (args.Length == 4 && args[3] == "settings");
-            Require((args.Length == 3 || kicad || audacity || combined || firstMode == "branches") && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
+            Require((args.Length == 3 || kicad || audacity || combined || firstMode == "branches" || firstMode == "seek") &&
+                    Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
             window = new IntPtr(long.Parse(args[1]));
             owner = GetWindow(window,4);

@@ -425,6 +425,11 @@ standard WPF menu bar. Try **Open menu View > Appearance > Color Themes**.
 The assistant checks each submenu as it opens and leaves commands untouched.
 For two minutes, **Open that menu again** can retrace the path in that window.
 
+**On the Windows development branch**, try **Where is the Color Themes
+menu?** without giving the path. The assistant checks common headings in
+the selected app, backs out of dead ends, opens the first verified match
+and shows the path in Ask. You can type other exact menu names.
+
 **Find an unfamiliar setting.** Pick a trusted app and try “Open
 preferences and find the playback offset setting”. Substitute the exact
 control label. The cursor can follow a settings sidebar and nested tabs

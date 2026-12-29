@@ -38,14 +38,14 @@ static partial class TreeNav
         public Rectangle box;
     }
 
-    static SettingsButton EntryPoints(out AutomationElement menu, out bool sheet)
+    static SettingsButton EntryPoints(out AutomationElement menu, out bool sheet, bool menuOnly = false)
     {
         menu = null;
         sheet = false;
         Check();
         var main = AutomationElement.FromHandle(window);
         Require(main.Current.ControlType == ControlType.Window && Safe(main));
-        sheet = main.FindFirst(TreeScope.Element,Sheets.Settings) != null;
+        sheet = !menuOnly && main.FindFirst(TreeScope.Element,Sheets.Settings) != null;
         var queue = new Queue<AutomationElement>();
         queue.Enqueue(main);
         SettingsButton result = null;
@@ -58,11 +58,12 @@ static partial class TreeNav
             Require(budget >= 0);
             foreach (AutomationElement bar in items) {
                 var type = bar.Current.ControlType;
-                if (type == ControlType.List && bar.FindFirst(TreeScope.Element,Sheets.Sidebar) != null) {
+                if (!menuOnly && type == ControlType.List && bar.FindFirst(TreeScope.Element,Sheets.Sidebar) != null) {
                     sheet = true;
                     continue;
                 }
                 if (type == ControlType.Tab || type == ControlType.Tree) {
+                    if (menuOnly) continue;
                     if (bar.FindFirst(TreeScope.Element,Sheets.Settings) != null ||
                         (type == ControlType.Tree && bar.FindFirst(TreeScope.Element,Sheets.Sidebar) != null)) sheet = true;
                     continue;
@@ -81,7 +82,7 @@ static partial class TreeNav
                     if (Safe(bar) && DirectChild(parent,bar)) queue.Enqueue(bar);
                     continue;
                 }
-                if (type != ControlType.ToolBar) continue;
+                if (menuOnly || type != ControlType.ToolBar) continue;
                 Require(Safe(bar) && DirectChild(parent,bar));
                 var buttons = bar.FindAll(TreeScope.Children,new AndCondition(Automation.ControlViewCondition,
                     new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button),

@@ -1,4 +1,4 @@
-"""Open explicitly named WPF menu branches in a single picked window."""
+"""Find and open WPF menu branches in a single picked window."""
 
 from base64 import b64encode
 from dataclasses import dataclass
@@ -16,16 +16,42 @@ OUTCOMES = {
     "opened": ("Menu opened", "Verified the open menu. Choose a command yourself or press Esc."),
     "present": ("Already open", "Verified the same menu is visible."),
     "expired": ("Name the menu path", "Open the parent menu in the same app first. Follow-ups last two minutes."),
-    "budget": ("Move limit reached", "The requested menu path exceeds the current action limit."),
+    "budget": ("Move limit reached", "The menu needs more steps. Try a shorter path or press Esc to dismiss it."),
     "not_branch": ("Command left untouched", "The item is not an expandable menu."),
     "ambiguous": ("Several matches", "More than one item has the requested name."),
-    "missing": ("Menu not found", "Check the exact labels and their order."),
+    "missing": ("Menu not found", "Try an exact path such as Open menu View > Appearance."),
     "changed": ("Menu changed", "Stopped because a menu item could not be verified."),
     "unavailable": ("Menu unavailable", "Pick a trusted Windows app with an accessible WPF menu bar."),
     "uncertain": ("Check the menu", "The menu may have opened. No action will be retried."),
 }
 _BLOCK = re.compile(r"\b(?:menu|submenu|and|or|then|instead|not|never|except|delete|erase|send|run|execute|"
-                    r"install|download|buy|pay|format disk|recent|passwords?)\b")
+                    r"install|download|buy|pay|format disk|recent|passwords?|vaults?|billing|payments?)\b")
+
+# Only these headings can be explored without the user naming them. The
+# provider supplies their actual nesting. No app text enters a planner.
+_GROUPS = (
+    ("view display appearance layout workspace panels window interface toolbars themes style colors fonts zoom",
+     "theme colour colours color font sizes styles panes panel toolbar workspaces contrast grid"),
+    ("tools options settings preferences editor customize controls advanced utilities extensions plugins",
+     "keyboard shortcuts language input"),
+    ("audio playback devices sound transport effects mixer", "midi recording output outputs volume speakers"),
+    ("format insert arrange design image layers text paragraph rendering graphics", "layer draw drawing object"),
+    ("file project", "export import"),
+)
+
+
+@dataclass(frozen=True, repr=False)
+class Discovery:
+    target: str
+
+    def choices(self, previous=None):
+        words = set(self.target.replace("-", " ").split())
+        groups = sorted(_GROUPS, key=lambda g: not words.intersection((g[0] + " " + g[1]).split()))
+        categories = [word for group, _ in groups for word in group.split()]
+        if previous and previous[-1] == self.target:
+            # A verified path can reorder the search. It cannot add new headings.
+            categories = [word for word in previous[:-1] if word in categories] + categories
+        return tuple(dict.fromkeys([self.target] + categories))
 
 
 @dataclass(frozen=True, repr=False)
@@ -47,17 +73,20 @@ def _valid(labels):
 
 
 def request(text, image):
-    """Return an explicit path or a relative one with an empty first segment."""
+    """Return a discovery, an explicit path or a path relative to the last menu."""
     if (not tree_goals.eligible(image) or type(text) is not str or not text.isascii()
             or not text.isprintable() or len(text) > 180):
         return None
     command = " ".join(text.lower().split()).removesuffix(".")
     if command in ("reopen that menu", "open that menu again"):
         return ("",)
-    follow = re.fullmatch(r"(?:please )?open (?:the )?(.+) submenu", command)
+    follow = re.fullmatch(r"(?:please )?open (?:the )?(.+) submenu\??", command)
     if follow and _valid((follow[1],)):
         return ("", follow[1])
-    match = re.fullmatch(r"(?:please )?open (?:the )?(?:menu (.+)|(.+) submenu (?:of|under) (?:the )?(.+)|(.+) menu)", command)
+    query = re.fullmatch(r"(?:please )?(?:where is|find(?: and open)?|open) (?:the )?(.+) (?:sub)?menu\??", command)
+    if query and _valid((query[1],)):
+        return Discovery(query[1])
+    match = re.fullmatch(r"(?:please )?open (?:the )?(?:menu (.+)|(.+) submenu (?:of|under) (?:the )?(.+)|(.+>.+) menu)", command)
     if not match:
         return None
     path, child, parent, heading = match.groups()
@@ -77,6 +106,19 @@ def resolve(work, path):
     return labels if _valid(labels) else None
 
 
+def _step(reply, count, choices, labels):
+    """Mirror the helper's stack. Slot zero alone denotes the requested menu."""
+    if not labels or labels[-1] != choices[0]:
+        if reply == f"back {count}" and labels:
+            return labels[:-1]
+        match = re.fullmatch(rf"seek {count} (0|[1-9][0-9]?)", reply)
+        if match and (index := int(match[1])) < len(choices):
+            path = labels + (choices[index],)
+            if _valid(path) and (index == 0 or len(path) < 4):
+                return path
+    raise ProbeError("native_incomplete")
+
+
 def navigate(work, text, boundary, stop, progress=None):
     if (os.name != "nt" or not boundary or stop is None or work.writable is not True
             or type(work.pid) is not int or work.pid <= 0 or type(work.handle) is not int or work.handle <= 0):
@@ -87,10 +129,18 @@ def navigate(work, text, boundary, stop, progress=None):
     path = request(text, image)
     if not path:
         raise ProbeError("tabs_invalid_request")
-    prior = work.last_menu if not path[0] else None
-    labels = resolve(work, path)
+    if isinstance(path, Discovery):
+        prior = work.last_menu
+        if not isinstance(prior, Trail) or not prior.current(work) or prior.labels[-1] != path.target:
+            prior = None
+        choices = path.choices(prior.labels if prior else None)
+        labels = ()
+    else:
+        choices = ()
+        prior = work.last_menu if not path[0] else None
+        labels = resolve(work, path)
     work.last_menu = None
-    if not labels:
+    if labels is None:
         return "expired"
     limit = work.session.config["safety"]["max_batch"]
     if len(labels) > limit:
@@ -113,9 +163,12 @@ def navigate(work, text, boundary, stop, progress=None):
         verify()
         if guard.boundary[1] != handle:
             raise ProbeError("named_focus")
-        with helper_process(program, str(pid), str(handle), guard.signal.key, "branches", run=run) as channel:
+        mode = "seek" if choices else "branches"
+        with helper_process(program, str(pid), str(handle), guard.signal.key, mode, run=run) as channel:
             child, receive = channel
-            child.stdin.write(b"branches " + b" ".join(b64encode(label.encode("ascii")) for label in labels) + b"\n")
+            prefix = f"seek {limit} " if choices else "branches "
+            child.stdin.write(prefix.encode() + b" ".join(b64encode(label.encode("ascii"))
+                                                           for label in choices or labels) + b"\n")
             child.stdin.flush()
             count = 0
             while True:
@@ -123,18 +176,24 @@ def navigate(work, text, boundary, stop, progress=None):
                 if reply == "interrupted":
                     raise ProbeError("tabs_cancelled")
                 if reply in OUTCOMES:
-                    if reply in ("opened", "present") and count != len(labels):
-                        raise ProbeError("native_incomplete")
+                    if reply in ("opened", "present"):
+                        complete = labels[-1:] == choices[:1] if choices else count == len(labels)
+                        if not complete:
+                            raise ProbeError("native_incomplete")
                     receive(cancelled=stop, eof=True)
                     verify()
                     if reply in ("opened", "present"):
                         work.last_menu = Trail(lease, pid, handle, labels, monotonic())
                     return reply
-                if count >= len(labels) or reply != f"branch {count+1}":
-                    raise ProbeError("native_incomplete")
                 count += 1
+                if count > limit:
+                    raise ProbeError("native_incomplete")
+                if choices:
+                    labels = _step(reply, count, choices, labels)
+                elif count > len(labels) or reply != f"branch {count}":
+                    raise ProbeError("native_incomplete")
                 if progress:
-                    progress(count, len(labels), "Menu")
+                    progress(count, None if choices else len(labels), "Searching menus" if choices else "Menu")
                 verify()
                 child.stdin.write(b"go\n")
                 child.stdin.flush()

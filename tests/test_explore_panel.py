@@ -22,6 +22,23 @@ class Value:
 
 
 class ExplorePanelTests(TestCase):
+    def test_menu_discovery_requires_picked_app_and_navigation_opt_in(self):
+        p = self.p
+        p.text.set("Where is the Color Themes menu?")
+        self.assertEqual(p.navigation_action(), "Open menu")
+        p.open_destination(automatic=True)
+        self.assertIn("Search common menu headings", p.message.call_args.args[1])
+        p.work.open_menu.assert_not_called()
+        p.auto_open.set(True)
+        p.open_destination(preview=True)
+        p.work.open_menu.assert_not_called()
+        p.open_destination(automatic=True)
+        p.work.open_menu.assert_called_once()
+        self.assertIs(p.work.open_menu.call_args.kwargs["stop"], p.stop)
+        p.work.writable = False
+        self.assertNotEqual(p.navigation_action(), "Open menu")
+        p.work.confirm.assert_not_called()
+
     def test_unfamiliar_display_purpose_requires_ai_and_navigation_grants(self):
         p = self.p
         p.text.set("Find a setting to wrap overflowing lines at the edge of the editor")

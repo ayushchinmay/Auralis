@@ -1024,8 +1024,25 @@ then **Open the Color Themes submenu**. If the menus close, say
 window and retraces the last verified path. Type paths outside the voice
 vocabulary. The path can include up to four levels within your action limit.
 
-This action only expands menus. It stops at a command, checkbox, duplicate,
-missing item or changed parent. Apps can load content as a menu opens.
+**Find a menu without knowing the path** on the Windows development branch.
+Choose **Open menu** after typing **Where is the Color Themes menu?** or
+**Open the Color Themes menu**. With automatic navigation enabled, you
+can also say either phrase. For other names, try typing **Find the Wave
+Palette menu**, substituting the exact English name. To restrict the
+request to a particular path, use **Open menu** followed by the path.
+
+The assistant checks for the requested name first at each level. It
+explores common headings such as View, Window, Tools and Appearance,
+and closes branches it opened when they lead nowhere. An already open
+menu restricts the search to that branch. Each step, including going
+back, counts toward the action limit. If there are several matches in
+different branches, the search stops at the first verified match. A
+duplicate at the same level stops the search. Ask shows the path after
+verification. For two minutes, a repeated search in the same window
+tries the verified headings first and checks their current layout.
+
+Menu requests stop at commands and checkboxes and never activate them.
+If a parent changes, the search stops. Apps can load content as a menu opens.
 Move the mouse or press Esc to interrupt. Menus may stay open after a stop.
 Custom menus and other UI frameworks need separate support.
 

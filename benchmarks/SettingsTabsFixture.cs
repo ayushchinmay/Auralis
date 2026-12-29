@@ -148,7 +148,8 @@ static class SettingsTabsFixture
                 editMenu.Items.Add(save);
                 tools.Items.Add(reset);
                 if (mode.StartsWith("menu-uia-path", StringComparison.Ordinal)) {
-                    var view = new PassiveHeading { Header = "_View", keepOpen = true };
+                    bool miss = mode == "menu-uia-path-find-miss";
+                    var view = new PassiveHeading { Header = "_View", keepOpen = !miss && mode != "menu-uia-path-find-budget" };
                     var appearance = new PassiveHeading { Header = "_Appearance", keepOpen = true };
                     var themes = new PassiveHeading { Header = "Color _Themes", keepOpen = true };
                     var night = new MenuItem { Header = "Night Sky" };
@@ -158,9 +159,27 @@ static class SettingsTabsFixture
                         item.Click += delegate { ++actions; report(); };
                     themes.Items.Add(night);
                     appearance.Items.Add(themes);
-                    view.Items.Add(appearance);
+                    if (mode == "menu-uia-path-find-custom") themes.Header = "Wave _Palette";
+                    if (!miss) view.Items.Add(appearance);
                     view.Items.Add(toggle);
-                    if (mode == "menu-uia-path-duplicate") view.Items.Add(decoyItem);
+                    if (mode == "menu-uia-path-find-leaf") {
+                        decoyItem.Header = "Full Screen";
+                        view.Items.Add(decoyItem);
+                    }
+                    if (mode.EndsWith("-duplicate")) view.Items.Add(decoyItem);
+                    if (mode.EndsWith("-moved") || mode.EndsWith("-back")) {
+                        view.Header = "_Window";
+                        appearance.Header = "_Layout";
+                        if (mode.EndsWith("-back")) {
+                            var deadEnd = new PassiveHeading { Header = "_View" };
+                            var command = new MenuItem { Header = "_Full Screen" };
+                            command.Click += delegate { ++actions; report(); };
+                            deadEnd.Items.Add(command);
+                            deadEnd.SubmenuOpened += delegate { outer |= 8; ++inner; report(); };
+                            deadEnd.SubmenuClosed += delegate { outer &= ~8; report(); };
+                            menu.Items.Add(deadEnd);
+                        }
+                    }
                     menu.Items.Add(view);
                     foreach (var item in new[] { view, appearance, themes }) {
                         var target = item;
@@ -177,7 +196,7 @@ static class SettingsTabsFixture
                             report();
                         };
                     }
-                    if (mode == "menu-uia-path-voice") {
+                    if (mode.EndsWith("-voice") || mode.EndsWith("-back")) {
                         var dismissPath = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                         dismissPath.Tick += delegate {
                             if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(
@@ -190,7 +209,7 @@ static class SettingsTabsFixture
                         };
                         dismissPath.Start();
                     }
-                    if (mode == "menu-uia-path-stale") {
+                    if (mode.EndsWith("-stale")) {
                         var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
                         rename.Tick += delegate {
                             var folder = AppDomain.CurrentDomain.BaseDirectory;

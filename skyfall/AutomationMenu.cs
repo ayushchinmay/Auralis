@@ -273,7 +273,7 @@ static partial class TreeNav
     sealed class BranchNode
     {
         public string key;
-        public IntPtr surface;
+        public IntPtr surface, popup;
         public Rectangle box;
         public ExpandCollapsePattern expand;
         public AutomationElement item;
@@ -284,41 +284,49 @@ static partial class TreeNav
         }
     }
 
-    static BranchNode ReadBranch(string[] path, List<BranchNode> opened)
+    static BranchNode BranchItem(AutomationElement parent, string name, IntPtr expected, bool ancestor)
+    {
+        var matches = parent.FindAll(TreeScope.Children, new AndCondition(
+            Automation.ControlViewCondition,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
+            new PropertyCondition(AutomationElement.IsPasswordProperty, false),
+            new PropertyCondition(AutomationElement.NameProperty, name, PropertyConditionFlags.IgnoreCase)));
+        Require(matches.Count > 0, ancestor ? "changed" : "missing");
+        Require(matches.Count == 1, "ambiguous");
+        var item = matches[0];
+        object pattern;
+        Require(MenuItemOf(parent, item) &&
+                String.Equals(item.Current.Name, name, StringComparison.OrdinalIgnoreCase), "changed");
+        Require(!item.TryGetCurrentPattern(InvokePattern.Pattern, out pattern), "not_branch");
+        Require(item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern), "not_branch");
+        IntPtr surface;
+        var box = MenuBounds(item, out surface);
+        Require(surface == expected, "changed");
+        return new BranchNode { key = Id(parent) + "/" + Id(item), item = item, box = box,
+            surface = surface, expand = (ExpandCollapsePattern)pattern };
+    }
+
+    static AutomationElement BranchParent(string[] path, List<BranchNode> opened)
     {
         Check();
-        AutomationElement menu;
+        AutomationElement parent;
         bool sheet;
         Require(GetMenu(window) == IntPtr.Zero && owner == IntPtr.Zero);
-        EntryPoints(out menu, out sheet);
-        Require(menu != null, "unavailable");
-        var parent = menu;
-        var surfaces = new HashSet<IntPtr>();
-        for (int i = 0; i <= opened.Count; ++i) {
-            var matches = parent.FindAll(TreeScope.Children, new AndCondition(
-                Automation.ControlViewCondition,
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
-                new PropertyCondition(AutomationElement.IsPasswordProperty, false),
-                new PropertyCondition(AutomationElement.NameProperty, path[i], PropertyConditionFlags.IgnoreCase)));
-            Require(matches.Count > 0, i < opened.Count ? "changed" : "missing");
-            Require(matches.Count == 1, "ambiguous");
-            var item = matches[0];
-            object pattern;
-            Require(MenuItemOf(parent, item) &&
-                    String.Equals(item.Current.Name, path[i], StringComparison.OrdinalIgnoreCase), "changed");
-            Require(!item.TryGetCurrentPattern(InvokePattern.Pattern, out pattern), "not_branch");
-            Require(item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern), "not_branch");
-            IntPtr surface;
-            var box = MenuBounds(item, out surface);
-            Require((i != 0 || surface == window) && surfaces.Add(surface), "changed");
-            var node = new BranchNode { key = Id(parent) + "/" + Id(item), item = item, box = box,
-                surface = surface, expand = (ExpandCollapsePattern)pattern };
-            if (i == opened.Count) return node;
+        EntryPoints(out parent, out sheet, menuOnly: true);
+        Require(parent != null, "unavailable");
+        for (int i = 0; i < opened.Count; ++i) {
+            var node = BranchItem(parent, path[i], i == 0 ? window : opened[i-1].popup, true);
             Require(node.Same(opened[i]) && node.expand.Current.ExpandCollapseState == ExpandCollapseState.Expanded, "changed");
-            parent = item;
+            parent = node.item;
             Check();
         }
-        throw new InvalidOperationException();
+        return parent;
+    }
+
+    static BranchNode ReadBranch(string[] path, List<BranchNode> opened)
+    {
+        return BranchItem(BranchParent(path, opened), path[opened.Count],
+                          opened.Count == 0 ? window : opened.Last().popup, false);
     }
 
     // Confirm a separate, visible child popup owned by this GUI thread.
@@ -344,39 +352,131 @@ static partial class TreeNav
         return IntPtr.Zero;
     }
 
+    static bool ExpandBranch(string[] path, List<BranchNode> opened, string permit, string caption)
+    {
+        var node = ReadBranch(path, opened);
+        var state = node.expand.Current.ExpandCollapseState;
+        Require(state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.Expanded, "not_branch");
+        Require(PointAt(new Target(node.box, null, false, false), caption));
+        PermitMenu(permit);
+        var fresh = ReadBranch(path, opened);
+        Require(node.Same(fresh) && fresh.expand.Current.ExpandCollapseState == state, "changed");
+        if (state == ExpandCollapseState.Collapsed) {
+            Check();
+            pending = true;
+            fresh.expand.Expand();
+        }
+        long deadline = age.ElapsedMilliseconds + 1100;
+        IntPtr popup = IntPtr.Zero;
+        do {
+            Pause(35);
+            fresh = ReadBranch(path, opened);
+            Require(node.Same(fresh), "changed");
+            IntPtr live = BranchPopup(fresh, opened);
+            if (live != IntPtr.Zero && live == popup) break;
+            popup = live;
+            Require(age.ElapsedMilliseconds < deadline, "changed");
+        } while (true);
+        pending = false;
+        fresh.popup = popup;
+        opened.Add(fresh);
+        return state == ExpandCollapseState.Collapsed;
+    }
+
     static string OpenBranches(string[] path)
     {
         var opened = new List<BranchNode>();
         bool moved = false;
-        for (int i = 0; i < path.Length; ++i) {
-            var node = ReadBranch(path, opened);
-            var state = node.expand.Current.ExpandCollapseState;
-            Require(state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.Expanded, "not_branch");
-            Require(PointAt(new Target(node.box, null, false, false), "Menu " + (i + 1) + " / " + path.Length));
-            PermitMenu("branch " + (i + 1));
-            var fresh = ReadBranch(path, opened);
-            Require(node.Same(fresh) && fresh.expand.Current.ExpandCollapseState == state, "changed");
-            if (state == ExpandCollapseState.Collapsed) {
-                Check();
-                pending = true;
-                fresh.expand.Expand();
-                moved = true;
-            }
-            long deadline = age.ElapsedMilliseconds + 1100;
-            IntPtr popup = IntPtr.Zero;
-            do {
-                Pause(35);
-                fresh = ReadBranch(path, opened);
-                Require(node.Same(fresh), "changed");
-                IntPtr live = BranchPopup(fresh, opened);
-                if (live != IntPtr.Zero && live == popup) break;
-                popup = live;
-                Require(age.ElapsedMilliseconds < deadline, "changed");
-            } while (true);
-            pending = false;
-            opened.Add(fresh);
-        }
+        for (int i = 1; i <= path.Length; ++i)
+            moved |= ExpandBranch(path, opened, "branch " + i, "Menu " + i + " / " + path.Length);
         Check();
         return moved ? "opened" : "present";
+    }
+
+    // Inspect direct children only. Report positions in the approved vocabulary,
+    // never strings supplied by an application. Leave pre-existing popups alone.
+    static int[] BranchChoices(AutomationElement parent, string[] choices)
+    {
+        var rows = parent.FindAll(TreeScope.Children, new AndCondition(Automation.ControlViewCondition,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
+            new PropertyCondition(AutomationElement.IsPasswordProperty, false)));
+        Require(rows.Count <= 128);
+        var slots = new SortedSet<int>();
+        int active = -1;
+        foreach (AutomationElement row in rows) {
+            Check();
+            Require(row.Current.ProcessId == app.Id && row.Current.FrameworkId == "WPF" &&
+                    row.Current.ClassName == "MenuItem" && DirectChild(parent, row), "changed");
+            string name = row.Current.Name;
+            int slot = Array.FindIndex(choices, s => String.Equals(s, name, StringComparison.OrdinalIgnoreCase));
+            object pattern;
+            var state = row.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern)
+                ? ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState : ExpandCollapseState.LeafNode;
+            if (state == ExpandCollapseState.Expanded) {
+                Require(slot >= 0 && active < 0, "changed");
+                active = slot;
+            } else Require(state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.LeafNode, "changed");
+            if (slot < 0) continue;
+            if (slot == 0 || (state == ExpandCollapseState.Collapsed && MenuItemOf(parent, row) &&
+                              !row.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)))
+                slots.Add(slot);
+        }
+        // Never switch away from an existing popup or dismiss it after a miss.
+        return active >= 0 ? new[] { active } : slots.ToArray();
+    }
+
+    static void LeaveBranch(string[] path, List<BranchNode> opened)
+    {
+        var node = opened.Last();
+        opened.RemoveAt(opened.Count - 1);
+        var live = ReadBranch(path, opened);
+        Require(node.Same(live) && BranchPopup(live, opened) == node.popup, "changed");
+        Require(PointAt(new Target(node.box, null, false, false), "Back"));
+        PermitMenu("back " + (menuMoves + 1));
+        live = ReadBranch(path, opened);
+        Require(node.Same(live) && BranchPopup(live, opened) == node.popup, "changed");
+        Check();
+        pending = true;
+        live.expand.Collapse();
+        long deadline = age.ElapsedMilliseconds + 950;
+        do {
+            Pause(30);
+            live = ReadBranch(path, opened);
+            Require(node.Same(live) && age.ElapsedMilliseconds < deadline, "changed");
+        } while (live.expand.Current.ExpandCollapseState != ExpandCollapseState.Collapsed || IsWindowVisible(node.popup));
+        pending = false;
+    }
+
+    static string SeekMenu(string[] choices, int limit)
+    {
+        return SeekLevel(choices, limit, new string[4], new List<BranchNode>());
+    }
+
+    static string SeekLevel(string[] choices, int limit, string[] path, List<BranchNode> opened)
+    {
+        int depth = opened.Count;
+        var parent = BranchParent(path, opened);
+        var key = Id(parent);
+        var slots = BranchChoices(parent, choices);
+        foreach (int slot in slots) {
+            if (slot != 0 && (depth == path.Length - 1 || path.Take(depth).Contains(choices[slot]))) continue;
+            if (menuMoves + (slot == 0 ? 1 : 2) > limit) return "budget";
+            path[depth] = choices[slot];
+            bool moved = ExpandBranch(path, opened, "seek " + (menuMoves + 1) + " " + slot,
+                                      slot == 0 ? "Open menu" : "Checking " + choices[slot]);
+            if (slot == 0) return moved ? "opened" : "present";
+            var result = SeekLevel(choices, limit, path, opened);
+            if (result == "opened" || result == "present") return result;
+            if (!moved) {
+                opened.RemoveAt(depth);
+                return result;
+            }
+            Require(menuMoves < limit, "budget");
+            LeaveBranch(path, opened);
+            if (result == "budget") return result;
+            parent = BranchParent(path, opened);
+            Require(key == Id(parent) && slots.SequenceEqual(BranchChoices(parent, choices)), "changed");
+        }
+        return "missing";
     }
 }

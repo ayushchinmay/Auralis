@@ -41,7 +41,7 @@ class MenuPathTests(TestCase):
         desktop = voice.vocabulary(False, ask=True, browser="desktop-tabs")
         chrome = voice.vocabulary(False, ask=True, browser="chrome.exe")
         voice.grammar_frame(desktop)
-        for command, labels in (("open the view menu", ("view",)),
+        for command, labels in (("open the view menu", menu_path.Discovery("view")),
                                 ("open the color themes submenu", ("", "color themes")),
                                 ("reopen that menu", ("",)), ("open that menu again", ("",))):
             self.assertEqual(menu_path.request(desktop[command], APP), labels)
@@ -55,6 +55,73 @@ class MenuPathTests(TestCase):
                      "Open menu File > Export then Delete", "Open menu View\n> Other", "Open menu View or Help",
                      "Open menu View > Zoom > Theme > Dark > Night", "Open menu View > C:\\files"):
             self.assertIsNone(menu_path.request(text, APP), text)
+
+    def test_search_is_explicit_and_scoped_to_picked_app_speech(self):
+        task = menu_path.Discovery("color themes")
+        for text in ("Where is the Color Themes menu?", "Find Color Themes submenu", "Open the Color Themes menu",
+                     "Please find and open the Color Themes menu."):
+            self.assertEqual(menu_path.request(text, APP), task)
+            self.assertIsNone(menu_path.request(text, "msedge.exe"))
+        self.assertNotIn("color themes", repr(task))
+        self.assertEqual(menu_path.request("Open menu View", APP), ("view",))
+        for text in ("Where is the Color Themes menu and delete all", "Find the Recent submenu",
+                     "Find the Billing menu", "Open the Vault menu", "Find the payment submenu",
+                     "Find the View > Zoom menu", "Where is the Passwords menu?", "Find menu",
+                     "Find the View menu then close the File menu", "Find the Save As menu"):
+            self.assertIsNone(menu_path.request(text, APP), text)
+        desktop = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        self.assertEqual(menu_path.request(desktop["where is the color themes menu"], APP), task)
+        self.assertNotIn("where is the color themes menu", voice.vocabulary(False, ask=True, browser="chrome.exe"))
+        for phrase in desktop.values():
+            goal = menu_path.request(phrase, APP)
+            if isinstance(goal, menu_path.Discovery):
+                choices = goal.choices()
+                self.assertEqual(choices[0], goal.target)
+                self.assertTrue(all(menu_path._valid((name,)) for name in choices))
+                self.assertEqual(len(choices), len(set(choices)))
+                self.assertLessEqual(len(choices), 64)
+
+    def test_search_backtracks_and_remembers_only_the_successful_path(self):
+        text = "Find the Color Themes menu"
+        goal = menu_path.request(text, APP)
+        slots = goal.choices()
+        self.assertLess(slots.index("view"), slots.index("window"))
+        commands = [f"seek 1 {slots.index('view')}", "back 2", f"seek 3 {slots.index('window')}",
+                    f"seek 4 {slots.index('layout')}", "seek 5 0", "opened"]
+        self.work.session.config["safety"]["max_batch"] = 5
+        self.assertEqual(self.navigate(commands, text=text), "opened")
+        self.assertEqual(self.work.last_menu.labels, ("window", "layout", "color themes"))
+        self.assertEqual(self.pipe.getvalue().count(b"go\n"), 5)
+        self.assertNotIn("color themes", str(self.launch.call_args))
+        self.assertEqual(self.launch.call_args.args[-1], "seek")
+        self.assertEqual(self.navigate(["seek 1 1", "seek 2 2", "seek 3 0", "present"], text=text), "present")
+        self.assertEqual(self.work.last_menu.labels, ("window", "layout", "color themes"))
+        self.assertEqual(set(slots), set(goal.choices(("unknown", "layout", "color themes"))))
+        self.assertEqual(goal.choices(("window", "other")), slots)
+        self.assertEqual(self.navigate(["branch 1", "branch 2", "branch 3", "opened"],
+                                       text="Open that menu again"), "opened")
+        self.assertEqual(self.launch.call_args.args[-1], "branches")
+
+    def test_search_discards_unverified_routes_and_rejects_protocol_errors(self):
+        for replies in (["opened"], ["seek 1 1", "present"], ["back 1"], ["branch 1"],
+                        ["seek 1 99"], ["seek 1 01"], ["seek 1 1", "seek 2 1"],
+                        ["seek 1 1", "back 2", "opened"], ["seek 1 0", "back 2"],
+                        ["seek 1 1", "seek 2 2", "seek 3 3", "seek 4 4"],
+                        ["seek 1 1", "back 2", "seek 3 2", "back 4", "seek 5 0"]):
+            self.pipe = BytesIO()
+            with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.navigate(replies, text="Find the Font Size menu")
+            self.assertLess(self.pipe.getvalue().count(b"go\n"), len(replies))
+            self.assertIsNone(self.work.last_menu)
+
+    def test_search_revocation_prevents_backtracking_too(self):
+        def revoke(index, total, label):
+            if index == 2:
+                self.work.writable = False
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.navigate(["seek 1 1", "back 2"], text="Where is the Zoom menu?", progress=revoke)
+        self.assertEqual(self.pipe.getvalue().count(b"go\n"), 1)
+        self.assertIsNone(self.work.last_menu)
 
     def test_trail_is_private_bounded_and_bound_to_grant(self):
         work = self.work

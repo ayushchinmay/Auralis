@@ -542,6 +542,11 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 for title in ("View", "Tools", "File", "Window", "Help"):
                     prompt = f"Open the {title} menu"
                     phrases[prompt.lower()] = prompt
+                for title in ("Appearance", "Zoom", "Color Themes", "Export", "Options", "Audio Devices",
+                              "Toolbars", "Panels", "Workspace", "Font Size", "Playback", "Layout"):
+                    for verb in ("Where is", "Find", "Open"):
+                        prompt = f"{verb} the {title} menu"
+                        phrases[prompt.lower()] = prompt
                 for child, parent in (("Appearance", "View"), ("Zoom", "View"), ("Export", "File"),
                                       ("Color Themes", "View"), ("Options", "Tools")):
                     prompt = f"Open the {child} submenu"

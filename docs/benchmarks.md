@@ -1,5 +1,23 @@
 # Open Computer Use measurements
 
+## Windows menu discovery on the development branch
+
+In a separate WPF test app, **Where is the Color Themes menu?** opened
+View → Appearance → Color Themes. With a different layout the same
+request opened Window → Layout → Color Themes. When View led nowhere,
+the assistant closed it before finding Window. The fixture counted four
+expansions for that search, zero additional expansions when asked again
+while open and three after dismissal. A typed request for Wave Palette
+also succeeded without an entry in the voice vocabulary.
+
+The Windows recognizer accepted synthesized speech for the question and
+for **Open that menu again**. The fixture also checked a missing target,
+a two-move limit, duplicate labels, cancellation, a renamed parent and
+a command with the requested name. There were no command selections,
+decoy actions or model calls. The tests used the source build, a private
+noninteractive desktop and simulated focus. They do not establish
+recognition quality with a microphone or support for other menu providers.
+
 ## Windows 0.193.0 installed checks
 
 The [Windows installer](SHA256SUMS-0.193.0.txt) passed clean installation,
