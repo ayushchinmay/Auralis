@@ -298,7 +298,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.179.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.180.0") if "--installed" in sys.argv else None
         if "--content" in sys.argv:
             os.environ["OCU_CONTENT_LINKS"] = "1"
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)

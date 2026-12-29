@@ -1,13 +1,15 @@
-# Install Open Computer Use 0.179.0
+# Install Open Computer Use 0.180.0
 
 ## Install the Windows preview
 
 The assistant pointer has a soft mint accent.
 It brightens while moving and stays steady in Instant mode. Your Windows
-mouse pointer stays unchanged.
+mouse pointer stays unchanged. Standard and Fast shorten the glide when
+a submenu opens while the pointer is moving. Choose Slow for a more
+deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.179.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.179.0.txt)
+1. Get **Open-Computer-Use-0.180.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.180.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1758,7 +1760,7 @@ group and the English interface. The assistant checks the built-in page
 controls and leaves an already open page in place. A file named Settings
 does not count as the Settings page.
 
-On the Windows development branch, ask **Where can I change the editor
+In Windows 0.180.0, ask **Where can I change the editor
 font size in VS Code?** The assistant opens Settings, selects Text Editor
 and then Font, and checks that the Font heading appears in the settings
 pane. You can also ask for **Formatting Settings**, **Minimap Settings**,
