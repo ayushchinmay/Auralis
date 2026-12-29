@@ -23,7 +23,21 @@ work without a language model.
 
 ## Features
 
-**Voice shortcut in the 0.220.0 prerelease** · In Ask, leave the window
+**Quick bar in the 0.221.0 prerelease** · In Ask, leave the window
+picker empty and choose **Quick bar**. In Chrome, Edge or VS Code, hold
+**Ctrl + left Alt + Space** until the bar appears. Release the keys,
+type a request and press **Enter** on the highlighted destination.
+Try **downloads** in Chrome or **git then errors** in VS Code.
+The latter opens Source Control and then Problems in the same window.
+No microphone or model is required.
+
+![Quick bar with Source Control selected in VS Code](docs/quick-bar.png)
+
+[Download the unsigned Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.221.0/Open-Computer-Use-0.221.0-Windows-x64-Setup.exe) ·
+[Quick bar instructions](docs/setup.md#type-in-the-quick-bar) ·
+[See a two-step request](docs/quick-bar-pair.png)
+
+**Voice shortcut** · Turn off Quick bar first. In Ask, leave the window
 picker empty and choose **Voice → Enable Ctrl+Alt+Space for this session**.
 In Chrome, hold **Ctrl + left Alt + Space** until the prompt appears.
 Release the keys, wait for **Listening** and say “Where are my downloads
@@ -33,7 +47,6 @@ Try “Open Source Control then open Problems here” in VS Code.
 Choose **Open** in the prompt, or enable automatic navigation in Ask.
 Press **Esc** to cancel. Live key delivery and microphone capture still
 need testing on an interactive desktop.
-[Download the unsigned prerelease](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.220.0/Open-Computer-Use-0.220.0-Windows-x64-Setup.exe) ·
 [See the controls](docs/voice-card.png) · [Setup and limitations](docs/setup.md#ask-from-another-app)
 
 ![Confirm opening Downloads in the original Chrome window](docs/voice-here.png)

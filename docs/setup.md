@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.220.0
+# Install Open Computer Use 0.221.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.220.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.220.0.txt)
+1. Get **Open-Computer-Use-0.221.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.221.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

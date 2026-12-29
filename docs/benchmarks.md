@@ -1,5 +1,40 @@
 # Open Computer Use measurements
 
+## Windows 0.221.0 Quick bar
+
+The [Windows installer](SHA256SUMS-0.221.0.txt) ran in a temporary profile.
+Tests used real Tk controls, disposable application profiles and inactive
+Windows desktops. The lab simulated shortcut delivery, input and foreground
+changes. Automatic opening in Ask was off.
+
+| Start | Quick bar selection | Result |
+| --- | --- | --- |
+| Two Chrome windows in one process | Type **downloads**, release Enter | Download history opened in the first window. The sibling retained its handle and title. |
+| Two Edge windows in one process | Type **extensions**, release Enter | Extensions opened in the first window. The sibling retained its handle and title. |
+| One VS Code window | Type **git then errors**, click **Source Control → Problems** | Both views opened. Independent UI Automation checks confirmed the selections. The original Ask draft remained unchanged. |
+
+In both browsers, pressing Enter without releasing it did nothing.
+Escape and attempts to reuse an old selection had no effect on the
+target. Closing the selected window before key release did not redirect
+the request to a sibling. Closing the last window with startup permission
+enabled did not start another browser. The tests observed no microphone
+use. Physical key delivery and foreground transfers on a live desktop
+remain unverified.
+
+The catalog tests check 53 individual destinations and eight two-step
+sequences across the three apps, counting each app separately. Those
+are parser checks. The table lists the installed navigation cases.
+The same build passed the three corresponding voice cases using
+synthetic speech. An isolated upgrade from 0.220.0 retained preferences,
+a saved routine and a recovery copy. Restart and uninstall passed,
+including preservation of the fixture's personal note.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tools/chrome tools/msedge tools/code here/chrome here/msedge here/code
+python -B -m benchmarks.voice_shortcut_lab --installed
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.220.0 window targeting
 
 The [installed preview](SHA256SUMS-0.220.0.txt) passed these requests on

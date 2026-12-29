@@ -2,7 +2,11 @@
 
 ## Windows x64 installer
 
-1. Build the verified wheel first. Put the official [Python x64 archive](https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.zip)
+1. Run `python -B tools/build_wheel.py` with pip, setuptools and wheel
+   available locally. This builds offline in an empty directory and checks
+   the resulting package against the source tree. Run
+   `python -B tools/build_setup.py` for the Python setup outputs before
+   building the EXE. Put the official [Python x64 archive](https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.zip)
    under `artifacts/runs/python-3.14.11-amd64.zip`. Check the
    [Python.org runtime index](https://www.python.org/ftp/python/index-windows.json)
    when refreshing this dependency. The SHA-256 pin in
@@ -12,7 +16,11 @@
    runtime license and omits third-party site packages, pip, docs,
    development headers, IDLE, venv and demos. Both hosts use the
    current user's privileges. No compiler or runtime is installed
-   into the build machine's system directories.
+   into the build machine's system directories. Run
+   `python -B tools/build_installers.py --windows-only` to package the
+   matching Windows ZIP. Record the wheel, Python setup, setup ZIP,
+   Windows EXE and Windows ZIP hashes in that order in the versioned
+   checksum file before running the installed checks.
 3. On a `lab/*` checkout, retain the 0.29 Python installer for the
    upgrade fixture. Run `python -m benchmarks.windows_setup_lab DIGEST`,
    replacing DIGEST with the new EXE's lowercase SHA-256. This harness

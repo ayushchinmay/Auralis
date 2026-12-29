@@ -23,11 +23,13 @@ def main():
         (root/"pyproject.toml").write_bytes(project)
         for path, data in files.items():
             (root/path).write_bytes(data)
-        subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-index", "--no-deps",
+        subprocess.run([sys.executable, "-I", "-B", "-m", "pip", "wheel", "--no-index", "--no-deps",
                         "--no-cache-dir", "--disable-pip-version-check", "--no-build-isolation",
                         "--wheel-dir", ".", "."], cwd=root, check=True)
         with ZipFile(root/name) as wheel:
-            if wheel.testzip() or {p: wheel.read(p) for p in wheel.namelist() if p.startswith("skyfall/")} != files:
+            names = wheel.namelist()
+            if (len(set(names)) != len(names) or wheel.testzip()
+                    or {p: wheel.read(p) for p in names if p.startswith("skyfall/")} != files):
                 raise RuntimeError("Wheel content differs from source")
         data = (root/name).read_bytes()
         target = directory/name
