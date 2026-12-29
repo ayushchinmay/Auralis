@@ -76,7 +76,8 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-A mint halo opens as the pointer glides, settles on arrival and
+The rounded black pointer has a thin white edge. A soft mint glow
+brightens during movement, fades on arrival and
 breathes during longer waits. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).

@@ -108,53 +108,43 @@ internal sealed class Ink
         g.ScaleTransform(left ? -1 : 1, up ? -1 : 1);
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
-        // The translucent petals open in flight. Keep their centre behind the tip.
+        // Keep the silhouette legible on white and dark surfaces. The soft
+        // falloff sits behind the body and disappears at the outer boundary.
         float flight = (float)Math.Max(0, Math.Min(1, glow));
-        float radius = 16 + 4 * flight;
+        float radius = 18 + 4 * flight;
         using (var haze = new GraphicsPath())
         {
-            // Six shallow lobes, joined smoothly at the valleys.
-            var points = new PointF[12];
-            for (int i = 0; i < points.Length; i++) {
-                double a = i * Math.PI / 6 + .24 * flight;
-                float r = i % 2 == 0 ? radius : radius * .86f;
-                points[i] = new PointF(9 + r * (float)Math.Cos(a), 10 + r * (float)Math.Sin(a));
-            }
-            haze.AddClosedCurve(points, .76f);
+            haze.AddEllipse(9 - radius, 10 - radius, radius * 2, radius * 2);
             using (var light = new PathGradientBrush(haze))
             {
-                light.CenterPoint = new PointF(8, 9);
+                // PathGradientBrush interpolates from boundary to centre.
                 light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .12f, .42f, 1f },
+                    Positions = new[] { 0f, .18f, .48f, 1f },
                     Colors = new[] {
-                        System.Drawing.Color.FromArgb(74, 197, 255, 243),
-                        System.Drawing.Color.FromArgb(96, 120, 255, 221),
-                        System.Drawing.Color.FromArgb(126 + (int)(60 * flight), 27, 240, 188),
-                        System.Drawing.Color.FromArgb(210, 46, 191, 255)
+                        System.Drawing.Color.FromArgb(0, 48, 237, 193),
+                        System.Drawing.Color.FromArgb(5, 48, 237, 193),
+                        System.Drawing.Color.FromArgb(31 + (int)(54 * flight), 48, 237, 193),
+                        System.Drawing.Color.FromArgb(85 + (int)(45 * flight), 120, 255, 222)
                     }
                 };
                 g.FillPath(light, haze);
             }
-            using (var rim = new Pen(System.Drawing.Color.FromArgb(105, 219, 255, 249), .85f))
-                g.DrawPath(rim, haze);
         }
         using (var p = new GraphicsPath())
         {
-            p.AddBezier(.1f, 3, -.45f, .5f, .7f, -.5f, 3, .55f);
-            p.AddLine(3, .55f, 17.6f, 8.4f);
-            p.AddBezier(17.6f, 8.4f, 20.2f, 9.8f, 19.7f, 12.6f, 17, 13);
-            p.AddBezier(17, 13, 11, 13.7f, 11.8f, 13.3f, 9, 18.6f);
-            p.AddBezier(9, 18.6f, 7.6f, 21, 5.1f, 20.6f, 4.5f, 18);
+            p.AddBezier(.35f, 6, -1.1f, 1.25f, 1.35f, -1.05f, 6, .55f);
+            p.AddLine(6, .55f, 17.4f, 4.85f);
+            p.AddBezier(17.4f, 4.85f, 22.3f, 6.7f, 22, 12, 17.45f, 13.1f);
+            p.AddBezier(17.45f, 13.1f, 14.1f, 13.9f, 13.75f, 14.3f, 12.85f, 17.5f);
+            p.AddBezier(12.85f, 17.5f, 11.45f, 22.7f, 5.95f, 22, 4.6f, 17.9f);
             p.CloseFigure();
             g.TranslateTransform(0, 1.4f);
             for (int i = 4; i >= 2; i -= 2)
                 using (var shadow = new Pen(System.Drawing.Color.FromArgb(19, 3, 13, 22), i))
                     g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1.4f);
-            using (var fill = new LinearGradientBrush(new PointF(0, 0), new PointF(5, 21),
-                    System.Drawing.Color.FromArgb(6, 67, 81), System.Drawing.Color.FromArgb(9, 16, 55)))
-                g.FillPath(fill, p);
-            using (var edge = new Pen(System.Drawing.Color.FromArgb(225, 229, 255, 253), 1.1f) { LineJoin = LineJoin.Round })
+            g.FillPath(Brushes.Black, p);
+            using (var edge = new Pen(System.Drawing.Color.White, 1.55f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -288,7 +278,7 @@ internal sealed class Ink
     {
         t = Math.Max(0, Math.Min(1, t));
         // Bias time toward the destination, then ease acceleration at both ends.
-        t += .38 * t * (1 - t);
+        t += .22 * t * (1 - t);
         return t * t * t * (10 + t * (6 * t - 15));
     }
 
@@ -703,11 +693,11 @@ internal sealed class NavigationPointer : IDisposable
         {
             if (fraction < 1) {
                 // Grow into the glide, including when redirected during a press.
-                float lifted = initialSize + (1.05f - initialSize) * (float)Ink.Ease(fraction / .42);
-                return lifted - .05f * (float)Ink.Ease((fraction - .42) / .58);
+                float lifted = initialSize + (1.025f - initialSize) * (float)Ink.Ease(fraction / .42);
+                return lifted - .025f * (float)Ink.Ease((fraction - .42) / .58);
             }
             if (pulse < 0 || pulse >= 1) return 1;
-            return 1 - .15f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
+            return 1 - .10f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
         }
 
         internal bool Refresh(Move next)
@@ -750,7 +740,7 @@ internal sealed class NavigationPointer : IDisposable
             // Front-load travel and brake gently without overshooting the target.
             double t = Ink.Glide(fraction);
             double dx = End.X - start.X, dy = End.Y - start.Y;
-            double bend = 4 * t * (1 - t) * Math.Min(.035, 14 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+            double bend = 4 * t * (1 - t) * Math.Min(.018, 8 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
             double carry = fraction * (1 - fraction) * (1 - fraction);
             return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend + tangent.X*carry)),
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));
