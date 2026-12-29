@@ -40,9 +40,12 @@ def wait_hidden(desk, helper):
         sleep(.005)
 
 
-def wait_target(desk, pid, owner, helper, menu, index, caption, start):
+def wait_target(desk, pid, owner, helper, menu, index, caption, start, travel):
     u = lab.user
-    popup = wait_popup(desk, pid, menu)
+    try:
+        popup = wait_popup(desk, pid, menu)
+    except RuntimeError as exc:
+        raise RuntimeError(f"{caption[:5]} fixture {exc}") from exc
     r = w.RECT()
     check(u.GetMenuItemRect(None, menu, index, c.byref(r)), "row bounds")
     a, b = w.POINT(r.left, r.top), w.POINT(r.right, r.bottom)
@@ -53,6 +56,13 @@ def wait_target(desk, pid, owner, helper, menu, index, caption, start):
     check(u.WindowFromPoint(w.POINT(x, (a.y+b.y)//2)) == popup, "obscured popup")
     # Independent expected bounds of the passive point layer, clipped at the display edge.
     pad = int(max(165, min(560, 70+len(caption)*15))*1.12)
+    width = b.x - a.x
+    wide = width >= 4 * (b.y - a.y)
+    anchor = x + min(width//5, 72) if wide else x
+    extra = min(width//2, int(240*1.12)) if wide else 0
+    right = u.GetSystemMetrics(0)
+    expected = (max(0, anchor-pad-(extra if x*2 > right else 0)),
+                min(right, anchor+pad+(extra if x*2 <= right else 0)), b.y+140)
     last = None
     while monotonic()-start < 1.5:
         for h, _ in lab.windows(desk, helper):
@@ -60,15 +70,16 @@ def wait_target(desk, pid, owner, helper, menu, index, caption, start):
             if not u.GetWindowRect(h, c.byref(rect)):
                 continue
             last = (rect.left, rect.right, rect.bottom)
-            if (abs(rect.bottom-(b.y+140)) <= 2 and abs(rect.left-max(0, x-pad)) <= 2
-                    and abs(rect.right-min(u.GetSystemMetrics(0), x+pad)) <= 2):
+            if rect.right-rect.left == rect.bottom-rect.top == 106:
+                travel.add((rect.left, rect.top))
+            if all(abs(got-want) <= 2 for got, want in zip(last, expected)):
                 check(len(lab.layers(desk, helper)) == 1, "passive layer")
                 return round((monotonic()-start)*1000, 3)
         sleep(.005)
-    raise RuntimeError(f"did not follow {last} {(x-pad,x+pad,b.y+140)}")
+    raise RuntimeError(f"did not follow {last} {expected}")
 
 
-def inspect(name, aware):
+def inspect(name, aware, motion=False):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     u = lab.user
@@ -83,7 +94,8 @@ def inspect(name, aware):
     u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
     u.MoveWindow.argtypes = [w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.BOOL]
     run = Run()
-    run.motion = "instant"
+    run.motion = "standard" if motion else "instant"
+    travel = set()
     with compiled_helper(run, "ControlFixture") as app, helper_process(app, "menus-dpi" if aware else "menus") as (child, receive):
         check(receive() == "ready", "fixture")
         hwnd, = [h for h, title in lab.windows(desk, child.pid) if title == "Synthetic control lab"]
@@ -119,11 +131,12 @@ def inspect(name, aware):
                       and not session.router and not session.pending, "menu hint")
                 until = monotonic()+2
                 while not session.backend.showing():
-                    check(monotonic() < until, "no initial drawing")
+                    check(monotonic() < until, f"no initial drawing {aware=} {case=} {len(rows)=}")
                     sleep(.005)
                 check(len(lab.layers(desk, helper)) == 1, "initial layer")
 
             for case in ["nested"]*5 + ["clear", "wrong"]:
+                wait_hidden(desk, helper)
                 ready()
                 sleep(.2 if len(rows) % 2 else 0)
                 try:
@@ -135,7 +148,7 @@ def inspect(name, aware):
                         sleep(.3)
                         check(not lab.layers(desk, helper), "wrong branch followed")
                         continue
-                    first = wait_target(desk, child.pid, hwnd, helper, view, 0, "2 / 3   ·   Zoom\nZoom In", start)
+                    first = wait_target(desk, child.pid, hwnd, helper, view, 0, "2 / 3   ·   Zoom\nZoom In", start, travel)
                     if case == "clear":
                         session.discard()
                         wait_hidden(desk, helper)
@@ -146,7 +159,7 @@ def inspect(name, aware):
                     start = monotonic()
                     post(0x100, 0x27)
                     second = wait_target(desk, child.pid, hwnd, helper, zoom, 0,
-                                         "3 / 3   ·   Zoom In\nShortcut   Ctrl+I", start)
+                                         "3 / 3   ·   Zoom In\nShortcut   Ctrl+I", start, travel)
                 finally:
                     start = monotonic()
                     post(0x1f, 0)
@@ -158,10 +171,14 @@ def inspect(name, aware):
         child.stdin.flush()
         check(receive() == "0", "unexpected activation")
     run.finish(False)
-    return dict(aware=aware, follow_ms=rows, cleared=True, wrong_declined=True, activations=0)
+    if motion:
+        check(len(travel) >= 2, "missing visible menu glide")
+    else:
+        check(not travel, "unexpected animation")
+    return dict(aware=aware, travel_positions=len(travel), follow_ms=rows, cleared=True, wrong_declined=True, activations=0)
 
 
-def accessible(name):
+def accessible(name, motion=False):
     from contextlib import closing
     from skyfall.config import load_config
     from skyfall.session import Session
@@ -172,7 +189,7 @@ def accessible(name):
     u.MoveWindow.argtypes = [w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.BOOL]
     u.GetMenu.argtypes = [w.HWND]
     run = Run()
-    run.motion = "instant"
+    run.motion = "standard" if motion else "instant"
     with compiled_helper(run, "ControlFixture") as app, helper_process(app, "accessible") as (child, receive):
         check(receive() == "ready", "fixture")
         hwnd, = [h for h, title in lab.windows(desk, child.pid) if title == "Synthetic control lab"]
@@ -192,6 +209,7 @@ def accessible(name):
             child.stdin.write(b"item-handles\n")
             child.stdin.flush()
             items = list(map(int, receive().split()))
+            travel = set()
             def changed(depth):
                 start = monotonic()
                 rect = w.RECT()
@@ -202,6 +220,11 @@ def accessible(name):
                 y = (rect.top + rect.bottom) // 2
                 while monotonic()-start < 1.5:
                     layer = lab.layers(desk, helper)
+                    if motion and layer:
+                        for h, _ in lab.windows(desk, helper):
+                            bounds = w.RECT()
+                            if u.GetWindowRect(h, c.byref(bounds)) and bounds.right-bounds.left == 106:
+                                travel.add((bounds.left, bounds.top))
                     if len(layer) == 1 and abs(layer[0]-y) <= 2:
                         return layer, round((monotonic()-start)*1000, 3)
                     sleep(.005)
@@ -240,7 +263,9 @@ def accessible(name):
             send("count", "0")
             send("opened", "0")
     run.finish(False)
-    return dict(middle_ms=middle, leaf_ms=leaf, positions=[first, second, third], activations=0,
+    if motion:
+        check(len(travel) >= 2, "no visible handoffs")
+    return dict(travel_positions=len(travel), middle_ms=middle, leaf_ms=leaf, positions=[first, second, third], activations=0,
                 covered_hidden=True, duplicate_declined=True, wrong_branch_declined=True)
 
 
@@ -337,17 +362,17 @@ def stalled(name, *, installed=None, fixture=None):
 def main():
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     lab.api()
-    if len(sys.argv) == 3 or len(sys.argv) == 4 and sys.argv[3] in ("--accessible", "--stall"):
+    if len(sys.argv) == 3 or len(sys.argv) == 4 and sys.argv[3] in ("--accessible", "--stall", "--motion", "--accessible-motion"):
         _, name, folder = sys.argv[:3]
         lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), name)
         out = Path(folder)
         check(out.resolve() == out and out.parent == Path("artifacts/runs").resolve() and out.name.startswith("menu-"),
               "lab folder")
         try:
-            if len(sys.argv) == 4:
-                result = stalled(name) if sys.argv[3] == "--stall" else accessible(name)
+            if len(sys.argv) == 4 and sys.argv[3] != "--motion":
+                result = stalled(name) if sys.argv[3] == "--stall" else accessible(name, sys.argv[3] == "--accessible-motion")
             else:
-                result = [inspect(name, aware) for aware in (False, True)]
+                result = [inspect(name, aware, len(sys.argv) == 4) for aware in (False, True)]
         except Exception as exc:
             result = dict(error=type(exc).__name__, reason=str(exc)[:90] if type(exc) is RuntimeError else "")
         with (out/"report.json").open("x") as stream:
@@ -368,7 +393,7 @@ def main():
                           "runpy.run_module('benchmarks.menu_follow_lab',run_name='__main__')")
                 args = [sys.executable, "-B", "-c", script, package, name, tmp]
             else:
-                check(len(sys.argv) == 1 or sys.argv[1:] in (["--accessible"], ["--stall"]), "arguments")
+                check(len(sys.argv) == 1 or sys.argv[1:] in (["--accessible"], ["--stall"], ["--motion"], ["--accessible-motion"]), "arguments")
                 args.extend(sys.argv[1:])
                 digest = None
             with lab.launch(desk, name, args, Path.cwd()) as child:

@@ -404,7 +404,10 @@ internal sealed class Ink
         if (pointer && Verified)
             Pill(g, Caption, last, screen, Color, scale, Target, Ease((progress - .25) / .45),
                  Ease((progress - .48) / .52));
-        else if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target, busy: busy, side: CaptionSide);
+        else if (pointer) {
+            double reveal = Follow ? Ease((progress - .82) / .18) : Ease((progress - .67) / .33);
+            Pill(g, Caption, tip, screen, Color, scale, Target, reveal, busy: busy, side: CaptionSide);
+        }
         return tip;
     }
 }
@@ -570,6 +573,10 @@ internal class InkLayer : Form
         var tick = monitorInput ? null : new Timer { Interval = 16 };
         double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
         double duration = ink.MotionMs * speed;
+        long began = 0;
+        PointF? tip = null, approach = null;
+        Rectangle travel = bounds;
+        NavigationPointer.Move hop = null;
         bool animated = duration > 0 && (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
             bounds.Width * bounds.Height < 900000;
         // Count reading time from the first complete frame, independent of motion speed.
@@ -585,19 +592,46 @@ internal class InkLayer : Form
                 {
                     ink = next;
                     bounds = DrawingBounds(ink, screen, scale);
-                    // The user opened a popup. Reposition only our passive layer.
-                    if (!SetWindowPos(layer.Handle, new IntPtr(-1), bounds.X, bounds.Y,
-                                      bounds.Width, bounds.Height, 0x10))
-                        throw new InvalidOperationException("position");
-                    animated = false;
+                    // A verified submenu can arrive halfway through the last
+                    // stroke. Start at its displayed tip and drop the old label.
+                    began = ms;
+                    approach = tip;
+                    travel = bounds;
+                    hop = null;
+                    duration = ink.MotionMs * speed;
+                    if (approach.HasValue && speed > 0) {
+                        if (ink.Tool == "point") {
+                            hop = new NavigationPointer.Move {
+                                Mark = ink, Screen = screen, Bounds = bounds, Scale = scale
+                            };
+                            duration = hop.Duration(approach.Value, speed);
+                        } else if (ink.Follow) {
+                            int pad = (int)Math.Ceiling(48 * scale);
+                            var from = Rectangle.Inflate(new Rectangle(Point.Round(approach.Value), Size.Empty), pad, pad);
+                            travel = Rectangle.Intersect(screen, Rectangle.Union(bounds, from));
+                        }
+                    }
+                    animated = approach.HasValue && (hop != null || ink.Follow) &&
+                        duration > 0 && (long)travel.Width * travel.Height < 900000;
                     layer.Finished = false;
                 }
             }
-            double progress = animated ? Math.Min(1, ms / duration) : 1;
+            double progress = animated ? Math.Min(1, (ms - began) / duration) : 1;
             bool fading = speed > 0 && ms > expires - 220;
             if (layer.Finished && !fading) return;
             byte opacity = fading ? (byte)(255 * (expires - ms) / 220) : (byte)255;
-            layer.Render(g => ink.Paint(g, bounds, scale, progress), opacity);
+            // UpdateLayeredWindow moves and paints atomically. Never flash the
+            // previous caption in the new popup or extend the validity deadline.
+            if (hop != null && progress < 1) {
+                var start = approach.Value;
+                var position = hop.Position(start, progress);
+                tip = position;
+                layer.RenderAt(hop.Frame(position, progress, true),
+                    g => hop.Draw(g, start, position, progress), opacity);
+            } else {
+                var frame = progress < .28 ? travel : bounds;
+                layer.RenderAt(frame, g => tip = ink.Paint(g, frame, scale, progress, approach: approach), opacity);
+            }
             if (!layer.Finished && progress >= 1)
             {
                 if (ink.Verified) expires = clock.ElapsedMilliseconds + ink.ReadMs + (speed > 0 ? 220 : 0);
@@ -790,6 +824,14 @@ internal sealed class NavigationPointer : IDisposable
             return Ink.Ease(Math.Min(fraction / .35, proximity));
         }
 
+        internal Rectangle Frame(PointF tip, double fraction, bool caption)
+        {
+            if (caption && fraction >= 1) return Bounds;
+            int r = (int)Math.Ceiling(47 * Scale);
+            var cursor = Rectangle.Intersect(Screen, new Rectangle((int)tip.X-r, (int)tip.Y-r, 2*r, 2*r));
+            return caption && Reveal(tip, fraction) > 0 ? Rectangle.Union(cursor, Bounds) : cursor;
+        }
+
         // A single focus pulse marks the target, independent of action success.
         internal double PulseDuration(double speed)
         {
@@ -971,17 +1013,12 @@ internal sealed class NavigationPointer : IDisposable
                 previous = tip;
                 moving = t < 1;
                 tip = move.Position(start, t);
-                // Expand the pointer frame only for nearby labels.
-                int r = (int)Math.Ceiling(47 * move.Scale);
                 // Paint the cold pointer before loading text rendering. If a new target
                 // is pending, skip the obsolete label. Otherwise draw the text
                 // immediately after showing the first frame, without a timer tick.
                 firstLabel = first && !moving && speed > 0;
-                var frame = moving || !caption || firstLabel ? Rectangle.Intersect(move.Screen,
-                    new Rectangle((int)tip.X-r, (int)tip.Y-r, 2*r, 2*r)) : move.Bounds;
+                var frame = move.Frame(tip, t, caption && !firstLabel);
                 if (cancel.WaitOne(0)) return;
-                if (moving && caption && move.Reveal(tip, t) > 0)
-                    frame = Rectangle.Union(frame, move.Bounds);
                 pulse = moving || pulseMs <= 0 ? 1 : (now - duration) / pulseMs;
                 pulsing = !firstLabel && pulse < 1;
                 busy = moving || firstLabel || !caption ? -1 : move.WaitPhase(now - duration, speed);

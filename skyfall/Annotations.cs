@@ -1130,6 +1130,45 @@ internal sealed class Annotations : ApplicationContext
                     if (caption.IsEmpty || !((RectangleF)area).Contains(caption) ||
                         caption.IntersectsWith(target)) return 29;
                 }
+            // Exercise live redirects on the same passive HWND, including a
+            // second change before the first glide or stroke has finished.
+            bool instant = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION")) == 0;
+            foreach (var tool in new[] { "point", "ring", "arrow", "pen" }) {
+                var first = Ink.ForControl(tool, new Rectangle(area.Left + 20, 35, 80, 24), area, "View");
+                var second = Ink.ForControl(tool, new Rectangle(area.Right - 120, 185, 90, 24), area, "Zoom");
+                var third = Ink.ForControl(tool, new Rectangle(area.Left + 130, 112, 85, 24), area, "Zoom in");
+                Ink live = first;
+                int samples = 0;
+                using (var layer = InkLayer.Present(first, area, 1, 4000, () => true, true,
+                    follow: () => { samples++; return live; })) {
+                    var handle = layer.Handle;
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    Func<Func<bool>, bool> until = test => {
+                        while (!layer.IsDisposed && watch.ElapsedMilliseconds < 2500) {
+                            Application.DoEvents();
+                            if (!layer.IsDisposed && test()) return true;
+                            Thread.Sleep(1);
+                        }
+                        return false;
+                    };
+                    if (!until(() => layer.Finished)) return 41;
+                    live = second;
+                    int prior = samples;
+                    if (!until(() => samples > prior) || layer.Finished != instant) return 42;
+                    Edges frame;
+                    if (!instant && tool == "point" && (!GetWindowRect(handle, out frame) ||
+                        frame.right - frame.left != 94)) return 43;
+                    live = third;
+                    prior = samples;
+                    if (!until(() => samples > prior && layer.Finished) || layer.Handle != handle ||
+                        !GetWindowRect(handle, out frame) ||
+                        Rectangle.FromLTRB(frame.left, frame.top, frame.right, frame.bottom) != InkLayer.DrawingBounds(third, area, 1) ||
+                        SendMessage(handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return 44;
+                    live = null;
+                    until(() => layer.IsDisposed);
+                    if (!layer.IsDisposed) return 45;
+                }
+            }
             var box = new Rectangle(area.Left + 120, area.Top + 55, 90, 24);
             var ink = Ink.ForControl("ring", box, area, "Example");
             for (int i = 0; i < 3; i++)
