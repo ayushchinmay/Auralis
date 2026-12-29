@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.192.0
+# Install Open Computer Use 0.193.0
 
 ## Install the Windows preview
 
@@ -7,15 +7,16 @@ When recognition takes longer, **Checking speech** indicates that capture
 has ended. With progress enabled, the same pointer shows the current app
 and step count. Move the mouse to interrupt automatic navigation.
 
-The assistant pointer has a soft mint accent and a dot that leads each
-caption. When a submenu opens, the cursor can glide from its last position.
+Two small sparkles and a soft mint glow mark the assistant pointer.
+A dot leads each caption. When a submenu opens, the cursor can glide
+from its last position.
 It brightens while moving and stays steady in Instant mode. Your Windows
 mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.192.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.192.0.txt)
+1. Get **Open-Computer-Use-0.193.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.193.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -3093,13 +3094,16 @@ It can scroll once and briefly underline a match. It skips editable fields.
 Use 3 to 64 English letters, spaces or hyphens inside the quotes. A page
 can observe scrolling. Do not include private information in commands.
 
-**Development branch** Say **Find the last occurrence of action items in
+**In Windows 0.193.0** Say **Find the last occurrence of action items in
 the meeting notes tab in Chrome** or name Edge. For other phrases, type
 **Find the last "delivery time" after "shipping details" on this page in Edge**.
 The assistant searches accessible static text in reading order. It skips
 forms and embedded pages. A last-match search stops if the scan exceeds
 650 elements or 64 matches. It cannot see entries the site hasn't loaded.
-Undo restores the previous tab. The scroll position stays changed.
+For two minutes after a match, say **Find the previous one** or
+**Find the next one**. The assistant rechecks the same window, document and
+previous match before scrolling. Undo restores the previous tab. The scroll
+position stays changed.
 
 In Windows 0.188.0, try **Find the third "shipping details"
 on this page in Chrome**. You can specify first, second, third, fourth or

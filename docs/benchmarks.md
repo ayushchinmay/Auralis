@@ -1,5 +1,17 @@
 # Open Computer Use measurements
 
+## Windows 0.193.0 installed checks
+
+The [Windows installer](SHA256SUMS-0.193.0.txt) passed clean installation,
+upgrade from 0.192.0, recovery inspection, restart, tamper rejection and
+uninstall in disposable profiles. The saved preferences, routine and test
+note survived. The packaged pointer rendered the same pixels as the
+[light and dark preview](mint-halo.png) at 100% and 200% scale. Five
+installed overlay samples also matched the documented images.
+
+The installed app passed the spoken menu sequence and the leaf-command
+stop below. The other cases ran against the source build.
+
 ## Windows menu navigation in a WPF fixture
 
 The isolated Windows desktop fixture opened View → Appearance → Color Themes
