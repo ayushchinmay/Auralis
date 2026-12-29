@@ -28,6 +28,37 @@ SPOKEN = ("Is Memory Saver on", "Is Energy Saver on", "Is hardware acceleration 
           "Check Memory Saver and graphics acceleration", "Check download prompts")
 FOLLOWUPS = ("What about Memory Saver", "What about Energy Saver", "What about hardware acceleration",
              "What about the Home button", "What about download prompts")
+CONDITIONAL_SPOKEN = (
+    "Check Memory Saver in Chrome then if off open Task Manager in Chrome",
+    "Check Memory Saver in Chrome then if off show top three Chrome tabs by memory",
+    "Check Energy Saver in Chrome then if off show the top three Chrome tabs by CPU",
+    "Check download prompts in Chrome then if off open download settings in Edge",
+)
+
+
+def condition(text):
+    """Only an explicitly named Chrome switch can gate a second action."""
+    if type(text) is not str or not text.isprintable() or len(text) > 240:
+        return None
+    phrase = " ".join(text.lower().replace("’", "'").split()).removeprefix("please ")
+    match = re.fullmatch(
+        r"check (.+?) in (?:google )?chrome,? then if (?:it's |it is )?(on|off|enabled|disabled) (.+)", phrase)
+    if not match:
+        match = re.fullmatch(
+            r"if (?:the )?(.+?) is (on|off|enabled|disabled) in (?:google )?chrome(?:, |,? then )(.+)", phrase)
+    if not match:
+        match = re.fullmatch(
+            r"if (?:google )?chrome's (.+?) is (on|off|enabled|disabled)(?:, |,? then )(.+)", phrase)
+    if not match:
+        match = re.fullmatch(
+            r"if (.+?) in (?:google )?chrome is (on|off|enabled|disabled)(?:, |,? then )(.+)", phrase)
+    if not match:
+        return None
+    key = _NAMES.get(match[1].removeprefix("the "))
+    target = re.sub(r"[?.!]$", "", match[3])
+    if not key or not re.fullmatch(r"[a-z0-9 ]+", target) or re.search(r"\b(?:if|then|else|otherwise)\b", target):
+        return None
+    return key, "on" if match[2] in ("on", "enabled") else "off", target
 
 
 def request(text):

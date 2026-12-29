@@ -18,7 +18,7 @@ _METRIC_NAMES = {"cpu": "CPU", "memory": "memory", "both": "CPU and memory",
 # Routine-only IDs preserve the read intent without persisting a device
 # state. Native navigation still receives the existing fixed page IDs.
 DEVICE_CHECKS = {"check" + key.removesuffix("prefs"): name for key, name in navigation.DEFAULT_NAMES.items()}
-_CONDITIONS = {"blocked": "block", "set to ask": "ask", "allowed": "allow"}
+_CONDITIONS = {"blocked": "block", "set to ask": "ask", "allowed": "allow", "on": "on", "off": "off"}
 
 
 def _stored_keys(command, routes):
@@ -40,7 +40,7 @@ class Step:
     file_goal: explorer_goals.Goal | None = None
     tab_metric: str = ""
     manager: tuple = ()  # one short-lived follow-up, never a saved route
-    when: str = ""  # required Chrome permission default for the second app
+    when: str = ""  # required Chrome permission default or switch state for the next step
 
     def routes(self):
         if self.purposes and all(p.exact for p in self.purposes):
@@ -62,6 +62,8 @@ class Step:
             text = "Switch back to " + launch.CATALOG[self.app].title
             return text + (" → " + navigation.LABELS[self.routes()[0][1]] if self.command else "")
         text = ("Open " if startup or self.explicit else "Use running ") + launch.CATALOG[self.app].title
+        if self.app == "chrome" and self.command and (checks := chrome_status.report(self.command, self.routes())):
+            return text + " - " + chrome_status.preview(checks)
         if self.purposes and self.workspace:
             for item in self.purposes:
                 allowed = " / ".join(navigation.LABELS[key] for key, _ in item.choices)
@@ -72,13 +74,12 @@ class Step:
             text += " → " + goal_views.describe(self.purposes)
         elif self.command:
             routes = self.routes()
-            if checks := chrome_status.report(self.command, routes):
-                return text + " - " + chrome_status.preview(checks)
             if note := navigation.device_preview(self.command, routes):
                 return text + " - " + note
             text += " → " + (" → ".join(navigation.LABELS[key] for _, key in routes) or "Local AI picks one view")
         if self.when:
-            text = f"Only if the Chrome default is {self.when.title()}: " + text
+            subject = "switch" if self.when in ("on", "off") else "Chrome default"
+            text = f"Only if the {subject} is {self.when.title()} → " + text
         if self.tab_metric:
             text += " \u2192 Compare visible tab " + _METRIC_NAMES[self.tab_metric]
         return text
@@ -117,9 +118,48 @@ def _group_step(group):
     return Step(group[0].app, command, purposes=group)
 
 
+def _switch_plan(condition, ai):
+    """Bind the condition by name. An inferred destination cannot define or see the test."""
+    from . import workspace_plan
+    key, when, target = condition
+    page, label, _ = chrome_status.CHECKS[key]
+    command = f"check {label.lower()} in chrome"
+    first = Step("chrome", command)
+    if chrome_status.report(command, first.routes()) != (key,):
+        return ()
+    if target.startswith("open "):
+        app = navigation.named_app(target, ai=False)
+        if not app:
+            return ()
+        second = Step(app, target, when=when)
+        if len(second.routes()) == 1:
+            return first, second
+        return ()
+    # Accept only a standalone, explicitly scoped browser measurement.
+    # No launch, file selection, plan repeat or extra steps can be inherited.
+    metric = workspace_plan.parse(target)
+    if len(metric) == 1 and metric[0].tab_metric in _METRIC_NAMES:
+        step, = metric
+        if (step.explicit or step.purposes or step.file_goal or step.manager or step.returning
+                or step.app not in ("chrome", "msedge") or step.routes() != ((step.app, "tasks"),)):
+            return ()
+        return first, Step(step.app, "Open Browser Task Manager", when=when, tab_metric=step.tab_metric)
+    if ai is True:
+        groups = goal_views.groups(target)
+        if len(groups) == 1 and len(groups[0]) == 1 and not groups[0][0].exact:
+            purpose = goal_views.Purpose("chrome", "", ((page, navigation.LABELS[page]),), page)
+            return (Step("chrome", command, purposes=(purpose,)),
+                    Step(groups[0][0].app, target, purposes=groups[0], when=when))
+    return ()
+
+
 def parse(text, *, ai=False):
     """Each group names its app. Only a validated same-app route may omit a repeated name."""
-    if (type(text) is not str or not text.isprintable() or len(text) > 240 or
+    if type(text) is not str or not text.isprintable() or len(text) > 240:
+        return ()
+    if condition := chrome_status.condition(text):
+        return _switch_plan(condition, ai)
+    if (text.lower().strip().startswith(("if ", "please if ")) or
             not any(token in text.lower() for token in (" then ", " and ", ", "))):
         return ()
     if " then if " in text.lower():
@@ -337,11 +377,24 @@ def fixed_command(steps):
     return command
 
 
+def _metric_question(step):
+    app = launch.CATALOG[step.app].title
+    if step.tab_metric in navigation.RANKED_METRICS:
+        column = navigation.RANKED_METRICS[step.tab_metric]
+        return f"Which three {app} tabs use the most {_METRIC_NAMES[column]}?"
+    subject = "tabs use" if step.tab_metric == "both" else "tab uses"
+    return f"Which {app} {subject} the most {_METRIC_NAMES[step.tab_metric]}?"
+
+
 def _conditional_command(steps):
     if len(steps) != 2 or steps[1].when not in _CONDITIONS.values():
         return None
     condition = next(label for label, value in _CONDITIONS.items() if value == steps[1].when)
-    text = f"{steps[0].command} then if {condition} {steps[1].command}"
+    second = steps[1]
+    if second.tab_metric and (second.app not in ("chrome", "msedge") or second.tab_metric not in _METRIC_NAMES):
+        return None
+    target = _metric_question(second).lower() if second.tab_metric else second.command
+    text = f"{steps[0].command} then if {condition} {target}"
     return text if parse(text, ai=bool(steps[1].purposes)) == tuple(steps) else None
 
 
@@ -367,12 +420,7 @@ def replay_command(steps, prepared):
         if (step.app in ("chrome", "msedge") and step.tab_metric in _METRIC_NAMES
                 and tuple(prepared[0][0]) == ((step.app, "tasks"),) and not step.file_goal):
             # Replay the question with fresh readings and no launch grant.
-            app = launch.CATALOG[step.app].title
-            if step.tab_metric in navigation.RANKED_METRICS:
-                column = navigation.RANKED_METRICS[step.tab_metric]
-                return f"Which three {app} tabs use the most {_METRIC_NAMES[column]}?"
-            subject = "tabs use" if step.tab_metric == "both" else "tab uses"
-            return f"Which {app} {subject} the most {_METRIC_NAMES[step.tab_metric]}?"
+            return _metric_question(step)
     entries = []
     for step, (routes, _) in zip(steps, prepared, strict=True):
         if step.file_goal:
@@ -445,6 +493,15 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
             for step, (routes, _) in zip(steps, prepared, strict=True):
                 guard.check()
                 app = step.app
+                if step.when and app == "chrome" and app in targets:
+                    # A conditional follow-up on the original browser must
+                    # use its pinned process, even if another profile appears.
+                    if step.when not in ("on", "off") or step.explicit or step.manager:
+                        raise ProbeError("named_changed")
+                    budget += navigation.cost(routes)
+                    if budget > limit:
+                        raise ProbeError("sequence_limit")
+                    continue
                 if step.returning:
                     if (app not in targets or step.explicit or step.purposes or routes != step.routes()
                             or (routes and (len(routes) != 1 or not _return_view(app, routes[0][1])))):
@@ -676,14 +733,28 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 if conditional and not complete:
                     if stop.is_set():
                         raise ProbeError("tabs_cancelled")
-                    if not navigation.valid_default(option[0][0][1], reply.permission_default):
-                        return Review("navigation", "Could not verify Chrome default",
-                                      "The second app was skipped.", "uncertain")
-                    if reply.permission_default != steps[1].when:
+                    expected = steps[1].when
+                    if expected in ("on", "off"):
+                        keys = chrome_status.report(step.command, option[0])
+                        reading = reply.switch_reading
+                        if (len(keys) != 1 or type(reading) is not tuple or len(reading) != 2
+                                or type(reading[0]) is not str or reading[0] != keys[0]
+                                or type(reading[1]) is not str or reading[1] not in ("on", "off")):
+                            return Review("navigation", "Could not verify the Chrome switch",
+                                          "Skipped the next step.", "uncertain")
+                        observed = reading[1]
+                    else:
+                        observed = reply.permission_default
+                        if not navigation.valid_default(option[0][0][1], observed):
+                            return Review("navigation", "Could not verify Chrome default",
+                                          "The second app was skipped.", "uncertain")
+                    if observed != expected:
                         if not steps[1].purposes:
                             work.app_replay = replay_command(steps, prepared)
+                        skipped = (navigation.LABELS[prepared[1][0][0][1]] if steps[1].app == step.app
+                                   else launch.CATALOG[steps[1].app].title)
                         return Review("navigation", "Condition not met",
-                                      title + "\nSkipped " + launch.CATALOG[steps[1].app].title + ".", "opened")
+                                      title + "\nSkipped " + skipped + ".", "opened")
             else:
                 with DispatchGuard(current, stop, target_focus=handle) as guard:
                     verify(stop)
@@ -742,7 +813,7 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 views, permission_read=read, switch_read=switches)
         # Readings are recorded only for the final step. Pin that manager,
         # never the preceding apps or their startup permissions, for follow-ups.
-        if readings and readings[-1].manager and work.app_replay:
+        if not conditional and readings and readings[-1].manager and work.app_replay:
             from .workspace_plan import TabContext
             work.tab_context = TabContext(step.app, step.tab_metric, pid, readings[-1].manager, work.app_replay)
     count = len({step.app for step in steps})

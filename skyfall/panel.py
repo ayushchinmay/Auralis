@@ -1229,7 +1229,8 @@ class Panel(RoutinePanel):
         elif startup or any(s.explicit for s in steps):
             detail.append("Starting apps can restore work or use the network.")
         self.detail.configure(height=max(3, sum(1 + len(line)//45 for line in detail)))
-        title = "Workspace · Preview" if plan else f"{len({s.app for s in steps})} apps · Preview"
+        title = ("Conditional check · Preview" if any(s.when for s in steps) else
+                 "Workspace · Preview" if plan else f"{len({s.app for s in steps})} apps · Preview")
         if verified:
             title = "Reusing verified views"
         self.message(title, "\n".join(detail))

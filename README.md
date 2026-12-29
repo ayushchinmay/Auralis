@@ -29,6 +29,11 @@ and System, then reports the live Memory Saver and Graphics acceleration
 settings. It leaves both switches unchanged.
 [Try a question in Ask](docs/setup.md#describe-what-chrome-does).
 
+Try **If Memory Saver is off in Chrome, show the top three Chrome tabs by
+memory.** The assistant checks the switch first. When it’s off, it opens
+Chrome’s Task Manager and reads the visible rows. [Replaying the request
+checks the switch again](docs/setup.md#act-on-a-chrome-switch).
+
 **New in Windows 0.200.0** · With PowerToys running in the tray, ask
 “Where can I remap a key in PowerToys?” to open Keyboard Manager.
 The cursor keeps its position as the check mark appears, then fades out.

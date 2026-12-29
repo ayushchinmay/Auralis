@@ -2833,6 +2833,28 @@ currently asleep or whether a particular web page is using the GPU.
 For a model-free check, type **Check Memory Saver and graphics acceleration
 in Chrome**.
 
+### Act on a Chrome switch
+
+In the Windows development build, open **Ask** with no window selected.
+With Chrome running, try **If Memory Saver is off in Chrome, show the top
+three Chrome tabs by memory.** Choose **Run tools**. The assistant checks
+the live switch and opens the same browser’s Task Manager only if the
+switch is off. It ranks the visible tab rows. Chrome settings stay unchanged.
+
+For a second app, have Chrome and Edge running and try **Check download
+prompts in Chrome then if off open download settings in Edge**. Both
+windows must pass the initial safety checks. If the switch is on or the
+assistant cannot verify it, Edge stays where it is. Replay reads the
+switch again. The condition cannot be saved as an unconditional routine.
+
+You can type a condition for any one of the supported switches above.
+Use **on**, **off**, **enabled** or **disabled**. Named destinations and
+tab measurements work with AI off. For a description like **Check Memory
+Saver in Chrome then if off show me files with pending Git edits in VS Code**,
+enable local AI and review the request manually. The model can choose a
+supported view from the second part of the request. The switch name and
+its measured value stay out of that prompt.
+
 ### Check Chrome camera and microphone defaults
 
 For just one device, say **Check microphone permissions in Chrome** or

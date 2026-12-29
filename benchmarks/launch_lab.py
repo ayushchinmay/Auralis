@@ -71,8 +71,67 @@ INSPECTIONS = {
     "sequence-downloads": ("Open Chrome to troubleshoot missing downloads", ("chrome",), ("downloads", "downloadprefs")),
     "sequence-extensions": ("Open VS Code to troubleshoot extensions", ("code",), ("addons", "output")),
 }
-SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-remaining", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+SWITCH_TASKS = {"sequence-switch-edge": ("chrome", "msedge"), "sequence-switch-rank": ("chrome",)}
+SEQUENCES = (*DESIGN, *INSPECTIONS, *SWITCH_TASKS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-remaining", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-plan-stop", "sequence-purpose-launch", "sequence-purpose-ai")
+
+
+def switch_plan(panel, children, requested, run, wait, task, desk):
+    from skyfall.chrome_status import CONDITIONAL_SPOKEN
+    rank = task == "sequence-switch-rank"
+    words = CONDITIONAL_SPOKEN[1 if rank else 3]
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        audio = synthesize(sample, words.lower(), "Zira")
+        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                           Event(), ask=True, browser="named")
+    check(draft.text == words and not draft.review_only, "switch condition speech")
+
+    def actions():
+        return [(r["browser"], r["action"]) for r in run.events if r["event"] == "browser_navigation"]
+
+    with patch.object(panel.session, "model_call", side_effect=AssertionError("unexpected model")):
+        panel.text.set(words)
+        panel.preview()
+        detail = panel.detail.cget("text")
+        check(panel.navigation_action() == "Run tools" and "Only if" in detail and
+              "No settings will change" in detail and not children and not requested, "preview " + detail)
+        panel.auto_toggle.invoke()
+        panel.launch_toggle.invoke()
+        if rank:
+            panel.voice_draft(draft)
+            wait()
+            detail = panel.detail.cget("text")
+            check(actions() == [("chrome", "performance"), ("chrome", "tasks")] and
+                  len(requested) == len(children) == 1 and "Memory Saver Off" in detail and
+                  "Top 3 of" in detail and detail.count("MiB") == 3, "rank " + detail[:100])
+            check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "manager")
+            check(not panel.work.tab_context and "Sample" not in detail + str(run.events), "tab data")
+        else:
+            panel.text.set("Open Chrome and Edge")
+            panel.open_button.invoke()
+            wait()
+            check(len(children) == len(requested) == 2, "launch pair")
+            chrome, edge = requested
+            requested.clear()
+            before = dict(lab.windows(desk, children[1].pid))[edge]
+            panel.text.set("If the download prompt is on in Chrome, open download settings in Edge")
+            panel.open_button.invoke()
+            wait()
+            check(requested == [chrome] and panel.summary.cget("text") == "Condition not met"
+                  and "Download prompt Off" in panel.detail.cget("text") and
+                  dict(lab.windows(desk, children[1].pid))[edge] == before and
+                  actions() == [("chrome", "downloadprefs")], "false condition " + panel.detail.cget("text")[:100])
+            requested.clear()
+            panel.voice_draft(draft)
+            wait()
+            check(requested == [chrome, edge] and len(children) == 2 and "Download prompt Off" in panel.detail.cget("text")
+                  and actions() == [("chrome", "downloadprefs")]*2 + [("msedge", "downloadprefs")]
+                  and panel.summary.cget("text") == "Verified 2 apps", "handoff " + panel.detail.cget("text")[:100])
+        requested.clear()
+        panel.replay.invoke()
+        check(not requested and not panel.busy and "then if off" in panel.text.get(), "lost condition")
+        check("readprompt" not in str(run.events) and "readmemory" not in str(run.events), "switch ID in audit")
+        return dict(verified=actions(), speech=True, replay_preserved=True, false_branch=not rank, model_calls=0)
 
 
 def permission_plan(panel, children, requested, run, wait):
@@ -1312,6 +1371,8 @@ def exercise_start(name, home, job, task):
     desktop = named_window.Desktop()
     requested, children, images = [], [], []
     apps = ("chrome", "code") if task in SEQUENCES else (app,)
+    if task in SWITCH_TASKS:
+        apps = SWITCH_TASKS[task]
     if task in INSPECTIONS:
         apps = INSPECTIONS[task][1]
     profiles = {key: home/key if task in SEQUENCES else home for key in apps}
@@ -1320,6 +1381,14 @@ def exercise_start(name, home, job, task):
         profiles = {"code": home/"code", "pcbnew": home}
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
+    if task in SWITCH_TASKS:
+        config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
+        for key in apps:
+            flags[key].insert(0, "--disable-backgrounding-occluded-windows")
+        default = profiles["chrome"] / "blank" / "Default"
+        default.mkdir()
+        with (default / "Preferences").open("x", encoding="utf8") as output:
+            json.dump({"download": {"prompt_for_download": False}}, output)
     if task in ("sequence-routines", "sequence-permission-ai"):
         default = profiles["chrome"] / "blank" / "Default"
         default.mkdir()
@@ -1328,7 +1397,7 @@ def exercise_start(name, home, job, task):
         flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
     if task in ("sequence-tabs-ai", "sequence-permission-ai"):
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
-    if task in ("sequence-rank-review", "sequence-rank-edge"):
+    if task in ("sequence-rank-review", "sequence-rank-edge", "sequence-switch-rank"):
         flags[apps[-1]].extend("data:text/html,<title>Sample"+label+"</title>" for label in "ABC")
     if task in ("sequence-memory", "sequence-edge-memory", "sequence-tabs-ai", "sequence-review"):
         flags[apps[-1]].extend(["data:text/html,<title>SampleA</title>", "data:text/html,<title>SampleB</title>"])
@@ -1431,7 +1500,7 @@ def exercise_start(name, home, job, task):
             lab.isolated(desk, name)
             check(any(h == hwnd and pid == child.pid for child, image in zip(children, images, strict=True)
                       for h,pid,_ in owned(desk, job, image)), "wrong focus request")
-            if task in ("sequence-return", "sequence-return-view"):
+            if task in ("sequence-return", "sequence-return-view", "sequence-switch-edge"):
                 # Emulate the foreground z-order change on the private desktop only.
                 lab.user.SetWindowPos.argtypes = [lab.w.HWND, lab.w.HWND, *([lab.c.c_int]*4), lab.w.UINT]
                 check(lab.user.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0013), "private z-order")
@@ -1506,7 +1575,7 @@ def exercise_start(name, home, job, task):
             # No physical activation on an inactive desktop. Simulate Windows
             # moving focus to the real new native Task Manager as soon as it appears.
             if task in ("sequence-cpu", "sequence-edge-cpu", "sequence-cpu-stop", "sequence-tabs-ai",
-                        "sequence-rank-review", "sequence-rank-edge") and requested and children:
+                        "sequence-rank-review", "sequence-rank-edge", "sequence-switch-rank") and requested and children:
                 title = "Browser Task Manager" if apps[-1] == "msedge" else "Task Manager - Google Chrome"
                 for hwnd, caption in lab.windows(desk, children[-1].pid):
                     if caption == title:
@@ -1542,6 +1611,8 @@ def exercise_start(name, home, job, task):
                 return inferred_file(panel, children, requested, run, desk, wait, home)
             if task == "sequence-files":
                 return file_sequence(panel, children, requested, run, desk, wait, home)
+            if task in SWITCH_TASKS:
+                return switch_plan(panel, children, requested, run, wait, task, desk)
             if task == "sequence-permission-ai":
                 return permission_plan(panel, children, requested, run, wait)
             if task == "sequence-routines":

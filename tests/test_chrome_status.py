@@ -103,6 +103,7 @@ class ChromeReading(TestCase):
         self.assertIn("Memory Saver On", reply.detail)
         self.assertIn("Graphics acceleration Off", reply.detail)
         self.assertFalse(reply.permission_default)
+        self.assertEqual(reply.switch_reading, ())
         self.assertEqual([call.kwargs["env"]["OCU_CHROME_READ"] for call in self.engine.call_args_list],
                          ["readmemory", "readgraphics"])
         self.assertEqual(self.engine.call_args.args[0][-1], "performance")
@@ -111,10 +112,16 @@ class ChromeReading(TestCase):
         self.assertNotIn("readmemory", repr(run.emit.call_args_list))
         second = self.ask(self.text, b"present readmemory off", b"opened readgraphics on")
         self.assertIn("Memory Saver Off", second.detail)
+
         with patch.dict(os.environ, OCU_CHROME_READ="readmemory"):
             self.ask("Open Performance in Chrome", b"present")
         self.assertNotIn("OCU_CHROME_READ", self.engine.call_args.kwargs["env"])
         self.assertEqual(self.work.session.ink.chrome_switches.call_count, 2)
+
+    def test_single_read_returns_a_keyed_value_for_the_next_step(self):
+        reply = self.ask("Check Memory Saver in Chrome", b"present readmemory off")
+        self.assertEqual(reply.switch_reading, ("readmemory", "off"))
+        self.assertNotIn("readmemory", repr(reply))
 
     def test_missing_or_changed_observations_never_authorize_another_page(self):
         for data in (b"opened", b"opened readgraphics on", b"present readmemory unknown",

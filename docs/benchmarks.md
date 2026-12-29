@@ -1,5 +1,18 @@
 # Open Computer Use measurements
 
+## Conditional navigation from Chrome settings on Windows
+
+In disposable offline profiles, the Ask panel checked the Chrome download
+prompt twice. The first condition skipped Edge. The opposite condition
+opened Edge download settings. A separate run checked Memory Saver and
+ranked three visible Chrome tabs by memory. Both runs preserved the condition
+in Replay and made zero model calls. These checks used an isolated desktop,
+simulated foreground input and a voice draft. They do not measure microphone
+recognition or include a competitor run.
+
+Run `python -B -m benchmarks.editor_navigation_lab launch/sequence-switch-edge
+launch/sequence-switch-rank` on a Windows lab branch.
+
 ## Asking about Chrome behavior on Windows
 
 The development build matched descriptions to all 13 supported Chrome

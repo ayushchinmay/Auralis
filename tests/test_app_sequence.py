@@ -9,7 +9,7 @@ from threading import Event
 from skyfall.annotations import TaskBadge, pointer_batch, pointer_stream
 from skyfall.audit import Run
 
-from skyfall import app_sequence, explorer, launch, named_window, websites
+from skyfall import app_sequence, chrome_status, explorer, launch, named_window, websites
 from skyfall.ask import Workspace, Review
 from skyfall.interruption import ApprovalStop
 from skyfall.ollama import ProbeError
@@ -143,6 +143,9 @@ class AppSequenceTests(TestCase):
             guard.check()
             self.tools.append(prepared[0])
             self.spare.append(spare)
+        if chrome_status.report(request, prepared[0]):
+            return Review("navigation", "ok", "Memory Saver Off", "opened",
+                          switch_reading=getattr(self, "switch_sample", ()))
         detail = "Microphone Block" if app_sequence.navigation.device_report(request, prepared[0]) else ""
         return Review("navigation", "ok", detail, "opened",
                       permission_default=getattr(self, "default", "") if detail else "")
@@ -174,6 +177,106 @@ class AppSequenceTests(TestCase):
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_switch_conditions_use_one_explicit_read_and_keep_voice_scoped(self):
+        for key, (_, name, aliases) in chrome_status.CHECKS.items():
+            for phrase in (name, *aliases):
+                first, second = app_sequence.parse(f"If the {phrase} in Chrome is enabled, open Search in VS Code")
+                self.assertEqual(chrome_status.report(first.command, first.routes()), (key,))
+                self.assertEqual(second.when, "on")
+                self.assertIn("Only if the switch is On", second.describe(False))
+        words = vocabulary(False, ask=True, browser="named")
+        connected = vocabulary(False, ask=True, browser="chrome.exe")
+        for command in chrome_status.CONDITIONAL_SPOKEN:
+            self.assertIn(command, words.values())
+            self.assertNotIn(command, connected.values())
+            steps = app_sequence.parse(command)
+            self.assertEqual(steps[1].when, "off")
+            self.assertEqual(app_sequence.parse(app_sequence._conditional_command(steps)), steps)
+            with self.assertRaises(ValueError):
+                app_sequence.fixed_steps(command)
+        for text in ("If Memory Saver is off, open Search in VS Code",
+                     "If Memory Saver and Energy Saver are off in Chrome, open Search in VS Code",
+                     "If Chrome's Memory Saver is off, change it to on",
+                     "If Chrome's Memory Saver is off, open Search",
+                     "If Memory Saver is off in Chrome, open Search in VS Code then open Chrome",
+                     "Check Memory Saver in Chrome then if off open Search in VS Code else open Word"):
+            self.assertFalse(app_sequence.parse(text, ai=True), text)
+
+    def test_switch_replay_rechecks_before_starting_another_app(self):
+        self.switch_sample = ("readmemory", "off")
+        command = "If Chrome’s Memory Saver is disabled, open Search in VS Code"
+        self.assertEqual(self.send(command, ai=True).outcome, "opened")
+        self.assertEqual(self.focus, ["chrome", "code"])
+        repeat = self.work.app_replay
+        self.assertEqual(repeat, "check memory saver in chrome then if off open search in vs code")
+        self.focused = self.initial
+        self.windows.pop("code")
+        self.switch_sample = ("readmemory", "on")
+        self.assertIn("Skipped", self.send(repeat, startup=True).detail)
+        self.assertEqual(self.work.app_replay, repeat)
+        self.assertEqual(self.focus, ["chrome", "code", "chrome"])
+        self.assertFalse(self.opened)
+        self.work.session.model_call.assert_not_called()
+
+    def test_switch_gate_never_uses_display_text_or_a_neighboring_switch(self):
+        for value in ((), None, ("readmemory", True), ("readmemory", "unknown"), ("readenergy", "off"),
+                      ("readmemory", "off", "on"), ["readmemory", "off"]):
+            self.focused = self.initial
+            self.switch_sample = value
+            reply = self.send("Check Memory Saver in Chrome then if it's off open Search in VS Code")
+            self.assertEqual(reply.outcome, "uncertain")
+            self.assertFalse(self.work.app_replay or reply.remaining)
+        self.assertEqual(set(self.focus), {"chrome"})
+
+    def test_switch_tab_question_keeps_one_window_and_rechecks_on_replay(self):
+        self.switch_sample = ("readmemory", "off")
+        command = "If Memory Saver is off in Chrome, show the top three Chrome tabs by memory"
+        self.assertEqual(self.send(command).outcome, "opened")
+        self.assertEqual(self.signed, ["chrome"])
+        self.assertEqual(self.tools, [(("chrome", "performance"),), (("chrome", "tasks"),)])
+        self.assertIn("topmemory", str(self.read_memory.call_args))
+        self.assertIsNone(self.work.tab_context)
+        self.assertIn("then if off", self.work.app_replay)
+        self.focused = self.initial
+        self.switch_sample = ("readmemory", "on")
+        self.assertIn("Skipped", self.send(self.work.app_replay).detail)
+        self.read_memory.assert_not_called()
+
+    def test_switch_budget_and_input_guard_cover_both_steps(self):
+        self.switch_sample = ("readmemory", "off")
+        command = chrome_status.CONDITIONAL_SPOKEN[1]
+        self.work.session.config["safety"]["max_batch"] = 6
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.send(command)
+        self.assertFalse(self.focus)
+        self.work.session.config["safety"]["max_batch"] = 8
+        def interrupt(done, *_):
+            if done:
+                self.focused = (124, 99)
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send(command, progress=interrupt)
+        self.assertEqual(self.focus, ["chrome"])
+        self.read_memory.assert_not_called()
+        self.assertIsNone(self.work.app_replay)
+
+    def test_inferred_switch_destination_is_manual_and_does_not_see_the_condition(self):
+        router = Mock()
+        router.choose.return_value = ("scm", False)
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.side_effect = lambda route: route(router)
+        text = "Check Memory Saver in Chrome then if off show me files with pending Git edits in VS Code"
+        self.assertEqual(self.send(text, ai=True, automatic=True).outcome, "abstain")
+        self.work.session.model_call.assert_not_called()
+        self.switch_sample = ("readmemory", "on")
+        self.assertIn("Skipped", self.send(text, ai=True).detail)
+        self.assertIsNone(self.work.app_replay)
+        self.focused = self.initial
+        self.switch_sample = ("readmemory", "off")
+        self.assertEqual(self.send(text, ai=True).outcome, "opened")
+        self.assertNotIn("memory", str(router.choose.call_args_list).lower())
+        self.assertEqual(self.work.app_replay,
+                         "check memory saver in chrome then if off open source control in vs code")
 
     def test_local_choice_keeps_read_preview_result_and_exact_replay(self):
         router = Mock()

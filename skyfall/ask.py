@@ -28,6 +28,7 @@ class Review:
     inferred: bool = False
     permission_default: str = field(default="", repr=False, compare=False)
     remaining: str = field(default="", repr=False, compare=False)
+    switch_reading: tuple = field(default=(), repr=False, compare=False)
 
 
 @dataclass(frozen=True, repr=False)
@@ -1447,7 +1448,8 @@ class Workspace:
                 except (OSError, ProbeError):
                     pass
             summary = chrome_status.describe(switches)
-            return Review("navigation", "Chrome settings", f"{summary}. No settings changed.", state)
+            return Review("navigation", "Chrome settings", f"{summary}. No settings changed.", state,
+                          switch_reading=(checks[0], switches[checks[0]]) if len(checks) == 1 else ())
         if state in ("opened", "present"):
             if "timing" in options:
                 if stop.is_set() or len(timing) != 1:
