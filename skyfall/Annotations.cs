@@ -169,13 +169,43 @@ internal sealed class Annotations : ApplicationContext
         practice = null;
     }
 
+    static string SwitchLine(string key, string value)
+    {
+        if (value != "on" && value != "off") throw new InvalidOperationException();
+        string name;
+        switch (key) {
+            case "readmemory": name = "Memory Saver"; break;
+            case "readenergy": name = "Energy Saver"; break;
+            case "readalerts": name = "Performance issue alerts"; break;
+            case "readinactive": name = "Inactive tabs appearance"; break;
+            case "readgraphics": name = "Graphics acceleration"; break;
+            case "readbackground": name = "Background apps"; break;
+            case "readtips": name = "Feature notifications"; break;
+            case "readprompt": name = "Download prompt"; break;
+            case "readdownloads": name = "Show completed downloads"; break;
+            case "readhome": name = "Home button"; break;
+            case "readtabsearch": name = "Tab search button"; break;
+            case "readgroups": name = "Tab groups in bookmarks bar"; break;
+            case "readrecent": name = "Recent tab switching"; break;
+            default: throw new InvalidOperationException();
+        }
+        return name + (value == "on" ? "   On" : "   Off");
+    }
+
     internal static Ink ResultMark(string label, bool opened, Rectangle area, float scale,
-                                   bool devices = false, bool timing = false)
+                                   bool devices = false, bool timing = false, bool switches = false)
     {
         var at = new Point(area.Left + (int)(34 * scale), area.Bottom - (int)(135 * scale));
         var detail = label == "Browser tab" ? (opened ? "Selected" : "Already selected") :
                      (opened ? "Opened" : "Already open");
-        if (timing) {
+        if (switches) {
+            var fields = label.Split(' ');
+            if (fields.Length != 2 && (fields.Length != 4 || fields[0] == fields[2]))
+                throw new InvalidOperationException();
+            var first = SwitchLine(fields[0],fields[1]);
+            label = fields.Length == 2 ? "Chrome settings" : first;
+            detail = fields.Length == 2 ? first : SwitchLine(fields[2],fields[3]);
+        } else if (timing) {
             if (!System.Text.RegularExpressions.Regex.IsMatch(label, @"\A[1-9][0-9]{3,5} [1-9][0-9]{3,5} [1-9][0-9]{0,3}\z"))
                 throw new InvalidOperationException();
             var values = label.Split(' ');
@@ -204,9 +234,9 @@ internal sealed class Annotations : ApplicationContext
     }
 
     static InkLayer Confirmation(string label, bool opened, Rectangle area, float scale, Func<bool> valid,
-                                 bool devices = false, bool timing = false)
+                                 bool devices = false, bool timing = false, bool switches = false)
     {
-        var ink = ResultMark(label, opened, area, scale, devices, timing);
+        var ink = ResultMark(label, opened, area, scale, devices, timing, switches);
         return InkLayer.Present(ink, area, scale, ink.ReadMs, valid, true);
     }
 
@@ -217,7 +247,8 @@ internal sealed class Annotations : ApplicationContext
         long id;
         if (args.Length != 6 || !UInt32.TryParse(args[1], out pid) || pid == 0 ||
             !Int64.TryParse(args[2], out id) || id < 1 || !UInt32.TryParse(args[3], out tick) ||
-            (args[4] != "opened" && args[4] != "present" && args[4] != "devices" && args[4] != "timing") ||
+            (args[4] != "opened" && args[4] != "present" && args[4] != "devices" &&
+             args[4] != "timing" && args[4] != "switches") ||
             (!System.Text.RegularExpressions.Regex.IsMatch(args[5], @"\A[A-Za-z0-9 ]{2,40}\z") &&
              !(args[4] == "devices" && (args[5] == "Pop-ups allow" || args[5] == "Pop-ups block"))))
             throw new InvalidOperationException();
@@ -241,7 +272,8 @@ internal sealed class Annotations : ApplicationContext
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(target) / 96f));
         if (area.Width < 340 * scale || area.Height < 185 * scale) return false;
         HidePractice();
-        practice = Confirmation(args[5], args[4] == "opened", area, scale, valid, args[4] == "devices", args[4] == "timing");
+        practice = Confirmation(args[5], args[4] == "opened", area, scale, valid,
+                                args[4] == "devices", args[4] == "timing", args[4] == "switches");
         return !practice.IsDisposed;
     }
 
@@ -1482,6 +1514,14 @@ internal sealed class Annotations : ApplicationContext
             using (var test = new Annotations(0))
             {
                 bool keep = true;
+                if (ResultMark("readmemory off readgraphics on",false,area,1,switches:true).Caption !=
+                    "Memory Saver   Off\nGraphics acceleration   On" ||
+                    ResultMark("readhome on",false,area,1,switches:true).Caption !=
+                    "Chrome settings\nHome button   On") return 2;
+                foreach (string bad in new[] { "readmemory ask", "readmemory on readmemory off", "other on" }) {
+                    try { ResultMark(bad,false,area,1,switches:true); return 2; }
+                    catch (InvalidOperationException) { }
+                }
                 if (ResultMark("Pop-ups block", false, area, 1, true).Caption != "Chrome defaults\nPop-ups block" ||
                     ResultMark("Images allow", false, area, 1, true).Caption != "Chrome defaults\nImages allow" ||
                     ResultMark("JavaScript allow", false, area, 1, true).Caption != "Chrome defaults\nJavaScript allow" ||

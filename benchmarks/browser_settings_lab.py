@@ -81,6 +81,66 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             send("Open settings then delete history", state="abstain")
             send("Open privacy then languages then accessibility", state="abstain")
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
+            if app == "Chrome" and os.environ.get("OCU_SWITCH_TRIAL") == "1":
+                from skyfall.chrome_status import CHECKS
+                expected = "on" if compact else "off"
+                with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
+                    prompt = "Check Memory Saver and graphics acceleration in Chrome"
+                    check("No settings will change" in work.preview(prompt).detail and
+                          dict(lab.windows(desk, pid))[hwnd] == initial, "switch preview")
+                    first = send(prompt, "performance", "system", ai=True)
+                    check("Memory Saver " in first.detail and "Graphics acceleration " in first.detail,
+                          "missing comparison")
+                    same = send("Check hardware acceleration and background apps in Chrome", "system", state="present")
+                    check("Graphics acceleration " in same.detail and "Background apps" in same.detail, "same page")
+                    check("acceleration" not in send("Open System", "system", state="present").detail,
+                          "unrequested reading")
+                    for query, key, label in (("Does Chrome ask where to save downloads?", "downloadprefs", "Download prompt"),
+                                              ("Is the Home button on in Chrome?", "appearance", "Home button")):
+                        result = send(query, key)
+                        value = expected if key == "downloadprefs" else "off"
+                        check(label + " " + value.capitalize() in result.detail, label + " wrong state")
+                        check(send(query, key, state="present").detail == result.detail, "changed setting")
+                    if not compact:
+                        previous = "appearance"
+                        for key, (section, label, _) in CHECKS.items():
+                            result = send("Check " + label + " in Chrome", section,
+                                          state="present" if previous == section else "opened")
+                            check(label in result.detail and "No settings changed" in result.detail, key)
+                            previous = section
+                    send("Check Memory Saver and disable it in Chrome", state="abstain")
+                    if not compact:
+                        import tkinter as tk
+                        from contextlib import nullcontext
+                        from threading import Event
+                        from benchmarks.installed_voice_lab import speech_only
+                        from benchmarks.named_window_lab import foreground
+                        from benchmarks.voice_lab import chunks, synthesize
+                        from skyfall.voice import DEFAULTS, transcribe
+                        origin = tk.Tk()
+                        try:
+                            origin.update()
+                            source = origin.winfo_id()
+                            with (compiled_helper(run, "SpeechSample") as sample,
+                                  compiled_helper(run, "SpeechBridge") as engine, closing(Workspace(session)) as named):
+                                speech_only(engine)
+                                for words, label, state in (("Is Memory Saver on in Chrome", "Memory Saver", "opened"),
+                                                            ("What about Energy Saver", "Energy Saver", "present")):
+                                    audio = synthesize(sample, words.lower(), "Zira")
+                                    draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                                       Event(), ask=True, browser="named")
+                                    check(draft.text == words and not draft.review_only, "switch speech " + label)
+                                    with foreground(desk, name, hwnd, source):
+                                        reply = named.navigate_named(draft.text, boundary=(100, source), stop=ApprovalStop())
+                                    check(reply.outcome == state and label in reply.detail and
+                                          named.app_replay == "Check " + label + " in Chrome", "voice reply " + label)
+                        finally:
+                            origin.destroy()
+                check(not any("readmemory" in str(row) or "readgraphics" in str(row) for row in run.events),
+                      "switch id in audit")
+                run.finish(False)
+                return dict(app=app, compact=compact, download_prompt=expected,
+                            picked_actions=len(actions), named_speech=0 if compact else 2, model_calls=0)
             if app == "Chrome" and os.environ.get("OCU_SUBPAGES") == "1":
                 send("Where can I manage search engines in Chrome?", "engines")
                 send("Show me site search shortcuts", "engines", state="present")
@@ -313,13 +373,18 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
 
 if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--location-block", "--follow", "--content", "--subpages"}, "unexpected arguments")
+    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--location-block", "--follow", "--content", "--subpages", "--switches"}, "unexpected arguments")
     os.environ["OCU_LAB_SETTINGS_AI"] = "1" if "--ai" in sys.argv else "0"
     os.environ["OCU_PERMISSION_TRIAL"] = "1" if "--permissions" in sys.argv else "0"
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.199.0") if "--installed" in sys.argv else None
+        if "--switches" in sys.argv:
+            os.environ["OCU_SWITCH_TRIAL"] = "1"
+            for compact in (True, False):
+                print(json.dumps(trial("Chrome", package, compact, paths=3)), flush=True)
+            raise SystemExit(0)
         if "--subpages" in sys.argv:
             os.environ["OCU_SUBPAGES"] = "1"
             for compact in (False, True):

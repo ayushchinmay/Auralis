@@ -560,6 +560,88 @@ static partial class BrowserNav
         throw new InvalidOperationException();
     }
 
+    // These rows support observation only. They are deliberately separate
+    // from the commands that can change Chrome appearance preferences.
+    sealed class SwitchRow {
+        public readonly string page, group, label;
+        public SwitchRow(string page, string group, string label) {
+            this.page = page; this.group = group; this.label = label;
+        }
+    }
+
+    static readonly Dictionary<string, SwitchRow> SwitchRows = new Dictionary<string, SwitchRow> {
+        {"readmemory", new SwitchRow("performance","toggleButton","Memory Saver")},
+        {"readenergy", new SwitchRow("performance","toggleButton","Energy Saver")},
+        {"readalerts", new SwitchRow("performance","performanceInterventionToggleButton","Performance issue alerts")},
+        {"readinactive", new SwitchRow("performance","discardRingTreatmentToggleButton","Inactive tabs appearance")},
+        {"readgraphics", new SwitchRow("system","hardwareAcceleration","Use graphics acceleration when available")},
+        {"readbackground", new SwitchRow("system","","Continue running background apps when Google Chrome is closed")},
+        {"readtips", new SwitchRow("system","featureNotificationsEnabled","Show system notifications about Chrome features and tips")},
+        {"readprompt", new SwitchRow("downloadprefs","","Ask where to save each file before downloading")},
+        {"readdownloads", new SwitchRow("downloadprefs","showDownloadsToggle","Show downloads when they're done")},
+        {"readhome", new SwitchRow("appearance","","Show home button")},
+        {"readtabsearch", new SwitchRow("appearance","showTabSearchButton","Show tab search button")},
+        {"readgroups", new SwitchRow("appearance","showSavedTabGroups","Show tab groups in bookmarks bar")},
+        {"readrecent", new SwitchRow("appearance","ctrlTabMru","Switch between two most recently used tabs with Ctrl+Tab")}
+    };
+
+    static string SwitchSnapshot(string page, string[] keys, out string identity, bool point)
+    {
+        identity = null;
+        Check();
+        Require(!edge && Windows(true).Count == 0);
+        var doc = VisibleDocument(internalCheck: true);
+        Require(doc != null && DocumentAddress(doc) == Address(page) &&
+                doc.Current.Name == "Settings - " + Sections()[page].name);
+        var main = Children(doc).SingleOrDefault(n => UsableGroup(n) && n.Current.AutomationId == "main");
+        if (main == null) return null;
+        var groups = Children(main);
+        Require(groups.Length <= 80);
+        var ids = new List<string> { String.Join(",",doc.GetRuntimeId()), String.Join(",",main.GetRuntimeId()) };
+        var answers = new List<string>();
+        foreach (string key in keys) {
+            Check();
+            var row = SwitchRows[key];
+            Require(row.page == page);
+            // Memory Saver and Energy Saver share a group ID. Require a
+            // unique exact label in the right row and a real UIA toggle.
+            var node = groups.Where(g => UsableGroup(g) && g.Current.AutomationId == row.group)
+                .SelectMany(Children).SingleOrDefault(n => n.Cached.ControlType == ControlType.Button &&
+                    MenuControl(n,ControlType.Button,row.label) && n.Current.AutomationId == "control");
+            if (node == null) return null;
+            var toggle = (TogglePattern)node.GetCurrentPattern(TogglePattern.Pattern);
+            var value = toggle.Current.ToggleState;
+            Require(value == ToggleState.On || value == ToggleState.Off);
+            ids.Add(String.Join(",",node.GetRuntimeId()));
+            answers.Add(key + (value == ToggleState.On ? " on" : " off"));
+            if (point && answers.Count == keys.Length) {
+                Check();
+                PointAt(node, keys.Length == 2 ? "Checking both switches" :
+                              row.label.Length <= 32 ? row.label : "Checking switch");
+            }
+        }
+        identity = String.Join("|",ids);
+        return String.Join(" ",answers);
+    }
+
+    static string SwitchValues(string page, string request)
+    {
+        var keys = request.Split(' ');
+        Require(keys.Length >= 1 && keys.Length <= 2 && keys.Distinct().Count() == keys.Length &&
+                keys.All(k => SwitchRows.ContainsKey(k) && SwitchRows[k].page == page));
+        // A compact window closes its sidebar after the page title changes.
+        // Wait only for the first observation. Never repeat an action or
+        // accept a value that changed after it was first observed.
+        string first, second, values;
+        long until = timer.ElapsedMilliseconds + 1100;
+        while ((values = SwitchSnapshot(page,keys,out first,true)) == null)
+            Require(timer.ElapsedMilliseconds < until && !cancel.WaitOne(45));
+        Require(!cancel.WaitOne(55));
+        Require(SwitchSnapshot(page,keys,out second,false) == values && first == second && AtPage(page));
+        Check();
+        return values;
+    }
+
     static string DeviceDefault(string key)
     {
         AutomationElement before, after;

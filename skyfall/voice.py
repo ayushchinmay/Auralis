@@ -430,6 +430,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(purpose_commands())
                 phrases.update(follow_up_commands())
                 from .navigation import PERMISSION_FOLLOWUPS, PREVIOUS_VIEW
+                from .chrome_status import FOLLOWUPS as switch_followups
+                phrases.update((phrase.lower(), phrase) for phrase in switch_followups)
                 phrases.update((phrase.lower(), phrase) for phrase in PERMISSION_FOLLOWUPS)
                 phrases[PREVIOUS_VIEW.lower()] = PREVIOUS_VIEW
                 from .workspace_plan import FOLLOW_UPS, LAUNCH_SPOKEN, REPEAT, SPOKEN
@@ -515,13 +517,14 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         phrases[question.lower()] = question + "?"
                 if browser in ("named", "chrome.exe") and not continuing:
                     from itertools import permutations
+                    from .chrome_status import SPOKEN as switch_questions
                     names = ("camera", "microphone", "location", "notification")
                     if browser == "named":
                         for topic in ("JavaScript", "images", "popups"):
                             for state in ("allowed", "blocked"):
                                 prompt = f"Check {topic} in Chrome then if {state} open Search in VS Code"
                                 phrases[prompt.lower()] = prompt
-                    for question in CONTENT_STATUS:
+                    for question in CONTENT_STATUS + switch_questions:
                         prompt = question + (" in Chrome" if browser == "named" else "")
                         phrases[prompt.lower()] = prompt
                     for device in (*names, *(" and ".join(pair) for pair in permutations(names, 2))):

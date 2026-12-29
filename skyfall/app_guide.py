@@ -1102,8 +1102,12 @@ class GuideDialog:
                     option(row, "With " + tool, lambda k=key, e=editor, d=dialog: prepare(k, e, d))
 
         def show_tools(name, tools):
+            from .chrome_status import CHECKS
+            reading = tools[0].app == "chrome" and tools[0].key in CHECKS
             label(detail, name, 15, TEXT, True).pack(anchor="w")
-            hint = ("Open goes directly to Windows Settings." if tools[0].app == "windows"
+            hint = (("Read opens the settings page and checks the switch without changing it. " +
+                     ("Chrome can start if needed." if allow_start else "Chrome must be running.")) if reading
+                    else "Open goes directly to Windows Settings." if tools[0].app == "windows"
                     else "Open uses PowerToys running in the tray. It leaves switches unchanged." if tools[0].app == "powertoys"
                     else "Open can start this app if needed." if allow_start
                     else "Open uses a running app. Enable app startup in Ask to launch it.")
@@ -1121,8 +1125,8 @@ class GuideDialog:
                 row = tk.Frame(detail, bg=SURFACE)
                 row.pack(fill="x")
                 buttons = {}
-                for caption in ("Open", "Preview"):
-                    primary = caption == "Open"
+                for caption in ("Read" if reading else "Open", "Preview"):
+                    primary = caption != "Preview"
                     button = tk.Button(row, text=caption, cursor="hand2", bd=0, padx=10, pady=6,
                                        bg=theme.PRIMARY if primary else BASE,
                                        fg=theme.ON_PRIMARY if primary else ACCENT,

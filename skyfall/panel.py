@@ -9,7 +9,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import menu_path, theme, workspace_plan
+from . import chrome_status, menu_path, theme, workspace_plan
 from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
@@ -3088,6 +3088,8 @@ class Panel(RoutinePanel):
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
         if _follow_tool(self, text) and not self.named_app() and not tree_request(text, self.target_image):
+            if check := chrome_status.followup(text):
+                return self.message("Check Chrome settings", f'Try "{check} in Chrome". Follow up within two minutes.')
             if check := permission_followup(text):
                 return self.message("Check Chrome permissions", f'Try "{check} in Chrome". Follow up within two minutes.')
             if text.lower() == PREVIOUS_VIEW.lower():
@@ -3132,6 +3134,10 @@ class Panel(RoutinePanel):
             from .navigation import device_preview, plan, preview_path
             if _follow_tool(self, text):
                 routes = next_tool(self.work.tool_context, text)
+                if routes and (check := chrome_status.followup(text)):
+                    self.detail.configure(height=0)
+                    return self.message("Chrome follow-up", "Use the same window only. " +
+                                        chrome_status.preview(chrome_status.request(check)))
                 if routes and (check := permission_followup(text)):
                     self.detail.configure(height=0)
                     return self.message("Chrome follow-up", "Use the same window only. " + device_preview(check, routes))
@@ -3154,6 +3160,10 @@ class Panel(RoutinePanel):
             explicit = start_request(text)
             command = explicit[1] if explicit else text
             routes = plan(command, app + ".exe") if command else ()
+            if checks := chrome_status.report(command, routes):
+                self.detail.configure(height=3)
+                self.message("Chrome settings", chrome_status.preview(checks))
+                return
             if note := device_preview(command, routes):
                 self.detail.configure(height=3)
                 self.message("Chrome permission defaults", note)

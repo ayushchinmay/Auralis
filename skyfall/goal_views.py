@@ -266,6 +266,10 @@ def groups(text, *, picked=None):
             return ()
         group = result.setdefault(current, [])
         routes = nav.plan(part, current+".exe")
+        # A switch question must retain its exact read intent and must
+        # never be reduced to an ordinary page by the descriptive planner.
+        if current == "chrome" and nav.chrome_status.request(part):
+            return ()
         # A permission report occupies its own Chrome step. Never fold a
         # requested read into an ordinary page visit when another app needs AI.
         if group and group[0].permission_read:

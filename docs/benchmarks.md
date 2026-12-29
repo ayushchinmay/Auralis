@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Chrome settings checks in Windows 0.200.0
+
+The Windows lab used real Chrome windows with fresh offline profiles on
+an inactive desktop. The browser displayed a local page with a misleading
+Settings title before the first request. The source build verified all
+13 supported switches in the wide layout. On both layouts, it checked
+two switches across pages, read two on the same page, and identified a
+download prompt set to **On** in one profile and **Off** in the other.
+Repeated reads left the selected preferences unchanged.
+
+The wide run also passed two synthesized voice requests, “Is Memory Saver
+on in Chrome” and “What about Energy Saver”. The lab simulated foreground
+transfer and the input timestamp. The native menus, accessible controls
+and recognition engine were real. These fixed checks used no model.
+
 ## PowerToys and cursor feedback on the Windows development branch
 
 The `settings/powertoys` case in `benchmarks.editor_navigation_lab` used

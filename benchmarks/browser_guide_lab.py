@@ -128,6 +128,13 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
         with (profile/"Preferences").open("x", encoding="utf8") as output:
             blocked = "geolocation" if os.environ.get("OCU_LOCATION_BLOCK") == "1" else "notifications"
             json.dump({"profile": {"default_content_setting_values": {"media_stream_mic": 2, blocked: 2}}}, output)
+    if app == "Chrome" and paths == 3 and os.environ.get("OCU_SWITCH_TRIAL") == "1":
+        profile = home/"profile"/"Default"
+        profile.mkdir(parents=True)
+        with (profile/"Preferences").open("x", encoding="utf8") as output:
+            # Chrome protects the Home button preference against direct file
+            # changes. Leave it alone and vary the download prompt only.
+            json.dump({"download": {"prompt_for_download": compact}}, output)
     page = home/"guide.html"
     ready = "Settings - Appearance" if paths in (3, 6) else "OCU test ready"
     if app == "Chrome" and paths == 2 and os.environ.get("OCU_HISTORY_TRIAL"):

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from functools import cache
 
-from . import editors, launch, navigation, powertoys, settings_pages
+from . import chrome_status, editors, launch, navigation, powertoys, settings_pages
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,13 @@ def catalog():
             tools.append(Tool(app, key, title, path, command, keywords.casefold()))
         if tools:
             groups.append((name, tuple(tools)))
+        if app == "chrome":
+            checks = []
+            for key, (page, title, aliases) in chrome_status.CHECKS.items():
+                path = navigation.preview_path(app, page)
+                keywords = " ".join(("chrome check read", path, title, *aliases)).casefold()
+                checks.append(Tool(app, key, title, path, f"Check {title} in Chrome", keywords))
+            groups.append(("Chrome settings checks", tuple(checks)))
     pages = []
     for key, page in settings_pages.PAGES.items():
         command = f"Open Windows {page.heading.removesuffix(' settings')} settings"

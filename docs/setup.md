@@ -2777,6 +2777,33 @@ may become visible on screen. The command does not search, reopen or
 delete entries. "Open downloads in Chrome" opens download history instead.
 Use **Preview** in **App guide > Tools** to review the route first.
 
+### Read Chrome switches
+
+In Windows 0.200.0, open **Ask** with one regular Chrome window available.
+Choose **App guide → Tools**, search for a setting and select **Read**.
+You can also choose **Preview** first. The cursor opens the relevant
+settings page, points at the switch and reads its state twice.
+
+| Try in Ask | What opens |
+| --- | --- |
+| “Is Memory Saver on in Chrome?” | Performance |
+| “Check Memory Saver and Energy Saver in Chrome” | Performance, once for both switches |
+| “Check Memory Saver and graphics acceleration in Chrome” | Performance, then System |
+| “Does Chrome ask where to save downloads?” | Downloads |
+| “Is the Home button on in Chrome?” | Appearance |
+
+When you name Chrome without picking a window, you can ask “What about
+Energy Saver?” within two minutes. The follow-up must find the same window
+and cannot start another one. Saved routines check the current values on
+each run. To visit without reading a switch, ask “Open Performance in Chrome”.
+
+The [13 supported settings](../skyfall/chrome_status.py) require an enabled,
+visible control in English Chrome. Widen the window if the switch is hidden.
+Downloads can display your folder path. A switch reports your preference.
+For example, graphics acceleration can be enabled even when Chrome is using
+software rendering. The assistant leaves the switches alone and does not
+save the readings in the run log.
+
 ### Check Chrome camera and microphone defaults
 
 For just one device, say **Check microphone permissions in Chrome** or

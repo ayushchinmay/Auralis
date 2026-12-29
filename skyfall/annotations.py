@@ -100,6 +100,15 @@ class Annotations:
         self.open()
         return self._send(f"confirm {pid} {handle} {tick} timing {sample.project} {sample.default} {sample.buffer_ms}")
 
+    def chrome_switches(self, pid, handle, tick, readings):
+        from .chrome_status import valid
+        if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63
+                or type(tick) is not int or not 0 <= tick < 2**32 or not valid(readings)):
+            raise ProbeError("ink_invalid")
+        payload = " ".join(f"{key} {value}" for key, value in readings.items())
+        self.open()
+        return self._send(f"confirm {pid} {handle} {tick} switches {payload}")
+
     def device_defaults(self, pid, handle, tick, defaults):
         from .navigation import CONTENT_NAMES, DEFAULT_NAMES, valid_default
         if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import re
 
-from . import app_sequence, launch, navigation, records
+from . import app_sequence, chrome_status, launch, navigation, records
 from .advice import SENSITIVE
 
 
@@ -41,6 +41,9 @@ class Routine:
         for app, explicit, keys in self.steps:
             verb = "Switch back to " if app in visited else "Open " if startup or explicit else "Use running "
             visited.add(app)
+            if keys and keys[0] in chrome_status.CHECKS:
+                lines.append(verb + "Chrome - " + chrome_status.preview(keys))
+                continue
             if keys and keys[0] in app_sequence.DEVICE_CHECKS:
                 device = " and ".join(app_sequence.DEVICE_CHECKS[key] for key in keys)
                 what = "default" if len(keys) == 1 else "defaults"

@@ -737,7 +737,7 @@ class Workspace:
     def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False, repeat=False,
                        replay_context=None):
         """Grant only this request. Never connect the discovered app to other tools."""
-        from . import launch
+        from . import chrome_status, launch
         from .interruption import DispatchGuard
         from .navigation import (ToolContext, continuing, cost, named_app, next_goals, next_tool,
                                  device_report, permission_followup, preference_page, recent_tool, repeated_goals)
@@ -760,7 +760,8 @@ class Workspace:
             if not routes and not goals:
                 return Review("navigation", "Name the app", "No matching recent tool. Include the app name.", "abstain")
             explicit, allow_start = None, False
-            app, command = prior.app, permission_followup(text) or text.strip()[4:]
+            app = prior.app
+            command = permission_followup(text) or chrome_status.followup(text) or text.strip()[4:]
         elif goals:
             explicit, allow_start = None, False
             app, command = prior.app, text
@@ -827,7 +828,9 @@ class Workspace:
                     self.app_replay = replay_command((Step(app, command, explicit=bool(explicit)),), (prepared,))
                     read = not prepared[1] and device_report(command, prepared[0])
                     context = prior or ToolContext(app, pid, handle)
-                    self.tool_context = context.after_success(pid, handle, goals, prepared[0], permission_read=read)
+                    switches = not prepared[1] and bool(chrome_status.report(command, prepared[0]))
+                    self.tool_context = context.after_success(pid, handle, goals, prepared[0],
+                                                              permission_read=read, switch_read=switches)
                     if prior and goals and all(p.exact for p in goals):
                         detail = result.detail.removeprefix("Local AI chose this destination. ")
                         result = replace(result, detail=detail + " Reused the verified route without local AI.")
@@ -1361,10 +1364,17 @@ class Workspace:
         return routes, bool(question)
 
     def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None, *, spare=0, confirm=True, request=None):
+        from . import chrome_status
         from .navigation import LABELS, CONTENT_NAMES, DEFAULT_NAMES, device_report, navigate_many
         routes, question = prepared
         defaults = {}
         options = {"defaults": defaults} if not question and device_report(request, routes) else {}
+        checks = chrome_status.request(request)
+        if checks:
+            if question or chrome_status.routes(checks) != routes:
+                raise ProbeError("named_changed")
+            switches = dict.fromkeys(checks)
+            options = {"switches": switches}
         timing = []
         if tuple(routes) == (("audacity", "audtiming"),):
             if question:
@@ -1377,6 +1387,20 @@ class Workspace:
                  (len(states) != len(routes) or any(s not in ("opened", "present") for s in states)))):
             raise ProbeError("named_changed")
         label, state = LABELS[routes[len(states)-1][1]], states[-1]
+        if checks:
+            if state not in ("opened", "present"):
+                return Review("navigation", "Couldn’t confirm the switches",
+                              f"Check Chrome Settings → {label}. The control may be hidden or managed. "
+                              "No settings changed.", state)
+            if stop.is_set() or tuple(switches) != checks or not chrome_status.valid(switches):
+                raise ProbeError("named_changed")
+            if confirm and bundled_helpers():
+                try:
+                    self.session.ink.chrome_switches(pid, handle, boundary[0], switches)
+                except (OSError, ProbeError):
+                    pass
+            summary = chrome_status.describe(switches)
+            return Review("navigation", "Chrome settings", f"{summary}. No settings changed.", state)
         if state in ("opened", "present"):
             if "timing" in options:
                 if stop.is_set() or len(timing) != 1:
@@ -1456,12 +1480,16 @@ class Workspace:
                 return Review("navigation", "Navigation preview", goal_views.describe(group)
                               + ". Choose Open with AI to continue.", "preview")
         if (callable(image) and os.name == "nt" and type(text) is str and
-                text.lower().startswith(("what is ", "what are ", "read ", "check ", "review ", "where", "which ", "open", "show ", "go to", "take me", "bring up", "navigate",
+                text.lower().startswith(("what is ", "what are ", "is ", "are ", "does ", "read ", "check ", "review ", "where", "which ", "open", "show ", "go to", "take me", "bring up", "navigate",
                                          "please", "in ", "help me ", "let me ", "i need ", "i want "))):
             from .navigation import LABELS, SECTIONS, fixed_plan, plan as nav_plan, navigation_question, preview_path
             from .editors import DESTINATIONS, IMAGES, OFFICE
             program = image()
             routes = nav_plan(text, program)
+            from . import chrome_status
+            if checks := chrome_status.report(text, routes):
+                self._verify(stop)
+                return Review("navigation", "Chrome settings", chrome_status.preview(checks), "preview")
             from .navigation import device_preview
             if note := device_preview(text, routes):
                 self._verify(stop)

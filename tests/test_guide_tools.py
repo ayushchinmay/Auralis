@@ -2,7 +2,7 @@ import os
 import unittest
 from types import SimpleNamespace
 
-from skyfall import guide_tools, launch, navigation, powertoys, settings_pages
+from skyfall import chrome_status, guide_tools, launch, navigation, powertoys, settings_pages
 
 
 class GuideToolTests(unittest.TestCase):
@@ -18,6 +18,10 @@ class GuideToolTests(unittest.TestCase):
                     elif row.app == "powertoys":
                         self.assertEqual(powertoys.request(row.command), row.key)
                         self.assertFalse(settings_pages.request(row.command))
+                    elif row.app == "chrome" and row.key in chrome_status.CHECKS:
+                        self.assertEqual(chrome_status.request(row.command), (row.key,))
+                        self.assertEqual(navigation.named_app(row.command), row.app)
+                        self.assertEqual(navigation.plan(row.command, "chrome.exe"), chrome_status.routes((row.key,)))
                     else:
                         self.assertFalse(launch.request(row.command))
                         self.assertEqual(navigation.named_app(row.command), row.app)
@@ -52,6 +56,7 @@ class GuideToolTests(unittest.TestCase):
 
     def test_queries_only_filter_existing_routes(self):
         for words, key in (("VS Code git", "scm"), ("chrome TASK manager", "tasks"),
+                           ("Chrome hardware acceleration", "readgraphics"), ("Chrome battery saver", "readenergy"),
                            ("chrome history", "history"),
                            ("Edge history", "history"),
                            ("Edge favorites", "favorites")):

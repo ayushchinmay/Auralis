@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 import re
 
-from . import editors, goal_views, launch, named_window, navigation, target
+from . import chrome_status, editors, goal_views, launch, named_window, navigation, target
 from . import explorer_goals
 from .interruption import DispatchGuard
 from .ollama import ProbeError
@@ -22,6 +22,8 @@ _CONDITIONS = {"blocked": "block", "set to ask": "ask", "allowed": "allow"}
 
 
 def _stored_keys(command, routes):
+    if checks := chrome_status.report(command, routes):
+        return checks
     if routes and navigation.device_report(command, routes):
         return tuple("check" + key.removesuffix("prefs") for _, key in routes)
     return tuple(key for _, key in routes)
@@ -70,6 +72,8 @@ class Step:
             text += " → " + goal_views.describe(self.purposes)
         elif self.command:
             routes = self.routes()
+            if checks := chrome_status.report(self.command, routes):
+                return text + " - " + chrome_status.preview(checks)
             if note := navigation.device_preview(self.command, routes):
                 return text + " - " + note
             text += " → " + (" → ".join(navigation.LABELS[key] for _, key in routes) or "Local AI picks one view")
@@ -299,12 +303,19 @@ def fixed_command(steps):
         app, explicit, keys = step
         if (type(app) is not str or app not in launch.CATALOG or app in apps or type(explicit) is not bool
                 or type(keys) is not tuple or len(keys) > 4 or not (explicit or keys)
-                or any(type(key) is not str or (key not in navigation.LABELS and key not in DEVICE_CHECKS) for key in keys)):
+                or any(type(key) is not str or (key not in navigation.LABELS and key not in DEVICE_CHECKS
+                                                and key not in chrome_status.CHECKS) for key in keys)):
             raise ValueError("Invalid app or destination")
         apps.add(app)
         title = launch.CATALOG[app].title
         if explicit:
             clauses.append("Open " + title)
+        if any(key in chrome_status.CHECKS for key in keys):
+            if app != "chrome" or not chrome_status.routes(keys):
+                raise ValueError("Invalid Chrome switch check")
+            suffix = "" if explicit else " in Chrome"
+            clauses.append("Check " + " and ".join(chrome_status.CHECKS[k][1] for k in keys) + suffix)
+            continue
         if any(key in DEVICE_CHECKS for key in keys):
             if app != "chrome" or len(keys) > 2 or not all(key in DEVICE_CHECKS for key in keys):
                 raise ValueError("Invalid Chrome device check")
@@ -659,6 +670,7 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                     return Review("navigation", f"Stopped at {title}", reply.detail, reply.outcome)
                 title += " → " + " → ".join(navigation.LABELS[key] for _, key in option[0])
                 if (tuple(option[0]) == (("audacity", "audtiming"),) or
+                        chrome_status.report(step.command, option[0]) or
                         navigation.device_report(step.command, option[0])):
                     title += "\n" + reply.detail
                 if conditional and not complete:
@@ -725,7 +737,9 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             views = tuple(route for visit, (routes, _) in zip(steps, prepared, strict=True)
                           if visit.app == step.app for route in routes)
             read = not option[1] and navigation.device_report(step.command, option[0])
-            work.tool_context = navigation.ToolContext(step.app, pid, handle).record_views(views, permission_read=read)
+            switches = not option[1] and bool(chrome_status.report(step.command, option[0]))
+            work.tool_context = navigation.ToolContext(step.app, pid, handle).record_views(
+                views, permission_read=read, switch_read=switches)
         # Readings are recorded only for the final step. Pin that manager,
         # never the preceding apps or their startup permissions, for follow-ups.
         if readings and readings[-1].manager and work.app_replay:

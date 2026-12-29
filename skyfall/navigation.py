@@ -9,7 +9,7 @@ from time import monotonic
 
 from .interruption import DispatchGuard, DispatchNotice
 from .windows import compiled_helper
-from . import editors, nav_process
+from . import chrome_status, editors, nav_process
 
 
 APPLICATIONS = {"chrome": "chrome", "google chrome": "chrome", "edge": "msedge", "microsoft edge": "msedge"}
@@ -201,6 +201,8 @@ def fixed_plan(text, image):
     if isinstance(image, str) and image.lower() in editors.IMAGES:
         return editors.plan(text, editors.IMAGES[image.lower()])
     if isinstance(image, str) and image.lower() == "chrome.exe":
+        if switches := chrome_status.request(text):
+            return chrome_status.routes(switches)
         if permissions := single_device(text) or paired_request(text):
             return permissions
     parts = re.split(r",?\s+(?:and\s+)?then\s+", text.strip(), flags=re.I)
@@ -233,8 +235,9 @@ class ToolContext:
     choices: tuple = ()
     views: tuple = ()
     permission_read: bool = False
+    switch_read: bool = False
 
-    def record_views(self, routes, *, permission_read=False):
+    def record_views(self, routes, *, permission_read=False, switch_read=False):
         """Keep only two distinct, verified tool IDs. Never capture OS or browser history."""
         views = self.views
         for app, key in routes:
@@ -242,15 +245,16 @@ class ToolContext:
                 views = ()
             elif views[-1:] != (key,):
                 views = (*views[-1:], key)
-        return replace(self, views=views, permission_read=permission_read)
+        return replace(self, views=views, permission_read=permission_read, switch_read=switch_read)
 
-    def after_success(self, pid, handle, goals, routes, *, permission_read=False):
+    def after_success(self, pid, handle, goals, routes, *, permission_read=False, switch_read=False):
         """Carry only verified destination IDs forward within one window."""
         from .goal_views import valid_routes
         fresh = ToolContext(self.app, pid, handle)
         if (pid, handle) != (self.pid, self.handle):
             return fresh.record_views(routes)
-        fresh = replace(fresh, views=self.views).record_views(routes, permission_read=permission_read)
+        fresh = replace(fresh, views=self.views).record_views(routes, permission_read=permission_read,
+                                                             switch_read=switch_read)
         saved = dict(self.choices)
         if goals and valid_routes(goals, routes):
             for goal, (_, key) in zip(goals, routes, strict=True):
@@ -288,7 +292,7 @@ def permission_followup(text):
 
 def continuing(text):
     return type(text) is str and (text.strip().lower().startswith(("now open ", "now show me "))
-                                  or bool(permission_followup(text)))
+                                  or bool(permission_followup(text) or chrome_status.followup(text)))
 
 
 def recent_tool(context):
@@ -356,6 +360,11 @@ def next_tool(context, text):
     if (not continuing(text) or not text.isprintable() or len(text) > 240
             or not recent_tool(context)):
         return ()
+    if command := chrome_status.followup(text):
+        if (context.app == "chrome" and context.switch_read and context.views and
+                context.views[-1] in {page for page, _, _ in chrome_status.CHECKS.values()}):
+            return chrome_status.routes(chrome_status.request(command))
+        return ()
     if check := permission_followup(text):
         if (context.app != "chrome" or not context.permission_read or not context.views
                 or context.views[-1] not in DEFAULT_NAMES):
@@ -419,7 +428,8 @@ def named_app(text, *, ai=False):
     parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
     if len(parts) > 4:
         return None
-    if "chrome" in text.lower() and (single_device(text) or device_pair(fixed_plan(text, "chrome.exe"))):
+    if "chrome" in text.lower() and (chrome_status.request(text) or single_device(text) or
+                                     device_pair(fixed_plan(text, "chrome.exe"))):
         return "chrome"
     from .explorer_goals import sequence_file
     if sequence_file(text):
@@ -881,8 +891,14 @@ class _VlcVideoGuard(DispatchGuard):
         return bool(title(hwnd, name, len(name)) and name.value == "Adjustments and Effects")
 
 
-def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0, defaults=None, timing=None):
+def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0, defaults=None,
+                  timing=None, switches=None):
     """One input boundary across the batch, one new observation per destination."""
+    from .ollama import ProbeError
+    if switches is not None and (type(switches) is not dict or not switches or
+            any(value is not None for value in switches.values()) or chrome_status.routes(tuple(switches)) != routes
+            or defaults is not None or timing is not None):
+        raise ProbeError("tabs_invalid_request")
     if page := preference_page(routes):
         from .tree_navigation import navigate_preference
         app, action = routes[0]
@@ -901,7 +917,6 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
     hubs = {("msedge", "downloads"), ("msedge", "favorites"), ("msedge", "history")}.intersection(routes)
     if (any(key == "tasks" for _, key in routes[:-1]) or
             (len(routes) > 1 and any(key == "findpage" for _, key in routes))):
-        from .ollama import ProbeError
         raise ProbeError("tabs_invalid_request")
     from .annotations import pointer_batch, pointer_stream
     with (closing(DispatchNotice()) if task or kicad else nullcontext() as dispatched,
@@ -941,6 +956,10 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 guard.opening = True
             stream = pointer_stream(run, stop)
             env = dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard"))
+            env.pop("OCU_CHROME_READ", None)
+            if switches is not None:
+                keys = tuple(k for k in switches if chrome_status.CHECKS[k][0] == action)
+                env["OCU_CHROME_READ"] = " ".join(keys)
             env.pop("OCU_DEVICE_DEFAULT", None)
             if sample_devices:
                 env["OCU_DEVICE_DEFAULT"] = "1"
@@ -966,6 +985,13 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 state = "timeout"
             else:
                 state = result.stdout.strip().decode("ascii", "replace")
+                if switches is not None and result.returncode == 0:
+                    sample = chrome_status.parse(state, keys)
+                    if sample:
+                        state, values = sample
+                        switches.update(values)
+                    else:
+                        state = "verify"
                 if sample_devices and result.returncode == 0:
                     sample = re.fullmatch(r"(opened|present) (ask|allow|block)", state)
                     if sample and valid_default(action, sample[2]):

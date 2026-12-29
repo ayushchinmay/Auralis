@@ -694,7 +694,11 @@ static partial class BrowserNav
                 menuTick = InputTick();
                 pointer.Prepare();
                 var result = Navigate(args[3], args.Length == 6 ? args[5] : null);
-                if (!edge && (IsDevicePage(args[3]) || args[3] == "jsprefs" ||
+                var switches = Environment.GetEnvironmentVariable("OCU_CHROME_READ");
+                if (!edge && switches != null && (result == "opened" || result == "present")) {
+                    stage = "verify";
+                    result += " " + SwitchValues(args[3], switches);
+                } else if (!edge && (IsDevicePage(args[3]) || args[3] == "jsprefs" ||
                               args[3] == "imageprefs" || args[3] == "popupprefs") &&
                     (result == "opened" || result == "present") &&
                     Environment.GetEnvironmentVariable("OCU_DEVICE_DEFAULT") == "1") {
