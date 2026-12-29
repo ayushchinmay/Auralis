@@ -14,6 +14,19 @@ from skyfall.voice import grammar_frame, guide_vocabulary, vocabulary
 
 
 class BrowserNavigation(unittest.TestCase):
+    def test_unverified_open_menu_requires_a_new_request(self):
+        work = Workspace(Mock())
+        for browser in ("chrome", "msedge"):
+            for stage in ("menu", "submenu"):
+                with patch("skyfall.navigation.navigate_many", return_value=[stage]) as navigate_batch:
+                    result = work._navigate((((browser, "tasks"),), False), 7, 9, Mock(),
+                                            (100, 9), ApprovalStop())
+                    self.assertEqual(result.outcome, stage)
+                    self.assertIn("ask again", result.detail)
+                    self.assertIn("Task Manager", result.detail)
+                    navigate_batch.assert_called_once()
+                    work.session.ink.confirm.assert_not_called()
+
     def report_guard(self, *, dispatched=True, focus=9):
         notice = Mock()
         notice.is_set.return_value = dispatched

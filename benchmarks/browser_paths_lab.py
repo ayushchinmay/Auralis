@@ -16,7 +16,7 @@ from skyfall.config import load_config
 from skyfall.session import Session
 
 
-def inspect(desk, name, pid, hwnd, open_menu=False, expand=""):
+def inspect(desk, name, pid, hwnd, open_menu=False, expand="", states=False):
     lab.isolated(desk, name)
     check(expand in ("", "More tools", "Extensions", "Find and edit", "Bookmarks and lists"), "submenu")
     check(hwnd in dict(lab.windows(desk, pid)), "unexpected window")
@@ -37,6 +37,11 @@ while($q.Count -and $n -lt 400){
         if($m.ProcessId -ne PROCESS_ID -or $m.IsPassword -or $m.IsOffscreen -or !$m.IsEnabled){continue}
         $type=$m.ControlType.ProgrammaticName.Split('.')[-1]
         if($type -in 'Pane','Group','ToolBar','Custom','Window','Menu','MenuBar'){$q.Enqueue($node)}
+        if(SHOW_STATE -and $type -eq 'Pane' -and $m.ClassName -eq 'FindBarView'){"find bar"}
+        if(SHOW_STATE -and $type -eq 'Document' -and $m.Name -eq 'Bookmarks'){
+            $address=$node.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            if($address -ceq 'chrome://bookmarks/'){"bookmarks page"}
+        }
         if(OPEN_MENU -and $type -eq 'Button' -and $m.ClassName -eq 'BrowserAppMenuButton' -and
            $p.Current.ClassName -in 'ToolbarView','EdgeToolbarView'){
             $node.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
@@ -52,6 +57,10 @@ while($q.Count -and $n -lt 400){
                 exit
             }
             if($label -in 'More tools','Extensions','Favorites','Bookmarks and lists','Downloads','History','Find and edit','Settings','Print','Find on page','Browser task manager','Task manager','Manage extensions','Find','Bookmark manager','Show bookmarks bar'){
+                if(SHOW_STATE -and $node.GetCurrentPropertyValue([System.Windows.Automation.AutomationElement]::IsExpandCollapsePatternAvailableProperty)) {
+                    "$label " + $node.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Current.ExpandCollapseState
+                    continue
+                }
                 "$label"
             }
         }
@@ -61,6 +70,7 @@ while($q.Count -and $n -lt 400){
     exe = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     result = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command",
                              script.replace("WINDOW", str(hwnd)).replace("PROCESS_ID", str(pid))
+                             .replace("SHOW_STATE", "$true" if states else "$false")
                              .replace("OPEN_MENU", "$true" if open_menu else "$false").replace("EXPAND_ITEM", expand)],
                             capture_output=True, timeout=9, creationflags=subprocess.CREATE_NO_WINDOW)
     check(not result.returncode, "browser menu inspection failed")

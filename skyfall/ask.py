@@ -1551,6 +1551,11 @@ class Workspace:
                  (len(states) != len(routes) or any(s not in ("opened", "present") for s in states)))):
             raise ProbeError("named_changed")
         label, state = LABELS[routes[len(states)-1][1]], states[-1]
+        if routes[0][0] in ("chrome", "msedge") and state in ("menu", "submenu"):
+            title = "Check the browser menu" if len(states) == 1 else f"Stopped after {len(states)-1} verified"
+            return Review("navigation", title,
+                          f"Could not verify {label}. Close any unrelated menu and ask again. "
+                          "No more actions are queued.", state)
         if checks:
             if state not in ("opened", "present"):
                 return Review("navigation", "Couldn’t confirm the switches",

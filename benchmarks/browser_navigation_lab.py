@@ -206,7 +206,7 @@ def text_trial(desk, name, pid, hwnd, window, app):
     return states
 
 
-def find_trial(desk, name, pid, hwnd, window, app):
+def find_trial(desk, name, pid, hwnd, window, app, *, resume=False):
     from skyfall.ask import Workspace
     from skyfall.interruption import ApprovalStop
     run = Run()
@@ -238,6 +238,21 @@ def find_trial(desk, name, pid, hwnd, window, app):
                 check(set(dict(lab.windows(desk, pid))) == original | popup, "menu closed after stop")
                 check(not any(row.get("status") in ("opened", "present") for row in run.events),
                       "reported success after stop")
+                if resume:
+                    from benchmarks.browser_paths_lab import inspect
+                    menu, = popup
+                    labels = inspect(desk, name, pid, menu, states=True)
+                    check(("Find and edit Collapsed" if app == "Chrome" else "Find on page") in labels,
+                          "missing native Find command after interruption")
+                    # The first grant stays cancelled. A new user request has a new timestamp and stop.
+                    ms = resume_request(run, pid, hwnd, route, 101, lambda _: verify(), "opened")
+                    verify()
+                    windows = set(dict(lab.windows(desk, pid)))
+                    check(stop.is_set() and len(windows) == (1 if app == "Chrome" else 2), "unexpected Find windows")
+                    host, = windows if app == "Chrome" else windows - {hwnd}
+                    check("find bar" in inspect(desk, name, pid, host, states=True), "native Find bar missing")
+                    run.finish(False)
+                    return dict(app=app, interrupted=True, renewed=True, from_menu="findpage", elapsed_ms=ms)
                 run.finish(False)
                 return dict(interrupted=True, menu_still_open=True)
             raise RuntimeError("Find continued after input")
@@ -378,11 +393,77 @@ def edge_hubs(desk, name, pid, hwnd, window, mode):
         return dict(verified=states, focus_windows=len(active_windows), model_calls=0)
 
 
+def resume_request(run, pid, hwnd, route, tick, verify, expected):
+    from skyfall import navigation
+    from skyfall.interruption import ApprovalStop
+    boundary = (tick, hwnd)
+    start = time.monotonic()
+    with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
+        outcome = navigation.navigate(run, pid, hwnd, route, boundary, ApprovalStop(), verify)
+    elapsed = round((time.monotonic() - start) * 1000)
+    check(outcome == expected, f"{route} expected {expected}, observed {outcome}")
+    return elapsed
+
+
+def submenu_trial(desk, name, pid, hwnd, app, window, mode):
+    """An unrelated request cannot dismiss a live menu or act inside the wrong branch."""
+    from benchmarks.browser_paths_lab import inspect
+    run = Run()
+    owner = "chrome" if app == "Chrome" else "msedge"
+    bookmarks = mode == "bookmarks"
+    branch = "Bookmarks and lists" if bookmarks else "More tools"
+    wrong, requested = ("tasks", "bookmarks") if bookmarks else ("extensions", "tasks")
+    command = "Task manager" if app == "Chrome" else "Browser task manager"
+    title = "Task Manager - Google Chrome" if app == "Chrome" else "Browser Task Manager"
+
+    def verify(stop):
+        lab.isolated(desk, name)
+        check(hwnd in dict(lab.windows(desk, pid)), "lost browser")
+        if not bookmarks or stop is not None:
+            check(window() == [(hwnd, pid)], "unexpected browser or decoy input")
+
+    check(window() == [(hwnd, pid)], "unexpected browser")
+    check(inspect(desk, name, pid, hwnd, True) == ["opened"], "menu unavailable")
+    menu, = [h for h, _ in lab.windows(desk, pid) if h != hwnd]
+    check("expanded" in inspect(desk, name, pid, menu, expand=branch), "missing submenu")
+    child, = [h for h, _ in lab.windows(desk, pid) if h not in (hwnd, menu)]
+
+    def current():
+        check(window() == [(hwnd, pid)], "decoy activated")
+        check(set(dict(lab.windows(desk, pid))) == {hwnd, menu, child}, "menu handles changed")
+        rows = inspect(desk, name, pid, menu, states=True)
+        leaves = inspect(desk, name, pid, child)
+        check(branch + " Expanded" in rows and "Extensions Collapsed" in rows and
+              leaves.count(command) == 1, "wrong submenu or missing task row")
+        if bookmarks:
+            check("More tools Collapsed" in rows and leaves.count("Open bookmarks manager") == 2,
+                  "missing native command or synthetic bookmark lookalike")
+        return rows, leaves
+
+    before = current()
+    refused = resume_request(run, pid, hwnd, (owner, wrong), 100, verify, "menu")
+    check(current() == before, "wrong command changed the open submenu")
+    ms = resume_request(run, pid, hwnd, (owner, requested), 101, verify, "opened")
+    verify(None)
+    windows = dict(lab.windows(desk, pid))
+    if bookmarks:
+        check(set(windows) == {hwnd} and windows[hwnd].startswith("Bookmarks") and
+              "bookmarks page" in inspect(desk, name, pid, hwnd, states=True),
+              "missing native Bookmarks page")
+    else:
+        check(len(windows) == 2 and title in windows.values() and not {menu, child}.intersection(windows),
+              "Task Manager did not replace the popups")
+    run.finish(False)
+    return dict(app=app, unrelated_unchanged=True, refusal_ms=refused, from_submenu=requested, elapsed_ms=ms)
+
+
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, speech_home=None):
+    if (mode := os.environ.get("OCU_RESUME_TRIAL")) in ("tools", "bookmarks"):
+        return submenu_trial(desk, name, pid, hwnd, app, window, mode)
     if os.environ.get("OCU_TEXT_TRIAL") == "1":
         return text_trial(desk, name, pid, hwnd, window, app)
     if os.environ.get("OCU_FIND_TRIAL") in ("open", "stop"):
-        return find_trial(desk, name, pid, hwnd, window, app)
+        return find_trial(desk, name, pid, hwnd, window, app, resume=os.environ.get("OCU_RESUME_TRIAL") == "find")
     if app == "Chrome" and os.environ.get("OCU_HISTORY_TRIAL") in ("open", "stop"):
         return history_trial(desk, name, pid, hwnd, window)
     if app == "Edge" and (mode := os.environ.get("OCU_EDGE_DOWNLOADS")) in ("open", "stop", "favorites", "favorites-stop", "history", "history-stop"):
@@ -544,6 +625,12 @@ if __name__ == "__main__":
             os.environ["OCU_TEXT_TRIAL"] = "1"
             for app in ("Chrome", "Edge"):
                 print(json.dumps(trial(app, package, paths=2)), flush=True)
+        elif "--resume-menu" in sys.argv:
+            for mode in ("find", "tools", "bookmarks"):
+                os.environ["OCU_RESUME_TRIAL"] = mode
+                os.environ["OCU_FIND_TRIAL"] = "stop" if mode == "find" else ""
+                for app in (("Chrome",) if mode == "bookmarks" else ("Chrome", "Edge")):
+                    print(json.dumps(trial(app, package, paths=2)), flush=True)
         elif "--find" in sys.argv:
             for mode in ("open", "stop"):
                 os.environ["OCU_FIND_TRIAL"] = mode

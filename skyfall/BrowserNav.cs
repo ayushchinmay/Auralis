@@ -167,6 +167,9 @@ static partial class BrowserNav
                 var c = node.Cached;
                 if (c.ProcessId != pid || c.IsPassword || c.IsOffscreen || !c.IsEnabled) continue;
                 var type = c.ControlType;
+                // With an open menu the browser exposes each popup below
+                // BrowserRootView as well as through its own HWND.
+                if (name == null && (type == ControlType.Menu || c.ClassName == "Chrome_WidgetWin_1")) continue;
                 if (type == ControlType.Pane || type == ControlType.Group ||
                     (type == ControlType.ToolBar && parentClass == "TopContainerView") ||
                     type == ControlType.Custom || type == ControlType.Window || type == ControlType.Menu ||
@@ -203,7 +206,106 @@ static partial class BrowserNav
         return String.Equals(Regex.Split(command, @"\s+(Ctrl|Shift|Alt)\s*\+")[0].Trim().TrimEnd('.','…'),
                           label, StringComparison.OrdinalIgnoreCase);
     }
-    static void Act(IntPtr h, string label, bool expand, params IntPtr[] chain)
+    // A fresh request may arrive with the native app menu still open.
+    // Only adopt the exact live chain. Never dismiss a foreign popup, switch
+    // branches or infer an action from a prior, interrupted request.
+    sealed class OpenMenu
+    {
+        internal IntPtr first, second;
+        AutomationElement toolbar, menu, heading, child;
+
+        static AutomationElement MenuHost(IntPtr handle)
+        {
+            Check();
+            Require(BrowserWindow(handle) && GetWindow(handle, 4) == root && IsWindowEnabled(handle));
+            var host = AutomationElement.FromHandle(handle);
+            var raw = TreeWalker.RawViewWalker;
+            var frame = raw.GetParent(host);
+            Require(host.Current.ProcessId == pid && host.Current.ControlType == ControlType.Pane &&
+                    host.Current.ClassName == "Chrome_WidgetWin_1" && !host.Current.IsPassword &&
+                    frame != null && frame.Current.ClassName == "BrowserRootView" && frame.Current.ProcessId == pid &&
+                    Automation.Compare(raw.GetParent(frame), AutomationElement.FromHandle(root)));
+            foreach (string name in new[] { "MenuHostRootView", "MenuScrollViewContainer", "View", "SubmenuView" }) {
+                host = Children(host).Single(n => n.Cached.ProcessId == pid && !n.Cached.IsPassword &&
+                    !n.Cached.IsOffscreen && n.Cached.IsEnabled && n.Cached.ClassName == name);
+            }
+            Require(host.Current.ControlType == ControlType.Menu);
+            return host;
+        }
+
+        static AutomationElement Expanded(AutomationElement menu)
+        {
+            // Query state before names. A History or Bookmarks submenu can
+            // contain untrusted page titles which imitate a browser command.
+            var expanded = new PropertyCondition(ExpandCollapsePattern.ExpandCollapseStateProperty,
+                                                 ExpandCollapseState.Expanded);
+            return menu.FindAll(TreeScope.Children, expanded).Cast<AutomationElement>().SingleOrDefault();
+        }
+
+        internal static OpenMenu Observe(List<IntPtr> owned, string branch)
+        {
+            Check();
+            Require(owned.Count == 1 || (owned.Count == 2 && branch != null));
+            var button = Find(root, null);
+            Require(button != null);
+            var pattern = (ExpandCollapsePattern)button.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+            var state = pattern.Current.ExpandCollapseState;
+            Require(state == ExpandCollapseState.Expanded || (edge && state == ExpandCollapseState.LeafNode));
+            var path = new OpenMenu { toolbar = button };
+            foreach (var hwnd in owned) {
+                var menu = MenuHost(hwnd);
+                var row = Expanded(menu);
+                if (owned.Count == 2 && row == null) {
+                    Require(path.child == null);
+                    path.second = hwnd;
+                    path.child = menu;
+                    continue;
+                }
+                Require(path.menu == null);
+                if (owned.Count == 1) Require(row == null);
+                else Require(row != null && row.Current.ProcessId == pid && !row.Current.IsPassword &&
+                             row.Current.IsEnabled && !row.Current.IsOffscreen &&
+                             row.Current.ControlType == ControlType.MenuItem && MatchingItem(row, branch));
+                path.first = hwnd;
+                path.menu = menu;
+                path.heading = row;
+            }
+            Require(path.menu != null && (owned.Count == 1 || path.child != null));
+            // Edge also reports LeafNode when its app menu is closed. Verify
+            // both the structure and the native actions on the fixed commands.
+            var items = Children(path.menu);
+            Require(items.Length <= 96);
+            var commands = items.Where(n => n.Cached.ProcessId == pid && !n.Cached.IsPassword &&
+                n.Cached.ControlType == ControlType.MenuItem && n.Cached.ClassName == "MenuItemView")
+                .Select(n => new { item = n, label = n.Current.Name }).ToArray();
+            foreach (string command in new[] { "More tools", "Extensions", "Downloads", "Settings" }) {
+                var row = commands.Single(n => MatchesCommand(n.label, command)).item;
+                var capability = command == "More tools" || command == "Extensions" ?
+                    ExpandCollapsePattern.Pattern : InvokePattern.Pattern;
+                Require(row.GetCurrentPattern(capability) != null);
+            }
+            if (path.heading != null)
+                Require(Automation.Compare(commands.Single(n => MatchesCommand(n.label, branch)).item, path.heading));
+            Check();
+            Require(new HashSet<IntPtr>(Windows(true)).SetEquals(owned));
+            return path;
+        }
+
+        internal void Recheck(string branch, IntPtr[] handles, AutomationElement target)
+        {
+            var live = Observe(Windows(true), branch);
+            Require(handles.Length == (live.child == null ? 1 : 2) && live.first == first && handles[0] == first &&
+                    Automation.Compare(live.toolbar, toolbar) && Automation.Compare(live.menu, menu));
+            if (handles.Length == 2) {
+                Require(handles[1] == live.second && heading != null && Automation.Compare(heading, live.heading) &&
+                        (child == null || (second == live.second && Automation.Compare(child, live.child))));
+            }
+            Require(Automation.Compare(TreeWalker.ControlViewWalker.GetParent(target), live.child ?? live.menu));
+            if (handles.Length == 1 && branch != null) heading = target;
+        }
+    }
+
+    static void Act(IntPtr h, string label, bool expand, OpenMenu existing, string branch, params IntPtr[] chain)
     {
         var until = timer.ElapsedMilliseconds + 1200;
         AutomationElement node;
@@ -225,6 +327,7 @@ static partial class BrowserNav
         }
         // Recheck the live control and its container after discovery, even if
         // the browser reparented a control while the pointer was drawing.
+        if (existing != null) existing.Recheck(branch, chain, node);
         var parent = TreeWalker.ControlViewWalker.GetParent(node);
         Require(parent != null && parent.Current.ProcessId == pid &&
                 parent.Current.ClassName == (label != null ? "SubmenuView" : edge ? "EdgeToolbarView" : "ToolbarView") &&
@@ -512,24 +615,32 @@ static partial class BrowserNav
                BrowserWindow(host) && new HashSet<IntPtr>(Windows(true)).SetEquals(owned);
     }
 
-    static string OpenFindBar()
+    static void RunMenu(string branch, string command, List<IntPtr> owned)
     {
-        stage = "toolbar";
-        Act(root, null, true);
         stage = "menu";
-        var first = Popup(IntPtr.Zero);
-        if (edge) Act(first, "Find on page", false, first);
-        else {
-            Act(first, "Find and edit", true, first);
-            stage = "submenu";
-            var second = Popup(first);
-            Act(second, "Find", false, first, second);
+        OpenMenu path = null;
+        IntPtr first, second = IntPtr.Zero;
+        if (owned.Count > 0) {
+            path = OpenMenu.Observe(owned, branch);
+            first = path.first;
+            second = path.second;
+        } else {
+            stage = "toolbar";
+            Act(root, null, true, null, null);
+            stage = "menu";
+            first = Popup(IntPtr.Zero);
         }
-        stage = "verify";
-        return DestinationWait.Confirm(cancel, 1800, Check, FindBarVisible) ? "opened" : "verify";
+        if (branch == null) {
+            Act(first, command, false, path, null, first);
+            return;
+        }
+        if (second == IntPtr.Zero) Act(first, branch, true, path, branch, first);
+        stage = "submenu";
+        if (second == IntPtr.Zero) second = Popup(first);
+        Act(second, command, false, path, branch, first, second);
     }
 
-    static string Navigate(string action, string expected)
+    static string Navigate(string action, string expected, bool allowOpenMenu = false)
     {
         bool section = Sections().ContainsKey(action);
         bool findPage = action == "findpage";
@@ -547,16 +658,21 @@ static partial class BrowserNav
             string title = Title(root);
             Require(title.Length > 0 && !Regex.IsMatch(title, "InPrivate|Incognito|Guest", RegexOptions.IgnoreCase));
             if (FindBarVisible()) { Check(); return "present"; }
-            Require(Windows(true).Count == 0);
-            return OpenFindBar();
+            var popups = Windows(true);
+            Require(allowOpenMenu || popups.Count == 0);
+            RunMenu(edge ? null : "Find and edit", edge ? "Find on page" : "Find", popups);
+            stage = "verify";
+            return DestinationWait.Confirm(cancel, 1800, Check, FindBarVisible) ? "opened" : "verify";
         }
         // A transient owned window can outlast a settings transition.
         // Wait for it to close, never for a different document to match.
         var deadline = timer.ElapsedMilliseconds + 1100;
-        while (Windows(true).Count != 0) {
+        var owned = Windows(true);
+        while (owned.Count != 0 && (expected != null || !allowOpenMenu)) {
             Check();
             Require(timer.ElapsedMilliseconds < deadline);
             Thread.Sleep(35);
+            owned = Windows(true);
         }
         if (expected != null) {
             stage = "changed";
@@ -571,13 +687,13 @@ static partial class BrowserNav
             // link here. Never reopen Settings if the page has changed.
             if (!edge && action != expected && IsDevicePage(action) && IsDevicePage(expected))
                 return OpenSection(action,expected);
-            if (expected != null || previous.StartsWith("History", StringComparison.Ordinal) ||
+            if (owned.Count == 0 && (expected != null || previous.StartsWith("History", StringComparison.Ordinal) ||
                 previous.StartsWith("Bookmarks", StringComparison.Ordinal) ||
                 previous.StartsWith("Settings", StringComparison.Ordinal) ||
                 previous.StartsWith("Extensions", StringComparison.Ordinal) ||
                 (edge && (previous.StartsWith("Downloads", StringComparison.Ordinal) ||
                           previous.StartsWith("Favorites", StringComparison.Ordinal))) ||
-                previous.StartsWith("Download history", StringComparison.Ordinal)) {
+                previous.StartsWith("Download history", StringComparison.Ordinal))) {
                 if (AtPage(action)) return "present";
                 if (section) {
                     var current = VisibleDocument();
@@ -588,26 +704,19 @@ static partial class BrowserNav
         }
         var before = Windows(false);
         if (action == "tasks" && before.Any(TaskWindow)) return "present";
-        Require(Windows(true).Count == 0);
+        Require(new HashSet<IntPtr>(Windows(true)).SetEquals(owned));
         if (expected != null) {
             stage = "changed";
             Require(AtPage(expected));
         }
-        stage = "toolbar";
-        Act(root, null, true);
-        stage = "menu";
-        var first = Popup(IntPtr.Zero);
-        if (action == "tasks" || action == "extensions" || bookmarks || history) {
-            Act(first, history ? "History" : bookmarks ? "Bookmarks and lists" : action == "tasks" ? "More tools" : "Extensions", true, first);
-            stage = "submenu";
-            var second = Popup(first);
-            Act(second, history ? HistoryCommand : bookmarks ? BookmarkManager :
-                action == "tasks" ? (edge ? "Browser task manager" : "Task manager") :
-                "Manage extensions", false, first, second);
-        } else if (EdgeHubLabel(action) != null) {
-            Act(first, EdgeHubLabel(action), false, first);
+        if (action == "tasks") RunMenu("More tools", edge ? "Browser task manager" : "Task manager", owned);
+        else if (action == "extensions") RunMenu("Extensions", "Manage extensions", owned);
+        else if (bookmarks) RunMenu("Bookmarks and lists", BookmarkManager, owned);
+        else if (history) RunMenu("History", HistoryCommand, owned);
+        else if (EdgeHubLabel(action) != null) {
+            RunMenu(null, EdgeHubLabel(action), owned);
             return OpenEdgeHub(before, action);
-        } else Act(first, action == "downloads" ? "Downloads" : "Settings", false, first);
+        } else RunMenu(null, action == "downloads" ? "Downloads" : "Settings", owned);
         stage = "verify";
         if (action != "tasks") {
             if (!DestinationWait.Confirm(cancel, 3000, Check, () => AtPage(section ? "settings" : action)))
@@ -709,6 +818,7 @@ static partial class BrowserNav
                 }
                 if (args[3] == "chromeoption" && args.Length == 6) {
                     timeLimit = 12000;
+                    menuTick = InputTick();
                     ChangeSetting(int.Parse(args[5]));
                     return 0;
                 }
@@ -738,7 +848,8 @@ static partial class BrowserNav
                 // Also catch input between watcher polls during this menu traversal.
                 menuTick = InputTick();
                 pointer.Prepare();
-                var result = Navigate(report ? "tasks" : args[3], args.Length == 6 ? args[5] : null);
+                var result = Navigate(report ? "tasks" : args[3], args.Length == 6 ? args[5] : null,
+                                      allowOpenMenu: args.Length == 5);
                 if (report) {
                     ReportTabs(result, args[3].Substring(7));
                     return 0;

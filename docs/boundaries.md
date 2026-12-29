@@ -210,6 +210,22 @@ An optional foreground confirmation uses a fixed destination label.
 Suppress it on changed input or a mismatched window. A drawing failure
 must not trigger another action.
 
+### Continuing a browser menu
+
+A fresh browser navigation request can use the native app menu that
+is already open. A cancelled input grant stays cancelled. The full
+route must fit the action budget. Later steps of a batch and persistent
+Chrome appearance edits cannot adopt an open menu.
+
+Check the browser process, thread, owner, native menu hierarchy and
+toolbar state. Require the four built-in menu commands and their
+expected actions. For two popups, identify the expanded heading before
+looking for a command in the child. Recheck the same toolbar, popup,
+heading and target parent before dispatch. Leave unrelated submenus
+alone. Restrict bookmark and history commands to the native command
+group, even if a page title looks like a command. Use the original
+destination checks to decide whether the operation succeeded.
+
 ### Requests across apps
 
 Resolve the entire command and all optional model selections before
