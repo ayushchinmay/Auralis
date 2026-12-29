@@ -138,6 +138,9 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-replace", "menu-uia-path-option-mark-edit-drift",
                    "menu-uia-path-option-mark-edit-stop", "menu-uia-path-option-mark-edit-stale",
                    "menu-uia-path-option-mark-edit-late", "menu-uia-path-option-mark-edit-wrap",
+                   "menu-uia-path-option-mark-edit-dismiss-wrap", "menu-uia-path-option-mark-edit-dismiss-unknown",
+                   "menu-uia-path-option-mark-edit-dismiss-rebuilt", "menu-uia-path-option-mark-edit-dismiss-limit",
+                   "menu-uia-path-option-mark-edit-dismiss-cancel",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
@@ -1181,21 +1184,26 @@ def exercise_tree(name, home, job, task):
             else:
                 (home/"dismiss-path.flag").touch()
                 await_event(lambda: state()[2] == 0)
-            if task.endswith("-stop"):
+            if task.endswith(("-stop", "-dismiss-cancel")):
+                recheck = task.endswith("-dismiss-cancel")
                 launch = paths.helper_process
                 @contextmanager
                 def interrupt(*args, **kwargs):
                     with launch(*args, **kwargs) as (child, receive):
                         def intercept(**opts):
                             reply = receive(**opts)
-                            if reply and reply.startswith("ready "):
+                            if reply and (reply == "recheck 1" if recheck else reply.startswith("ready ")):
                                 panel.stop.set()
                             return reply
                         yield child, intercept
                 with patch.object(paths, "helper_process", interrupt):
                     panel.open_button.invoke()
                     wait()
-                check(panel.stop.is_set() and not observed() and not panel.work.menu_receipt, "change after stop")
+                check(panel.stop.is_set() and not panel.work.menu_receipt, "missed stop")
+                if recheck:
+                    check(status()[-1] == "uncertain" and observed() == changed and state()[2] == 0, "reopened after stop")
+                else:
+                    check(not observed(), "change after stop")
                 results.append("cancelled")
                 return
             if task.endswith("-late"):
@@ -1205,8 +1213,19 @@ def exercise_tree(name, home, job, task):
                     elif panel.busy:
                         root.after(10, after_toggle)
                 root.after(10, after_toggle)
-            panel.open_button.invoke()
-            wait()
+            if task.endswith("-dismiss-limit"):
+                with patch.dict(config["safety"], max_batch=6):
+                    panel.open_button.invoke()
+                    wait()
+            else:
+                panel.open_button.invoke()
+                wait()
+            if task.endswith(("-dismiss-limit", "-dismiss-rebuilt")):
+                check(status()[-1] == "uncertain" and observed() == changed and not panel.work.menu_receipt
+                      and not state()[-1], f"unverified checkmark {observed()} {status()}")
+                check(state()[2] == (0 if task.endswith("-limit") else 7), "unexpected readback")
+                results.extend(status())
+                return
             if task.endswith("-late"):
                 check(observed() == "0" and panel.stop.is_set() and not panel.work.menu_receipt
                       and status()[-1] == "uncertain" and panel.summary.cget("text") == "Check the menu",

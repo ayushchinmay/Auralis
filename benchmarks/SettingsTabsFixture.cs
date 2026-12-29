@@ -226,6 +226,22 @@ static class SettingsTabsFixture
                         };
                     }
                     appearance.Items.Add(themes);
+                    if (mode.Contains("-edit-dismiss-")) {
+                        // Model an editor that closes every menu after a
+                        // setting change, even on the inactive test desktop.
+                        RoutedEventHandler dismiss = delegate {
+                            themes.DismissForTest();
+                            appearance.DismissForTest();
+                            view.DismissForTest();
+                            if (mode.EndsWith("-rebuilt")) {
+                                themes.Items[0] = new MenuItem { Header = night.Header, IsCheckable = true,
+                                                                 IsChecked = night.IsChecked };
+                            }
+                            window.UpdateLayout();
+                        };
+                        night.Checked += dismiss;
+                        night.Unchecked += dismiss;
+                    }
                     if (mode == "menu-uia-path-find-custom") themes.Header = "Wave _Palette";
                     if (!miss) view.Items.Add(appearance);
                     view.Items.Add(toggle);

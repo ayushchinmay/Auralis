@@ -1315,12 +1315,17 @@ Status Bar, Minimap, Ruler or Guides. Use the exact English label.
    **Restore setting** within two minutes in the same connection.
    You can also type **Undo menu change** to bring up the review.
 
-The assistant checks the menu's reported state. Some apps close a menu
-immediately, rebuild items or update the view separately. If you see
-**Check the menu**, inspect it before asking again. A stop after the
-change reached the app can leave the setting changed. The assistant
-never retries automatically. A change or restore requires one action
-per menu level plus one for the checkmark.
+If all the menus close after the change, the assistant can reopen the
+same path once to verify the checkmark. The menus may stay open for you
+to inspect. A change or restore uses one action per level plus one for
+the checkmark. Reopening needs another action per level. A three-level
+menu needs seven actions in total if it closes.
+
+The assistant checks the app's reported setting. The view may update
+separately. If the app replaces a menu item, the action limit prevents
+verification or you stop after the change, you may see **Check the
+menu**. Inspect it before asking again. The setting may have changed.
+The assistant never repeats the toggle to find out.
 
 ## Open an application
 

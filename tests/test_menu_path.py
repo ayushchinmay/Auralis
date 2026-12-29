@@ -126,6 +126,29 @@ class MenuPathTests(TestCase):
                 self.navigate(["seek 1 1", "state 1", reply], text=text, inspect=inspect)
             self.assertNotIn(b"toggle", self.pipe.getvalue())
 
+    def test_reopen_only_for_verification_after_a_toggle(self):
+        snap = self.offer()
+        replies = ["branch 1", "ready unchecked " + self.stamp, "recheck 1", "verified checked"]
+        self.assertEqual(self.navigate(replies, text=self.command, change=snap), "changed")
+        self.assertEqual(self.pipe.getvalue().splitlines()[1:], [b"go", b"toggle", b"go"])
+        self.assertTrue(self.work.menu_receipt.undo)
+        self.work.session.model_call.assert_not_called()
+
+    def test_recheck_requires_an_exact_path_and_spare_steps(self):
+        for tail in (["recheck 2"], ["recheck 1", "recheck 1"], ["recheck 1", "verified unchecked"],
+                     ["recheck 1", "interrupted"], ["recheck 1", "ready unchecked " + "c"*64]):
+            snap = self.offer()
+            self.assertEqual(self.navigate(["branch 1", "ready unchecked " + self.stamp, *tail],
+                                           text=self.command, change=snap), "uncertain")
+            self.assertEqual(self.pipe.getvalue().count(b"toggle\n"), 1)
+            self.assertIsNone(self.work.menu_receipt)
+        snap = self.offer()
+        self.work.session.config["safety"]["max_batch"] = 2
+        self.assertEqual(self.navigate(["branch 1", "ready unchecked " + self.stamp, "recheck 1"],
+                                       text=self.command, change=snap), "uncertain")
+        self.assertEqual(self.pipe.getvalue().splitlines()[1:], [b"go", b"toggle"])
+        self.assertIsNone(self.work.menu_receipt)
+
     def local_model(self, target):
         router = Mock()
         router.choose.return_value = target, 40

@@ -429,7 +429,8 @@ def apply_mark(work, text, snapshot, boundary, stop):
     trail = snapshot.trail
     work.menu_offer = None
     work.last_menu = None
-    if len(trail.labels) + 1 > work.session.config["safety"]["max_batch"]:
+    limit = work.session.config["safety"]["max_batch"]
+    if len(trail.labels) + 1 > limit:
         return "budget"
     if snapshot.undo:
         # A restore attempt consumes the receipt, even on identity drift.
@@ -480,6 +481,18 @@ def apply_mark(work, text, snapshot, boundary, stop):
                     child.stdin.write(b"toggle\n" if final else b"go\n")
                     child.stdin.flush()
                 result = receive(cancelled=stop)
+                if result == "recheck 1":
+                    # Only the original path may be reopened, once. Reserve
+                    # all levels before granting the first readback step.
+                    if 2 * len(trail.labels) + 1 > limit:
+                        return "uncertain"
+                    for step in range(1, len(trail.labels) + 1):
+                        if result != f"recheck {step}":
+                            return "uncertain"
+                        verify()
+                        child.stdin.write(b"go\n")
+                        child.stdin.flush()
+                        result = receive(cancelled=stop)
                 receive(cancelled=stop, eof=True)
                 if result != "verified " + after:
                     return "uncertain"

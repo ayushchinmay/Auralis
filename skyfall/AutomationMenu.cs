@@ -519,11 +519,13 @@ static partial class TreeNav
     }
 
     static bool ExpandBranch(string[] path, List<BranchNode> opened, string permit, string caption,
-                             string expected = null)
+                             string expected = null, string reviewedKey = null)
     {
         var node = ReadBranch(path, opened);
         Require(expected == null || expected == Id(node.item), "changed");
         var state = node.expand.Current.ExpandCollapseState;
+        if (reviewedKey != null)
+            Require(node.key == reviewedKey && state == ExpandCollapseState.Collapsed, "changed");
         Require(state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.Expanded, "not_branch");
         Require(settingsMenuId == null || state == ExpandCollapseState.Collapsed,"changed");
         Require(PointAt(new Target(node.box, null, false, false), caption));
@@ -821,8 +823,49 @@ static partial class TreeNav
         Require(toggle.Current.ToggleState == (enable ? ToggleState.Off : ToggleState.On), "changed");
         Check();
         pending = true;
-        toggle.Toggle();
-        // Never toggle a second time, including on a slow or closing popup.
+        // A closing application menu can invalidate the row between UIA
+        // reads. Only a fully dismissed path qualifies for one readback.
+        try {
+            toggle.Toggle();
+            VerifyMark(path, opened, name, row, before, after);
+        } catch (InvalidOperationException) {
+            VerifyDismissedMark(path, opened, name, tokens[2], before, after);
+        } catch (ElementNotAvailableException) {
+            VerifyDismissedMark(path, opened, name, tokens[2], before, after);
+        }
+        pending = false;
+        return "verified " + after;
+    }
+
+    static void VerifyDismissedMark(string[] path, List<BranchNode> prior, string name,
+                                    string stamp, string before, string after)
+    {
+        Check();
+        Require(prior.Count == path.Length, "changed");
+        // WPF can remove a row from UIA before the closing fade finishes.
+        long deadline = age.ElapsedMilliseconds + 500;
+        while (prior.Any(n => IsWindowVisible(n.popup))) {
+            Require(age.ElapsedMilliseconds < deadline, "changed");
+            Pause(20);
+        }
+        var reopened = new List<BranchNode>();
+        for (int i = 0; i < path.Length; ++i) {
+            // A different active popup must not be displaced. Match both
+            // parent and heading identities before expanding each level.
+            var parent = BranchParent(path, reopened);
+            Require(BranchChoices(parent, new[] { path[i] }).Any(p => p.slot == 0), "changed");
+            ExpandBranch(path, reopened, "recheck " + (i+1), "Checking setting", reviewedKey: prior[i].key);
+        }
+        AutomationElement item;
+        var row = OptionRow(path, reopened, name, out item);
+        Require(MarkIdentity(path, reopened, name, row.Item1) == stamp, "changed");
+        VerifyMark(path, reopened, name, row, before, after);
+    }
+
+    // No TogglePattern action is available on the readback path.
+    static void VerifyMark(string[] path, List<BranchNode> opened, string name,
+                           Tuple<string,Rectangle> row, string before, string after)
+    {
         long deadline = age.ElapsedMilliseconds + 900;
         string state;
         do {
@@ -832,12 +875,10 @@ static partial class TreeNav
         } while (state != after);
         Pause(100);
         Require(ReadMark(path, opened, name, row) == after);
-        Require(PointAt(new Target(row.Item2, null, false, false), enable ? "Checked" : "Unchecked"));
+        Require(PointAt(new Target(row.Item2, null, false, false), after == "checked" ? "Checked" : "Unchecked"));
         Pause(360);
         Require(ReadMark(path, opened, name, row) == after);
         Check();
-        pending = false;
-        return "verified " + after;
     }
 
     static string SeekMenu(string[] choices, int limit, bool containing)
