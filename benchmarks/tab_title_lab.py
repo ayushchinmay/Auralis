@@ -125,6 +125,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 check(picked_voice.text == "Switch to GitHub tab", "picked voice grammar")
                 from skyfall import voice
                 passage = None
+                followups = []
                 if hasattr(voice, "passage_commands"):
                     # Older installed builds only recognize the first-match phrase.
                     prefix = ("the last occurrence of " if any("last occurrence" in words
@@ -134,6 +135,14 @@ def exercise(desk, name, pid, hwnd, app, compact):
                                          ask=True, browser="named")
                     check(passage.text == 'Find ' + prefix + '"action items" in the meeting notes tab in '+app
                           and not passage.review_only, "passage voice mismatch")
+                    if hasattr(panel.work, "passage"):
+                        for word in ("previous", "next"):
+                            audio = synthesize(sample, "find the " + word + " one", "Zira")
+                            followup = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                                  Event(), ask=True, browser="named")
+                            check(followup.text == "Find the " + word + " one" and not followup.review_only,
+                                  "follow-up speech")
+                            followups.append(followup)
             panel.voice_draft(draft)
             check(not panel.busy and not panel.auto_open.get(), "voice triggered without permission")
             panel.preview()
@@ -154,6 +163,10 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 with foreground(desk, name, hwnd, root.winfo_id()):
                     panel.voice_draft(passage)
                     expect("Text found", "Workshop Notes")
+                    for number, followup in enumerate(followups, 1):
+                        panel.voice_draft(followup)
+                        expect("Text found", "Workshop Notes")
+                        check(panel.work.passage.task.ordinal == number, "wrong passage")
                     panel.undo.invoke()
                     panel.open_button.invoke()
                     expect("Tab restored", "OCU test ready")

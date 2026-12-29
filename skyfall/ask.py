@@ -143,6 +143,7 @@ class Workspace:
         self.code_receipt = None
         self.rule_receipt = None
         self.title_receipt = None
+        self.passage = None
 
     @property
     def can_undo(self):
@@ -222,6 +223,7 @@ class Workspace:
         self.code_receipt = None
         self.rule_receipt = None
         self.title_receipt = None
+        self.passage = None
         self.pid = self.handle = self.check = None
         self.writable = False
         try:
@@ -489,11 +491,15 @@ class Workspace:
             "tab_unavailable": ("Tabs unavailable", "Use a regular window with visible horizontal tabs."),
             "opened": ("Text found", "Scrolled to the requested match and underlined it."),
             "present": ("Text found", "Underlined the matching passage in view."),
-            "limit": ("Last match unconfirmed", "The page has too many elements or matches. Try a numbered occurrence."),
+            "first": ("Already at the first match", "Try Find the next one."),
+            "stale": ("Start a new search", "The previous search expired or the page changed. Include the phrase again."),
+            "limit": ("Search limit reached", "The page has too many elements or matches. Try a numbered occurrence."),
             "missing": ("No match in checked text", "Try fewer words. Forms and some page content are skipped."),
             "changed": ("Check the page", "The match moved or could not be verified after scrolling."),
             "unavailable": ("Page unavailable", "Use one normal browser window with accessible, read-only text."),
         }[state]
+        if self.passage and state in ("opened", "present"):
+            detail += ' For two minutes, try "Find the next one" or "Find the previous one".'
         return Review("navigation", title, detail, state)
 
     def switch_tab(self, text, *, boundary, stop):

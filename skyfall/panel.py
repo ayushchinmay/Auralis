@@ -1279,7 +1279,9 @@ class Panel(RoutinePanel):
                 return board.action
             if picked and (goal := _desktop_goal(self)):
                 return "Open tab" if goal.role == "tab" else "Find in tabs"
-            from .page_text import request as page_phrase, tab_request
+            from .page_text import direction, request as page_phrase, tab_request
+            if (named or picked) and direction(self.text.get()):
+                return "Locate text"
             if (named or picked) and tab_request(self.text.get(), self.target_image):
                 return "Find in tab"
             if (named or picked) and page_phrase(self.text.get(), self.target_image):
@@ -1516,7 +1518,9 @@ class Panel(RoutinePanel):
                          "May scroll once. Undo restores the tab selection only.")
             return
         if self.navigation_action() == "Locate text":
-            from .page_text import request
+            from .page_text import direction, request
+            if direction(self.text.get()):
+                return self.message("Continue search", "Check the previous match in the same tab. May scroll once.")
             task = request(self.text.get(), self.target_image)
             scope = ("Search after the first occurrence of the reference phrase."
                      if task and task.after else "Search static text in the current tab locally.")
@@ -1906,6 +1910,8 @@ class Panel(RoutinePanel):
             return self.message("Follow-up expired", "Review the request again. No app was opened.")
         if not follow:
             self.work.tool_context = None
+        if action != "Locate text":
+            self.work.passage = None
         if not workspace_plan.follow_metric(text):
             self.work.tab_context = None
         if action == "Run check":
@@ -1967,8 +1973,16 @@ class Panel(RoutinePanel):
             return
         if action in ("Locate text", "Find in tab"):
             self.message("Finding text", "Move the mouse or press Esc to stop.")
+            def show_passage(result):
+                self.message(result.title, result.detail)
+                saved = getattr(self.work.passage, "expires", None)
+                if saved:
+                    def expire():
+                        if getattr(self.work.passage, "expires", None) == saved:
+                            self.work.passage = None
+                    self.root.after(120000, expire)
             self.dispatch(lambda: self.work.locate_text(text, boundary=boundary, stop=self.stop),
-                          lambda result: self.message(result.title, result.detail), cancellable=True)
+                          show_passage, cancellable=True)
             return
         if action in ("Switch tab", "Restore tab"):
             self.message("Checking tabs…", "Move the mouse or press Esc to stop.")
@@ -2298,7 +2312,7 @@ class Panel(RoutinePanel):
         elif action in PUZZLE_ACTIONS:
             if not self.work.sudoku_receipt:
                 self.undo.configure(state="disabled")
-        elif action in ("Switch tab", "Restore tab", "Switch or open", "Find in tab"):
+        elif action in ("Switch tab", "Restore tab", "Switch or open", "Find in tab", "Locate text"):
             if not self.work.title_receipt:
                 self.undo.configure(state="disabled")
         elif action == "Change Chrome":
@@ -2323,6 +2337,7 @@ class Panel(RoutinePanel):
     def pid_changed(self, *_):
         self.clear_routine_permissions()
         self.work.title_receipt = None
+        self.work.passage = None
         self.work.code_receipt = None
         self.work.rule_receipt = None
         self.work.tab_replay = ""
@@ -2694,7 +2709,7 @@ class Panel(RoutinePanel):
         if text == "undo" and (_code_task(self) or
                                 (_picked_code(self) and self.work.code_receipt and not self.work.can_undo)):
             text = "Undo VS Code change"
-        if text == "undo" and self.navigation_action() in ("Switch tab", "Restore tab", "Switch or open", "Find in tab") and self.work.title_receipt:
+        if text == "undo" and self.navigation_action() in ("Switch tab", "Restore tab", "Switch or open", "Find in tab", "Locate text") and self.work.title_receipt:
             text = "Undo tab switch in " + ("Chrome" if self.work.title_receipt.app == "chrome" else "Edge")
         self.text.set(text)
         self.preview()

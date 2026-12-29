@@ -156,13 +156,14 @@ static partial class BrowserNav
     sealed class SearchLimit : Exception { }
 
     static AutomationElement FindOccurrence(AutomationElement doc, string phrase, int remaining,
-                                            string after, out AutomationElement anchor, out int local)
+                                            string after, out AutomationElement anchor, out int local, out int position)
     {
         anchor = null;
         local = 0;
         // A last match is valid only after a complete bounded traversal.
         // TextHit consumes non-overlapping hits, including repeated phrases
         // in one text node. Abort on the 65th rather than returning a prefix.
+        position = remaining;
         bool last = remaining == -1;
         AutomationElement candidate = null;
         if (last) remaining = 65;
@@ -204,6 +205,7 @@ static partial class BrowserNav
                     pending.Push(children[i]);
             }
         }
+        if (last) position = 65 - remaining;
         return candidate;
     }
 
@@ -220,13 +222,23 @@ static partial class BrowserNav
     static string LocateText(TabView selected)
     {
         var line = Console.ReadLine();
-        Require(line != null && line.Length >= 6 && line.Length <= 179 && line[1] == ' ' &&
-                (line[0] == 'L' || (line[0] >= '1' && line[0] <= '5')));
-        int ordinal = line[0] == 'L' ? -1 : line[0] - '0';
+        Require(line != null && line.Length >= 6 && line.Length <= 247 && line[1] == ' ');
+        bool follow = line[0] == 'N' || line[0] == 'P';
         var fields = line.Substring(2).Split(' ');
-        Require(fields.Length == 1 || fields.Length == 2);
-        string phrase = SearchPhrase(fields[0]);
-        string after = fields.Length == 2 ? SearchPhrase(fields[1]) : null;
+        int offset = follow ? 2 : 0;
+        Require(fields.Length == offset + 1 || fields.Length == offset + 2);
+        int prior = 0, ordinal;
+        if (follow) {
+            Require(selected == null && Int32.TryParse(fields[0], out prior) && prior >= 1 && prior <= 64 &&
+                    System.Text.RegularExpressions.Regex.IsMatch(fields[1], @"\A[a-f0-9]{64}\z"));
+            ordinal = prior + (line[0] == 'N' ? 1 : -1);
+            Require(ordinal >= 1 && ordinal <= 64);
+        } else {
+            Require(line[0] == 'L' || (line[0] >= '1' && line[0] <= '5'));
+            ordinal = line[0] == 'L' ? -1 : line[0] - '0';
+        }
+        string phrase = SearchPhrase(fields[offset]);
+        string after = fields.Length == offset + 2 ? SearchPhrase(fields[offset + 1]) : null;
         Check();
         string title = Title(root);
         Require(title.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(title,
@@ -256,9 +268,24 @@ static partial class BrowserNav
         Uri uri;
         Require(Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.UserInfo == "" &&
                 (uri.Scheme == "https" || uri.Scheme == "http" || (uri.IsFile && !uri.IsUnc)));
-        int local;
+        // Bind a continuation to this mounted document and the previous
+        // occurrence. Only a digest leaves the helper, never the URL or title.
+        string page = Digest(pid + "|" + root + "|" + RuntimeKey(doc) + "|" + Digest(title) + "|" +
+                             Digest(address) + "|" + Digest(phrase) + "|" + Digest(after ?? ""));
+        Func<AutomationElement, AutomationElement, int, int, string> stamp = (node, reference, index, number) =>
+            Digest(page + "|" + RuntimeKey(node) + "|" + (reference == null ? "" : RuntimeKey(reference)) +
+                   "|" + index + "|" + number);
+        Func<bool> samePrior = () => {
+            if (!follow) return true;
+            int index, number;
+            AutomationElement reference;
+            var previous = FindOccurrence(doc, phrase, prior, after, out reference, out index, out number);
+            return previous != null && stamp(previous, reference, index, number) == fields[1];
+        };
+        if (!samePrior()) return "stale";
+        int local, position;
         AutomationElement anchor;
-        var item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local);
+        var item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local, out position);
         string prefix = anchor != null && anchor == item ? after : null;
         Action verify = () => {
             Check();
@@ -270,10 +297,12 @@ static partial class BrowserNav
         if (item == null) return "missing";
         Action verifyOrder = () => {
             verifyTab();
-            if (ordinal == 1 && after == null) return;
-            int currentIndex;
+            Require(samePrior());
+            if (!follow && ordinal == 1 && after == null) return;
+            int currentIndex, currentPosition;
             AutomationElement fresh;
-            var current = FindOccurrence(doc, phrase, ordinal, after, out fresh, out currentIndex);
+            var current = FindOccurrence(doc, phrase, ordinal, after, out fresh, out currentIndex, out currentPosition);
+            Require(currentPosition == position);
             if (after != null) Require(fresh != null && Automation.Compare(fresh, anchor));
             Require(current != null && Automation.Compare(item, current) && currentIndex == local);
         };
@@ -347,7 +376,7 @@ static partial class BrowserNav
         verify();
         verifyOrder();
         Require(bounds() == match);
-        return scroll ? "opened" : "present";
+        return (scroll ? "opened " : "present ") + position + " " + stamp(item, anchor, local, position);
     }
 
     static bool AtPage(string page)

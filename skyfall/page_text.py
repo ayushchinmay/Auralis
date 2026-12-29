@@ -3,6 +3,7 @@ from base64 import b64encode
 from contextlib import ExitStack
 import os
 from pathlib import Path
+from time import monotonic
 from typing import NamedTuple
 import re
 
@@ -29,6 +30,24 @@ class PageSearch(NamedTuple):
 
     def __repr__(self):
         return f"PageSearch(app={self.app!r}, ordinal={self.ordinal}, contextual={self.after is not None})"
+
+
+class Passage(NamedTuple):
+    task: PageSearch
+    pid: int
+    handle: int
+    stamp: str
+    expires: float
+
+    def __repr__(self):
+        return f"Passage({self.task!r})"
+
+
+def direction(text):
+    if type(text) is not str or len(text) > 48 or not text.isprintable():
+        return 0
+    match = re.fullmatch(r"(?:please )?find (?:the )?(next|previous) (?:one|match)[.!?]?", text.strip(), re.I | re.ASCII)
+    return (1 if match[1].lower() == "next" else -1) if match else 0
 
 
 def request(text, image=None):
@@ -93,6 +112,16 @@ def spoken_request(text, image=None):
 def locate(work, text, boundary, stop):
     if os.name != "nt" or stop is None or not boundary or stop.is_set():
         raise ProbeError("tabs_cancelled")
+    step = direction(text)
+    previous = getattr(work, "passage", None) if step else None
+    work.passage = None
+    if step:
+        if type(previous) is not Passage or monotonic() >= previous.expires:
+            return "stale"
+        number = previous.task.ordinal + step
+        if not 1 <= number <= 64:
+            work.passage = previous
+            return "first" if number == 0 else "limit"
     picked = work.pid is not None
     if picked:
         work._verify(stop)
@@ -100,7 +129,10 @@ def locate(work, text, boundary, stop):
             raise ProbeError("tabs_window")
     image = (work.check.image_name() or "") if picked else None
     combined = tab_request(text, image)
-    task = combined[0] if combined else request(text, image)
+    if step:
+        task = previous.task._replace(ordinal=number)
+    else:
+        task = combined[0] if combined else request(text, image)
     if not task or work.session.config["safety"]["max_batch"] < (2 if combined else 1):
         raise ProbeError("tabs_window")
     app = task.app
@@ -113,6 +145,8 @@ def locate(work, text, boundary, stop):
             pid, handle, verify, focus = work.pid, work.handle, work._verify, None
         else:
             pid, handle, verify, focus = stack.enter_context(named_window.select(app, stop, expected_path=path))
+        if step and (pid, handle) != (previous.pid, previous.handle):
+            return "stale"
         guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=handle))
         program = stack.enter_context(compiled_helper(run, "BrowserNav"))
         verify(stop)
@@ -147,6 +181,11 @@ def locate(work, text, boundary, stop):
                     raise ProbeError("tabs_cancelled")
             position = b"L" if task.ordinal == "last" else str(task.ordinal).encode("ascii")
             fields = [position, b64encode(task.phrase.encode("ascii"))]
+            if step:
+                if monotonic() >= previous.expires:
+                    return "stale"
+                fields[:1] = [b"N" if step > 0 else b"P", str(previous.task.ordinal).encode("ascii"),
+                              previous.stamp.encode("ascii")]
             if task.after:
                 fields.append(b64encode(task.after.encode("ascii")))
             child.stdin.write(b" ".join(fields) + b"\n")
@@ -164,12 +203,23 @@ def locate(work, text, boundary, stop):
             receive(cancelled=stop, eof=True)
         verify(None)
         guard.check()
+        receipt = re.fullmatch(r"(opened|present) ([1-9]|[1-5][0-9]|6[0-4]) ([a-f0-9]{64})", state)
+        if receipt:
+            state, actual, stamp = receipt.groups()
+            if task.ordinal != "last" and int(actual) != task.ordinal:
+                raise ProbeError("native_incomplete")
         if state == "cancelled":
             raise ProbeError("tabs_cancelled")
         allowed = ("opened", "changed", "unavailable") if scrolling else ("missing", "present", "changed", "unavailable")
         if not scrolling and task.ordinal == "last" and state == "limit":
             allowed += ("limit",)
+        if not scrolling and step:
+            allowed += ("stale",)
         if state not in allowed:
             raise ProbeError("native_incomplete")
+        if receipt:
+            work.passage = Passage(task._replace(ordinal=int(actual)), pid, handle, stamp, monotonic() + 120)
+        elif step and state == "missing":
+            work.passage = previous
         run.emit(dict(event="browser_navigation", action="pagetext", status=state))
         return state

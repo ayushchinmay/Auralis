@@ -514,6 +514,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         phrases[devices.lower()] = devices
                 if not continuing:
                     phrases.update(passage_commands(browser))
+                    for direction in ("next", "previous"):
+                        prompt = "Find the " + direction + " one"
+                        phrases[prompt.lower()] = prompt
                 phrases.update(title_commands(browser))
                 for suffix in ((" in Chrome", " in Edge") if browser == "named" else ("",)):
                     for position in ("next", "previous", "second"):

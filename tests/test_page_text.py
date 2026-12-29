@@ -154,8 +154,8 @@ class PageText(TestCase):
         self.assertEqual(self.pipe.getvalue(), command + b"select\n1 " + b64encode(b"shipping details") + b"\nscroll\n")
         self.assertEqual(self.work.title_receipt.before, 0)
 
-    def exchange(self, replies, interrupt=False, query=QUERY, budget=1):
-        work = self.work = Mock(pid=10, handle=20, writable=True, title_receipt=None)
+    def exchange(self, replies, interrupt=False, query=QUERY, budget=1, passage=None):
+        work = self.work = Mock(pid=10, handle=20, writable=True, title_receipt=None, passage=passage)
         work.session.config = {"safety": {"max_batch": budget}}
         self.run_log = work.session.run.emit
         path = Path("chrome.exe")
@@ -181,9 +181,30 @@ class PageText(TestCase):
                 patch.object(page_text, "helper_process", return_value=nullcontext(channel)) as helper:
             result = page_text.locate(work, query, (1, 20), stop)
             for word in ("shipping", "international", "orders"):
-                self.assertNotIn(word, str(helper.call_args.args))
+                self.assertNotIn(word, str(helper.call_args))
                 self.assertNotIn(word, str(self.run_log.call_args))
             return result
+
+    def test_followup_binds_the_previous_passage_and_never_resubmits_after_expiry(self):
+        stamp = "a"*64
+        self.assertEqual(self.exchange(["present 1 " + stamp]), "present")
+        saved = self.work.passage
+        self.assertNotIn("shipping", repr(saved))
+        self.assertNotIn(stamp, repr(saved))
+        self.assertNotIn(stamp, str(self.run_log.call_args))
+        for invalid in (None, saved._replace(expires=0), saved._replace(pid=11), saved._replace(handle=21)):
+            self.assertEqual(self.exchange([], query="Find the next one", passage=invalid), "stale")
+            self.assertFalse(self.pipe.getvalue())
+        self.assertEqual(self.exchange(["stale"], query="Find next match", passage=saved), "stale")
+        self.assertIsNone(self.work.passage)
+        self.assertEqual(self.exchange(["ready", "opened 2 " + "b"*64], query="Find the next one",
+                                       passage=saved), "opened")
+        self.assertEqual(self.pipe.getvalue(), b"N 1 " + stamp.encode() + b" " +
+                         b64encode(b"shipping details") + b"\nscroll\n")
+        self.assertEqual(self.work.passage.task.ordinal, 2)
+        with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+            self.exchange(["present 3 " + stamp], query="Find the next one", passage=saved)
+        self.assertFalse(page_text.direction("find next one then open downloads"))
 
     def test_scroll_requires_handshake(self):
         query = b"1 " + b64encode(b"shipping details") + b"\n"
