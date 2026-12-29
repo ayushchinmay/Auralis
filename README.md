@@ -23,7 +23,13 @@ work without a language model.
 
 ## Features
 
-**Windows development build** · Ask “Does Chrome pause unused tabs to free up
+**Windows 0.201.0 preview** · The assistant has a rounded dark pointer
+with two mint sparkles and a soft shadow. It glides through menu changes
+and slows down as it lands. [Watch the normal-speed demo](docs/cursor-live.gif)
+or try **Settings → Cursor & overlays → Preview**. The download above
+currently points to the previous public version.
+
+Ask “Does Chrome pause unused tabs to free up
 RAM and use my GPU?” with local AI enabled. The assistant opens Performance
 and System, then reports the live Memory Saver and Graphics acceleration
 settings. It leaves both switches unchanged.
@@ -92,7 +98,7 @@ without giving its path. Neither request needs a language model.
 
 **In 0.189.0** · Try **Find "delivery time" after "international shipping" on this page in Chrome** or name Edge. For a Sudoku snip, choose **Convert > Paste and solve Sudoku** in Ask. Related settings searches reuse verified categories, and the app checks recent model memory use before reloading.
 
-**Cursor and models** · The mint halo responds to your voice and the arrow compresses on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
+**Cursor and models** · The mint sparkles respond to your voice and the arrow compresses on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
 
 **Browser search** · Type **Find "shipping details" on this page in Chrome**
 or name Edge. The cursor can scroll to the first matching passage and
@@ -118,7 +124,7 @@ items land then start VS Code and inspect files with pending Git edits**.
 Choose **Run plan** with local AI enabled. After both views are verified,
 you can replay the plan in the same session without another model call.
 
-The Windows cursor has a slimmer shape, a faster glide and a soft mint glow.
+The Windows cursor has a rounded shape, a white outline and mint sparkles.
 A dot pulses beside the caption while the assistant waits.
 
 **Tab rankings** · Try **Which three Chrome tabs use the most memory?**
@@ -137,7 +143,7 @@ the destinations and choose **Open** to continue. Verified steps stay
 out of the new request.
 
 **Cursor motion** · A rounded black pointer with a white edge glides
-between controls. The mint glow brightens in motion and softens on
+between controls. Its two mint sparkles brighten in motion and soften on
 arrival. Choose **Instant** in Settings for a steady cursor.
 
 **Conditional navigation** · With Chrome and VS Code running, try **Check
@@ -188,9 +194,8 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-This sample menu uses the Windows development build, ahead of the
-0.200.0 installer. A small mint sparkle identifies the assistant. The tip
-and sparkle stay in place as the arrow presses down and releases. On
+This sample menu uses the Windows 0.201.0 preview. The tip and both
+sparkles stay in place as the arrow presses down and releases. On
 wide menu commands the pointer leaves room for the keyboard shortcut.
 The sample pauses on each row. A live command can close a menu in a
 few frames. [See the Chrome check](docs/benchmarks.md#assistant-cursor-on-windows).
@@ -203,9 +208,9 @@ near a screen edge. [Watch it circle a control on a sample audio panel](docs/edg
 
 ![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
 
-The sparkle responds to your voice above the **Listening** label.
+The sparkles respond to your voice above the **Listening** label.
 Press **Esc** to cancel. If recognition takes a moment,
-**Checking speech** confirms that the microphone is off. The sparkle pulses while
+**Checking speech** confirms that the microphone is off. The sparkles pulse while
 the agent thinks, then a step counter shows progress. Choose **Instant**
 in Settings to turn off the motion. This preview uses simulated microphone
 levels and task states.
@@ -310,10 +315,10 @@ pointer presses down and releases. Live commands can finish before you see every
 
 The pointer turns only when its body would cross the screen edge.
 If a submenu opens early, the [mid-flight turn](docs/menu-redirect.gif)
-continues from the current position, angle and brightness. Standard and
+continues from the current position, angle and speed. Standard and
 Fast shorten the glide when another menu item arrives mid-flight.
 Slow keeps the longer glide for following along. Instant mode
-keeps a steady halo without motion. Menu commands never wait for the animation.
+keeps the pointer still. Menu commands never wait for the animation.
 
 In Windows 0.166.0, the app prepares a hidden overlay
 while looking for the first menu item. If several targets arrive before

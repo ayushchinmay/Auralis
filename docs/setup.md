@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.200.0
+# Install Open Computer Use 0.201.0
 
 ## Install the Windows preview
 
@@ -7,15 +7,15 @@ When recognition takes longer, **Checking speech** indicates that capture
 has ended. With progress enabled, the same pointer shows the current app
 and step count. Move the mouse to interrupt automatic navigation.
 
-A small mint sparkle identifies the assistant pointer. The faint glow
-stays behind the arrow. Your own Windows mouse pointer stays unchanged.
+Two small mint sparkles identify the assistant pointer. A soft shadow
+follows the outline of the arrow. Your Windows mouse pointer stays unchanged.
 In **Settings → Cursor & overlays**, choose **Standard** for everyday
 use, **Fast** for shorter glides or **Slow** to follow each step.
 Choose **Instant** to skip animation. Use **Preview** to try the motion
 without sending input to another app.
 
-1. Get **Open-Computer-Use-0.200.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.200.0.txt)
+1. Get **Open-Computer-Use-0.201.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.201.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -2805,7 +2805,7 @@ save the readings in the run log.
 
 ### Describe what Chrome does
 
-This feature is in the Windows development build after 0.200.0. With a
+This feature is in the Windows 0.201.0 preview. With a
 regular English Chrome window open, enable **Use local AI for unfamiliar
 phrases** in **Ask**. Name Chrome in the question, even in a picked window.
 
@@ -2835,7 +2835,7 @@ in Chrome**.
 
 ### Act on a Chrome switch
 
-In the Windows development build, open **Ask** with no window selected.
+In the Windows 0.201.0 preview, open **Ask** with no window selected.
 With Chrome running, try **If Memory Saver is off in Chrome, show the top
 three Chrome tabs by memory.** Choose **Run tools**. The assistant checks
 the live switch and opens the same browser’s Task Manager only if the

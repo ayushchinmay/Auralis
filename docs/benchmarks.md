@@ -1,5 +1,18 @@
 # Open Computer Use measurements
 
+## Windows 0.201.0 installer
+
+The upgrade lab installed 0.200.0 in a temporary home, updated it using the
+[checked 0.201.0 installer](SHA256SUMS-0.201.0.txt), and verified the recovery
+copy. The app saved preferences across a restart. Uninstall left the test
+note, routine and preferences intact. A separate fresh install passed the
+four cursor modes, Esc, replay and both conditional browser tasks below.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed setup/cursor launch/sequence-switch-edge launch/sequence-switch-rank
+```
+
 ## Conditional navigation from Chrome settings on Windows
 
 In disposable offline profiles, the Ask panel checked the Chrome download
@@ -7,11 +20,10 @@ prompt twice. The first condition skipped Edge. The opposite condition
 opened Edge download settings. A separate run checked Memory Saver and
 ranked three visible Chrome tabs by memory. Both runs preserved the condition
 in Replay and made zero model calls. These checks used an isolated desktop,
-simulated foreground input and a voice draft. They do not measure microphone
+simulated foreground input and synthesized speech. They do not measure microphone
 recognition or include a competitor run.
 
-Run `python -B -m benchmarks.editor_navigation_lab launch/sequence-switch-edge
-launch/sequence-switch-rank` on a Windows lab branch.
+For a source run on a Windows lab branch, omit `--installed` from the second command above.
 
 ## Asking about Chrome behavior on Windows
 
@@ -38,6 +50,28 @@ Run `python -B -m benchmarks.browser_settings_lab --switch-intent` on a
 Windows lab branch with a compatible local model already installed.
 
 ## Assistant cursor on Windows
+
+In the Windows 0.201.0 preview, the pointer uses two mint highlights and
+a shadow along the arrow. The native pixel checks cover five display
+scales from 100% to 200%. The motion curve accelerates for 30% of a
+normal glide, cruises for 20% and brakes for the last half. On a turn,
+the renderer carries forward speed and limits sideways travel. It never
+waits for a frame before issuing a menu command.
+
+In a Chrome trace, the first expansion took 2,018 ms and **More tools**
+took 3 ms. The final target arrived 19 ms after the submenu target.
+The tip landed 29 ms later and the Task Manager window was verified at
+34 ms, both measured from that final target. A turn that short can
+still look abrupt. The separate [sample](cursor-live.gif) pauses between
+steps so you can see the full glide.
+
+One offscreen **Slow** ring took 934 ms, missing the 920 ms test limit.
+A rerun with the same build and thresholds passed all four modes, with
+436–466 ms for the three slow draws. The intermittent delay remains
+unexplained. The private desktop tour and Settings preview also passed
+all modes, Escape and replay without any external actions.
+
+### Earlier development trace after 0.200.0
 
 The [normal-speed sample](cursor-live.gif) shows the development renderer
 on a simulated menu with pauses between actions. A separate Chrome run
