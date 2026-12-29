@@ -637,6 +637,8 @@ class Panel(RoutinePanel, QuickVoice):
         if os.name == "nt":
             self.voice_button = self.button(heading, "Voice", self.offer_voice, theme.SELECTED, theme.ACCENT, y=4)
             self.voice_button.pack(side="right")
+            self.tool_toggle = self.button(heading, "Quick bar", self.toggle_tool_shortcut,
+                                           theme.SELECTED, theme.ACCENT, x=9, y=4)
         field = tk.Frame(outer, bg=theme.SURFACE, highlightbackground=theme.LINE, highlightthickness=1)
         field.pack(fill="x")
         self.entry = tk.Entry(field, textvariable=self.text, width=26, font=(FONT, 12),
@@ -865,7 +867,8 @@ class Panel(RoutinePanel, QuickVoice):
         try:
             origin = input_boundary()
             if shortcut_origin is not None:
-                if (origin != shortcut_origin or wake or not self.shortcut_scope() or self.shortcut_popup is None
+                if (origin != shortcut_origin or wake or self.shortcut_kind != "voice"
+                        or not self.shortcut_scope() or self.shortcut_popup is None
                         or origin[1] != self.shortcut_popup.hwnd() or not self.shortcut_popup.visible()):
                     return self.cancel()
             elif self.shortcut_popup is not None:
@@ -2538,6 +2541,10 @@ class Panel(RoutinePanel, QuickVoice):
                 self.routine_button.pack(side="left", padx=(8, 0))
             else:
                 self.routine_button.pack_forget()
+            if self.shortcut_scope():
+                self.tool_toggle.pack(side="right", padx=(0, 6))
+            else:
+                self.tool_toggle.pack_forget()
         if os.name == "nt" and self.ask_mode.get():
             if self.work.pid is None and not self.pid_text.get().strip():
                 choices = ("Apps ▴" if self.app_choices.winfo_manager() else "Apps ▾", "Browser", "Editor", "Puzzle")

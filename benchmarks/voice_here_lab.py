@@ -1,5 +1,5 @@
 """Exercise a spoken 'here' on one of two windows in one disposable browser profile."""
-from contextlib import ExitStack, closing, nullcontext
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 import os
 from pathlib import Path
 from threading import Event
@@ -25,18 +25,19 @@ CASES = {"chrome": ("Chrome", "downloads", "Download history"),
          "msedge": ("Edge", "extensions", "Extensions")}
 
 
-def exercise(name, home, job, task):
+def private_run(name, home, task):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(task in CASES and branch().startswith("lab/") and home.name == name and home.resolve() == home
           and home.parent.parent == Path("artifacts/runs").resolve() and not any(home.iterdir()), "blank lab required")
-    run = Run(home)
-    app, action, _ = CASES[task]
-    question = "where are my downloads in this browser" if task == "chrome" else "where are the extensions in this browser"
-    with compiled_helper(run, "SpeechSample") as sample:
-        audio = [synthesize(sample, words, "Zira") for words in
-                 (question, f"open {action} here", f"open {action} in {app.lower()}")]
-    exe = APPS[app]
+    return desk, Run(home)
+
+
+@contextmanager
+def browser_pair(desk, name, home, job, task):
+    """Two marked windows sharing one offline disposable profile and PID."""
+    lab.isolated(desk, name)
+    exe = APPS[CASES[task][0]]
     flags = profile_flags(task, home, name)[:-1] + ["--disable-backgrounding-occluded-windows"]
     env = {k: v for k, v in os.environ.items() if k.upper() in (
         "SYSTEMROOT", "WINDIR", "COMSPEC", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS")}
@@ -70,7 +71,7 @@ def exercise(name, home, job, task):
             first, sibling = handles
             check(first != sibling and set(original) == set(handles) and original[first][0] == original[sibling][0],
                   "two windows of one browser process required")
-            return _turns(desk, name, task, run, audio, first, sibling, original, windows, close)
+            yield first, sibling, original, windows, close
         finally:
             for hwnd in windows():
                 if hwnd in windows():
@@ -78,6 +79,17 @@ def exercise(name, home, job, task):
             deadline = monotonic() + 5
             while windows() and monotonic() < deadline:
                 sleep(.05)
+
+
+def exercise(name, home, job, task):
+    desk, run = private_run(name, home, task)
+    app, action, _ = CASES[task]
+    question = "where are my downloads in this browser" if task == "chrome" else "where are the extensions in this browser"
+    with compiled_helper(run, "SpeechSample") as sample:
+        audio = [synthesize(sample, words, "Zira") for words in
+                 (question, f"open {action} here", f"open {action} in {app.lower()}")]
+    with browser_pair(desk, name, home, job, task) as pair:
+        return _turns(desk, name, task, run, audio, *pair)
 
 
 def _turns(desk, name, task, run, audio, first, sibling, original, windows, close):

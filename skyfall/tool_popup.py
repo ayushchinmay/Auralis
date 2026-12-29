@@ -1,0 +1,226 @@
+"""One typed choice in an already verified window. Never dispatch typed text."""
+
+import tkinter as tk
+
+from . import theme, tool_choices
+from .voice_popup import VoicePopup
+
+
+_APPS = {"chrome": "Chrome", "msedge": "Edge", "code": "VS Code"}
+_LIMIT = 5
+_LOCKS = 0x02 | 0x10  # Caps Lock and Num Lock
+_BUTTON1 = 0x100
+
+
+class ToolPopup(VoicePopup):
+    """Share the non-grabbing Win32 tool window, positioning and Escape handling."""
+
+    def __init__(self, root, cancel, app, choose):
+        super().__init__(root, cancel)
+        if app not in _APPS:
+            raise ValueError("Unsupported tool window")
+        self._app, self._choose = app, choose
+        self.entry = None
+        self.rows = []
+        self._items = ()
+        self._selected = self._pressed = self._held = None
+        self._query = ""
+
+    def _build(self, scale):
+        def px(n):
+            return round(n * scale)
+
+        surface = theme.SURFACE
+        self.win.title("Open Computer Use · Quick tools")
+        body = tk.Frame(self.win, bg=surface, padx=px(14), pady=px(12))
+        body.pack(fill="both", expand=True, padx=1, pady=1)
+        header = tk.Frame(body, bg=surface)
+        header.pack(fill="x", pady=(0, px(10)))
+        mark = tk.Canvas(header, width=px(25), height=px(24), bg=surface, bd=0, highlightthickness=0)
+        mark.pack(side="left", padx=(px(3), px(7)))
+        for x, y, size in ((10, 14, 10), (20, 5, 4)):
+            mark.create_polygon([px(v) for dx, dy in (
+                (0, -1), (.27, -.27), (1, 0), (.27, .27), (0, 1), (-.27, .27), (-1, 0), (-.27, -.27))
+                for v in (x + size*dx, y + size*dy)], fill=theme.ACCENT)
+        self._title = tk.Label(header, text="Open in " + _APPS[self._app], bg=surface, fg=theme.TEXT,
+                               font=("Segoe UI", -px(17), "bold"), bd=0)
+        self._title.pack(side="left")
+        self._button = tk.Button(header, text="Cancel   Esc", command=self._stop, bg=theme.LINE, fg=theme.TEXT,
+                                 activebackground=theme.HOVER, activeforeground=theme.TEXT, disabledforeground=theme.DIM,
+                                 font=("Segoe UI", -px(12)), relief="flat", bd=0, highlightthickness=0,
+                                 padx=px(10), pady=px(5), takefocus=False, cursor="hand2")
+        self._button.pack(side="right")
+
+        field = tk.Frame(body, bg=theme.FIELD, highlightthickness=1,
+                         highlightcolor=theme.PRIMARY, highlightbackground=theme.LINE)
+        field.pack(fill="x", pady=(0, px(8)))
+        glass = tk.Canvas(field, width=px(20), height=px(20), bg=theme.FIELD, bd=0, highlightthickness=0)
+        glass.pack(side="left", padx=(px(12), px(8)))
+        glass.create_oval(px(2), px(2), px(13), px(13), outline=theme.ACCENT, width=px(2))
+        glass.create_line(px(12), px(12), px(18), px(18), fill=theme.ACCENT, width=px(2))
+        face = ("Segoe UI", -px(16))
+        self.entry = entry = tk.Entry(field, bg=theme.FIELD, fg=theme.TEXT, insertbackground=theme.ACCENT,
+                                      selectbackground=theme.SELECTED, selectforeground=theme.ACCENT,
+                                      disabledbackground=theme.FIELD, disabledforeground=theme.MUTED,
+                                      font=face, relief="flat", bd=0, highlightthickness=0, width=1,
+                                      exportselection=False, state="disabled")
+        entry.pack(side="left", fill="x", expand=True, pady=px(10), padx=(0, px(10)))
+        self._placeholder = tk.Label(field, text="Find a tool or page", bg=theme.FIELD, fg=theme.MUTED,
+                                     font=face, bd=0, padx=0, pady=0, cursor="xterm")
+        self._placeholder.bind("<Button-1>", lambda _: entry.focus_set())
+        self._height = px(37)
+        self._list = tk.Frame(body, bg=surface, height=self._height * _LIMIT, width=px(444))
+        self._list.pack(fill="x")
+        self._list.pack_propagate(False)
+        self._empty = tk.Label(self._list, bg=surface, fg=theme.MUTED, font=("Segoe UI", -px(14)))
+        for index in range(_LIMIT):
+            row = tk.Button(self._list, anchor="w", font=("Segoe UI", -px(15)), fg=theme.TEXT,
+                            bg=surface, relief="flat", bd=0, padx=px(13), pady=0, highlightthickness=0,
+                            takefocus=False, cursor="hand2", command=lambda i=index: self._submit(i))
+            # The native Button class also binds the space bar and key repeats.
+            # Only a complete click on the same named result can invoke this row.
+            row.bindtags((str(row), str(self.win)))
+            row.bind("<ButtonPress-1>", lambda e, i=index: self._press(e, i))
+            row.bind("<ButtonRelease-1>", lambda e, i=index: self._release(e, i))
+            row.bind("<Enter>", lambda _, i=index: self._paint(i))
+            row.bind("<Leave>", lambda _: self._paint())
+            self.rows.append(row)
+        tk.Frame(body, bg=theme.LINE, height=1).pack(fill="x", pady=(px(8), px(9)))
+        self._hint = tk.Label(body, bg=surface, fg=theme.MUTED, font=("Segoe UI", -px(13)),
+                              bd=0, anchor="w", padx=px(4), pady=0, width=1)
+        self._hint.pack(fill="x")
+        entry.configure(validate="key", validatecommand=(entry.register(self._edit), "%P"))
+        entry.bind("<FocusOut>", self._disarm)
+        entry.bind("<KeyPress>", self._disarm)
+        for key in ("Return", "KP_Enter"):
+            entry.bind("<KeyPress-" + key + ">", self._press)
+            entry.bind("<KeyRelease-" + key + ">", self._release)
+        entry.bind("<Up>", lambda e: self._move(e, -1))
+        entry.bind("<Down>", lambda e: self._move(e, 1))
+
+    def activate(self):
+        if self._stage == "release" and self.visible():
+            self._width = self.win.winfo_width()
+            self._frame_height = self.win.winfo_height() - self._height * _LIMIT
+            self._stage = "ready"
+            self.entry.configure(state="normal")
+            self.entry.master.configure(highlightbackground=theme.PRIMARY)
+            self.entry.focus_set()
+            self._edit(self.entry.get())
+
+    def stage(self, name):
+        if self._closed or self._stage == "cancelling":
+            return
+        self._stage = name
+        self._disarm()
+        if self.win is None:
+            return
+        self.entry.configure(state="disabled")
+        self.entry.master.configure(highlightbackground=theme.LINE)
+        if name == "release":
+            self._edit("")
+            self._hint.configure(text="Release the shortcut to start typing.")
+        elif name == "working":
+            self._title.configure(text="Opening in " + _APPS[self._app] + "…")
+            self._hint.configure(text="Move the mouse or press Esc to stop.")
+        elif name == "cancelling":
+            self._button.configure(state="disabled")
+            self._title.configure(text="Stopping…")
+            self._hint.configure(text="Cancelling this request.")
+        self._paint()
+
+    def _edit(self, query):
+        # Validate the entire new entry, including a paste, before offering a
+        # match. A rejected edit also clears any previously armed selection.
+        self._disarm()
+        valid = len(query) <= 120 and query.isascii() and query.isprintable()
+        self._query = query if valid else None
+        self._items = tool_choices.choices(self._app, query)[:_LIMIT] if valid else ()
+        exact = tool_choices.resolve(self._app, query) if query and self._items else None
+        self._selected = next((i for i, (_, command) in enumerate(self._items) if command == exact), None)
+        shown = query if valid else self.entry.get()
+        if shown:
+            self._placeholder.place_forget()
+        else:
+            self._placeholder.place(in_=self.entry, x=3, rely=.5, anchor="w")
+        self._empty.place_forget()
+        if not self._items:
+            message = "No matching tools" if valid else "Use one line of up to 120 characters."
+            self._empty.configure(text=message)
+            self._empty.place(relx=.5, rely=.45, anchor="center")
+        # Shrink only below the last match. The search field, Cancel button
+        # and every remaining hit target stay at their original coordinates.
+        height = self._height * max(1, len(self._items))
+        self._list.configure(height=height)
+        if self._stage == "ready":
+            self.win.geometry(f"{self._width}x{self._frame_height + height}")
+        for i, row in enumerate(self.rows):
+            if i < len(self._items):
+                row.configure(text=self._items[i][0])
+                row.place(x=0, y=i*self._height, relwidth=1, height=self._height)
+            else:
+                row.place_forget()
+        self._paint()
+        return valid
+
+    def _paint(self, hover=None):
+        active = self._stage == "ready"
+        for i, row in enumerate(self.rows):
+            selected = i == self._selected
+            row.configure(bg=theme.SELECTED if selected else theme.HOVER if active and hover == i else theme.SURFACE,
+                          fg=theme.ACCENT if selected else theme.TEXT, cursor="hand2" if active else "")
+        if active:
+            hint = ("Press Enter or click to open." if self._selected is not None else
+                    "Use ↑ ↓ to select, then press Enter or click a result." if self._items else
+                    "Try a different tool name.")
+            self._hint.configure(text=hint)
+
+    def _disarm(self, event=None):
+        self._pressed = None
+
+    def _move(self, event, delta):
+        self._disarm()
+        if self._stage == "ready" and self._items and not event.state & ~_LOCKS:
+            if self._selected is None:
+                self._selected = 0 if delta > 0 else len(self._items) - 1
+            else:
+                self._selected = (self._selected + delta) % len(self._items)
+            self._paint()
+        return "break"
+
+    def _press(self, event, row=None):
+        if row is None:
+            if self._held is not None:
+                return "break"
+            self._held = event.keysym
+        self._disarm()
+        # Allow lock indicators only. Alt, Ctrl, Shift and mouse chords cannot submit.
+        if self._stage == "ready" and not event.state & ~_LOCKS:
+            index = self._selected if row is None else row
+            if index is not None and index < len(self._items):
+                self._pressed = row, index
+        return "break"
+
+    def _release(self, event, row=None):
+        pressed, self._pressed = self._pressed, None
+        if row is None:
+            key, self._held = self._held, None
+            if key != event.keysym or self.win.focus_get() is not self.entry:
+                return "break"
+        elif not (0 <= event.x < event.widget.winfo_width() and 0 <= event.y < event.widget.winfo_height()):
+            return "break"
+        allowed = _LOCKS if row is None else _LOCKS | _BUTTON1
+        if pressed and pressed[0] == row and not event.state & ~allowed:
+            self._submit(pressed[1])
+        return "break"
+
+    def _submit(self, index):
+        if (self._stage != "ready" or not self.visible() or index >= len(self._items)
+                or self.entry.get() != self._query or not self.rows[index].winfo_viewable()):
+            return
+        label, command = self._items[index]
+        if self.rows[index].cget("text") != label:
+            return
+        self._selected = index
+        self.stage("working")
+        self._choose(command)

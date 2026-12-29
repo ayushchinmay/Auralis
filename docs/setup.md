@@ -3532,12 +3532,43 @@ If local settings are invalid, close Open Computer Use and rename config.local.y
 to a unique backup name in the same folder to use defaults again.
 Keep these files private.
 
+## Type in the Quick bar
+
+In **Ask**, leave the window picker empty and choose **Quick bar**.
+If you already use the voice shortcut, turn it off in **Voice** first.
+You can minimize Ask. The Quick bar works with Chrome, Edge and VS Code.
+
+1. In the window to use, hold **Ctrl + left Alt + Space** until the
+   bar appears. Release the keys. Check the app name at the top.
+2. Type a tool name or a short request. Try **Where is Task Manager?**
+   in Chrome, **extensions** in Edge or **git then errors** in VS Code.
+3. Press **Enter** to open the highlighted result, or click a row.
+   A partial search needs **↑** or **↓** to choose a result before Enter.
+   You can browse the first five tools with the field empty.
+
+![Two tools in the current VS Code window](quick-bar-pair.png)
+
+The selection itself approves the displayed navigation, even with
+automatic opening in Ask off. The assistant checks each destination
+before continuing. **Esc**, switching away while searching, or leaving
+the bar open for a minute cancels the request. Move the mouse to stop
+navigation once it starts. If the original window closes, ask again in
+the window you want to use. The bar never starts a replacement app.
+
+The bar searches built-in English tool names and phrases locally.
+It keeps your Ask draft separate and needs no microphone or model.
+Enter tool requests only. Never enter passwords or private data here.
+Select **Quick bar · On** to release the shortcut. It also turns off
+when you pick a window, leave Ask or quit. If AltGr+Space stops working
+in another app, turn off the shortcut.
+
 ## Ask from another app
 
 1. Open **Ask** and leave the window picker empty. To let the assistant
    open tools automatically, enable **Open tools, tabs, folders or Settings
    on Enter or voice**. **Start apps if needed** is a separate choice.
-2. Choose **Voice → Enable Ctrl+Alt+Space for this session**. You can
+2. Turn off **Quick bar** if it is on. Choose **Voice → Enable
+   Ctrl+Alt+Space for this session**. You can
    minimize Ask. The microphone stays off until you use the shortcut.
 3. Hold **Ctrl + left Alt + Space** until the small prompt appears,
    then release the keys. Wait for **Listening** and say

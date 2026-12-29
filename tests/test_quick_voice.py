@@ -92,6 +92,19 @@ class ShortcutGrantTests(TestCase):
         p.await_shortcut_release(popup, time.monotonic() + 10)
         p.start_voice.assert_not_called()
 
+    def test_escape_during_focus_transfer_cancels_both_shortcut_modes(self):
+        p = self.p
+        self.sample.return_value = (4, 72)
+        self.ready.return_value = None
+        for kind in ("type", "voice"):
+            p.shortcut_kind = kind
+            popup = p.shortcut_popup = self.prompt.return_value
+            p.await_shortcut_release(popup, time.monotonic() + 1)
+            popup.activate.assert_not_called()
+        self.assertEqual(p.cancel.call_count, 2)
+        p.root.after.assert_not_called()
+        p.start_voice.assert_not_called()
+
     def test_hidden_prompt_or_new_input_invalidates_final_grant(self):
         p = self.p
         p.voice_open = True
@@ -153,6 +166,98 @@ class ShortcutGrantTests(TestCase):
             p.dispatch.call_args.args[0]()
         target.close.assert_called_once()
 
+    def test_keyboard_switch_does_not_grant_voice_or_change_an_existing_registration(self):
+        p = self.p
+        p.voice_shortcut = None
+        p.tool_toggle, p.message = Mock(), Mock()
+        with patch("skyfall.quick_voice.VoiceShortcut") as backend:
+            backend.return_value.start.return_value = False
+            p.toggle_tool_shortcut()
+            self.assertIsNone(p.voice_shortcut)
+            backend.return_value.start.return_value = True
+            p.toggle_tool_shortcut()
+            self.assertEqual(p.shortcut_kind, "type")
+            self.assertIs(p.voice_shortcut, backend.return_value)
+            p.voice_open = True
+            p.toggle_voice_shortcut()
+            self.assertEqual(p.shortcut_kind, "type")
+            self.assertEqual(backend.call_count, 2)
+            p.voice_open = False
+            p.toggle_tool_shortcut()
+            self.assertIsNone(p.voice_shortcut)
+            p.voice_open = True
+            p.toggle_voice_shortcut()
+            self.assertEqual(p.shortcut_kind, "voice")
+            p.voice_open = False
+            p.toggle_tool_shortcut()
+            self.assertIs(p.voice_shortcut, backend.return_value)
+            self.assertEqual(p.shortcut_kind, "voice")
+            self.assertEqual(backend.call_count, 3)
+        p.start_voice.assert_not_called()
+
+    def test_typed_shortcut_without_supported_origin_never_falls_back_to_speech(self):
+        p = self.p
+        p.shortcut_kind = "type"
+        p.message = Mock()
+        p.shortcut_pressed(51)
+        p.cancel.assert_called_once()
+        self.prompt.assert_not_called()
+        self.front.assert_not_called()
+        p.start_voice.assert_not_called()
+
+    def _show_tools(self):
+        p = self.p
+        p.shortcut_kind = "type"
+        p.stop, p.message, p.dispatch = Event(), Mock(), Mock()
+        p.stop.set()  # A completed turn can have left Stop latched.
+        target = self.capture.return_value = Mock(app="chrome")
+        ui = self.enterContext(patch("skyfall.tool_popup.ToolPopup"))
+        popup = ui.return_value
+        popup.hwnd.return_value, popup.visible.return_value = 72, True
+        self.sample.side_effect = [(4, 51)] * 3 + [(4, 72)] * 2
+        p.shortcut_pressed(51)
+        self.sample.side_effect = None
+        self.sample.return_value = (12, 72)
+        self.assertTrue(p.here_review_current())
+        popup.activate.assert_called_once()
+        self.assertEqual(ui.call_args.args[2], "chrome")
+        self.assertFalse(p.stop.is_set())
+        p.start_voice.assert_not_called()
+        return ui.call_args.args[3], target
+
+    def test_typed_choice_uses_only_the_final_approval_clock_and_cannot_repeat(self):
+        p = self.p
+        choose, target = self._show_tools()
+        choose("Open Performance")
+        choose("Open History")
+        p.dispatch.assert_called_once()
+        p.finish_shortcut()
+        choose("Open History")
+        target.close.assert_not_called()
+        p.dispatch.call_args.args[0]()
+        p.work.navigate_here.assert_called_once_with(
+            "Open Performance", target, boundary=(12, 72), stop=p.stop, typed=True)
+        target.close.assert_called_once()
+
+    def test_typed_choice_cannot_cross_a_scope_focus_or_expiry_boundary(self):
+        p = self.p
+        choose, _ = self._show_tools()
+        with patch.object(p, "shortcut_deadline", time.monotonic() - 1):
+            choose("Open Downloads")
+        self.sample.return_value = (13, 91)
+        choose("Open Downloads")
+        self.sample.return_value = (15, 72)
+        self.ready.return_value = False
+        choose("Open Downloads")
+        self.ready.return_value = True
+        choose("Open Downloads then open History")
+        choose("Open Downloads in Edge")
+        p.stop.set()
+        choose("Open Downloads")
+        self.assertEqual(p.cancel.call_count, 6)
+        p.dispatch.assert_not_called()
+        p.start_voice.assert_not_called()
+
 
 class HereWindowTests(TestCase):
     def setUp(self):
@@ -175,6 +280,23 @@ class HereWindowTests(TestCase):
             (77, 32), self.stop, self.target.focus, spare=2)
         self.assertIsNone(self.work.app_replay)
         self.assertIsNone(self.work.tool_context)
+        self.launch.assert_not_called()
+
+    def test_keyboard_worker_allows_only_the_exact_chosen_row_and_rechecks_cost(self):
+        def run(command):
+            return Workspace.navigate_here(self.work, command, self.target, boundary=(4, 32),
+                                           stop=self.stop, typed=True)
+        for command in ("Open Source Control", "perf", "Open Downloads here", "Open Chrome", "Open Terminal"):
+            with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+                run(command)
+        self.work.session.config["safety"]["max_batch"] = 1
+        self.assertEqual(run("Open Extensions then open Task Manager").outcome, "abstain")
+        self.target.trusted_image.assert_not_called()
+        self.work._navigate.assert_not_called()
+        self.work.session.config["safety"]["max_batch"] = 8
+        run("Open Performance")
+        self.assertEqual(self.work._navigate.call_args.args[0], ((("chrome", "performance"),), False))
+        self.target.trusted_image.assert_called_once_with(self.stop)
         self.launch.assert_not_called()
 
     def test_no_implicit_app_start_or_fallback_after_rejection(self):

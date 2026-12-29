@@ -195,6 +195,17 @@ class VoiceShortcutTests(TestCase):
         self.win.keys[0x41] = -32768
         self.assertTrue(shortcut.ready_for_voice())
 
+    def test_stop_between_hotkey_and_prompt_cannot_become_a_retry(self):
+        self.assertTrue(self.listener.start())
+        self.win.post()
+        self.assertIs(shortcut.ready_for_voice(), False)
+        self.win.keys[0x1B] = -32768
+        self.assertIsNone(self.listener.take())
+        self.assertIsNone(shortcut.ready_for_voice())
+        self.win.keys.clear()
+        self.assertTrue(shortcut.ready_for_voice())
+        self.assertIsNone(self.listener.take())
+
     def test_focus_requires_the_requested_window_and_success(self):
         setter = self.win.SetForegroundWindow = Mock(return_value=True)
         for invalid in (True, -1, 0, 1 << 64, None):

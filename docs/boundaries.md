@@ -1286,6 +1286,26 @@ stop during an unverified write, may prevent restoration.
   Use synthetic prompts and one local model at a time. No outside account,
   personal window, network service or training job is required.
 
+## Keyboard and voice shortcut assumptions
+
+- Quick bar and the voice shortcut share a single registration. Neither
+  can enable the other. Choosing a mode is session-only. During handoff,
+  observing Escape, Shift, a Windows key or Right Alt cancels the press.
+  Only the activating keys can delay it. A brief key press entirely
+  between samples can be missed before the prompt gets focus.
+- Quick bar searches a fixed list for the original Chrome, Edge or VS Code
+  window. Prefixes can show suggestions. Only a complete unambiguous match
+  is preselected. The entry accepts up to 120 printable ASCII characters.
+  Query text stays in the popup and is never submitted as an instruction.
+  The popup closes after 60 seconds or on observed loss of foreground.
+- Clicking a visible row or releasing Enter on a selected row approves
+  that row once, even if automatic navigation in Ask is disabled. The
+  command, app and action IDs must match the fixed catalog and current
+  navigation parser again in the worker. Each step uses the existing
+  window identity, signature, input and batch checks. It cannot change a
+  setting, run a terminal command, start an app or grant microphone access.
+  Opening a tool such as History may reveal private information on screen.
+
 ## Voice assumptions and permissions
 
 - Ask can reserve Ctrl+Alt+Space through Windows RegisterHotKey after a

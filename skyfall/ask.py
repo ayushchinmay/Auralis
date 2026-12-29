@@ -831,15 +831,21 @@ class Workspace:
         note = "Local AI matched your question to these settings." if choice.inferred else "Rechecked without a model call."
         return replace(result, inferred=choice.inferred, detail=f"{result.detail} {note}")
 
-    def navigate_here(self, text, window, *, boundary, stop):
+    def navigate_here(self, text, window, *, boundary, stop, typed=False):
         """Use only the originating window. There is no discovery or launch fallback."""
-        from . import here_commands
         from .navigation import cost
 
         if (os.name != "nt" or self.pid is not None or self.check is not None
-                or not boundary or not stop or stop.is_set() or not window):
+                or not boundary or not stop or stop.is_set() or not window or type(typed) is not bool):
             raise ProbeError("tabs_cancelled")
-        routes = here_commands.for_window(window.app, text)
+        if typed:
+            # Only a selected canonical command can reach the native worker.
+            # The query and any partial search matches stay in the popup.
+            from . import tool_choices
+            routes = tool_choices.routes(window.app, text)
+        else:
+            from . import here_commands
+            routes = here_commands.for_window(window.app, text)
         if not routes or any(owner != window.app for owner, _ in routes):
             raise ProbeError("tabs_invalid_request")
         spare = self.session.config["safety"]["max_batch"] - cost(routes)

@@ -1,4 +1,4 @@
-"""Explicit, session-only Windows voice shortcut. No hooks or keystroke history."""
+"""Explicit, session-only Windows shortcut. No hooks or keystroke history."""
 
 import ctypes as c
 from functools import lru_cache
@@ -54,13 +54,15 @@ def _down(user, key):
     return bool(user.GetAsyncKeyState(key) & 0x8000)
 
 
-def ready_for_voice() -> bool:
-    """Wait for key release before sampling the new input boundary."""
+def ready_for_voice() -> bool | None:
+    """False waits for the activating keys. None cancels this press permanently."""
     try:
         user, _ = _api()
-        return not any(_down(user, key) for key in _CHORD + _BLOCK)
+        if any(_down(user, key) for key in _BLOCK):
+            return None
+        return not any(_down(user, key) for key in _CHORD)
     except _ERRORS:
-        return False
+        return None
 
 
 def bring_forward(hwnd: int) -> bool:
@@ -125,6 +127,7 @@ class VoiceShortcut:
                 hwnd, stamp = press
                 try:
                     if (0 <= kernel.GetTickCount64() - stamp < _FRESH_MS
+                            and not any(_down(user, key) for key in _BLOCK)
                             and user.GetForegroundWindow() == hwnd):
                         return hwnd
                 except _ERRORS:

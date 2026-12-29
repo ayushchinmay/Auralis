@@ -26,13 +26,15 @@ WORDS = "open source control then open problems here"
 EXPECTED = ["scm", "problems"]
 
 
-def exercise(name, home, job, task):
+def exercise(name, home, job, task, *, typed=False):
     lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), name)
     check(task == "code" and branch().startswith("lab/") and job and home.name == name and home.resolve() == home
           and home.parent.parent == Path("artifacts/runs").resolve() and not any(home.iterdir()), "blank lab required")
     # Synthesize before starting the isolated editor with a restricted PATH.
-    with TemporaryDirectory(dir=home) as tmp, compiled_helper(Run(Path(tmp)), "SpeechSample") as sample:
-        audio = synthesize(sample, WORDS, "Zira")
+    audio = None
+    if not typed:
+        with TemporaryDirectory(dir=home) as tmp, compiled_helper(Run(Path(tmp)), "SpeechSample") as sample:
+            audio = synthesize(sample, WORDS, "Zira")
 
     def turn(desk, marker, pid, hwnd):
         exe = Path(os.environ["LOCALAPPDATA"])/"Programs/Microsoft VS Code/Code.exe"
@@ -51,7 +53,8 @@ def exercise(name, home, job, task):
             check_code(hwnd, pid, key)
         verify_fixture()
         run.finish(False)
-        return dict(verified=EXPECTED, same_window=True, speech=True, microphone=False, inference=False)
+        return dict(verified=EXPECTED, same_window=True, speech=not typed, keyboard=typed,
+                    microphone=False, inference=False)
 
     return code_menu_lab.measure(name, home, "nested", exercise=turn)
 
@@ -91,6 +94,7 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture):
 
     def synthetic(device, handle, stop, update, badge=None):
         lab.isolated(desk, name)
+        check(audio is not None, "microphone requested in typing mode")
         check(handle == foreground and handle in dict(lab.windows(desk, os.getpid())) and not stop.is_set(),
               "invalid speech grant")
         update("listening")
@@ -126,23 +130,49 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture):
         panel = Panel(root, session, start_in_ask=True)
         try:
             root.update()
-            panel.auto_toggle.invoke()
-            panel.offer_voice()
-            panel.shortcut_toggle.invoke()
-            check(key.active and panel.auto_open.get() and not panel.allow_start.get(), "shortcut permission")
+            if audio is None:
+                panel.text.set("Open Output in VS Code")
+                panel.tool_toggle.invoke()
+                check(panel.shortcut_kind == "type" and not panel.auto_open.get(), "keyboard permission")
+            else:
+                panel.auto_toggle.invoke()
+                panel.offer_voice()
+                panel.shortcut_toggle.invoke()
+                check(panel.auto_open.get(), "auto-open permission")
+            check(key.active and not panel.allow_start.get(), "shortcut permission")
             root.iconify()
             root.update()
             verify_fixture()
             key.posted = hwnd
-            wait(lambda: listening.is_set() or (key.posted is None and not panel.busy))
-            check(listening.is_set() and foreground == panel.shortcut_popup.hwnd(), "voice prompt not focused")
+            if audio is None:
+                wait(lambda: key.posted is None and panel.shortcut_release is None)
+            else:
+                wait(lambda: listening.is_set() or (key.posted is None and not panel.busy))
+                check(listening.is_set(), "voice prompt not listening")
+            check(panel.shortcut_popup and foreground == panel.shortcut_popup.hwnd(), "prompt not focused")
             target = panel.shortcut_target
             check(target and (target.app, target.pid, target.handle) == ("code", pid, hwnd), "wrong origin")
-            release.set()
+            if audio is None:
+                popup = panel.shortcut_popup
+                check(root.focus_get() == popup.entry, "bar focus")
+                popup.entry.insert(0, "git then errors")
+                root.update()
+                row = popup.rows[0]
+                check(row.winfo_ismapped() and row.cget("text") == "Source Control → Problems", "wrong preview")
+                row.event_generate("<ButtonPress-1>", x=10, y=10)
+                root.update()
+                check(not transfers and popup.visible(), "acted before release")
+                row.event_generate("<ButtonRelease-1>", x=10, y=10)
+            else:
+                release.set()
             wait(lambda: not panel.busy)
-            device.assert_called_once()
+            if audio is None:
+                device.assert_not_called()
+                check(not heard and panel.text.get() == "Open Output in VS Code", "changed Ask draft")
+            else:
+                device.assert_called_once()
+                check(heard == [True], "wrong local transcript")
             infer.assert_not_called()
-            check(heard == [True], "wrong local transcript")
             actions = [(e.get("editor"), e.get("action"), e["status"]) for e in run.events
                        if e["event"] in ("application", "browser_navigation", "editor_navigation")]
             check(actions == [("code", key, "opened") for key in EXPECTED],

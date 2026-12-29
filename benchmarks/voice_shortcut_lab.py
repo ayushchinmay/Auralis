@@ -239,7 +239,7 @@ def exercise(desk, name, home):
                         focus(source)
                     pump(lambda: not panel.busy)
                     if mode == "open":
-                        navigate.assert_called_once_with(phrase, target, boundary=click, stop=panel.stop)
+                        navigate.assert_called_once_with(phrase, target, boundary=click, stop=panel.stop, typed=False)
                     else:
                         navigate.assert_not_called()
                     dispatch.assert_not_called()
