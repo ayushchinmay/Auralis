@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.203.0
+# Install Open Computer Use 0.204.0
 
 ## Install the Windows preview
 
@@ -15,8 +15,8 @@ use, **Fast** for shorter glides or **Slow** to follow each step.
 Choose **Instant** to skip animation. Use **Preview** to try the motion
 without sending input to another app.
 
-1. Get **Open-Computer-Use-0.203.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.203.0.txt)
+1. Get **Open-Computer-Use-0.204.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.204.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -3105,6 +3105,22 @@ change if needed and checks the result. The tab stays open.
 | Tab groups | “Show tab groups in bookmarks bar” or “Hide tab groups in bookmarks bar” |
 | Ctrl+Tab between the two most recent tabs | “Turn on recent tab switching” or “Turn off recent tab switching” |
 
+In Windows 0.204.0, you can change several of these preferences with
+one approval. Try **Show the bookmarks bar and the Home button**.
+Check both values in the preview, then choose **Apply 2 settings**.
+The assistant opens Appearance once, checks the requested controls
+and skips settings that already match. The pointer counts only the
+changes it needs to make.
+
+For voice, join two of the phrases above with **and**. For longer
+typed requests, try **Hide tab groups in the bookmarks bar then turn on
+recent tab switching then show Home button**. Each preference can
+appear only once. The default eight-action limit allows the bookmarks
+dropdown and one switch, or up to three switches. Chrome can move
+controls as the toolbar changes. The assistant can scroll a control into
+view if the action limit allows it. It rechecks the page and the other
+requested values before editing.
+
 Enter and speech preview these requests even when automatic navigation
 is enabled. Changes apply to the picked profile and can sync to other
 devices. Keep the same window, connection and Appearance tab open.
@@ -3113,10 +3129,12 @@ request is still in the box or ask “Undo Chrome change”. Click **Undo
 Chrome** to confirm. A request that already matches keeps the previous
 undo. Reconnecting discards it.
 
-The app refuses to undo if it cannot match the same control and value.
-Chrome versions, policies or controls outside the visible area can
-prevent a match. If interrupted, check Appearance before retrying.
-A change already sent can finish even if verification stops.
+Undo restores the verified changes in reverse order. The assistant
+checks the original controls and their expected values before restoring
+anything. Changes are separate operations. If you interrupt one, check
+Appearance before retrying. A change already sent can finish after Stop.
+Only verified changes are available for undo. Chrome versions and
+managed settings can prevent a match.
 Shortcut references are available for [Chrome](https://support.google.com/chrome/answer/157179?hl=en)
 and [Edge](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge).
 

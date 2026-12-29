@@ -23,6 +23,13 @@ work without a language model.
 
 ## Features
 
+**Windows 0.204.0 preview** · In **Ask → Pick window**, choose Chrome.
+Try **Show the bookmarks bar and the Home button**. Review the two
+settings and click **Apply 2 settings**. The assistant opens Appearance
+once, changes only what needs changing and verifies the result. Keep
+the tab open to [undo the changes together](docs/setup.md#change-chrome-appearance).
+The download above points to the public 0.200.0 release.
+
 **Windows 0.203.0 preview** · The pointer leans into turns and settles
 on the next menu item. Two small mint sparkles distinguish it from your
 mouse. [Watch at normal speed](docs/cursor-live.gif) or
@@ -31,7 +38,7 @@ mouse. [Watch at normal speed](docs/cursor-live.gif) or
 In **Ask → Pick window**, choose a trusted app with a standard WPF menu
 and ask **Is Word Wrap on?** Open Computer Use searches the menus and
 [reads the live checkmark](docs/setup.md#read-a-menu-checkmark) without
-changing it. The download above points to the public 0.200.0 release.
+changing it.
 
 **Windows 0.202.0 preview** · Pick a trusted WPF app in **Ask** and try
 **Open preferences and find the buffer size**. The assistant can
@@ -936,7 +943,7 @@ stay open after interruption. See [scope and limitations](docs/setup.md).
 “Show the bookmarks bar” and choose **Always show**. The cursor opens
 Appearance, selects the requested value and checks it. Keep that tab open
 and ask “Undo Chrome change” to restore the previous value. These profile
-changes can sync. Each needs its own confirmation, even with automatic
+changes can sync. Each request needs confirmation, even with automatic
 navigation enabled. See [all four preferences](docs/setup.md#change-chrome-appearance).
 
 Setup, the main panel and all six **Settings** pages open in dark mode.

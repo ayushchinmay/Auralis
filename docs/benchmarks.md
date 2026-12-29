@@ -1,5 +1,39 @@
 # Open Computer Use measurements
 
+## Windows 0.204.0 installer
+
+The [unsigned preview](SHA256SUMS-0.204.0.txt) upgraded a temporary
+0.203.0 profile. The prior version passed the recovery copy check.
+After restart and uninstall the saved routine, preferences, synthetic
+note and recovery copy remained available.
+
+The Chrome test used disposable profiles on private Windows desktops
+with sync disabled and external traffic blocked. The panel received
+synthetic speech drafts and a simulated input boundary. A separate
+Windows accessibility observer checked the resulting preferences in
+the actual Chrome Settings tab. No language model was loaded.
+
+At 940 × 720, showing the bookmarks bar pushed the recent-tab switch
+below the fold. An early run stopped at this point. The installed
+preview scrolled to the switch, checked the controls again and completed
+the request. Repeating the request changed nothing. Undo restored both
+settings, including the original new-tab-only dropdown value. The test
+also rejected a stale undo and ignored controls on the decoy page.
+
+At 1440 × 900 the first request navigated from a local test page and
+changed both the bookmarks bar and the Home button. Another request
+changed three switches in sequence. Both were reversible. A simulated
+Stop after verification of the first write prevented the second write.
+Review undo restored just the first setting. A separate case confirmed
+that undo excluded a control already at its requested value. These
+tests cover offline Chrome profiles in English. They do not exercise
+live sync conflicts, live microphone recognition or other browsers.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.chrome_appearance_lab --installed
+```
+
 ## Windows 0.203.0 installer
 
 The [unsigned preview](SHA256SUMS-0.203.0.txt) upgraded a temporary
