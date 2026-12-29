@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.188.0
+# Install Open Computer Use 0.189.0
 
 ## Install the Windows preview
 
@@ -9,8 +9,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.188.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.188.0.txt)
+1. Get **Open-Computer-Use-0.189.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.189.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -779,7 +779,7 @@ Lookahead and Threshold in preferences?** in a picked settings dialog.
 From the picked main window, try **Open preferences and find Lookahead
 and Threshold**. Both controls must appear together on one page. A
 previous search for either control can put its category first when the
-searches use the same category list. On the Windows development branch,
+searches use the same category list. In Windows 0.189.0,
 this also works in reverse. After finding both controls, switch pages and
 ask **Where is Threshold in preferences?** The assistant tries the shared
 category first if prior matches agree, then verifies the requested control
@@ -2028,7 +2028,7 @@ Choose **Puzzle** for a draft, or type one of these requests.
 
 ### Read a printed board from a screenshot
 
-On the Windows development branch, press **Win + Shift + S** and select
+In Windows 0.189.0, press **Win + Shift + S** and select
 just the board. In Ask, disconnect any picked window and choose **Convert >
 Paste and solve Sudoku**. This requests one clipboard bitmap. It does not
 monitor the clipboard, request text, save a screenshot or launch a browser.
@@ -2828,7 +2828,7 @@ and leaves existing servers and GPU environment settings alone.
    checks run during preparation. Speech recognition stays on the CPU.
    Esc cancels an in-progress voice load. A model already admitted can
    stay resident until the idle timeout or manual release.
-   In **Models**, order tags by role. On the Windows development branch,
+   In **Models**, order tags by role. In Windows 0.189.0,
    the panel remembers recent loaded sizes for routing and cropped vision.
    When a model would exceed the current VRAM budget, it skips loading it
    and tries the next candidate. It checks the budget again on every load.
@@ -3041,7 +3041,7 @@ fifth. The cursor counts accessible matches from the start of the document.
 It checks the match again after scrolling and stops if the passage changed.
 For a moving page, wait until the layout settles before trying again.
 
-On the Windows development branch, you can start the search after another
+In Windows 0.189.0, you can start the search after another
 phrase. Try **Find "delivery time" after "international shipping" on this page
 in Chrome** or **Find the second "price" after "family plans" on this page
 in Edge**. The first reference match sets the starting point in accessible

@@ -9369,3 +9369,28 @@ Installed Chrome and Edge tests repeated the numbered passage checks above,
 including cancellation and a missing fourth match. These tests use offline
 fixtures, simulated foreground and Python input state, and native Windows
 input timing. They do not measure live-site reliability or competitor speed.
+
+## Windows 0.189.0 milestone
+
+The x64 installer passed clean setup, helper tamper rejection, restart,
+uninstall, reinstall and upgrade from 0.188.0 in disposable profiles. The
+recovery copy, preferences, saved routine and synthetic note survived.
+The installed settings fixture navigated back to one previously paired
+control with one selection. Invalid helper grants produced no selections.
+
+Both installed browser trials (Chrome and Edge) found the expected text
+after a reference, skipped password and editable references and stopped
+when scrolling removed the reference. These offline tests simulated the
+Python foreground and input state. The installed Sudoku UI solved 51
+cells in each of three generated images, requiring review for mixed fonts.
+A test build of the image reader substituted a synthetic clipboard provider.
+The live Windows clipboard path remains unverified.
+
+A separate source run of the text-only router on this Windows laptop
+selected qwen3.5:4b at 2048 context with 3,071,289,588 bytes resident, all
+reported in VRAM. Load took 3349 ms and the warm schema probe took 133 ms.
+All 20 fixed page-viewer requests matched their expected decision, including
+abstentions. Warm decision time had a median of 278 ms and p95 of 307 ms.
+These timings exclude model startup, speech, desktop actions and result
+verification. They do not measure the benefit of skipping a reload or
+compare this release with another agent.

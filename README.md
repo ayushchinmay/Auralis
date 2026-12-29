@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.188.0/Open-Computer-Use-0.188.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.189.0/Open-Computer-Use-0.189.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.188.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.189.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,9 @@ work without a language model.
 
 ## Features
 
-**New in 0.188.0** · The mint halo responds to your voice and the cursor opens into a ring on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
+**New in 0.189.0** · Try **Find "delivery time" after "international shipping" on this page in Chrome** or name Edge. For a Sudoku snip, choose **Convert > Paste and solve Sudoku** in Ask. Related settings searches reuse verified categories, and the app checks recent model memory use before reloading.
+
+**Cursor and models** · The mint halo responds to your voice and the cursor opens into a ring on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
 
 **Browser search** · Type **Find "shipping details" on this page in Chrome**
 or name Edge. The cursor can scroll to the first matching passage and
@@ -283,12 +285,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.188.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.189.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.188.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.189.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -621,7 +623,7 @@ Choose **Open** once, or enable automatic editor navigation
 for this connection. The cursor checks the result and leaves the tool
 open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 
-**Paste and solve a Sudoku.** On the Windows development branch, use
+**Paste and solve a Sudoku.** In Windows 0.189.0, use
 **Win + Shift + S** to snip one printed puzzle. With no window picked in Ask,
 choose **Convert > Paste and solve Sudoku**. Clear clues go straight to a
 local solution with move replay. Uncertain clues pause for your review.
@@ -716,7 +718,7 @@ In Windows 0.188.0, try **Find the second occurrence of
 through fifth match. The assistant counts non-overlapping matches in
 accessible reading order, including repeats in the same paragraph.
 
-On the Windows development branch, try **Find "delivery time" after
+In Windows 0.189.0, try **Find "delivery time" after
 "international shipping" on this page in Chrome**. The cursor skips earlier
 matches and goes directly to the first one after the reference phrase.
 
