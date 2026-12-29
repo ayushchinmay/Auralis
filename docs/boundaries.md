@@ -1191,7 +1191,7 @@ nor static checks establish the absence of vulnerabilities.
 | Unnamed Windows tabs | **Open with OCR** allows the picked app to render unnamed tab headers locally for a named selection or two-tab comparison, verification and reviewed undo. This permission cannot start a model, replay a selection or click coordinates. |
 | Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
 | Optional panel inference | On Windows a refused connection to the default port allows an on-demand, private Ollama process from the standard per-user installation. Only known installed candidates are eligible. No private service is started on custom ports. |
-| Voice | Each microphone turn needs the user to start it in the focused Windows panel and OS permission for desktop microphone access. Recognition, voice activity detection and endpointing use local CPU and RAM. |
+| Voice | Each microphone turn requires explicit activation, a focused app-owned window and Windows desktop microphone permission. Recognition, voice activity detection and endpointing use local CPU and RAM. |
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
 
@@ -1288,6 +1288,21 @@ stop during an unverified write, may prevent restoration.
 
 ## Voice assumptions and permissions
 
+- Ask can reserve Ctrl+Alt+Space through Windows RegisterHotKey after a
+  session-only opt-in with no window picked. This reserves a key combination
+  system-wide. No key history or keyboard hook is needed. A conflict
+  leaves the shortcut off. The worker checks the expected modifiers,
+  rejects Right Alt and drops stale or repeated notifications. A quick
+  tap may be missed. A shortcut cannot establish speaker identity.
+  Other software can simulate input.
+- A press opens an independent prompt. The previous foreground window
+  is checked before the prompt opens and grants no app permissions. The
+  visible prompt must gain focus and the keys must come up within 1.5
+  seconds. Only then can the ordinary single-turn helper open the microphone.
+  The original input timestamp and prompt handle guard automatic dispatch.
+  Moving the pointer during speech leaves a draft. Focus loss cancels
+  capture. The prompt never grants a second microphone turn, background
+  wake listening, website access or app launch permission on its own.
 - Default voice assumes a trusted, installed US English Windows desktop recognizer, the
   64-bit .NET Framework and a default input device supporting mono 16 kHz
   PCM. Do not install voices, start an always-on listener or change system

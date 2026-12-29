@@ -529,6 +529,7 @@ class ExplorePanelTests(TestCase):
     def test_voice_context_only_for_live_pick(self):
         p = self.p
         p.voice_open, p.voice_focus = True, None
+        p.shortcut_toggle = Mock()
         p.voice_back, p.voice_start, p.voice_wake, p.voice_title, p.voice_detail = (Mock() for _ in range(5))
         with patch.object(panel, "listen", return_value=SimpleNamespace(text=p.text.get())) as listen:
             p.start_voice()

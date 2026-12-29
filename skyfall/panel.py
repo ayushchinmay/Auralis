@@ -20,6 +20,7 @@ from .ollama import ModelStop, Ollama, ProbeError
 from .page_hints import PageHints
 from .page_intent import Purpose as PagePurpose
 from .probe import inventory
+from .quick_voice import QuickVoice
 from .routine_panel import RoutinePanel, routine_request
 from .rule_play import LABELS as RULE_ACTIONS, NEW_GAME, can_finish, new_game, request as rule_request
 from .session import Session
@@ -236,7 +237,7 @@ def _follow_tool(panel, text):
     return bool(repeated_goals(context, text, ai=panel.ai.get()))
 
 
-class Panel(RoutinePanel):
+class Panel(RoutinePanel, QuickVoice):
     def __init__(self, root, session, *, start_in_ask=False):
         self.root, self.session = root, session
         self.work = Workspace(session)
@@ -749,7 +750,7 @@ class Panel(RoutinePanel):
             self.voice_card = card = tk.Frame(outer, bg=theme.NAV, padx=16, pady=13)
             self.voice_title = self.label(card, "", 14, theme.ACCENT, True)
             self.voice_title.pack(fill="x")
-            self.voice_detail = self.label(card, "", 10, "#e1e9ed", justify="left", wraplength=380, height=3)
+            self.voice_detail = self.label(card, "", 10, "#e1e9ed", justify="left", wraplength=550, height=3)
             self.voice_detail.pack(fill="x", pady=(3, 10))
             self.folder_consent = tk.BooleanVar(value=False)
             self.folder_toggle = tk.Checkbutton(
@@ -770,6 +771,14 @@ class Panel(RoutinePanel):
                                         bg=theme.LINE, fg=theme.TEXT, relief="flat", padx=12, pady=8,
                                         font=(FONT, 10, "bold"))
             self.voice_wake.pack(side="right", padx=10)
+            self.shortcut_row = tk.Frame(card, bg=theme.NAV)
+            self.shortcut_toggle = tk.Button(
+                self.shortcut_row, command=self.toggle_voice_shortcut, bg=theme.SELECTED, fg=theme.ACCENT,
+                activebackground=theme.HOVER, activeforeground=theme.TEXT, cursor="hand2",
+                relief="flat", padx=8, pady=5, font=(FONT, 10, "bold"))
+            self.shortcut_toggle.pack(fill="x")
+            self.label(self.shortcut_row, "Listen once from any app using your Ask permissions.",
+                       9, theme.MUTED, wraplength=375).pack(pady=(3, 0))
             # Begin on release so the activating keystroke cannot invalidate the turn.
             armed_key = None
 
@@ -788,11 +797,19 @@ class Panel(RoutinePanel):
                     event.widget.invoke()
                 return "break"
 
-            for button in (self.voice_start, self.voice_wake):
+            for button in (self.voice_start, self.voice_wake, self.shortcut_toggle):
                 button.bind("<FocusOut>", lambda _: arm_key(None))
                 for key in ("space", "Return"):
                     button.bind(f"<KeyPress-{key}>", arm_key)
                     button.bind(f"<KeyRelease-{key}>", release_key)
+
+    def show_voice_card(self):
+        # Hide disabled typing controls so consent and Cancel remain visible
+        # on smaller displays. Keep the session permissions in view.
+        self.entry.master.pack_forget()
+        self.shortcuts[0].master.pack_forget()
+        self.note.pack_forget()
+        self.voice_card.pack(fill="x", before=self.checkbox.master)
 
     def offer_voice(self):
         if self.busy or self.drawing or self.closing or self.view_mode.get() or os.name != "nt":
@@ -800,13 +817,14 @@ class Panel(RoutinePanel):
         self.reset()
         self.busy = self.voice_open = True
         self.controls()
-        self.note.pack_forget()
-        self.voice_card.pack(fill="x", before=self.checkbox)
+        self.show_voice_card()
         self.folder_consent.set(False)
         if self.ask_mode.get() and not self.work.pid and not self.pid_text.get().strip() and not self.target_image:
             self.folder_toggle.pack(before=self.voice_back.master, anchor="w", pady=(0, 8))
         self.voice_start.configure(state="normal")
         self.voice_wake.configure(state="normal")
+        self.shortcut_toggle.configure(state="normal")
+        self.offer_shortcut()
         self.voice_back.focus_set()
         natural = self.session.config.get("voice", {}).get("vosk") is True
         self.voice_title.configure(text="One voice request · Vosk" if natural else "One voice request", fg=theme.ACCENT)
@@ -841,11 +859,17 @@ class Panel(RoutinePanel):
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “Hide minimap”. '
                                              + mode + "Appearance changes always need a click.")
 
-    def start_voice(self, *, wake=False):
+    def start_voice(self, *, wake=False, shortcut_origin=None):
         if not self.voice_open or self.voice_focus is not None or self.closing:
             return
         try:
             origin = input_boundary()
+            if shortcut_origin is not None:
+                if (origin != shortcut_origin or wake or not self.shortcut_scope() or self.shortcut_popup is None
+                        or origin[1] != self.shortcut_popup.hwnd() or not self.shortcut_popup.visible()):
+                    return self.cancel()
+            elif self.shortcut_popup is not None:
+                return self.cancel()
             self.voice_focus = focus = origin[1]
         except ProbeError:
             self.cancel()
@@ -859,13 +883,15 @@ class Panel(RoutinePanel):
             browser = None
         elif _desktop_tabs(self):
             browser = "desktop-tabs"
-        follow = (browser in ("named", "puzzle") and self.folder_toggle.winfo_ismapped()
+        follow = (shortcut_origin is None and browser in ("named", "puzzle") and self.folder_toggle.winfo_ismapped()
                   and self.folder_consent.get() is True)
         if browser in ("named", "puzzle"):
             self.folder_toggle.pack_forget()
             self.folder_consent.set(False)
         routine_names = tuple(item.name for item in self.routine_items()) if browser in ("named", "puzzle") else ()
-        self.voice_back.focus_set()
+        if shortcut_origin is None:
+            self.voice_back.focus_set()
+        self.shortcut_toggle.configure(state="disabled")
         self.voice_start.configure(state="disabled")
         self.voice_wake.configure(state="disabled")
         self.voice_title.configure(text="Preparing microphone…")
@@ -885,8 +911,8 @@ class Panel(RoutinePanel):
         self.voice_focus = origin[1]
         self.folder_origin = origin
         self.voice_updates = SimpleQueue()
-        self.note.pack_forget()
-        self.voice_card.pack(fill="x", before=self.checkbox)
+        self.show_voice_card()
+        self.shortcut_row.pack_forget()
         self.voice_back.focus_set()
         self.voice_title.configure(text="Which folder?")
         self.voice_detail.configure(text="Wait for Listening. Say “in Documents” or “in Downloads”. Esc cancels.")
@@ -943,9 +969,11 @@ class Panel(RoutinePanel):
             navigation.retire.set()
 
     def voice_progress(self, *, finished=False):
+        popup = getattr(self, "shortcut_popup", None)
         try:
             current = input_boundary()
-            if self.voice_focus != current[1] or (self.folder_origin and self.folder_origin != current):
+            if (self.voice_focus != current[1] or (self.folder_origin and self.folder_origin != current)
+                    or (popup is not None and not popup.visible())):
                 self.cancel()
         except ProbeError:
             self.cancel()
@@ -957,6 +985,8 @@ class Panel(RoutinePanel):
                 stage = self.voice_updates.get_nowait()
             except Empty:
                 return
+            if popup is not None and stage in ("listening", "processing"):
+                popup.stage(stage)
             if stage == "armed":
                 phrase = self.session.config["voice"]["wake_phrase"]
                 self.voice_title.configure(text="●  Microphone on", fg="#ffb5a5")
@@ -990,8 +1020,11 @@ class Panel(RoutinePanel):
         self.folder_origin = None
         self.folder_toggle.pack_forget()
         self.folder_consent.set(False)
-        self.voice_card.pack_forget()
-        self.note.pack(fill="x", before=self.checkbox)
+        if self.voice_card.winfo_manager():
+            self.voice_card.pack_forget()
+            self.entry.master.pack(fill="x", after=self.question.master)
+            self.shortcuts[0].master.pack(fill="x", after=self.entry.master, pady=(9, 16))
+            self.note.pack(fill="x", before=self.checkbox.master)
         self.voice_focus = None
         self.voice_open = False
 
@@ -1021,7 +1054,8 @@ class Panel(RoutinePanel):
             # even when it happened before the recognizer finished.
             interrupted = current != origin
         self.text.set(draft.text)
-        self.entry.focus_set()
+        if getattr(self, "shortcut_popup", None) is None:
+            self.entry.focus_set()
         self.entry.icursor("end")
         if interrupted:
             self.message("Voice action paused", "Input changed. Review the request before running it. No action has run.")
@@ -2650,6 +2684,8 @@ class Panel(RoutinePanel):
         self.model_controls()
 
     def pid_changed(self, *_):
+        if getattr(self, "voice_shortcut", None) is not None:
+            self.stop_voice_shortcut()
         self.clear_routine_permissions()
         self.work.title_receipt = None
         self.work.passage = None
@@ -2872,6 +2908,8 @@ class Panel(RoutinePanel):
                 failed = self.discard_result or future.cancelled() or future.exception() is not None
                 self.finish_voice_preparation(None if failed else future.result())
                 self.hide_voice()
+                if self.shortcut_popup is not None and not failed:
+                    self.shortcut_popup.stage("working")
             applied, self.applying = self.applying, False
             if self.closing:
                 self.close()
@@ -2915,10 +2953,20 @@ class Panel(RoutinePanel):
                     self.ink_note.configure(text=ERRORS.get(str(error), "Drawing stopped. Try reopening the panel."))
                 else:
                     self.message("Operation stopped", ERRORS.get(str(error), "Check the app and reconnect before retrying."))
+            if not self.busy:
+                if self.voice_shortcut is not None:
+                    self.voice_shortcut.take()  # Drop any press between the last idle poll and completion.
+                if self.shortcut_popup is not None:
+                    self.finish_shortcut(review=not self.discard_result)
             self.controls()
         self.root.after(25, poll)
 
     def cancel(self, _=None):
+        if getattr(self, "shortcut_popup", None) is not None:
+            if self.voice_open and self.voice_focus is None:
+                self.finish_shortcut()
+            else:
+                self.shortcut_popup.stage("cancelling")
         self.prepare_after_release = None
         self.resume_on_insert = False
         if self.voice_preparation is not None:
@@ -3108,6 +3156,8 @@ class Panel(RoutinePanel):
         self.mode_changed()
 
     def mode_changed(self, *, initial=False):
+        if getattr(self, "voice_shortcut", None) is not None:
+            self.stop_voice_shortcut()
         self.clear_routine_permissions()
         self.work.plan_memory.clear()
         self.work.sudoku_receipt = self.work.sudoku_target = None
@@ -3880,6 +3930,8 @@ class Panel(RoutinePanel):
 
     def close(self):
         self.closing = True
+        if getattr(self, "voice_shortcut", None) is not None:
+            self.stop_voice_shortcut()
         self.inventory_stop.stop()
         self.stop.set()
         self.cancel_preparation()

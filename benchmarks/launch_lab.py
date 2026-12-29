@@ -1317,7 +1317,8 @@ def sequence(panel, task, children, requested, run, desk, wait):
 def exercise_start(name, home, job, task):
     trace = task == "chrome-trace"
     motion = trace or task == "chrome-motion"
-    if motion:
+    shortcut = task == "chrome-shortcut"
+    if motion or shortcut:
         task = "chrome"
     previous_view = task == "previous-view"
     if previous_view:
@@ -1822,7 +1823,45 @@ def exercise_start(name, home, job, task):
                   and panel.navigation_action() == "Open app", "app menu should only prepare a request")
             panel.text.set("Start Chrome then run a terminal")
             check(not panel.navigation_action(), "unsupported tail")
-            if task in ("chrome", "app"):
+            if shortcut:
+                from benchmarks.voice_shortcut_lab import Shortcut
+                from skyfall import quick_voice, voice
+
+                # Only the notification, keyboard, physical audio source and
+                # inactive desktop's foreground are simulated. Run the normal
+                # speech recognizer, panel dispatch and Chrome UIA route.
+                def take_focus(hwnd):
+                    nonlocal origin
+                    lab.isolated(desk, name)
+                    popup = panel.shortcut_popup
+                    check(popup.visible() and popup.hwnd() == hwnd and hwnd in dict(lab.windows(desk, os.getpid())),
+                          "wrong prompt handle")
+                    popup.win.focus_force()
+                    origin = hwnd
+                    return True
+
+                def sound(device, hwnd, stop, update, badge=None):
+                    check(hwnd == origin and not stop.is_set(), "wrong speech grant")
+                    update("listening")
+                    return nullcontext(chunks(audio, False))
+
+                with compiled_helper(run, "SpeechSample") as sample:
+                    audio = synthesize(sample, "open task manager in chrome", "Zira")
+                key = Shortcut()
+                stack.enter_context(patch.object(quick_voice, "VoiceShortcut", return_value=key))
+                stack.enter_context(patch.object(quick_voice, "bring_forward", side_effect=take_focus))
+                stack.enter_context(patch.object(quick_voice, "ready_for_voice", return_value=True))
+                device = stack.enter_context(patch.object(voice, "microphone", side_effect=sound))
+                panel.auto_toggle.invoke()
+                panel.launch_toggle.invoke()
+                panel.offer_voice()
+                panel.shortcut_toggle.invoke()
+                check(key.active and not panel.busy, "shortcut unavailable")
+                root.iconify()
+                root.update()
+                panel.shortcut_pressed(origin)
+                check(panel.busy and panel.shortcut_popup and root.state() == "iconic", "prompt not running")
+            elif task in ("chrome", "app"):
                 words = "open chrome" if task == "app" else "where is the task manager in chrome"
                 with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
                     audio = synthesize(sample, words, "Zira")
@@ -1852,6 +1891,11 @@ def exercise_start(name, home, job, task):
                 check(not children and not panel.busy, "preview launched")
                 panel.open_button.invoke()
             wait()
+            if shortcut:
+                device.assert_called_once()
+                check(panel.shortcut_popup is None and root.state() == "iconic" and not session.router,
+                      "shortcut retained focus or ran a model")
+                check(panel.text.get().casefold() == "open task manager in chrome", "incorrect voice command")
             actions = [e for e in run.events if e["event"] in ("application","browser_navigation","editor_navigation")]
             keys = [e.get("action", "app") for e in actions]
             check(len(children)==1, "launch "+panel.detail.cget("text"))
@@ -1874,6 +1918,8 @@ def exercise_start(name, home, job, task):
                 check(title in titles.values(), "dialog not verified")
             elif task == "chrome":
                 check("Task Manager - Google Chrome" in titles.values(), "task window")
+                if shortcut:
+                    return dict(shortcut=True, synthetic_speech=True, verified=keys, panel_minimized=True, model=None)
                 if motion:
                     report = dict(folder=run.directory.name, verified=keys, speech=True)
                     if trace:

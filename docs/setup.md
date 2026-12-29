@@ -3532,6 +3532,36 @@ If local settings are invalid, close Open Computer Use and rename config.local.y
 to a unique backup name in the same folder to use defaults again.
 Keep these files private.
 
+## Ask from another app
+
+1. Open **Ask** and leave the window picker empty. To let the assistant
+   open tools automatically, enable **Open tools, tabs, folders or Settings
+   on Enter or voice**. **Start apps if needed** is a separate choice.
+2. Choose **Voice → Enable Ctrl+Alt+Space for this session**. You can
+   minimize Ask. The microphone stays off until you use the shortcut.
+3. Hold **Ctrl + left Alt + Space** until the small prompt appears,
+   then release the keys. Wait for **Listening** and say
+   “Open Task Manager in Chrome”. You have up to seven seconds.
+4. With automatic opening enabled and one supported Chrome window,
+   the assistant opens Task Manager and checks the result. Otherwise
+   review the request in Ask. A second request needs another press.
+
+![Compact Windows prompt while listening for a request](voice-shortcut.png)
+
+[See the Voice controls in Ask](voice-card.png)
+
+**Esc** or **Cancel** stops the request. Switching away during speech
+discards it. Moving the mouse during speech prevents automatic action.
+The shortcut can take focus, so finish typing first. Speech uses the same
+local engine and permissions as Ask. Keep it off around sensitive conversations.
+The optional second question about folders only works from the panel.
+
+To release the shortcut, open **Voice → Turn off Ctrl+Alt+Space**.
+Changing mode, picking a window or closing Ask also releases it.
+If another app owns the shortcut, use **Listen once**. On keyboards
+that use AltGr for typing, Windows may reserve AltGr+Space too. Leave
+the shortcut off if that interferes with typing. Right Alt cannot activate it.
+
 ## Optional Windows voice activation
 
 Open Settings → Voice, choose a phrase such as “Hey cursor” or “Hello studio”,

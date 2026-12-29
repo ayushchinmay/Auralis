@@ -215,7 +215,7 @@ class VoiceTests(unittest.TestCase):
 
     def test_ask_voice_still_requires_manual_review(self):
         from skyfall.panel import Panel
-        panel = Mock(voice_open=True, voice_focus=None, closing=False, stop=Event())
+        panel = Mock(voice_open=True, voice_focus=None, shortcut_popup=None, closing=False, stop=Event())
         panel.ask_mode.get.return_value = True
         panel.find_mode.get.return_value = False
         panel.dispatch.side_effect = lambda fn, done, **kw: Panel.voice_draft(panel, fn())

@@ -568,8 +568,9 @@ class SettingsDialog:
               "Increase this if you pause mid-sentence.", 9, theme.MUTED,
               wraplength=int(435*self.scale)).pack(anchor="w", pady=(9, 0))
         for heading, text in (("Microphone off by default",
-                               "Choose Voice, then Arm wake phrase. Stay in the panel and say the phrase. "
-                               "Wait for Listening, then say one command. Press Esc to cancel."),
+                               "In Ask, choose Voice to listen once or arm the wake phrase. With no window picked, "
+                               "you can also enable Ctrl+Alt+Space for this session. Wait for Listening, say one "
+                               "command and pause. Esc cancels."),
                               ("Local recognition",
                                "Windows listens for the wake phrase for up to two minutes. Both command engines "
                                "use the CPU. Only known commands can run automatically. No audio is saved.")):
