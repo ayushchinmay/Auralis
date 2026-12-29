@@ -55,7 +55,7 @@ class CursorPreviewTests(TestCase):
         sample.play = Mock()
         sample.toolbar("standard", "Segoe UI")
         duration, paint = sample.play.call_args.args
-        for ms in (0, 285, 400, 970, 1240):
+        for ms in (0, 285, 425, 1000, 1300):
             paint(ms / (duration*1000))
         paint(1)
         start, flight, middle, right, back, end = [call.args for call in sample.draw.call_args_list]
@@ -90,6 +90,14 @@ class CursorPreviewTests(TestCase):
                 preview.play(1, lambda _: preview.draw(40, 40, shine))
             self.assertEqual(preview.canvas.after.call_args.args[0], expected)
             preview.stop()
+
+    def test_short_stall_does_not_drop_next_flight_frame(self):
+        preview = object.__new__(Preview)
+        preview.canvas, preview.timer = Mock(), None
+        preview.inset, preview.images = 14, tuple(range(15))
+        with patch("skyfall.cursor_preview.monotonic", side_effect=[0, .0134, .014]):
+            preview.play(1, lambda _: preview.draw(40, 40, 1))
+        self.assertEqual(preview.canvas.after.call_args.args[0], 3)
 
     def test_practice_fades_the_travel_sparkle_before_contact(self):
         preview = object.__new__(Preview)

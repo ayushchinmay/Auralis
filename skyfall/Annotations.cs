@@ -1015,8 +1015,8 @@ internal sealed class Annotations : ApplicationContext
                     for (int i = 0; i <= 24; ++i) {
                         g.Clear(Color.Transparent);
                         var tip = ring.Paint(g, screen, scale, .28 + .62 * i / 24);
-                        int x = (int)(tip.X - screen.Left + scale * 20 * Math.Cos(radians));
-                        int y = (int)(tip.Y - screen.Top + scale * 20 * Math.Sin(radians));
+                        int x = (int)Math.Round(tip.X - screen.Left + scale * (21*Math.Cos(radians) + .65*Math.Sin(radians)));
+                        int y = (int)Math.Round(tip.Y - screen.Top + scale * (21*Math.Sin(radians) - .65*Math.Cos(radians)));
                         var spark = frame.GetPixel(x, y);
                         if (spark.A < 180 || spark.G < 160 || spark.G <= spark.B || spark.B <= spark.R) return false;
                     }
@@ -1045,11 +1045,11 @@ internal sealed class Annotations : ApplicationContext
             if (!motion.InFlight || motion.Tip != start || at.Width > 94 * scale + 2) return false;
             surface.Draw(at, motion.Draw);
             var end = next.PenDown(motion.Bounds, scale);
-            var middle = motion.Advance(434);
+            var middle = motion.Advance(320 + NavigationPointer.Move.MaxTravelMs / 2);
             if (!motion.InFlight || motion.Finished || middle.Height > 94 * scale + 2 ||
                 motion.Tip.X <= start.X + 1000 || motion.Tip.X >= end.X - 1000) return false;
             surface.Draw(middle, motion.Draw);
-            surface.Draw(motion.Advance(548), motion.Draw);
+            surface.Draw(motion.Advance(320 + NavigationPointer.Move.MaxTravelMs), motion.Draw);
             if (motion.InFlight || motion.Finished || motion.Tip != end) return false;
             surface.Draw(motion.Advance(800), motion.Draw);
             if (!motion.Finished || motion.Tip == end) return false;
@@ -1081,7 +1081,7 @@ internal sealed class Annotations : ApplicationContext
                 if (gap == 80 && exit != corner) return false;
                 if (gap == 8 && (exit.X - corner.X) * (corner.X - before.X) +
                     (exit.Y - corner.Y) * (corner.Y - before.Y) <= 0) return false;
-                surface.Draw(motion.Advance(now + (gap == 8 ? 0 : gap) + 228), motion.Draw);
+                surface.Draw(motion.Advance(now + (gap == 8 ? 0 : gap) + NavigationPointer.Move.MaxTravelMs), motion.Draw);
                 if (motion.InFlight || motion.Tip != end) return false;
             }
         }
@@ -1163,12 +1163,12 @@ internal sealed class Annotations : ApplicationContext
                         distant.Duration(from, .5, 9) != ms / 2 || distant.Duration(from, 0, 18) != 0) return false;
                     prior = ms;
                 }
-                if (prior != 190) return false;
+                if (prior != 224) return false;
             }
             var item = new Rectangle(area.Left + 12, 145, 310, 34);
             var leaf = new NavigationPointer.Move { Screen = area, Scale = 1,
                 Mark = Ink.ForControl("point", item, area, "Task manager", closesMenu: true) };
-            if (leaf.End.X <= item.Left + item.Width / 2 || leaf.End.X + 25 >= item.Right - 90) return false;
+            if (leaf.End.X <= item.Left + item.Width / 2 || leaf.End.X + 26 >= item.Right - 100) return false;
             if (leaf.Duration(start, 1, 17) != 24 || leaf.Duration(start, .5, 17) != 12 ||
                 leaf.Duration(start, 1.5, 17) != leaf.Duration(start, 1.5) ||
                 leaf.Duration(start, 0, 17) != 0 || leaf.Duration(start, 1) <= 80) return false;
@@ -1195,27 +1195,31 @@ internal sealed class Annotations : ApplicationContext
             // The stars remain legible. The small backlight falls away well
             // before the next control, including on mirrored poses.
             using (var sample = new Bitmap(192, 192))
-            using (var g = Graphics.FromImage(sample))
+            using (var g = Graphics.FromImage(sample)) {
+                Color restingLight = Color.Transparent;
                 foreach (float zoom in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
                     foreach (int sign in new[] { -1, 1 })
                     foreach (int active in new[] { 0, 1 }) {
                         g.Clear(Color.Transparent);
                         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                         Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, active);
-                        foreach (var center in new[] { new Point(20, 0), new Point(13, -3) }) {
+                        foreach (var center in new[] { new Point(21, -1), new Point(14, -4 - active) }) {
                             var spark = sample.GetPixel(96 + (int)Math.Round(center.X * sign * zoom),
                                                         96 + (int)Math.Round(center.Y * sign * zoom));
                             if (spark.A < 200 || spark.G < 190 || spark.G <= spark.B || spark.B <= spark.R) return false;
                         }
                         int y = 96 + (int)(8 * sign * zoom);
                         var nearLight = sample.GetPixel(96 - (int)(3 * sign * zoom), y);
+                        if (active == 0) restingLight = nearLight;
+                        else if (nearLight != restingLight) return false;
                         var farLight = sample.GetPixel(96 - (int)(8 * sign * zoom), y);
-                        if (nearLight.A < 1 || nearLight.A > 24 || nearLight.G <= nearLight.R ||
+                        if (nearLight.A < 1 || nearLight.A > 10 || nearLight.G <= nearLight.R ||
                             farLight.A >= nearLight.A || farLight.A > 4 ||
                             sample.GetPixel(96 - (int)(11 * sign * zoom), y).A != 0 ||
                             sample.GetPixel(96 + (int)(26 * sign * zoom), 96 + (int)(2 * sign * zoom)).A != 0 ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
                     }
+            }
             // The landing press shrinks the body while the tip stays put.
             using (var probe = new Bitmap(64, 64))
             using (var g = Graphics.FromImage(probe)) {
@@ -1223,9 +1227,9 @@ internal sealed class Annotations : ApplicationContext
                 foreach (double phase in new[] { 0.0, .32, 1.0 }) {
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
-                    var shoulder = probe.GetPixel(50, 40);
+                    var shoulder = probe.GetPixel(51, 40);
                     // The arrow stays solid and its tip remains fixed throughout contact.
-                    var glint = probe.GetPixel(52, 32);
+                    var glint = probe.GetPixel(53, 31);
                     if (glint.A < 200 || glint.G < 190 || probe.GetPixel(35, 35).R > 55) return false;
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .32)) return false;
@@ -1342,7 +1346,7 @@ internal sealed class Annotations : ApplicationContext
             // be estimated, and settles back to neutral at the exact target.
             var sweep = new NavigationPointer.Move { Mark = right, Screen = area, Scale = 1 };
             var along = new PointF(area.Left + 40, sweep.End.Y);
-            if (sweep.Tilt(along, 0) != 0 || sweep.Tilt(along, .42) != 4.5f ||
+            if (sweep.Tilt(along, 0) != 0 || sweep.Tilt(along, .42) != 2.75f ||
                 sweep.Tilt(along, 1) != 0 || glide.Tilt(corner, .42) != 0 ||
                 leaf.Tilt(start, .42) != 0) return false;
             turn.ContinueFrom(sweep, along, .42);
@@ -1354,12 +1358,13 @@ internal sealed class Annotations : ApplicationContext
             for (int i = 0; i <= 100; ++i) {
                 var point = turn.Position(start, i / 100.0);
                 if (point.X > start.X + 18 || !area.Contains(Point.Round(point)) ||
-                    Math.Abs(turn.Tilt(start, i / 100.0)) > 4.5f) return false;
+                    Math.Abs(turn.Tilt(start, i / 100.0)) > 2.75f) return false;
             }
             // A slightly late frame still lands on the next time boundary.
             // A missed frame is skipped and never painted as a catch-up burst.
             foreach (double tick in new[] { 1000.0 / 120, 1000.0 / 60, 30 }) {
                 if (NavigationPointer.NextFrame(tick + 1, tick) != 2*tick ||
+                    NavigationPointer.NextFrame(1.6*tick, tick) != 2*tick ||
                     NavigationPointer.NextFrame(2.9*tick, tick) != 4*tick) return false;
                 double at = 0;
                 for (int i = 0; i < 120; ++i) at = NavigationPointer.NextFrame(at, tick) + 1;

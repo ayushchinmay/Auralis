@@ -7,10 +7,10 @@ When recognition takes longer, **Checking speech** indicates that capture
 has ended. With progress enabled, the same pointer shows the current app
 and step count. Move the mouse to interrupt automatic navigation.
 
-Two mint sparkles identify the [assistant pointer](cursor-detail.gif).
-There is a [faint mint light behind the arrow](mint-halo.png).
-It brightens during a glide and stays still while the pointer waits.
-The smaller star brightens as it moves and the larger one as it lands.
+Two small mint sparkles identify the [assistant pointer](cursor-detail.gif).
+The [soft backlight](mint-halo.png) stays steady throughout a glide.
+The smaller star lifts as the pointer moves. The larger star catches
+the light as the pointer settles. The tip stays on the target.
 After a long glide, the text can finish fading in as the pointer lands.
 The stars show movement. Check the result caption for confirmation.
 Your Windows mouse pointer stays unchanged.
@@ -1296,6 +1296,35 @@ activity log. Ask displays **App menu** or **Submenu** for those steps.
 For two minutes, **Open that menu again** uses temporary identifiers to
 check the route in the same picked window. A renamed heading stops replay.
 Repeat the original question to search the updated layout.
+
+### Ask about a display setting
+
+In **Ask**, pick a trusted window. Try a question followed by a short
+request in the same window within two minutes.
+
+| Window | Ask | Follow up |
+| --- | --- | --- |
+| VS Code | Is the minimap on? | Turn it off |
+| VS Code | Are breadcrumbs visible? | Show it |
+| VS Code | Is Sticky Scroll on? | Turn it on |
+| Chrome | Is the Home button on? | Turn it on |
+| Chrome | Check the bookmarks bar | Show it on new tabs only |
+| Chrome | Check tab groups in the bookmarks bar | Hide it |
+| Chrome | Check recent tab switching | Turn it off |
+
+The check may focus the window, open Chrome Settings → Appearance or
+open and close VS Code's View → Appearance menu. Use English controls
+and the custom title bar in VS Code with an editor open. Leave Chrome's
+Appearance tab selected. If the check cannot verify a unique setting,
+it stops. You can always ask the full question again.
+
+Voice and automatic navigation can bring up the review. Choose **Apply
+change** yourself to save a preference. It may sync to other devices.
+If the requested value already matches, **Check again** verifies it.
+Changing the window, the control or its value invalidates the request.
+Use **Review undo** in the same window to restore a verified change.
+Moving the mouse or pressing Esc interrupts the operation. Check the
+app before proceeding if a change was already underway.
 
 ### Change a display option in a menu
 

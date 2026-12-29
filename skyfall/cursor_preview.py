@@ -84,7 +84,7 @@ class Preview:
                 # drawing. Request the native glide cadence only in flight.
                 rate = 120 if self.in_flight else 60
                 now = monotonic()-start
-                tick = max(int(elapsed*rate + .5), int(now*rate)) + 1
+                tick = max(int(elapsed*rate + .25), int(now*rate)) + 1
                 due = min(duration, tick / rate)
                 self.timer = self.canvas.after(max(1, ceil(due*1000 - now*1000)), frame)
         frame()
@@ -122,7 +122,7 @@ class Preview:
         duration = .22
         for a, b in ((0, 1), (1, 2), (2, 0)):
             distance = abs(centers[b] - centers[a]) / s
-            travel = min(.228, .072 + .006 * sqrt(distance))
+            travel = min(.276, .092 + .00625 * sqrt(distance))
             legs.append((a, b, duration, travel))
             duration += travel + .40
 

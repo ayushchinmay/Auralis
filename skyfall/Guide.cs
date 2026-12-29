@@ -118,10 +118,9 @@ internal sealed class Ink
                 // Land inside the row, clear of the usual left-aligned menu text.
                 // Only the display anchor changes. UIA still invokes the control.
                 int inset = Math.Min(box.Height / 3, 14);
-                // Leave more room on the right for a command's shortcut
-                // than for the chevron on a submenu.
+                // Leave the sparkles clear of the shortcut on a command row.
                 int offset = Math.Min(box.Width / 5, 72);
-                int anchor = box.Width >= 4 * box.Height ? mid + (closesMenu ? offset / 2 : offset) : mid;
+                int anchor = box.Width >= 4 * box.Height ? mid + (closesMenu ? offset / 3 : offset) : mid;
                 return new Ink("point", blue, caption, new Point(anchor, box.Bottom - Math.Max(1, inset))) {
                     Target = box, ClosesMenu = closesMenu, CaptionSide = box.Width < 4 * box.Height ? 0 :
                         (mid - screen.Left > screen.Right - mid ? -1 : 1)
@@ -153,12 +152,12 @@ internal sealed class Ink
     }
 
     static readonly PointF[] Arrow = {
-        new PointF(.3f, 4.5f), new PointF(-.8f, .8f), new PointF(.8f, -.8f), new PointF(4.5f, .3f),
-        new PointF(8.5f, 1.4f), new PointF(13, 2.8f), new PointF(17.1f, 4.5f),
-        new PointF(21.4f, 6.3f), new PointF(20.8f, 10.7f), new PointF(17.1f, 11.6f),
-        new PointF(13.1f, 12.6f), new PointF(12.6f, 13.1f), new PointF(11.6f, 17.1f),
-        new PointF(10.7f, 20.8f), new PointF(6.3f, 21.4f), new PointF(4.5f, 17.1f),
-        new PointF(2.8f, 13), new PointF(1.4f, 8.5f), new PointF(.3f, 4.5f)
+        new PointF(.35f, 5.1f), new PointF(-.65f, 1.15f), new PointF(1.15f, -.65f), new PointF(5.1f, .35f),
+        new PointF(9.3f, 1.42f), new PointF(13.3f, 2.85f), new PointF(17.2f, 4.4f),
+        new PointF(21.7f, 6.2f), new PointF(21.1f, 11.1f), new PointF(17, 12.1f),
+        new PointF(13.6f, 12.9f), new PointF(12.9f, 13.6f), new PointF(12.1f, 17),
+        new PointF(11.1f, 21.1f), new PointF(6.2f, 21.7f), new PointF(4.4f, 17.2f),
+        new PointF(2.85f, 13.3f), new PointF(1.42f, 9.3f), new PointF(.35f, 5.1f)
     };
     // Keep the mint highlights legible over white as well as dark surfaces.
     static void Spark(Graphics g, float x, float y, float radius, float shine)
@@ -197,14 +196,13 @@ internal sealed class Ink
         float flight = (float)Math.Max(0, Math.Min(1, shine));
         float breath = (float)Math.Max(0, Math.Min(1, activity));
         float twinkle = (float)(.5 - .5 * Math.Cos(phase * 2 * Math.PI));
-        // A small pool of light behind the body. Most of the bright center
-        // sits under the opaque arrow. No ring, idle pulse or extra window.
-        // Keep the falloff inside the tip-aligned Settings sprites too.
+        // Keep a low, constant backlight under the body. Only the glints
+        // change brightness, so a fast crossing never flashes the background.
         using (var pool = new GraphicsPath()) {
             pool.AddEllipse(-10, -10, 37, 37);
             using (var light = new PathGradientBrush(pool)) {
                 light.CenterPoint = new PointF(8.5f, 8.5f);
-                light.CenterColor = System.Drawing.Color.FromArgb(30 + (int)(18 * flight), 71, 241, 193);
+                light.CenterColor = System.Drawing.Color.FromArgb(18, 71, 241, 193);
                 light.SurroundColors = new[] { System.Drawing.Color.FromArgb(0, 71, 241, 193) };
                 light.SetSigmaBellShape(1);
                 g.FillPath(light, pool);
@@ -214,9 +212,9 @@ internal sealed class Ink
         // contact. During a wait, ease the highlight between them.
         float primary = Math.Min(1, press + breath * twinkle);
         float secondary = Math.Min(1, flight + breath * (1 - twinkle));
-        Spark(g, 20, 0, 4.45f + .82f * primary - .42f * secondary, primary);
-        Spark(g, 13, -3, 2.28f + .72f * secondary, .38f + .62f * secondary);
-        float bodyScale = lift - .08f * press;
+        Spark(g, 21, -.65f - .5f * primary, 3.95f + .64f * primary, primary);
+        Spark(g, 14.5f, -4 - .8f * secondary, 2.12f + .6f * secondary, .38f + .62f * secondary);
+        float bodyScale = lift - .065f * press;
         g.ScaleTransform(bodyScale, bodyScale);
         using (var p = new GraphicsPath())
         {
@@ -231,7 +229,7 @@ internal sealed class Ink
             g.TranslateTransform(0, -1);
             using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 7, 10, 16)))
                 g.FillPath(body, p);
-            using (var edge = new Pen(System.Drawing.Color.FromArgb(247, 255, 255, 255), 1.15f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(250, 255, 255, 255), 1.38f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -1101,6 +1099,8 @@ internal sealed class NavigationPointer : IDisposable
             return move;
         }
 
+        internal const int MaxTravelMs = 276;
+
         internal double Duration(PointF start, double speed, double redirectedAfterMs = Double.PositiveInfinity)
         {
             double dx = End.X - start.X, dy = End.Y - start.Y;
@@ -1108,7 +1108,7 @@ internal sealed class NavigationPointer : IDisposable
             if (distance < 4 || !Screen.Contains(Point.Round(start))) return 0;
             // Allow longer flights enough frames to be legible. This clock
             // belongs only to the overlay, never to the automation thread.
-            double normal = speed * Math.Min(228, 72 + 6 * Math.Sqrt(distance));
+            double normal = speed * Math.Min(MaxTravelMs, 92 + 6.25 * Math.Sqrt(distance));
             // A submenu may open within a single refresh. Short hops can catch
             // up in 80 ms, but a cross-screen redirect needs more frames.
             if (speed > 1 || redirectedAfterMs >= normal) return normal;
@@ -1116,7 +1116,7 @@ internal sealed class NavigationPointer : IDisposable
             // finish the navigator within two display refreshes. Give this
             // last turn a short deadline, without rushing ordinary updates.
             if (Mark.ClosesMenu) return Math.Min(normal, 24 * speed);
-            double minimum = Math.Min(190, 80 + .15 * Math.Max(0, distance - 90)) * speed;
+            double minimum = Math.Min(224, 80 + .16 * Math.Max(0, distance - 90)) * speed;
             return Math.Min(normal, Math.Max(minimum, redirectedAfterMs));
         }
 
@@ -1228,7 +1228,7 @@ internal sealed class NavigationPointer : IDisposable
             double lean = 0;
             if (!Mark.ClosesMenu && Facing(start, 0) == RestAngle(End)) {
                 double side = ((End.X - start.X) - (End.Y - start.Y)) / (180 * Scale);
-                lean = 4.5 * Math.Max(-1, Math.Min(1, side));
+                lean = 2.75 * Math.Max(-1, Math.Min(1, side));
             }
             return (float)((initialTilt + (lean - initialTilt) * Ink.Ease(fraction / .42)) *
                            (1 - Ink.Ease((fraction - .42) / .58)));
@@ -1435,7 +1435,9 @@ internal sealed class NavigationPointer : IDisposable
     // shift every later frame nor trigger a burst of back-to-back paints.
     internal static double NextFrame(double last, double interval)
     {
-        return (Math.Floor(last / interval + .5) + 1) * interval;
+        // Keep the upcoming tick if at least a quarter-frame remains.
+        // Rounding to nearest used to turn a 5 ms stall into a missed tick.
+        return (Math.Floor(last / interval + .25) + 1) * interval;
     }
 
     void Run()
