@@ -80,7 +80,7 @@ def include_bridges(release, files, folder):
             image = Path(path).read_bytes()
         if not image.startswith(b"MZ") or len(image) > 2**20:
             raise ValueError("Invalid Windows helper")
-        if name == "ControlBridge" and b"OcrEngine" not in image:
+        if name in ("ControlBridge", "TabBridge") and b"OcrEngine" not in image:
             raise ValueError("Build the Windows release with local OCR support")
         files[f"bridges/{name}.exe"] = image
         pins[name] = sha256(image).hexdigest()

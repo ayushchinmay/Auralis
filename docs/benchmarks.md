@@ -1,5 +1,27 @@
 # Open Computer Use measurements
 
+## Owner-drawn tabs on the Windows development branch
+
+Run `python -B -m benchmarks.editor_navigation_lab tabs/painted` on a
+Windows lab branch with Windows OCR. An inactive desktop hosted a
+disposable Win32 tab strip with four owner-drawn labels and blank UIA
+names. The test simulated the foreground handle and used real UIA
+selection, Windows OCR, input timestamps and cancellation events.
+
+The ordinary request offered OCR without another draw in the fixture.
+The approved request opened Playback and reviewed undo returned to
+General. The fixture verified the active tab and counted selections.
+An already open tab, partial name, duplicate, blank, overlapping password
+edit, changed label and stop before dispatch caused no extra selection.
+An overlapping password edit also prevented a render. Changing a label
+after preview invalidated undo. No model calls or logged labels were
+observed. A separate WPF test used accessible names without a native
+tab handle. The shared canvas reader passed its eight synthetic cases.
+
+A WinForms test that exposed only a pane gave the assistant no reliable
+selection targets. Such providers remain unsupported. These checks use
+synthetic English labels and do not establish accuracy in third-party apps.
+
 ## Windows 0.198.0 cursor and installation
 
 The [sample menu](cursor-live.gif) uses the Windows overlay renderer and a

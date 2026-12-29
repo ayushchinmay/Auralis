@@ -42,7 +42,7 @@ MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check board", "Show hint", "Fix and solve", "Fix mistakes", "Resume Sudoku", "Undo cells")
 WEB_ACTIONS = ("Find page", "Follow links", "Open site", "Search web", "Find topic", "Open both", "Switch or open")
-TAB_ACTIONS = ("Open tab", "Find in tabs")
+TAB_ACTIONS = ("Open tab", "Find in tabs", "Open with OCR")
 EXPLORER_ACTIONS = ("Open folder", "Show file", "Choose folder")
 SEQUENCE_ACTIONS = ("Open apps", "Run tools", "Run plan")
 
@@ -96,7 +96,12 @@ def _desktop_tabs(panel):
 def _desktop_goal(panel):
     if _desktop_tabs(panel):
         from .tab_explore import request
-        return request(panel.text.get())
+        goal = request(panel.text.get())
+        if (goal and goal.role == "tab" and not goal.painted and _tree_window(panel)
+                and getattr(panel, "ocr_offer", None) == (panel.work.pid, panel.work.handle, panel.text.get())):
+            return request(goal.command() + " using windows ocr")
+        if not goal or not goal.painted or _tree_window(panel):
+            return goal
 
 
 ERRORS = {
@@ -131,6 +136,8 @@ ERRORS = {
     "tabs_hidden": "Show the whole tab strip beside the panel and preview again.",
     "tabs_preview_only": "Moves need a local X11 session with one monitor. Turn off Allow tab moves to preview.",
     "tabs_unverified": "The app did not expose one stable, selectable set of tabs.",
+    "tabs_unnamed": "The app did not provide names for all of its tabs.",
+    "tabs_ocr": "Could not safely read these tab headers with Windows OCR. Check the layout and installed OCR languages.",
     "control_query": "Enter one visible control label, up to 120 characters.",
     "control_provider": "The accessibility provider changed or stopped responding. Reconnect to try again.",
     "control_cancelled": "Lookup cancelled.",
@@ -1146,7 +1153,7 @@ class Panel(RoutinePanel):
             return _tree_allowed(self) and self.auto_open.get() is True
         if action in TAB_ACTIONS:
             goal = _desktop_goal(self)
-            return (goal is not None and self.auto_open.get() is True
+            return (goal is not None and not goal.painted and self.auto_open.get() is True
                     and (not goal.inferred or self.ai.get() is True))
         return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab", "Locate text", "Find in tab"))
                 or (action in ("Open site", "Find topic") and self.auto_sites.get() is True)
@@ -1310,6 +1317,8 @@ class Panel(RoutinePanel):
             if named and (board := puzzle(self.text.get(), self.work.sudoku_target)):
                 return board.action
             if picked and (goal := _desktop_goal(self)):
+                if goal.painted:
+                    return "Open with OCR"
                 return "Open tab" if goal.role == "tab" else "Find in tabs"
             from .page_text import direction, request as page_phrase, tab_request
             if (named or picked) and direction(self.text.get()):
@@ -1512,6 +1521,11 @@ class Panel(RoutinePanel):
         if not goal:
             return
         self.detail.configure(height=0)
+        if goal.painted:
+            self.message("Open with OCR", f"Select {goal.label.title()} in this app. Windows OCR may read unnamed "
+                         "tab headers locally for this action and its reviewed undo. No images saved. "
+                         "Choose Open with OCR to continue.")
+            return
         if goal.inferred and self.ai.get() is not True:
             self.message("Local AI is off", "Name a tab or control, or enable Use local AI for unfamiliar phrases.")
             return
@@ -2032,14 +2046,21 @@ class Panel(RoutinePanel):
             return
         if action in TAB_ACTIONS:
             self.message("Checking tabs…", "Move the mouse or press Esc to stop.")
+            picked = (self.work.pid, self.work.handle, self.text.get())
+            approved = action == "Open with OCR" and not automatic
+            command = goal.command() if approved else text
             def tab_result(result):
-                if result is self.work.pending and result.kind == "views":
+                if (getattr(result, "outcome", None) == "offer_ocr" and
+                        picked == (self.work.pid, self.work.handle, self.text.get())):
+                    self.ocr_offer = picked
+                    self.message(result.title, result.detail)
+                elif result is self.work.pending and result.kind == "views":
                     self.plan = result
                     self.message(result.title, result.detail + "\nApply within 30 seconds. Esc cancels.")
                 else:
                     self.message(result.title, result.detail)
             self.dispatch(lambda: self.work.explore_tabs(
-                text, boundary=boundary, stop=self.stop, ai=ai,
+                command, boundary=boundary, stop=self.stop, ai=ai, ocr_approved=approved,
                 progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
                 tab_result, cancellable=True)
             return
@@ -2446,6 +2467,7 @@ class Panel(RoutinePanel):
 
     def reset(self):
         self.reviewed_routine = None
+        self.ocr_offer = None
         if os.name == "nt" and self.app_choices.winfo_manager():
             self.app_choices.pack_forget()
             self.note.pack(fill="x", before=self.checkbox.master)

@@ -65,21 +65,23 @@ sealed partial class TabBridge
         return !node.Cached.IsOffscreen && !box.IsEmpty && box.Width > 0 && box.Height > 0;
     }
 
-    static void InspectHeader(View view, AutomationElement item, int index, string label)
+    static void InspectHeader(View view, AutomationElement item, int index, string label, bool allowPainted)
     {
         // Read() already checked ownership, type, enabled, password and patterns.
         Require(Visible(item), "unverified");
         string header = item.Current.Name;
+        if (allowPainted && String.IsNullOrWhiteSpace(header)) return;
         string key = Normalize(header);
         Require(key != "", "unverified");
         view.headers[index] = Fingerprint(header);
         if (key == label) view.namedTab = view.namedTab == 0 ? index + 1 : -1;
     }
 
-    View Observe(View expected, EventWaitHandle stop, string label = null)
+    View Observe(View expected, EventWaitHandle stop, string label = null, bool allowPainted = false,
+                 bool offerOnly = false)
     {
         CheckInput(stop);
-        var state = Read(true, label);
+        var state = Read(true, label, allowPainted || offerOnly || expected.pixels != null ? expected : null, stop, offerOnly);
         CheckOwner();
         CheckInput(stop);
         Require(expected.SameTabs(state), "stale");
@@ -332,6 +334,7 @@ sealed partial class TabBridge
             case "display": role = ControlType.CheckBox; read = true; break;
             case "compare-radio":
             case "read-radio": role = ControlType.RadioButton; read = true; break;
+            case "painted-tab":
             case "tab": role = ControlType.TabItem; break;
             case "button": role = ControlType.Button; break;
             case "checkbox": role = ControlType.CheckBox; break;
@@ -366,7 +369,7 @@ sealed partial class TabBridge
                                                        EventWaitHandleRights.Synchronize))
         {
             int origin = prior.current;
-            var state = Observe(prior, stop, tab ?? label);
+            var state = Observe(prior, stop, tab ?? label, args[1] == "painted-tab", args[1] == "tab");
             Require(state.current == origin, "stale");
             if (compare)
             {

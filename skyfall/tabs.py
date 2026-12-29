@@ -87,7 +87,7 @@ class WinTabs:
         if line.startswith("error "):
             code = line[6:]
             if code in {"cancelled", "stale", "stale_after", "postcondition", "window",
-                        "ambiguous_strip", "protected", "provider", "input_unavailable", "replay_stale"}:
+                        "ambiguous_strip", "protected", "provider", "input_unavailable", "replay_stale", "ocr", "unnamed"}:
                 raise ProbeError("tabs_" + code)
             raise ProbeError("tabs_unverified")
         return line

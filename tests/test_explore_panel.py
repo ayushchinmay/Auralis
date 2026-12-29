@@ -22,6 +22,51 @@ class Value:
 
 
 class ExplorePanelTests(TestCase):
+    def test_unnamed_tab_offers_manual_retry_for_the_same_window_and_request(self):
+        p = self.p
+        phrase = "Where is the Playback tab?"
+        p.text.set(phrase)
+        p.auto_open.set(True)
+        p.work.explore_tabs.return_value = SimpleNamespace(outcome="offer_ocr", title="OCR", detail="Choose")
+        self.assertEqual(p.navigation_action(), "Open tab")
+        p.open_destination(automatic=True)
+        p.work.explore_tabs.assert_called_once()
+        self.assertIs(p.work.explore_tabs.call_args.kwargs["ocr_approved"], False)
+        self.assertEqual(p.navigation_action(), "Open with OCR")
+        self.assertFalse(p.automatic_action())
+        p.controls()
+        self.assertTrue(any(c.kwargs.get("text") == "Open with OCR" for c in p.open_button.configure.call_args_list))
+        p.open_destination(automatic=True)
+        p.work.explore_tabs.assert_called_once()
+        p.work.handle += 1
+        self.assertEqual(p.navigation_action(), "Open tab")
+        p.work.handle -= 1
+        p.text.set("Open the Recording tab")
+        self.assertEqual(p.navigation_action(), "Open tab")
+        p.text.set(phrase)
+        p.open_destination()
+        self.assertEqual(p.work.explore_tabs.call_args.args, ("open the playback tab using windows ocr",))
+        self.assertIs(p.work.explore_tabs.call_args.kwargs["ocr_approved"], True)
+
+    def test_painted_tab_requires_the_manual_button_even_with_auto_open(self):
+        p = self.p
+        phrase = "Open the Playback tab using Windows OCR"
+        p.text.set(phrase)
+        p.auto_open.set(True)
+        p.ai.set(True)
+        self.assertEqual(p.navigation_action(), "Open with OCR")
+        self.assertFalse(p.automatic_action())
+        p.open_destination(automatic=True)
+        self.assertIn("unnamed tab headers", p.message.call_args.args[1])
+        p.open_destination(preview=True)
+        p.voice_draft(SimpleNamespace(text=phrase))
+        p.work.explore_tabs.assert_not_called()
+        p.open_destination()
+        p.work.explore_tabs.assert_called_once()
+        self.assertIs(p.work.explore_tabs.call_args.kwargs["ocr_approved"], True)
+        p.target_image = "browserhelper.exe"
+        self.assertNotEqual(p.navigation_action(), "Open with OCR")
+
     def test_menu_discovery_requires_picked_app_and_navigation_opt_in(self):
         p = self.p
         p.text.set("Where is the Color Themes menu?")
@@ -336,8 +381,9 @@ class ExplorePanelTests(TestCase):
         p = self.p
         p.auto_open.set(True)
 
-        def explore(text, *, ai, boundary, stop, progress):
+        def explore(text, *, ai, boundary, stop, progress, ocr_approved):
             self.assertEqual(text, "Open the tab with the Monitor button")
+            self.assertIs(ocr_approved, False)
             self.assertEqual(boundary, (17, 33))
             self.assertFalse(ai)
             self.assertIs(stop, p.stop)

@@ -89,6 +89,7 @@ class Goal:
     tab: str = ""
     second_tab: str = ""
     match_state: str = ""
+    painted: bool = False
 
     def command(self):
         if self.match_state:
@@ -109,7 +110,7 @@ class Goal:
         if self.desired is not None:
             return f"find and turn {'on' if self.desired else 'off'} {self.label}"
         if self.role == "tab":
-            return f"open the {self.label} tab"
+            return f"open the {self.label} tab" + (" using windows ocr" if self.painted else "")
         role = "radio button" if self.role == "radio" else self.role
         if self.question:
             state = "not selected" if self.question == "unselected" else self.question
@@ -133,6 +134,15 @@ def request(text):
             or not text.isascii() or not text.isprintable() or SENSITIVE.search(text)):
         return None
     phrase = " ".join(text.lower().split()).rstrip(".!?")
+    if phrase.endswith(" using windows ocr"):
+        # OCR is only offered for a directly named tab, never AI proposals,
+        # control searches, comparisons or chained instructions.
+        match = re.fullmatch(r"(?:please )?open (?:the )?([a-z]+(?: [a-z]+){0,3}) tab using windows ocr", phrase)
+        if not match or not 3 <= len(match[1]) <= 32 or re.search(
+                r"\b(?:ocr|account|accounts|security|privacy|payment|sign in|and|then)\b", match[1]):
+            return None
+        direct = _plain(f"open the {match[1]} tab")
+        return replace(direct, painted=True) if direct and direct.role == "tab" and direct.label == match[1] else None
     conditional = re.fullmatch(
         r"(?:please )?(?:open|find|show me|switch to|go to) the tab where (?:the )?(.+?) is "
         r"(checked|unchecked|on|off|selected|not selected)", phrase)
@@ -312,14 +322,17 @@ def _compare(bridge, command, role, origin, limit, handle, guard, verify, progre
     return result, origin, moves
 
 
-def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
+def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None, *, ocr_approved=False):
     """Acknowledge exactly one move at a time, including the return trip on a miss."""
-    if (goal.inferred or request(goal.command()) != goal or type(limit) is not int or not 1 <= limit <= 16):
+    if (goal.inferred or request(goal.command()) != goal or type(limit) is not int or not 1 <= limit <= 16
+            or type(ocr_approved) is not bool or goal.painted is not ocr_approved):
         raise ProbeError("tabs_invalid_request")
     if guard.signal is None or not re.fullmatch("[a-f0-9]{32}", guard.signal.key):
         raise ProbeError("tabs_input_unavailable")
     label = b64encode(goal.label.encode("ascii")).decode("ascii")
     mode = "display" if goal.desired is not None else ("read-" if goal.question else "") + goal.role
+    if goal.painted:
+        mode = "painted-tab"
     if goal.match_state:
         mode = "match-" + goal.match_state
     command = f"seek {mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)}"

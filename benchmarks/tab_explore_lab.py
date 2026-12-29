@@ -1,7 +1,7 @@
-"""Exercise tab discovery and reviewed undo on an owned, nonactivating WPF fixture."""
+"""Exercise tab discovery and reviewed undo on disposable WPF and native fixtures."""
 
 import argparse
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, ExitStack
 import json
 import os
 from pathlib import Path
@@ -29,8 +29,8 @@ MAGNIFY = "Open the tab where I can magnify the active illustration"
 
 
 @contextmanager
-def fixture(program, config, run, *, ai=False):
-    with helper_process(program, "fixture") as (app, receive):
+def fixture(program, config, run, *, ai=False, painted=False):
+    with helper_process(program, "painted" if painted else "fixture") as (app, receive):
         ready = re.fullmatch(r"ready ([1-9][0-9]{0,18})", receive())
         check(ready, "fixture placement")
         handle = int(ready[1])
@@ -40,6 +40,8 @@ def fixture(program, config, run, *, ai=False):
             app.stdin.write((command + "\n").encode("ascii"))
             app.stdin.flush()
             response = receive()
+            if command == "renders" and painted:
+                return int(response)
             if command != "state":
                 check(response == "ok", "fixture update")
                 return
@@ -48,14 +50,20 @@ def fixture(program, config, run, *, ai=False):
             return int(state[1]), int(state[2])
 
         def no_focus(desktop, hwnd, stop, guard, **kwargs):
-            # The offscreen process must never receive focus. Keep the actual
-            # tick, foreground window, provider and native cancellation event.
+            # Never activate the fixture. Keep the real tick, provider and
+            # native cancellation event. Only the inactive desktop lacks focus.
             check(hwnd == handle and app.poll() is None, "wrong focus target")
             guard.check()
 
-        with (closing(Session(config, run)) as session, closing(Workspace(session)) as work,
+        with (ExitStack() as mocks, closing(Session(config, run)) as session, closing(Workspace(session)) as work,
               patch.object(session, "model_call", wraps=session.model_call) as calls,
               patch.object(named_window, "focus_window", no_focus)):
+            if painted:
+                from skyfall.interruption import session_tick_reader
+                tick = session_tick_reader()
+                mocks.enter_context(patch("skyfall.interruption.input_reader", return_value=lambda: (tick(), handle)))
+                mocks.enter_context(patch("skyfall.tabs.compiled_helper",
+                                          side_effect=lambda run, name: compiled_helper(run, name, offscreen_controls=True)))
             if not ai:
                 calls.side_effect = AssertionError("unexpected model inference")
             work.connect(app.pid, handle, writable=True)
@@ -67,6 +75,62 @@ def fixture(program, config, run, *, ai=False):
 def explore(work, text, *, stop=None, progress=None, ai=False):
     return work.explore_tabs(text, boundary=input_boundary(), stop=stop if stop is not None else ApprovalStop(),
                              ai=ai, progress=progress)
+
+
+def painted(name):
+    from benchmarks import chrome_lab as lab
+    lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), name)
+    config, run = load_config(Path("config.yaml")), Run()
+    config["ollama"]["auto_pull"] = False
+    command = DIRECT + " using Windows OCR"
+
+    def approved(work, text=command, *, stop=None, **kwargs):
+        return work.explore_tabs(text, boundary=input_boundary(), stop=stop or ApprovalStop(),
+                                 ocr_approved=True, **kwargs)
+
+    with compiled_helper(run, "TabExploreFixture") as program:
+        with fixture(program, config, run, painted=True) as (work, send):
+            before = send("renders")
+            refuse(lambda: explore(work, command), "tabs_invalid_request")
+            check(explore(work, DIRECT).outcome == "offer_ocr", "missing OCR offer")
+            check(send("state") == (1, 0) and send("renders") == before, "unapproved render or move")
+            result = approved(work)
+            check(send("renders") > before, "did not exercise Windows OCR")
+            check(result.outcome == "opened" and send("state") == (2, 1), "wrong selection")
+            check(not work.can_replay, "unexpected OCR replay")
+            restore(work, send, 2, 1)
+            check(approved(work, command.replace("Playback", "General")).outcome == "present"
+                  and send("state") == (1, 2), "moved on present")
+            check(approved(work, command.replace("Playback", "Play")).outcome == "missing"
+                  and send("state") == (1, 2), "partial header match")
+            check(approved(work).outcome == "opened", "second selection")
+            undo = work.preview("undo")
+            send("rename")
+            refuse(lambda: work.confirm(undo, input_boundary()), "tabs_stale")
+            check(send("state") == (2, 3) and not work.can_undo, "stale undo accepted")
+        for mutation, error in (("duplicate", "ambiguous"), ("blank", "tabs_ocr"), ("protected", "tabs_protected")):
+            with fixture(program, config, run, painted=True) as (work, send):
+                send(mutation)
+                before = send("renders")
+                if error == "ambiguous":
+                    check(approved(work).outcome == "ambiguous", "duplicate label")
+                else:
+                    refuse(lambda: approved(work), error)
+                check(send("state") == (1, 0), "unexpected selection on " + mutation)
+                if mutation == "protected":
+                    check(send("renders") == before, "rendered protected strip")
+        with fixture(program, config, run, painted=True) as (work, send):
+            refuse(lambda: approved(work, progress=lambda *_: send("rename")), "tabs_stale")
+            check(send("state") == (1, 0), "selection after rename")
+        with fixture(program, config, run, painted=True) as (work, send):
+            stop = ApprovalStop()
+            refuse(lambda: approved(work, stop=stop, progress=lambda *_: stop.set()), "tabs_cancelled")
+            check(stop.is_set() and send("state") == (1, 0), "selection after stop")
+    run.finish(False)
+    check(not re.search("playback|general|recording|advanced", json.dumps(run.events), re.I), "header in log")
+    return dict(selected=2, restored=1, refused=["no approval", "partial", "duplicate", "blank", "protected",
+                                                 "rename", "stale undo", "cancel"],
+                model_calls=0)
 
 
 def restore(work, send, active, selections):
@@ -323,6 +387,14 @@ def exercise(*, installed=False, ai=False):
                     restore(work, send, 4, 3)
                 with fixture(program, config, run) as (work, send):
                     routes(work, send)
+                with fixture(program, config, run) as (work, send):
+                    # WPF has no owner-drawn native tab handle. Even an OCR
+                    # request must use UIA exclusively when all names exist.
+                    result = work.explore_tabs(DIRECT + " using Windows OCR", boundary=input_boundary(),
+                                               stop=ApprovalStop(), ocr_approved=True)
+                    check(result.outcome == "opened" and send("state") == (2, 1)
+                          and not work.can_replay, "accessible headers bypassed")
+                    restore(work, send, 2, 1)
                 with fixture(program, config, run) as (work, send):
                     scoped_routes(work, send)
                 with fixture(program, config, run) as (work, send):

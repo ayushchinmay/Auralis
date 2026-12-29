@@ -60,7 +60,7 @@ STATUS_CODES = frozenset("""
     native_overlay native_cancelled native_barge_in native_repeat native_postcondition
     native_invoke native_stale native_target native_owner native_bounds native_post
     tabs_cancelled tabs_stale tabs_stale_after tabs_postcondition tabs_window
-    tabs_ambiguous_strip tabs_protected tabs_provider tabs_input_unavailable tabs_hidden
+    tabs_ambiguous_strip tabs_protected tabs_provider tabs_input_unavailable tabs_hidden tabs_ocr tabs_unnamed
     tabs_unverified tabs_invalid_request tabs_preview_only atspi_unavailable tabs_replay_stale tabs_sequence
     control_query control_provider control_budget control_cancelled control_stale ambiguous stale hidden scheduled guide
     found crop_blocked crop_stale no_vision labels_missing

@@ -1162,6 +1162,7 @@ nor static checks establish the absence of vulnerabilities.
 | View settings | The separate Windows mode reads eligible display checkboxes. Each approval permits up to four reviewed `ui_nav` changes in a trusted main window. The CLI defaults to preview and `--apply` requires interactive confirmation. |
 | Label review | **Review labels** brings a filtered set of control names into the panel. The separate approval button sends the displayed list, roles and request to local Ollama. A hint may show the chosen name on screen. |
 | Visual fallback | In the Windows panel, **Review crop** grants an app render. **Check label** grants local OCR and a fresh render for comparison. Only the separate checkbox allows a single image request to the local vision model after an OCR miss. |
+| Unnamed Windows tabs | **Open with OCR** allows the picked app to render unnamed tab headers locally for that selection, verification and reviewed undo. This permission cannot start a model, replay a selection or click coordinates. |
 | Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
 | Optional panel inference | On Windows a refused connection to the default port allows an on-demand, private Ollama process from the standard per-user installation. Only known installed candidates are eligible. No private service is started on custom ports. |
 | Voice | Each microphone turn needs the user to start it in the focused Windows panel and OS permission for desktop microphone access. Recognition, voice activity detection and endpointing use local CPU and RAM. |
@@ -1881,6 +1882,29 @@ positions and status codes only. The optional model sees a short user
 description. It cannot propose a selection index or receive page data.
 The resolved command stays in memory for replay in this connection.
 Replay searches the current UI again. Raw labels are absent from run logs.
+
+### Owner-drawn Windows tab labels
+
+The ordinary named-tab request can offer **Open with OCR** after verifying
+the strip geometry without requesting pixels. The button requires a fresh
+manual choice even with automatic navigation enabled. The selection and
+its reviewed undo may render unnamed headers. This route has no replay.
+The helper examines the raw UIA tree, including items missing from the
+control view. A selectable item and an exact, unique header are required.
+
+The render path accepts a single top row of 2–8 owner-drawn native tab
+items in a trusted, picked window. Each header is at most 280 × 64 physical
+pixels. A visible child window over a crop blocks rendering. The helper
+uses client-only PrintWindow into a header-sized bitmap and Windows OCR.
+Images and recognized words stay inside the helper. In-memory fingerprints
+bind the visible labels and rendered pixels to the ordered tab identities.
+Changed pixels invalidate a pending move. After selection, only the old
+and new active headers may repaint differently, and their labels must
+still match. UIA performs the selection. There is no coordinate fallback.
+
+An app can misrepresent its drawing, a custom provider may omit tab roles,
+and OCR may consistently misread a name. Use only public labels in trusted
+apps. A stop after dispatch cannot retract a selection already sent.
 
 ## Cross-process tab selection by position
 

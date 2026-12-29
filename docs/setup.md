@@ -362,6 +362,20 @@ tab navigation for this connection. Speech supports a
 small fixed vocabulary including these examples. Type other short English
 labels. Picking another window or editing the PID clears automatic permission.
 
+**Unnamed tabs in the Windows development build.** Try “Open the Playback tab”
+first. If a supported app draws its own tab labels, choose **Open with OCR**
+when offered. You can also type “Open the Playback tab using Windows OCR”
+and choose that button. Enter and voice cannot approve OCR.
+
+Windows reads only unnamed tab headers in the picked app. The assistant
+selects one exact match through accessibility and verifies the open tab.
+Use **Review undo** to return. The same local checks apply to undo.
+No images are saved or sent to a model. Use only trusted apps with
+non-sensitive tab names. OCR can misread text. This requires Windows OCR
+language support and a single top row of two to eight standard owner-drawn
+Windows tabs with separate accessible selection items. Custom canvases
+without these items are unsupported.
+
 For a display change, check the tab, marked checkbox and direction before
 choosing **Apply** within 30 seconds. Automatic navigation can open the
 tab and prepare this review. It cannot approve a change. Use a trusted

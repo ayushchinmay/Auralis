@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
+using Drawing = System.Drawing;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
@@ -18,6 +19,109 @@ static class TabExploreFixture
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
 
     static int selections, actions;
+
+    // A standard owner-drawn Win32 strip with no captions in its item
+    // records. The visible names exist only in the WM_DRAWITEM handler.
+    sealed class PaintedHost : Forms.Form
+    {
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        static extern IntPtr CreateWindowEx(int flags, string type, string title, int style, int left, int top,
+            int width, int height, IntPtr parent, IntPtr id, IntPtr module, IntPtr param);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr window, int msg, int index, ref TabItemData item);
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr window, int msg, int index, int value);
+        [DllImport("user32.dll")] static extern bool InvalidateRect(IntPtr h, IntPtr area, bool erase);
+        [DllImport("comctl32.dll")] static extern bool InitCommonControlsEx(ref Init init);
+        [StructLayout(LayoutKind.Sequential)] struct Init { public int size, classes; }
+        [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+        struct TabItemData {
+            public int mask, state, stateMask;
+            public string text;
+            public int length, image;
+            public IntPtr param;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct DrawItem {
+            public int type, id, index, action, state;
+            public IntPtr target, dc;
+            public Rect box;
+            public IntPtr data;
+        }
+        readonly string[] names = { "General", "Playback", "Recording", "Advanced" };
+        IntPtr strip;
+        int draws;
+        protected override void WndProc(ref Forms.Message m)
+        {
+            if (m.Msg == 0x2b && m.WParam.ToInt32() == 100) {
+                ++draws;
+                var item = (DrawItem)Marshal.PtrToStructure(m.LParam, typeof(DrawItem));
+                var r = item.box;
+                using (var g = Drawing.Graphics.FromHdc(item.dc))
+                using (var font = new Drawing.Font("Segoe UI", 18, Drawing.GraphicsUnit.Pixel)) {
+                    var area = Drawing.Rectangle.FromLTRB(r.left, r.top, r.right, r.bottom);
+                    g.FillRectangle(Drawing.Brushes.White, area);
+                    Forms.TextRenderer.DrawText(g, names[item.index], font, area, Drawing.Color.Black,
+                        Forms.TextFormatFlags.HorizontalCenter | Forms.TextFormatFlags.VerticalCenter);
+                }
+                m.Result = new IntPtr(1);
+                return;
+            }
+            if (m.Msg == 0x4e && m.WParam.ToInt32() == 100 &&
+                Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) == -551) ++selections;
+            base.WndProc(ref m);
+        }
+        protected override void OnShown(EventArgs args)
+        {
+            base.OnShown(args);
+            var init = new Init { size = 8, classes = 8 };
+            if (!InitCommonControlsEx(ref init)) { Close(); return; }
+            strip = CreateWindowEx(0, "SysTabControl32", "", 0x50002400, 0, 0, 560, 240,
+                                   Handle, new IntPtr(100), IntPtr.Zero, IntPtr.Zero);
+            if (strip == IntPtr.Zero) { Close(); return; }
+            SendMessage(strip, 0x1329, 0, 128 + (36 << 16));
+            for (int i = 0; i < names.Length; ++i) {
+                var tab = new TabItemData { mask = 1, text = "" };
+                if (SendMessage(strip, 0x133e, i, ref tab).ToInt32() != i) { Close(); return; }
+            }
+            Refresh();
+            Console.WriteLine("ready " + Handle.ToInt64());
+            new Thread(new ThreadStart(delegate {
+                string line;
+                while ((line = Console.ReadLine()) != null)
+                    Invoke((Action)delegate {
+                        switch (line) {
+                            case "renders": Console.WriteLine(draws); return;
+                            case "state":
+                                Console.WriteLine("state {0} {1} {2}", SendMessage(strip, 0x130b, 0, 0).ToInt32() + 1,
+                                                  selections, actions);
+                                return;
+                            case "duplicate": names[2] = "Playback"; break;
+                            case "rename": names[1] = "Output"; break;
+                            case "blank": names[1] = ""; break;
+                            case "protected":
+                                CreateWindowEx(0, "Edit", "", 0x50000020, 140, 4, 68, 20, strip,
+                                               new IntPtr(101), IntPtr.Zero, IntPtr.Zero);
+                                break;
+                            default: Console.WriteLine("invalid"); return;
+                        }
+                        InvalidateRect(strip, IntPtr.Zero, true);
+                        Refresh();
+                        Console.WriteLine("ok");
+                    });
+                BeginInvoke((Action)Close);
+            })) { IsBackground = true }.Start();
+        }
+    }
+
+    static int Painted()
+    {
+        Forms.Application.EnableVisualStyles();
+        using (var host = new PaintedHost { Text = "Open Computer Use painted tab lab",
+                 ClientSize = new Drawing.Size(560, 240) })
+            Forms.Application.Run(host);
+        return 0;
+    }
 
     static bool Outside(IntPtr window)
     {
@@ -76,6 +180,7 @@ static class TabExploreFixture
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "painted") return Painted();
         if (args.Length != 1 || args[0] != "fixture") return 2;
         var options = new HwndSourceParameters("Open Computer Use tab lab", 1400, 1000);
         options.WindowStyle = unchecked((int)0x80000000); // Initially hidden popup.

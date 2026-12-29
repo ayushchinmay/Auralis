@@ -11,6 +11,30 @@ from skyfall.tabs import Strip, WinTabs
 
 
 class TabRequestTests(TestCase):
+    def test_ocr_is_scoped_to_one_exact_tab(self):
+        goal = request("Open the Sound Output tab using Windows OCR")
+        self.assertEqual(goal, Goal("tab", "sound output", painted=True))
+        self.assertEqual(request(goal.command()), goal)
+        self.assertFalse(request("Open the Sound Output tab").painted)
+        for phrase in ("Show me the Playback tab", "Open the Security tab", "Open the Login tab",
+                       "Open the Password tab", "Open the tab with the Monitor button", "Open the A tab",
+                       "Find and turn on Gridlines", "Open the OCR tab", "Open the Output tab then the Advanced tab"):
+            self.assertIsNone(request(phrase + " using Windows OCR"), phrase)
+
+    def test_no_ocr_without_specific_grant_and_trusted_window(self):
+        work = ask.Workspace(Mock())
+        work.pid, work.handle, work.check, work.writable = 111, 33, Mock(), True
+        command = "Open the Playback tab using Windows OCR"
+        with patch.object(ask, "os", SimpleNamespace(name="nt")):
+            for app, text, grant in (("Test App.exe", command, False), ("Test App.exe", command, 1),
+                                     ("Test App.exe", "Open the Playback tab", True),
+                                     ("browserhelper.exe", command, True)):
+                work.check.image_name.return_value = app
+                with self.assertRaisesRegex(ProbeError, "tabs_invalid_request|tabs_window"):
+                    work.explore_tabs(text, boundary=(7, 5), stop=Event(), ai=True, ocr_approved=grant)
+        work.session.attach.assert_not_called()
+        work.session.model_call.assert_not_called()
+
     def test_display_purpose_direct_and_model_boundaries(self):
         session, guard, router = Mock(), Mock(), Mock()
         session.model_call.side_effect = lambda compute, check: compute()
@@ -235,6 +259,17 @@ class TabRequestTests(TestCase):
 
 
 class SeekTests(TestCase):
+    def test_painted_headers_require_opt_in_at_dispatch(self):
+        self.goal = Goal("tab", "playback", painted=True)
+        with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            self.run_seek()
+        self.bridge.process.stdin.write.assert_not_called()
+        self.bridge.receive.side_effect = ["step 3", "found 3", "window 35", "view 3 3"]
+        result = seek(self.bridge, self.goal, self.origin, 1, 35, self.guard, self.check, ocr_approved=True)
+        self.assertEqual(result, ("found", Strip(3, 3), 1))
+        self.assertTrue(self.bridge.process.stdin.write.call_args_list[0].args[0].startswith(b"seek painted-tab "))
+        self.assertFalse(self.bridge.control_routes)
+
     def test_state_search_rejects_unverified_answers_and_jumps(self):
         self.goal = request("Open the tab where Mute is checked")
         self.assertEqual(self.run_seek("step 1", "step 3", "found 3 checked", "window 35", "view 3 3"),

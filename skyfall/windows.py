@@ -182,7 +182,7 @@ def compiled_viewer(run):
 
 @contextmanager
 def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
-    if offscreen_controls and (name != "ControlBridge" or not branch().startswith("lab/")):
+    if offscreen_controls and (name not in ("ControlBridge", "TabBridge") or not branch().startswith("lab/")):
         raise ProbeError("native_blocked")
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav", "TreeNav",
                     "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
@@ -221,7 +221,9 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     extras = [str(source.with_name("Guide.cs"))] if name in ink else []
     if name == "TabBridge":
         extras.extend(("/define:TAB_BRIDGE", str(source.with_name("PassiveValue.cs")),
-                       str(source.with_name("TabExplore.cs"))))
+                       str(source.with_name("TabExplore.cs")), str(source.with_name("PaintedTabs.cs"))))
+    if name in ("TabBridge", "ControlBridge"):
+        extras.append(str(source.with_name("LocalOcr.cs")))
     if name == "TreeNav":
         references.append("Accessibility.dll")
         extras.extend(("/define:TREE_NAV", str(source.with_name("PassiveValue.cs"))))
@@ -317,7 +319,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
             options = dict(stdin=subprocess.DEVNULL, capture_output=True,
                            creationflags=subprocess.CREATE_NO_WINDOW)
             timeout = 6 if fresh and name in PreparedHelpers.names and prepared is not None else 30
-            if name == "ControlBridge":
+            if name in ("ControlBridge", "TabBridge"):
                 # Missing WinRT metadata must never disable the accessibility path.
                 metadata = Path(os.environ["WINDIR"]) / "System32/WinMetadata"
                 winrt = [framework / ref for ref in ("System.Runtime.dll", "System.Runtime.WindowsRuntime.dll",

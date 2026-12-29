@@ -37,6 +37,7 @@ sealed partial class TabBridge
         public int[][] ids;
         public SelectionItemPattern[] selectors;
         public string[] headers;
+        public string[] pixels;
         public AutomationElement page;
         public AutomationElement[] items;
         public int namedTab;
@@ -101,13 +102,19 @@ sealed partial class TabBridge
         return !item.TryGetCurrentPattern(pattern, out ignored);
     }
 
-    View Read(bool inspectHeaders = false, string label = null)
+    View Read(bool inspectHeaders = false, string label = null, View painted = null, EventWaitHandle stop = null,
+              bool offerOnly = false)
     {
         CheckOwner();
         var root = AutomationElement.FromHandle(window);
         Require(root.Current.ProcessId == app.Id, "owner");
-        var strips = root.FindAll(TreeScope.Subtree,
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tab));
+        // Some native owner-drawn tabs are present only in the raw tree.
+        // Count the whole tree so a second strip still invalidates the pick.
+        AutomationElementCollection strips;
+        var raw = new CacheRequest { TreeScope = TreeScope.Element, TreeFilter = Automation.RawViewCondition };
+        using (raw.Activate())
+            strips = root.FindAll(TreeScope.Subtree,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tab));
         Require(strips.Count == 1, "ambiguous_strip");
         var strip = strips[0];
         Require(strip.Current.ProcessId == app.Id && strip.Current.IsEnabled, "owner");
@@ -116,7 +123,7 @@ sealed partial class TabBridge
         Require(!selection.Current.CanSelectMultiple, "multi_select");
         // Each Read gets a new cache. Batch property transfers across the process boundary
         // without retaining any tab metadata beyond this observation.
-        var cache = new CacheRequest { TreeScope = TreeScope.Element };
+        var cache = new CacheRequest { TreeScope = TreeScope.Element, TreeFilter = Automation.RawViewCondition };
         cache.Add(AutomationElement.RuntimeIdProperty);
         cache.Add(AutomationElement.ProcessIdProperty);
         cache.Add(AutomationElement.IsEnabledProperty);
@@ -160,7 +167,7 @@ sealed partial class TabBridge
             var selector = (SelectionItemPattern)item.GetCachedPattern(SelectionItemPattern.Pattern);
             Require(selector.Cached.SelectionContainer.GetRuntimeId().SequenceEqual(view.ids[items.Count]), "owner");
             if (inspectHeaders) {
-                InspectHeader(view, item, i, label);
+                InspectHeader(view, item, i, label, painted != null);
                 view.items[i] = item;
             }
             if (selector.Cached.IsSelected)
@@ -172,6 +179,8 @@ sealed partial class TabBridge
             view.selectors[i] = selector;
         }
         Require(view.current != 0, "selection");
+        if (painted != null && view.headers.Any(h => h == null))
+            ReadPainted(strip, view, painted, label, stop, offerOnly);
         return view;
     }
 
@@ -185,8 +194,11 @@ sealed partial class TabBridge
     {
         if (!pixelCoordinates) return false;
         var item = pending.selectors[index - 1];
-        var children = item.Current.SelectionContainer.FindAll(TreeScope.Children,
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+        AutomationElementCollection children;
+        var raw = new CacheRequest { TreeScope = TreeScope.Element, TreeFilter = Automation.RawViewCondition };
+        using (raw.Activate())
+            children = item.Current.SelectionContainer.FindAll(TreeScope.Children,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
         if (children.Count != pending.selectors.Length) return false;
         var target = children[index - 1];
         if (target.Current.ProcessId != app.Id || !target.GetRuntimeId().SequenceEqual(pending.ids[index - 1]) ||
@@ -236,8 +248,10 @@ sealed partial class TabBridge
         if (command == "validate" || command == "validate undo" || command == "verified")
         {
             var expected = command == "verified" ? verified : pending;
+            var source = command == "validate undo" ? undo : expected;
             var observed = Read((expected != null && expected.headers != null) ||
-                                (command == "validate undo" && undo != null && undo.headers != null));
+                                (source != null && source.headers != null), painted:
+                                source != null && source.pixels != null ? source : null);
             Require(expected != null && expected.SameTabs(observed) && expected.current == observed.current, "stale");
             if (command == "validate undo")
                 Require(undo != null && undo.SameTabs(observed) && undo.current == observed.current, "stale");
@@ -363,7 +377,14 @@ sealed partial class TabBridge
 
     void CheckInput(EventWaitHandle stop)
     {
-        Require(GetForegroundWindow() == foreground && InputTick() == lastInput &&
+        var active = GetForegroundWindow();
+#if OFFSCREEN_FIXTURE
+        // Inactive desktop only. No production binary defines this symbol.
+        Require(active == IntPtr.Zero && app.ProcessName == "TabExploreFixture" &&
+                app.MainWindowTitle == "Open Computer Use painted tab lab", "cancelled");
+        active = window;
+#endif
+        Require(active == foreground && InputTick() == lastInput &&
             (stop == null || !stop.WaitOne(0)), "cancelled");
     }
 
@@ -406,7 +427,7 @@ sealed partial class TabBridge
         }
         var age = Stopwatch.StartNew();
         var selection = PrepareTab(prior, target, stop);
-        var fresh = Read(prior.headers != null);
+        var fresh = Read(prior.headers != null, null, prior.pixels != null ? prior : null, stop);
         Require(prior.SameTabs(fresh) && fresh.current == prior.current, "stale");
         CheckOwner();
         Require(age.ElapsedMilliseconds < 5000, "cancelled");
@@ -416,7 +437,7 @@ sealed partial class TabBridge
         var timer = Stopwatch.StartNew();
         do
         {
-            var after = Read(prior.headers != null);
+            var after = Read(prior.headers != null, null, prior.pixels != null ? prior : null, stop);
             if (prior.headers != null) CheckInput(stop);
             Require(prior.SameTabs(after), "stale_after");
             if (after.current == target)
@@ -509,7 +530,7 @@ sealed partial class TabBridge
     {
         string[] known = { "window", "stale", "owner", "ambiguous_strip", "multi_select",
             "count", "unverified", "protected", "identity", "selection", "disabled",
-            "range", "cancelled", "stale_after", "postcondition", "input_unavailable" };
+            "range", "cancelled", "stale_after", "postcondition", "input_unavailable", "ocr", "unnamed" };
         return known.Contains(error.Message) ? error.Message : "provider";
     }
 

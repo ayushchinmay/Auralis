@@ -100,6 +100,9 @@ def main():
             elif (app, task) == ("setup", "cursor"):
                 from benchmarks.cursor_preview_lab import exercise as practice
                 result = practice(home)
+            elif (app, task) == ("tabs", "painted"):
+                from benchmarks.tab_explore_lab import painted
+                result = painted(name)
             elif app == "setup":
                 from benchmarks.start_menu_lab import exercise_menu
                 result = exercise_menu(name, home, task)

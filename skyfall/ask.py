@@ -1107,7 +1107,7 @@ class Workspace:
                 and binding.route is self.session.last_route and binding.route is self.session.backend.replay
                 and not self.session.backend.closed)
 
-    def explore_tabs(self, text, *, boundary, stop, ai=False, progress=None):
+    def explore_tabs(self, text, *, boundary, stop, ai=False, progress=None, ocr_approved=False):
         """Open a named tab or find a page by one accessible control. Never invoke the control."""
         from . import named_window, tab_explore
         from .interruption import DispatchGuard
@@ -1118,6 +1118,10 @@ class Workspace:
                 or not tab_explore.eligible(self.check.image_name())):
             raise ProbeError("tabs_window")
         query = tab_explore.request(text)
+        if ocr_approved is not False or (query and query.painted):
+            from .tree_goals import eligible
+            if not (ocr_approved is True and query and query.painted and eligible(self.check.image_name())):
+                raise ProbeError("tabs_invalid_request")
         if not query or (query.inferred and ai is not True):
             return Review("navigation", "Name a tab or control",
                           "Try “Open the Playback tab” or “Open the tab with the Monitor button”.", "abstain")
@@ -1164,7 +1168,8 @@ class Workspace:
                 guard.target_focus = self.handle
                 named_window.focus_window(named_window.Desktop(), self.handle, stop, guard)
                 result, view, moves = tab_explore.seek(
-                    bridge, goal, origin, limit, self.handle, guard, self._verify, progress)
+                    bridge, goal, origin, limit, self.handle, guard, self._verify, progress,
+                    ocr_approved=ocr_approved)
                 guard.check()
                 if goal.desired is not None and isinstance(result, tuple):
                     self.completed = self.session.completed = moves
@@ -1178,6 +1183,13 @@ class Workspace:
                 self.clear_tab_hints()
                 self.kind = self.pending = self.ticket = None
                 self.session.disconnect(error)
+                if (isinstance(error, ProbeError) and str(error) == "tabs_unnamed"
+                        and goal.role == "tab" and not goal.painted and not stop.is_set()):
+                    from .tree_goals import eligible
+                    if eligible(self.check.image_name()) and tab_explore.request(goal.command() + " using windows ocr"):
+                        return Review("navigation", "This app draws its own tab labels",
+                                      "No image read. Choose Open with OCR to read unnamed tab headers locally "
+                                      "for this selection and its reviewed undo. No images saved.", "offer_ocr")
                 raise
         self.completed = self.session.completed = moves
         self.session.verified_view = view
@@ -1199,7 +1211,7 @@ class Workspace:
                 detail = f"Local AI suggested {goal.label}. " + detail
             return Review("navigation", title, detail, result, query.inferred)
         self.session.can_undo = view != origin
-        self.tab_replay = goal.command()
+        self.tab_replay = "" if goal.painted else goal.command()
         if key and not stop.is_set():
             self._button_meanings[key] = goal
             if len(self._button_meanings) > 16:

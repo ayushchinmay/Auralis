@@ -12,9 +12,7 @@ using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Forms;
 #if LOCAL_OCR
-using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
-using Windows.Storage.Streams;
 #endif
 
 sealed partial class ControlBridge
@@ -309,49 +307,23 @@ sealed partial class ControlBridge
         using (var enlarged = scale == 1 ? null : new Bitmap(original, original.Width * scale, original.Height * scale))
         {
             var bitmap = enlarged ?? original;
-            var bounds = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
-            var data = bitmap.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-            byte[] rgba = new byte[bitmap.Width * bitmap.Height * 4];
-            try
+            var result = LocalOcr.Read(engine, bitmap);
+            if (boxes != null) return ReadButtons(result, boxes, name, scale);
+            string found = null;
+            foreach (var line in result.Lines)
             {
-                if (data.Stride != bitmap.Width * 4) return "unavailable";
-                Marshal.Copy(data.Scan0, rgba, 0, rgba.Length);
-            }
-            finally { bitmap.UnlockBits(data); }
-            IBuffer buffer;
-            using (var writer = new DataWriter())
-            {
-                writer.WriteBytes(rgba);
-                buffer = writer.DetachBuffer();
-            }
-            using (var pixels = SoftwareBitmap.CreateCopyFromBuffer(buffer, BitmapPixelFormat.Bgra8,
-                bitmap.Width, bitmap.Height, BitmapAlphaMode.Ignore))
-            {
-                var operation = engine.RecognizeAsync(pixels);
-                var timer = Stopwatch.StartNew();
-                while (operation.Status == Windows.Foundation.AsyncStatus.Started)
+                if (line.Words.Count == 0 || line.Words.Count > 12 || Normalize(line.Text) != name) continue;
+                var box = line.Words[0].BoundingRect;
+                foreach (var word in line.Words.Skip(1))
                 {
-                    if (timer.ElapsedMilliseconds > 2500) { operation.Cancel(); return "unavailable"; }
-                    Thread.Sleep(4);
+                    if (word.BoundingRect.Left - box.Right > Math.Max(8, box.Height)) return "missing";
+                    box.Union(word.BoundingRect);
                 }
-                var result = operation.GetResults();
-                if (boxes != null) return ReadButtons(result, boxes, name, scale);
-                string found = null;
-                foreach (var line in result.Lines)
-                {
-                    if (line.Words.Count == 0 || line.Words.Count > 12 || Normalize(line.Text) != name) continue;
-                    var box = line.Words[0].BoundingRect;
-                    foreach (var word in line.Words.Skip(1))
-                    {
-                        if (word.BoundingRect.Left - box.Right > Math.Max(8, box.Height)) return "missing";
-                        box.Union(word.BoundingRect);
-                    }
-                    if (found != null) return "ambiguous";
-                    found = String.Format("point {0} {1}", (int)(box.X + box.Width / 2),
-                                          (int)(box.Y + box.Height / 2));
-                }
-                return found ?? "missing";
+                if (found != null) return "ambiguous";
+                found = String.Format("point {0} {1}", (int)(box.X + box.Width / 2),
+                                      (int)(box.Y + box.Height / 2));
             }
+            return found ?? "missing";
         }
     }
 #endif

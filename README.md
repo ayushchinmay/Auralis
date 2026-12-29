@@ -23,6 +23,11 @@ work without a language model.
 
 ## Features
 
+**Windows development branch** · Ask “Open the Playback tab” in a picked
+app. If the app draws its own tab labels, **Open with OCR** can read
+unnamed headers locally and select the matching Windows tab.
+[Supported controls and permissions](docs/setup.md#find-a-tab-by-its-controls)
+
 **New in 0.198.0** A single mint sparkle marks the assistant cursor.
 It glides between menu items, carries its speed through turns and settles
 on the target. [Watch a sample menu](docs/cursor-live.gif) or try
