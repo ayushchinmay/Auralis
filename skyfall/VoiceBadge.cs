@@ -98,9 +98,11 @@ internal sealed class VoiceBadge
         return speed <= 0 ? -1 : (int)(ms / (16 * speed) % 120);
     }
 
-    internal static void Activity(Graphics g, string state, string app, int step, int total, int phase, float strength = 0)
+    internal static void Activity(Graphics g, string state, string app, int step, int total, int phase,
+                                  float strength = 0, int mark = -1)
     {
-        bool running = state == "running", listening = state == "listening", speech = state == "recognizing";
+        bool done = state == "verified" || state == "check" || state == "stopped";
+        bool running = state == "running" || done, listening = state == "listening", speech = state == "recognizing";
         double cycle = phase < 0 ? 0 : phase / 120.0;
         double breath = .5 - .5 * Math.Cos(cycle * 2 * Math.PI);
         float width = running ? 196 : speech ? 154 : 126;
@@ -119,14 +121,32 @@ internal sealed class VoiceBadge
                 g.DrawLine(rim, 122, 67, 122, 81);
                 g.DrawString("Esc", small, Brushes.Gainsboro, 129, 66);
             } else {
+                string detail = running ? "Move the mouse to stop" : speech ? "Microphone off" : "Using local AI";
                 if (running) {
                     g.DrawString(app, text, Brushes.White, new RectangleF(12, 56, 126, 19), center);
-                    g.DrawString(step + "/" + total, small, Brushes.Aquamarine,
-                                 new RectangleF(138, 56, 49, 19), center);
+                    if (!done) {
+                        g.DrawString(step + "/" + total, small, Brushes.Aquamarine,
+                                     new RectangleF(138, 56, 49, 19), center);
+                    } else if (state == "verified") {
+                        detail = total == 1 && (app == "Windows Settings" || app == "PowerToys")
+                            ? "Page confirmed" : total == 1 ? "1 step verified" : total + " steps verified";
+                        using (var pen = new Pen(Color.Aquamarine, 2.5f) { StartCap = LineCap.Round,
+                                   EndCap = LineCap.Round, LineJoin = LineJoin.Round }) {
+                            float t = mark < 0 ? 1 : (float)Ink.Ease(mark / 12.0);
+                            float down = Math.Min(1, 3*t), up = Math.Max(0, (3*t - 1)/2);
+                            if (up > 0)
+                                g.DrawLines(pen, new[] {new PointF(156, 65), new PointF(160, 69),
+                                                       new PointF(160 + 9*up, 69 - 9*up)});
+                            else if (down > 0) g.DrawLine(pen, 156, 65, 156 + 4*down, 65 + 4*down);
+                        }
+                    } else {
+                        detail = state == "check" ? "Check the result in Ask" : "Stopped \u00b7 See Ask";
+                        g.DrawString(step + "/" + total, small, Brushes.LightSalmon,
+                                     new RectangleF(138, 56, 49, 19), center);
+                    }
                 } else g.DrawString(speech ? "Checking speech" : "Thinking", text, Brushes.White,
                                   new RectangleF(26, 56, 150, 19), center);
-                g.DrawString(running ? "Move the mouse to stop" : speech ? "Microphone off" : "Using local AI",
-                             small, Brushes.Gainsboro, new RectangleF(5, 74, 192, 16), center);
+                g.DrawString(detail, small, Brushes.Gainsboro, new RectangleF(5, 74, 192, 16), center);
             }
         }
         Ink.Pointer(g, new PointF(90, 20), 1.36f, 0, phase: cycle,

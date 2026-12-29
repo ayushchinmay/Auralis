@@ -91,7 +91,7 @@ class Desktop:
         if self.known_folder(None, source, None, 0, path) == 0:
             return path.value
 
-    def roots(self, category):
+    def roots(self, category, *, include_hidden=False):
         candidates = []
         failures = []
         count = 0
@@ -103,9 +103,12 @@ class Desktop:
                 count += 1
                 if count > 4096:
                     return False
-                if self.visible(hwnd) and not self.owner(hwnd, 4):  # GW_OWNER
+                if include_hidden or (self.visible(hwnd) and not self.owner(hwnd, 4)):  # GW_OWNER
                     name = c.create_unicode_buffer(128)
-                    if self.window_class(hwnd, name, len(name)) and name.value == category:
+                    # FindWindow treats class names case-insensitively. Count
+                    # all candidates when checking a hidden singleton.
+                    if self.window_class(hwnd, name, len(name)) and (
+                            name.value == category or include_hidden and name.value.casefold() == category.casefold()):
                         pid = w.DWORD()
                         thread = self.identity(hwnd, c.byref(pid))
                         if not thread or not pid.value or len(candidates) >= 128:

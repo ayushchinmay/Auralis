@@ -1104,6 +1104,7 @@ class GuideDialog:
         def show_tools(name, tools):
             label(detail, name, 15, TEXT, True).pack(anchor="w")
             hint = ("Open goes directly to Windows Settings." if tools[0].app == "windows"
+                    else "Open uses PowerToys running in the tray. It leaves switches unchanged." if tools[0].app == "powertoys"
                     else "Open can start this app if needed." if allow_start
                     else "Open uses a running app. Enable app startup in Ask to launch it.")
             label(detail, hint, 9, MUTED, wraplength=int(380*scale)).pack(anchor="w", pady=(4, 0))

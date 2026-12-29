@@ -278,17 +278,23 @@ internal static class InkDemo
             file.WriteByte(59);
         }
         using (var file = File.Open("task-motion.gif", FileMode.CreateNew))
-        using (var frame = new Bitmap(1024, 466)) {
-            foreach (var state in new[] { "thinking", "running", "verified" }) {
-                int count = state == "verified" ? 6 : 39;
-                for (int i = 0; i <= count; i++) {
-                    using (var g = Graphics.FromImage(frame)) {
-                        g.Clear(Color.FromArgb(19, 24, 34));
-                        Annotations.PaintTask(g, state == "verified" ? new Rectangle(104, 132, 816, 201) : new Rectangle(209, 89, 606, 288), 3, 1, 1, state,
-                            "Chrome", Annotations.TaskFrame(state, i * 32, 1));
-                    }
-                    AddFrame(file, frame, (ushort)(state == "verified" && i == count ? 140 : (i % 5 == 4 ? 4 : 3)));
+        using (var frame = new Bitmap(500, 260)) {
+            var badge = new Rectangle(48, 34, 404, 192);
+            int start = VoiceBadge.Phase(1700, 1);
+            for (int ms = 0; ms <= 3900; ms += 20) {
+                var state = ms < 800 ? "thinking" : ms < 1700 ? "running" : "verified";
+                int elapsed = ms - 1700;
+                using (var g = Graphics.FromImage(frame)) {
+                    g.Clear(Color.FromArgb(16, 21, 29));
+                    Annotations.PaintTask(g, badge, 2, 1, 1, state, "PowerToys",
+                        Annotations.TaskFrame(state, elapsed < 0 ? ms : elapsed, 1),
+                        elapsed < 0 ? -1 : Annotations.SettlePhase(start, elapsed, 1));
+                    using (var fade = new SolidBrush(Color.FromArgb(255 - Annotations.TaskOpacity(3900-ms, 1), 16, 21, 29)))
+                        g.FillRectangle(fade, 0, 0, frame.Width, frame.Height);
                 }
+                // The caption is completely still between settling and fading.
+                AddFrame(file, frame, (ushort)(elapsed == 320 ? 172 : ms == 3900 ? 35 : 2), menu: true);
+                if (elapsed == 320) ms += 1700;
             }
             file.WriteByte(59);
         }

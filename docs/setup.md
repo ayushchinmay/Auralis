@@ -255,6 +255,34 @@ or accept paths. Values are snapshots rounded to tenths of a GiB.
 To open a settings page instead, ask "Where can I check how much RAM I
 have?" or "Open Windows storage settings".
 
+## Open a PowerToys page
+
+This feature is on the Windows development branch. The 0.199.0 installer
+doesn't include it yet. Start the standard machine-wide Microsoft
+PowerToys installation as a regular user and leave it in the tray.
+
+1. In **Ask**, leave the window selection empty.
+2. Say or type “Where can I remap a key in PowerToys?” or “Open FancyZones
+   settings in PowerToys”. Choose **Open Settings**. You can also go to
+   **App guide → Tools**, search for PowerToys and choose **Open**.
+3. Look for **Page confirmed**. If the check fails, look at the page
+   yourself. The assistant sends the request once and leaves the controls
+   unchanged. Moving the mouse stops the check. A page may already have opened.
+
+All [21 named pages](../skyfall/powertoys.py) work without a model.
+For a more general typed question like “How can I arrange windows in a grid
+in PowerToys?”, enable local AI. The model can choose from a few related
+pages or decline. Only a confirmed choice can be reused in this session.
+For automatic navigation on Enter or voice, both permissions described
+under Windows Settings below apply.
+
+The assistant checks the signed runner and Settings app before using
+[Microsoft's module command](https://github.com/microsoft/PowerToys/blob/main/src/runner/main.cpp#L519-L536).
+It requires one running tray instance and an English page heading for
+confirmation. Per-user installs, elevated processes and older versions
+with a different installation layout may be unavailable. Navigation
+has been tested with [isolated fixtures](benchmarks.md#powertoys-and-cursor-feedback-on-the-windows-development-branch).
+
 ## Open a Windows Settings page
 
 In **Ask**, leave the PID empty. Choose **Apps ▾** to preview Windows

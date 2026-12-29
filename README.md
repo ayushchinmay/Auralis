@@ -23,6 +23,13 @@ work without a language model.
 
 ## Features
 
+**Windows development preview** · With PowerToys running in the tray, ask
+“Where can I remap a key in PowerToys?” to open Keyboard Manager.
+The cursor keeps its position as the check mark appears, then fades out.
+[Setup and limits](docs/setup.md#open-a-powertoys-page) ·
+[Watch the native overlay on a simulated task](docs/task-motion.gif).
+These changes are on the development branch, ahead of the installer above.
+
 **New in Windows 0.199.0** · Ask “Open the Playback tab” in a picked
 app. If the app draws its own tab labels, **Open with OCR** can read
 unnamed headers locally and select the matching Windows tab.
@@ -516,7 +523,7 @@ badge beside the cursor shows the app and step number. Move the mouse or
 press a key to interrupt. If you see **Check the result**, look in **Ask**
 before trying again. Toggle this under **Settings → Cursor & overlays**.
 
-![Four native cursor messages showing progress, verified completion, an uncertain result and a stopped sequence](docs/task-progress.png)
+![Development preview of four native cursor messages showing progress, verified completion, an uncertain result and a stopped sequence](docs/task-progress.png)
 
 Finish with “Which Chrome tab uses the most
 memory?” and the badge shows the row and memory use. Check **Ask** for

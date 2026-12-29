@@ -14,7 +14,7 @@ from benchmarks import chrome_lab as lab
 from benchmarks.installed_voice_lab import speech_only
 from benchmarks.linux_lab import check
 from benchmarks.voice_lab import chunks, synthesize
-from skyfall import launch, settings_navigation, settings_pages
+from skyfall import launch, powertoys, settings_navigation, settings_pages
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
 from skyfall.ollama import ProbeError
@@ -112,15 +112,32 @@ def headings(run, desk, name, home):
             check(denied.stdout.strip() == b"unavailable", "unapproved route")
         with (home/"SettingsPage.exe").open("xb") as out:
             out.write(Path(helper).read_bytes())
-    with lab.launch(desk, name, [program, name], home) as child:
-        check(lab.kernel.WaitForSingleObject(child.process, 16000) == 0, "heading fixture timeout")
+    # Use the same fixed-argument handoff as PowerToys. Our test executable
+    # rejects other requests and independently checks its inherited desktop.
+    lab.isolated(desk, name)
+    with powertoys._send(program, "FancyZones") as child:
+        check(child.wait(timeout=8) == 2 and not (home/"heading.txt").exists(), "wrong module accepted")
+    with powertoys._send(program, "KBM") as child:
+        check(child.wait(timeout=16) == 0, "heading fixture failed")
     report = (home/"heading.txt").read_text(encoding="utf-8-sig")
     check(report == "ok", report[:128])
-    return dict(registered=True, denied_at_eof=True, uia="fixture heading, decoys, interruption and navigation", actual_launch=False)
+    return dict(registered=True, denied_at_eof=True, uia="fixture heading, decoys, interruption and navigation",
+                module_handoff="KBM fixture", actual_launch=False)
 
 
-def intent(run, config, desk, name):
+def intent(run, config, desk, name, *, tools=False):
     examples = (
+        ("Where can I keep one window above the others in PowerToys?", "AlwaysOnTop"),
+        ("How can I arrange windows in a grid in PowerToys?", "FancyZones"),
+        ("Where can I make one key act like another in PowerToys?", "KBM"),
+        ("Where can I see keyboard shortcut hints in PowerToys?", "ShortcutGuide"),
+        ("Where can I measure the width of a screen region in PowerToys?", "MeasureTool"),
+        ("Where can I see the color value of a pixel in PowerToys?", "ColorPicker"),
+        ("Where can I extract text from a picture in PowerToys?", "PowerOcr"),
+        ("Where can I change many file names at once in PowerToys?", "PowerRename"),
+        ("How can I make photos smaller in PowerToys?", "ImageResizer"),
+        ("Where can I preview a file in PowerToys?", "Peek"),
+    ) if tools else (
         ("Where can I check how much free space is left in Windows?", "storage"),
         ("Where can I manage how often automatic storage cleanup is used in Windows?", "storagesense"),
         ("Where can I see a list of installed programs in Windows?", "installed"),
@@ -132,11 +149,14 @@ def intent(run, config, desk, name):
         ("Where can I make my mouse pointer easier to see in Windows?", "pointer"),
     )
     config["ollama"].update(prepare_after_idle=False, prepare_on_enable=False)
-    with (patch.object(settings_navigation, "_launch", return_value="verified") as launch_page,
+    pages = powertoys.MODULES if tools else settings_pages.PAGES
+    with (patch.object(settings_navigation, "_launch", return_value="verified") as windows,
+          patch.object(powertoys, "navigate", return_value="verified") as power,
           patch.object(launch, "_spawn", side_effect=AssertionError("unexpected app launch")),
           closing(Session(config, run)) as session,
           patch.object(session, "model_call", wraps=session.model_call) as model,
           closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
+        launch_page, other = (power, windows) if tools else (windows, power)
         root = panel.root
         root.update()
         approval = (70, root.winfo_id())
@@ -164,22 +184,33 @@ def intent(run, config, desk, name):
                 panel.text.set(words)
                 panel.preview()
                 check(panel.automatic_action() and not panel.busy and model.call_count == index
-                      and launch_page.call_count == index and settings_pages.PAGES[key].heading
-                      in panel.detail.cget("text"), "preview")
+                      and launch_page.call_count == index and pages[key].heading
+                      in panel.detail.cget("text"), "preview "+key)
                 with patch.object(root, "focus_get", return_value=panel.entry):
                     panel.enter(None)
                 wait()
-                check(launch_page.call_count == index+1 and launch_page.call_args.args[1] is settings_pages.PAGES[key],
+                check(launch_page.call_count == index+1 and launch_page.call_args.args[1] == (key if tools else pages[key]),
                       "wrong route for "+key+" "+panel.summary.cget("text"))
             selected = session.router.row["selected_model"]
             session.release_model()
             panel.open_button.invoke()
             wait()
             check(launch_page.call_count == len(examples)+1 and model.call_count == len(examples) and session.router is None
-                  and launch_page.call_args.args[1] is settings_pages.PAGES["pointer"], "repeat inference")
+                  and launch_page.call_args.args[1] == (key if tools else pages[key]), "repeat inference")
             panel.checkbox.invoke()
             wait()
             check(not panel.work.windows_meanings and not panel.automatic_action(), "stale hint")
+            if tools:
+                for index, (module, entry) in enumerate(pages.items(), len(examples)+2):
+                    panel.text.set(entry.command)
+                    panel.preview()
+                    check(panel.summary.cget("text") == "PowerToys · Preview" and panel.automatic_action()
+                          and entry.heading in panel.detail.cget("text"), "PowerToys preview")
+                    panel.open_button.invoke()
+                    wait()
+                    check(launch_page.call_count == index and launch_page.call_args.args[1] == module and
+                          model.call_count == len(examples), "explicit module did not use the direct route")
+            other.assert_not_called()
             check(not any(words.lower() in str(run.events).lower() for words, _ in examples), "question logged")
     run.finish(False)
     return dict(model=selected, native_launch_mocked=True, choices=[k for _, k in examples],
@@ -188,7 +219,8 @@ def intent(run, config, desk, name):
 
 
 def exercise_settings(name, home, job, task):
-    check(os.name == "nt" and branch().startswith("lab/") and job and task in ("navigation", "heading", "intent"), "Windows Settings lab only")
+    check(os.name == "nt" and branch().startswith("lab/") and job
+          and task in ("navigation", "heading", "intent", "powertoys"), "Windows Settings lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
@@ -197,8 +229,8 @@ def exercise_settings(name, home, job, task):
     if task == "heading":
         return headings(run, desk, name, home)
     config["ollama"].update(auto_pull=False, panel_inventory=False)
-    if task == "intent":
-        return intent(run, config, desk, name)
+    if task in ("intent", "powertoys"):
+        return intent(run, config, desk, name, tools=task == "powertoys")
     drafts, readings = recognize(run)
     entered = Event()
     calls = []

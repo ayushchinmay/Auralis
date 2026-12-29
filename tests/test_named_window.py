@@ -90,7 +90,7 @@ class NamedWindowTests(TestCase):
         from skyfall.guide_tools import catalog
         from skyfall.navigation import ToolContext, next_tool
         for name, rows in catalog():
-            if name != "Windows Settings":
+            if name not in ("Windows Settings", "PowerToys"):
                 for row in rows:
                     previous = ToolContext(row.app, 99, 501)
                     self.assertEqual(next_tool(previous, "Now open " + row.title), ((row.app, row.key),))

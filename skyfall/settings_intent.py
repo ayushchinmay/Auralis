@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import re
 
-from . import meaning
+from . import meaning, powertoys
 from .settings_pages import PAGES, request
 
 
@@ -63,22 +63,74 @@ headphones screen screens monitor monitors display displays graphics gpu refresh
 pointer mouse touchpad wheel cursor storage disk drive space installed software cleanup
 ram processor cpu specifications specs edition network internet wired wireless wifi ethernet adapters""".split())
 
+# A PowerToys question never widens the Windows Settings catalog. The
+# model sees a few descriptions, without executable names or runner flags.
+_TOOLS = (
+    ("""window windows screens screen desktop desktops side zones zone layouts layout grid
+        grids snap snapping divide split arrange organize positions placement pinned
+        pin above top always stays stay keep visible others workspace group groups together
+        open sets restore tiles tiling""", {
+        "FancyZones": "snap windows into custom layouts, grids and zones on a screen",
+        "AlwaysOnTop": "pin a window above other windows",
+        "Workspaces": "launch groups of applications in saved positions",
+    }),
+    ("""key keys keyboard shortcuts shortcut mapping mappings remapping remap map swap
+        reassign replace another letter letters show list guide combinations combination
+        available caps lock escape hint hints help actions functions binding bindings act like""", {
+        "KBM": "remap a key to another key or change a keyboard shortcut",
+        "ShortcutGuide": "see a list of available Windows keyboard shortcuts",
+    }),
+    ("""screen region pixel pixels dimensions length size distance width height measure ruler
+        colour colours color colors sample value values code codes hex point image images
+        picture pictures text extract recognize read words visible copy grab select""", {
+        "ColorPicker": "sample a color on screen and see its hex code",
+        "MeasureTool": "measure screen dimensions or distances between pixels",
+        "PowerOcr": "extract visible text from a picture or a screen region",
+    }),
+    ("""image images size sizes smaller larger resize dimensions photo photos picture pictures
+        names name replace rename batch bulk multiple many files file once together pattern
+        folder explorer quick preview previews see contents shrinking shrink""", {
+        "ImageResizer": "change dimensions of photos and images in batches",
+        "PowerRename": "change many file names using a search pattern",
+        "Peek": "quickly preview a file from File Explorer",
+    }),
+)
+_TOOL_GROUPS = tuple((frozenset(words.split()), group) for words, group in _TOOLS)
+_TOOL_QUERY = re.compile(
+    r"(?:where (?:can|do|should|would) i|how (?:can|do) i|show me where to) "
+    r"((?:arrange|organize|snap|pin|keep|restore|split|divide|make|map|remap|swap|replace|"
+    r"change|configure|customize|adjust|choose|find|see|view|check|measure|pick|sample|"
+    r"extract|read|resize|preview|rename|shrink) [a-z]+(?: [a-z]+){1,15}) "
+    r"in (?:microsoft )?power ?toys(?: settings)?[?.!]?")
+_TOOL_ANCHORS = frozenset("""windows window layouts screen desktop keyboard key keys shortcut shortcuts
+    pixel pixels color colour text photo photos image images pictures files file""".split())
+
 
 @dataclass(frozen=True, repr=False)
 class Question:
     phrase: str
     choices: tuple[str, ...]
+    tools: bool = False
 
     @property
     def key(self):
-        return sha256(self.phrase.encode("ascii")).digest()
+        return sha256((b"powertoys:" if self.tools else b"windows:") + self.phrase.encode("ascii")).digest()
 
 
 def question(text):
     if (type(text) is not str or len(text) > 140 or not text.isascii()
             or not text.isprintable() or request(text)):
         return None
-    match = _QUERY.fullmatch(" ".join(text.lower().split()).removeprefix("please "))
+    phrase = " ".join(text.lower().split()).removeprefix("please ")
+    if match := _TOOL_QUERY.fullmatch(phrase):
+        if powertoys.request(text) or not meaning.permitted(match[1]):
+            return None
+        terms = set(match[1].split()[1:]) - _COMMON - {"on", "in", "into", "it"}
+        groups = [group for words, group in _TOOL_GROUPS if terms <= words]
+        if terms.intersection(_TOOL_ANCHORS) and len(groups) == 1:
+            return Question(match[1], tuple(groups[0]), tools=True)
+        return None
+    match = _QUERY.fullmatch(phrase)
     if not match or not meaning.permitted(match[1]):
         return None
     words = set(match[1].split()[1:]) - _COMMON
@@ -90,13 +142,17 @@ def question(text):
 
 
 def choose(session, goal, guard):
-    descriptions, = (group for _, group in _DOMAINS if tuple(group) == goal.choices)
-    prompt = ("Choose the Windows Settings page for the question. Return one listed target ID. "
+    source = _TOOL_GROUPS if goal.tools else _DOMAINS
+    descriptions, = (group for _, group in source if tuple(group) == goal.choices)
+    pages = powertoys.MODULES if goal.tools else PAGES
+    product = "PowerToys" if goal.tools else "Windows"
+    keys = {("page" + str(i) if goal.tools else key): key for i, key in enumerate(goal.choices, 1)}
+    prompt = (f"Choose the {product} Settings page for the question. Return one listed target ID. "
               "Use abstain for unclear or unrelated questions.\n"
-              + "\n".join(k + ": " + PAGES[k].heading + " - " + v for k, v in descriptions.items())
-              + "\nabstain: unclear\nQuestion: Where can I " + goal.phrase + " in Windows?")
+              + "\n".join(k + ": " + pages[v].heading + " - " + descriptions[v] for k, v in keys.items())
+              + "\nabstain: unclear\nQuestion: Where can I " + goal.phrase + f" in {product}?")
     key, _ = session.model_call(
-        lambda: session._infer(lambda router: router.choose(prompt, [*goal.choices, "abstain"])),
+        lambda: session._infer(lambda router: router.choose(prompt, [*keys, "abstain"])),
         check=guard.check)
     guard.check()
-    return key if type(key) is str and key in goal.choices else None
+    return keys.get(key) if type(key) is str else None

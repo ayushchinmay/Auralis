@@ -444,6 +444,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update((phrase, phrase) for phrase in status_commands)
                 from .settings_pages import vocabulary as settings_commands
                 phrases.update((phrase, phrase) for phrase in settings_commands())
+                from .powertoys import vocabulary as powertoys_commands
+                phrases.update(powertoys_commands())
                 from .explorer_goals import vocabulary as explorer_commands
                 phrases.update(explorer_commands())
                 for name in ("Chrome", "Edge"):
@@ -673,6 +675,15 @@ def grammar_frame(phrases):
         # bridge restores both entries before matching a recognition index.
         entries = []
         for word in map(compress, phrases):
+            if entries and word.startswith("="):
+                # Consecutive routine choices share their entire condition
+                # and first action. Keep every explicit fallback in order.
+                head, sep, other = word.partition(" otherwise ")
+                prior = entries[-1]
+                if (sep and other.strip() and prior.startswith(head + sep)
+                        and prior.count(",") < 2 and len(prior) + 1 + len(other) <= 80):
+                    entries[-1] += "," + other
+                    continue
             if entries and word[0] in "?@":
                 full, pair = ("~", "$") if word[0] == "?" else ("^", "%")
                 if entries[-1] == full + word[1:]:

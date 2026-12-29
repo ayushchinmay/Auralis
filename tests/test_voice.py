@@ -174,6 +174,7 @@ class VoiceTests(unittest.TestCase):
         choices = vocabulary(False, ask=True, browser="named", routine_names=short)
         packed = grammar_frame(choices)
         self.assertIn(b"=", packed)
+        self.assertIn(b",", packed)
         self.assertEqual(expand(packed), list(choices))
         self.assertEqual(decode(f"match {len(ask)-1} 90".encode(), ask, 65), list(ask.values())[-1])
         self.assertTrue(set(guide).isdisjoint(vocabulary(True, ask=True)))

@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## PowerToys and cursor feedback on the Windows development branch
+
+The `settings/powertoys` case in `benchmarks.editor_navigation_lab` used
+the actual Windows panel on a private desktop. All 21 direct commands
+selected the expected module without calling a model. The local
+`qwen3.5:4b` model picked the expected page for 10 of 10 typed questions.
+It loaded in 3,094 ms, with a 131 ms smoke probe and no reported VRAM spill.
+Repeating the last confirmed choice after unloading the model made no
+inference call. These timings cover the model probe only.
+
+The panel test intercepted the final launch and simulated confirmation.
+Separately, `settings/heading` sent the real fixed command argument to a
+disposable WPF executable. It accepted Keyboard Manager and rejected a
+different page. The accessibility checks rejected a button with matching
+text, a missing page body, the wrong process and competing headings.
+An end-to-end run in the actual Microsoft app is still pending.
+
+`benchmarks.voice_catalog_lab` checked 11 synthesized inputs with each
+of two Windows voices, including two PowerToys commands and a conditional
+routine. The [cursor animation](task-motion.gif) uses the native renderer
+with simulated events. Offscreen tests compared the pointer position
+across listening, thinking, running and completion at 100%, 125%, 150%,
+175% and 200% display scaling. The result fades only on a normal timeout.
+
 ## Windows 0.199.0 cursor and upgrade
 
 The [sample audio panel](edge-motion.gif) uses the Windows drawing code

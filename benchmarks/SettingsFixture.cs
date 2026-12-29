@@ -51,6 +51,10 @@ static class SettingsFixture
         if (match(0,"Sound") != null) throw new InvalidOperationException("wrong owner");
         var type = helper.GetType("SettingsPage",true);
         const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        var module = type.GetMethod("PowerToysHeading",flags);
+        Func<int,string,string> observe = (p,s) =>
+            (string)module.Invoke(null,new object[] {api,window,p,s});
+        if (observe(pid,"Sound") != null) throw new InvalidOperationException("competing headings");
         var link = type.GetMethod("Link",flags);
         Func<int,string,AutomationElement> get = (p,s) =>
             (AutomationElement)link.Invoke(null,new object[] {window,p,s});
@@ -68,12 +72,41 @@ static class SettingsFixture
         for (int i = 0; i < 40 && match(pid,"Advanced display") == null; i++) Thread.Sleep(50);
         if (match(pid,"Advanced display") == null || Volatile.Read(ref actions) != 1)
             throw new InvalidOperationException("destination actions=" + actions);
+        if (observe(pid,"Advanced display") != null) throw new InvalidOperationException("missing module surface");
+        var ui = Application.Current.Dispatcher;
+        ui.Invoke(new Action(delegate {
+            var panel = (StackPanel)Application.Current.MainWindow.Content;
+            panel.Children.Clear();
+            var heading = new TextBlock { Text = "Keyboard Manager" };
+            AutomationProperties.SetHeadingLevel(heading,AutomationHeadingLevel.Level1);
+            panel.Children.Add(heading);
+            panel.Children.Add(new Button { Content = "FancyZones" });
+            var body = new ScrollViewer { Content = new TextBlock { Text = "FancyZones" }, Height = 100 };
+            AutomationProperties.SetAutomationId(body,"PageScrollViewer");
+            panel.Children.Add(body);
+            panel.UpdateLayout();
+        }));
+        string moduleId = observe(pid,"Keyboard Manager");
+        if (moduleId == null || moduleId != observe(pid,"Keyboard Manager") ||
+            observe(pid,"FancyZones") != null || observe(0,"Keyboard Manager") != null)
+            throw new InvalidOperationException("module heading");
+        ui.Invoke(new Action(delegate {
+            var panel = (StackPanel)Application.Current.MainWindow.Content;
+            var heading = new TextBlock { Text = "FancyZones" };
+            AutomationProperties.SetHeadingLevel(heading,AutomationHeadingLevel.Level1);
+            panel.Children.Add(heading);
+            panel.UpdateLayout();
+        }));
+        if (observe(pid,"Keyboard Manager") != null) throw new InvalidOperationException("unstable module");
     }
 
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Length != 1 || !Isolated(args[0])) return 2;
+        // The native fixture only accepts the exact Keyboard Manager request.
+        // Refuse to create a window unless both directory and desktop agree.
+        string desktop = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory).Name;
+        if (args.Length != 1 || args[0] != "--open-settings=KBM" || !Isolated(desktop)) return 2;
         var app = new Application();
         var window = new Window { Width = 500, Height = 420, Left = 24, Top = 24,
             ShowActivated = false, ShowInTaskbar = false, Title = "Settings" };
@@ -104,7 +137,7 @@ static class SettingsFixture
             var thread = new Thread(new ThreadStart(delegate {
                 string result = "ok";
                 try {
-                    if (!Isolated(args[0])) throw new InvalidOperationException("desktop");
+                    if (!Isolated(desktop)) throw new InvalidOperationException("desktop");
                     Check(handle);
                 } catch (Exception ex) {
                     result = ex.GetBaseException().GetType().Name + " " + ex.GetBaseException().Message;

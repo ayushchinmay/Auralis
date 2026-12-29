@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from functools import cache
 
-from . import editors, launch, navigation, settings_pages
+from . import editors, launch, navigation, powertoys, settings_pages
 
 
 @dataclass(frozen=True)
@@ -45,6 +45,10 @@ def catalog():
         if settings_pages.request(command) == page:
             pages.append(Tool("windows", key, page.heading, page.path, command, settings_pages.search_terms(key)))
     groups.append(("Windows Settings", tuple(pages)))
+    groups.append(("PowerToys", tuple(
+        Tool("powertoys", key, module.heading, f"PowerToys → {module.heading}", module.command,
+             " ".join(("powertoys power toys settings", module.heading, module.spoken, *module.topics)).casefold())
+        for key, module in powertoys.MODULES.items())))
     return tuple(groups)
 
 

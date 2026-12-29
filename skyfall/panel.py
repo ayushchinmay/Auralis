@@ -26,6 +26,7 @@ from .session import Session
 from . import system_status
 from .settings_pages import CHILD_PAGES, PAGES as WINDOWS_PAGES, request as settings_request
 from .settings_intent import question as settings_question
+from . import powertoys
 from .explorer_goals import needs_folder, request as explorer_request, with_folder, with_documents_and_downloads
 from .tabs import Strip
 from .tree_goals import eligible as tree_eligible, is_continuation, menu_body, request as tree_request
@@ -444,7 +445,7 @@ class Panel(RoutinePanel):
             if not available() or not any(tool in rows for _, rows in catalog()):
                 return
             self.text.set(tool.command)
-            expected = "Open Settings" if tool.app == "windows" else "Open"
+            expected = "Open Settings" if tool.app in ("windows", "powertoys") else "Open"
             if self.allow_start.get() == allow_start and self.navigation_action() == expected:
                 self.open_destination()
             else:
@@ -1308,7 +1309,7 @@ class Panel(RoutinePanel):
                 return "Run check"
             if named and system_status.request(self.text.get()):
                 return "Read status"
-            if named and (settings_request(self.text.get()) or settings_question(self.text.get())):
+            if named and (powertoys.request(self.text.get()) or settings_request(self.text.get()) or settings_question(self.text.get())):
                 return "Open Settings"
             if named and (file_goal := explorer_request(self.text.get())):
                 return "Open folder" if file_goal.order == "folder" else "Show file"
@@ -1827,6 +1828,11 @@ class Panel(RoutinePanel):
         self.open_destination()
 
     def preview_settings(self):
+        if key := powertoys.request(self.text.get()):
+            how = ("Enter or voice can open this page." if self.automatic_action()
+                   else "Choose Open Settings to continue.")
+            return self.message("PowerToys · Preview", f"PowerToys → {powertoys.MODULES[key].heading}\n"
+                                f"{how} PowerToys must be running in the tray. No settings will change.")
         if page := settings_request(self.text.get()):
             how = ("Enter or voice can open this page." if self.automatic_action()
                    else "Choose Open Settings to continue.")
@@ -1841,9 +1847,13 @@ class Panel(RoutinePanel):
                 notice = " Network details may be visible."
             self.message("Windows Settings · Preview", f"{page.path}\n{how} No values will change.{notice}")
         elif goal := settings_question(self.text.get()):
-            pages = ", ".join(WINDOWS_PAGES[key].heading for key in goal.choices)
+            source = powertoys.MODULES if goal.tools else WINDOWS_PAGES
+            pages = ", ".join(source[key].heading for key in goal.choices)
             how = ("Choose Open Settings." if self.ai.get() else "Enable local AI or name a page.")
-            self.message("Windows Settings · Preview", f"Possible pages — {pages}.\n{how} No values will change.")
+            title = "PowerToys" if goal.tools else "Windows Settings"
+            if goal.tools:
+                how += " PowerToys must be running in the tray."
+            self.message(title + " · Preview", f"Possible pages — {pages}.\n{how} No values will change.")
 
     def open_colors(self, dialog):
         if (self.busy or self.closing or self.work.pid is not None or self.target_image
@@ -1892,7 +1902,11 @@ class Panel(RoutinePanel):
             self.message(result.title, result.detail)
 
         ai = self.ai.get() if dialog is None else False
-        title = "Finding a Windows page…" if settings_question(text) else "Opening Windows Settings…"
+        goal = settings_question(text)
+        if goal:
+            title = "Finding a PowerToys page…" if goal.tools else "Finding a Windows page…"
+        else:
+            title = "Opening PowerToys settings…" if powertoys.request(text) else "Opening Windows Settings…"
         self.message(title, "Move the mouse or press Esc to stop before launch.")
         self.dispatch(lambda: self.work.open_windows_settings(text, boundary=boundary, stop=self.stop, ai=ai), done)
 

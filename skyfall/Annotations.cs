@@ -319,6 +319,25 @@ internal sealed class Annotations : ApplicationContext
         return state == "recognizing" || state == "thinking" || state == "running";
     }
 
+    static bool CursorResult(string state)
+    {
+        return state == "verified" || state == "check" || state == "stopped";
+    }
+
+    // Carry the live glint through the handoff. Slow it to a stop over
+    // 320 ms, then leave the native layer untouched until the final fade.
+    internal static int SettlePhase(int start, long ms, double speed)
+    {
+        if (speed <= 0 || start < 0) return -1;
+        double t = Math.Min(1, ms / (320 * speed));
+        return (start + (int)Math.Round(10 * t * (2 - t))) % 120;
+    }
+
+    internal static byte TaskOpacity(long remaining, double speed)
+    {
+        return speed <= 0 ? (byte)255 : (byte)Math.Round(255 * Ink.Ease(remaining / (160 * speed)));
+    }
+
     static bool VoicePrompt(string state)
     {
         return state == "missed" || state == "review" || state == "choose" || state == "reuse" || state == "scope";
@@ -328,29 +347,26 @@ internal sealed class Annotations : ApplicationContext
     internal static int TaskFrame(string state, long ms, double speed)
     {
         if (speed <= 0) return -1;
-        int frame = (int)(ms / (32 * speed));
+        int frame = (int)(ms / (16 * speed));
         if (Busy(state)) return VoiceBadge.Phase(ms, speed);
         if (state == "verified" || state == "cpu" || state == "memory" || state == "both" || state == "capacity")
-            return Math.Min(6, frame);
+            return Math.Min(12, frame);
         return -1;
     }
 
-    internal static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total, string state, string app, int frame = -1)
+    internal static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total,
+                                   string state, string app, int frame = -1, int phase = -1)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        if (Busy(state)) {
-            VoiceBadge.Activity(g, state, app, step, total, frame);
+        if (Busy(state) || CursorResult(state)) {
+            VoiceBadge.Activity(g, state, app, step, total, Busy(state) ? frame : phase, mark: frame);
             return;
         }
-        bool verified = state == "verified" || state == "memory" || state == "cpu" || state == "both" || state == "capacity";
-        Color accent = verified ? Color.FromArgb(112, 223, 204) : Color.FromArgb(255, 163, 144);
-        string heading = verified ? "Sequence verified" :
-                         state == "check" ? "Check the result" : "Sequence stopped";
-        string detail = verified ? (total == 1 ? "1 step verified" : total + " steps verified") :
-                        "Step " + step + " of " + total + "  \u00b7  See Ask";
+        Color accent = Color.FromArgb(112, 223, 204);
+        string heading = "", detail = "";
         bool prompt = VoicePrompt(state);
         if (prompt) {
             accent = Color.FromArgb(148, 200, 255);
@@ -406,17 +422,12 @@ internal sealed class Annotations : ApplicationContext
                 for (int i = 0; i < 3; i++) g.FillEllipse(color, 23 + 7*i, 30, 4, 4);
             } else {
                 g.DrawEllipse(line, 17, 18, 30, 30);
-                if (verified) {
-                    float t = frame < 0 ? 1 : (float)Ink.Ease(frame / 6.0);
-                    float down = Math.Min(1, 3*t), up = Math.Max(0, (3*t - 1)/2);
-                    if (up > 0)
-                        g.DrawLines(line, new[] { new PointF(25, 33), new PointF(30, 38),
-                                                  new PointF(30 + 9*up, 38 - 10*up) });
-                    else if (down > 0) g.DrawLine(line, 25f, 33f, 25 + 5*down, 33 + 5*down);
-                } else if (state == "check") {
-                    g.DrawLine(line, 32, 26, 32, 34);
-                    g.DrawLine(line, 32, 39, 32, 40);
-                } else g.FillRectangle(color, 27, 28, 10, 10);
+                float t = frame < 0 ? 1 : (float)Ink.Ease(frame / 12.0);
+                float down = Math.Min(1, 3*t), up = Math.Max(0, (3*t - 1)/2);
+                if (up > 0)
+                    g.DrawLines(line, new[] { new PointF(25, 33), new PointF(30, 38),
+                                              new PointF(30 + 9*up, 38 - 10*up) });
+                else if (down > 0) g.DrawLine(line, 25f, 33f, 25 + 5*down, 33 + 5*down);
             }
             g.DrawString(heading, title, Brushes.White, 59, 11);
             g.DrawString(detail, small, muted, 60, 34);
@@ -429,23 +440,30 @@ internal sealed class Annotations : ApplicationContext
         if (bounds.IsEmpty || !valid()) return null;
         var layer = new InkLayer(bounds);
         try {
-            bool busy = Busy(state);
+            bool busy = Busy(state), result = CursorResult(state);
+            int lifetime = busy ? 10000 : result ? 2200 : VoicePrompt(state) ? 3500 : 4500;
             double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
             int frame = busy ? VoiceBadge.ActivityFrame(speed) : TaskFrame(state, 0, speed);
-            Action draw = () => layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app, frame));
+            int start = result ? VoiceBadge.ActivityFrame(speed) : -1, phase = start;
+            byte opacity = 255;
+            Action draw = () => layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app, frame, phase), opacity);
             draw();
             if (!valid()) { layer.Dispose(); return null; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var timer = new UITimer { Interval = busy && speed > 0 ? 15 : 32 };
+            var timer = new UITimer { Interval = speed > 0 ? 15 : 32 };
             timer.Tick += delegate {
                 long ms = clock.ElapsedMilliseconds;
-                if (!valid() || ms >= (busy ? 10000 : VoicePrompt(state) ? 3500 : (state == "memory" || state == "cpu" || state == "both" || state == "capacity") ? 4500 : 2200)) {
+                if (!valid() || ms >= lifetime) {
                     layer.Close();
                     return;
                 }
                 int next = busy ? VoiceBadge.ActivityFrame(speed) : TaskFrame(state, ms, speed);
-                if (frame != next) {
+                int glint = SettlePhase(start, ms, speed);
+                byte alpha = result ? TaskOpacity(lifetime - ms, speed) : (byte)255;
+                if (frame != next || phase != glint || opacity != alpha) {
                     frame = next;
+                    phase = glint;
+                    opacity = alpha;
                     try { draw(); } catch (Exception) { layer.Close(); }
                 }
             };
@@ -479,19 +497,22 @@ internal sealed class Annotations : ApplicationContext
              parts[4] == "cpu" ? !CpuText(parts[5], out heading, out detail) :
              parts[4] == "memory" ? !MemoryText(parts[5], out heading, out detail) :
             !System.Text.RegularExpressions.Regex.IsMatch(parts[5], @"\A[A-Za-z0-9 ]{2,28}\z"))) return false;
-        HidePractice();
         Func<bool> valid = delegate {
             var input = new LastInput { size = 8 };
             return active == null && window != IntPtr.Zero && GetLastInputInfo(ref input) && input.tick == tick &&
                    (parts[4] == "running" || window == GetForegroundWindow());
         };
-        if (!valid()) return false;
+        if (!valid()) { HidePractice(); return false; }
         var point = Cursor.Position;
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(window) / 96f));
         var area = Screen.FromPoint(point).WorkingArea;
-        var bounds = Busy(parts[4])
+        var bounds = Busy(parts[4]) || CursorResult(parts[4])
             ? VoiceBadge.Place(area, point, scale) : VoiceBadge.Place(area, point, scale, 272, 67);
-        practice = TaskLayer(bounds, scale, step, total, parts[4], parts[5], valid);
+        // Populate the replacement before retiring the previous layer, so
+        // the desktop cannot flash through between adjacent task states.
+        var previous = practice;
+        try { practice = TaskLayer(bounds, scale, step, total, parts[4], parts[5], valid); }
+        finally { if (previous != null && !previous.IsDisposed) previous.Close(); }
         return practice != null;
     }
 
@@ -684,10 +705,15 @@ internal sealed class Annotations : ApplicationContext
             double speed = Ink.DurationScale(mode);
             long end = (long)(192 * speed);
             foreach (var state in new[] { "verified", "memory", "cpu", "both", "capacity" }) {
-                if (TaskFrame(state, end, speed) != (speed == 0 ? -1 : 6) ||
+                if (TaskFrame(state, end, speed) != (speed == 0 ? -1 : 12) ||
                     TaskFrame(state, 3000, speed) != TaskFrame(state, end, speed) ||
-                    (speed > 0 && TaskFrame(state, end/2, speed) != 3)) return false;
+                    (speed > 0 && TaskFrame(state, end/2, speed) != 6)) return false;
             }
+            if (SettlePhase(117, 0, speed) != (speed == 0 ? -1 : 117) ||
+                SettlePhase(117, (long)(320 * speed), speed) != (speed == 0 ? -1 : 7) ||
+                SettlePhase(117, 2150, speed) != (speed == 0 ? -1 : 7) ||
+                TaskOpacity(500, speed) != 255 || TaskOpacity(0, speed) != (speed == 0 ? 255 : 0) ||
+                TaskOpacity((long)(80 * speed), speed) != (speed == 0 ? 255 : 128)) return false;
             foreach (var state in new[] { "running", "thinking", "recognizing" })
                 if (TaskFrame(state, (long)(240 * speed), speed) != (speed == 0 ? -1 : 15) ||
                     TaskFrame(state, (long)(1920 * speed), speed) != (speed == 0 ? -1 : 0)) return false;
@@ -785,7 +811,7 @@ internal sealed class Annotations : ApplicationContext
             for (int i = 0; i < states.Length; i++) {
                 bool held = true;
                 int index = i == 0 ? 1 : 2;
-                using (var layer = TaskLayer(i == 0 ? VoiceBadge.Place(area, area.Location, 1) : bounds, 1, index, 2, states[i], "Chrome", () => held)) {
+                using (var layer = TaskLayer(VoiceBadge.Place(area, area.Location, 1), 1, index, 2, states[i], "Chrome", () => held)) {
                     if (layer == null || GetActiveWindow() == layer.Handle || GetFocus() == layer.Handle ||
                         SendMessage(layer.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return false;
                     held = false;
@@ -797,7 +823,7 @@ internal sealed class Annotations : ApplicationContext
                     if (!layer.IsDisposed) return false;
                 }
                 g.ResetTransform();
-                PaintTask(g, new Rectangle(24 + (i%2)*568, 18 + (i/2)*214, 544, 192),
+                PaintTask(g, new Rectangle(94 + (i%2)*568, 18 + (i/2)*214, 404, 192),
                           2, index, 2, states[i], "Chrome");
             }
             using (var output = System.IO.File.Open("task-progress.png", System.IO.FileMode.CreateNew))
@@ -820,10 +846,10 @@ internal sealed class Annotations : ApplicationContext
             using (var g = Graphics.FromImage(task)) {
                 VoiceBadge.Paint(mic, bounds, scale, false, 0, false, 0);
                 if (voice.GetPixel((int)(100*scale), (int)(28*scale)).A < 240) return false;
-                foreach (string state in new[] { "thinking", "running" }) {
+                foreach (string state in new[] { "thinking", "running", "verified", "check", "stopped" }) {
                     g.ResetTransform();
                     g.Clear(Color.Transparent);
-                    PaintTask(g, bounds, scale, 16, 16, state, "Windows Settings", 0);
+                    PaintTask(g, bounds, scale, 1, 1, state, "Windows Settings", 0, 0);
                     for (int y = 0; y < 52*scale; y++)
                         for (int x = (int)(68*scale); x < 134*scale; x++)
                             if (voice.GetPixel(x, y) != task.GetPixel(x, y)) return false;

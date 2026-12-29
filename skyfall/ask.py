@@ -901,12 +901,13 @@ class Workspace:
         return Review(result.kind, result.title, summary + ". Condition met.\n" + result.detail, result.outcome)
 
     def open_windows_settings(self, text, *, boundary, stop, ai=False):
-        from . import settings_navigation, settings_pages, settings_intent
+        from . import powertoys, settings_navigation, settings_pages, settings_intent
         from .interruption import DispatchGuard
         if self.pid is not None or self.check is not None:
             raise ProbeError("tabs_window")
-        page = settings_pages.request(text)
-        goal = settings_intent.question(text) if page is None and ai is True else None
+        module = powertoys.request(text)
+        page = None if module else settings_pages.request(text)
+        goal = settings_intent.question(text) if not module and page is None and ai is True else None
         inferred = False
         if goal:
             if not boundary or stop is None:
@@ -919,20 +920,41 @@ class Workspace:
             if self.pid is not None or self.check is not None or stop.is_set():
                 raise ProbeError("tabs_cancelled")
             if key in goal.choices:
-                page = settings_pages.PAGES[key]
-        if page is None:
-            return Review("navigation", "Check the request", "Name one Windows settings page.", "abstain", inferred)
+                if goal.tools:
+                    module = key
+                else:
+                    page = settings_pages.PAGES[key]
+        if not module and page is None:
+            product = "PowerToys" if goal and goal.tools else "Windows"
+            return Review("navigation", "Check the request", f"Name one {product} settings page.", "abstain", inferred)
         self.discard()
         self.app_replay = None
-        follow = (goal is None and page in settings_pages.CHILD_PAGES
-                  and self.session.config["safety"]["max_batch"] >= 2)
-        state = settings_navigation.navigate(self.session.run, page, stop, boundary, follow=follow)
+        from .annotations import TaskBadge
+        badge = getattr(self.session, "task_badge", None)
+        show = isinstance(badge, TaskBadge) and boundary and stop is not None and not stop.is_set()
+        label = "PowerToys" if module else "Windows Settings"
+        state = "cancelled"
+        if show:
+            badge.post(boundary[0], 1, 1, label, "running")
+        try:
+            if module:
+                state = powertoys.navigate(self.session.run, module, stop, boundary)
+                result = powertoys.outcome(module, state)
+            else:
+                follow = (goal is None and page in settings_pages.CHILD_PAGES
+                          and self.session.config["safety"]["max_batch"] >= 2)
+                state = settings_navigation.navigate(self.session.run, page, stop, boundary, follow=follow)
+                result = settings_navigation.outcome(page, state)
+        finally:
+            if show:
+                badge.post(boundary[0], 1, 1, label, "stopped" if stop.is_set() or state == "cancelled"
+                           else "verified" if state == "verified" else "check")
         self.session.run.emit(dict(event="windows_settings", status=state))
         if goal and state == "verified" and not stop.is_set():
             self.windows_meanings[goal.key] = key
             if len(self.windows_meanings) > 8:
                 self.windows_meanings.pop(next(iter(self.windows_meanings)))
-        return Review("navigation", *settings_navigation.outcome(page, state), state, inferred)
+        return Review("navigation", *result, state, inferred)
 
     def known_page(self, purpose, via_menu, *, continuing=False, verify_saved=False):
         from .page_intent import Purpose

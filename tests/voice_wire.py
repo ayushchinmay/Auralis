@@ -11,5 +11,12 @@ def expand(header):
                 "$": ("where is the ", "where is "), "%": ("where are the ", "where are ")}
     apps = {"0": " in chrome", "1": " in edge", "2": " in key cad", "3": " in key cad schematic"}
     entries = [s[:-1] + apps[s[-1]] if s[-1] in apps else s for s in header[4:].decode("ascii").split("|")]
-    return [prefix+item[1:] for item in entries
+    unpacked = []
+    for entry in entries:
+        if entry.startswith("=") and "," in entry:
+            first, alternatives = entry.split(" otherwise ", 1)
+            unpacked.extend(first + " otherwise " + other for other in alternatives.split(","))
+        else:
+            unpacked.append(entry)
+    return [prefix+item[1:] for item in unpacked
             for prefix in prefixes.get(item[0], (item[0],))]

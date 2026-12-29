@@ -2,7 +2,7 @@ import os
 import unittest
 from types import SimpleNamespace
 
-from skyfall import guide_tools, launch, navigation, settings_pages
+from skyfall import guide_tools, launch, navigation, powertoys, settings_pages
 
 
 class GuideToolTests(unittest.TestCase):
@@ -15,6 +15,9 @@ class GuideToolTests(unittest.TestCase):
                     seen.add(row.command)
                     if row.app == "windows":
                         self.assertEqual(settings_pages.request(row.command), settings_pages.PAGES[row.key])
+                    elif row.app == "powertoys":
+                        self.assertEqual(powertoys.request(row.command), row.key)
+                        self.assertFalse(settings_pages.request(row.command))
                     else:
                         self.assertFalse(launch.request(row.command))
                         self.assertEqual(navigation.named_app(row.command), row.app)
@@ -34,7 +37,7 @@ class GuideToolTests(unittest.TestCase):
         for _, rows in guide_tools.catalog():
             for row in rows:
                 panel.text = SimpleNamespace(get=lambda tool=row: tool.command)
-                expected = "Open Settings" if row.app == "windows" else "Open"
+                expected = "Open Settings" if row.app in ("windows", "powertoys") else "Open"
                 self.assertEqual(panel.navigation_action(), expected, row.command)
 
     def test_windows_terms_only_select_catalog_commands(self):

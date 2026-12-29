@@ -100,7 +100,20 @@ static class SpeechBridge
                         case '+': expanded.Add("switch to " + suffix); break;
                         case '>': expanded.Add("now open " + suffix); break;
                         case '<': expanded.Add("now show " + suffix); break;
-                        case '=': expanded.Add("if free ram exceeds eight gigabytes run " + suffix); break;
+                        case '=':
+                            const string condition = "if free ram exceeds eight gigabytes run ";
+                            if (!suffix.Contains(",")) {
+                                expanded.Add(condition + suffix);
+                                break;
+                            }
+                            const string divider = " otherwise ";
+                            int split = suffix.IndexOf(divider, StringComparison.Ordinal);
+                            if (split <= 0) return 2;
+                            string stem = suffix.Substring(0, split + divider.Length);
+                            var choices = suffix.Substring(stem.Length).Split(',');
+                            if (choices.Length > 3 || choices.Any(String.IsNullOrWhiteSpace)) return 2;
+                            foreach (string choice in choices) expanded.Add(condition + stem + choice);
+                            break;
                         case '#': expanded.Add("if free ram exceeds " + suffix); break;
                         default: expanded.Add(entry); break;
                     }

@@ -236,6 +236,58 @@ static class SettingsPage
         }
     }
 
+    // Read-only PowerToys observer. The runner, not this process, opens
+    // the module. A matching navigation item or search result is insufficient.
+    static string PowerToysHeading(IAutomation api,IntPtr window,int pid,string heading)
+    {
+        if (Headings(api,window,pid,null).Length() != 1) return null;
+        int[] id = MatchHeading(api,window,pid,heading);
+        if (id == null || id.Length == 0) return null;
+        var page = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants,
+            new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty,pid),
+                new PropertyCondition(AutomationElement.IsPasswordProperty,false),
+                new PropertyCondition(AutomationElement.IsOffscreenProperty,false),
+                new PropertyCondition(AutomationElement.AutomationIdProperty,"PageScrollViewer")));
+        return page.Count == 1 ? String.Join(",",id)+"|"+String.Join(",",page[0].GetRuntimeId()) : null;
+    }
+
+    static string ObservePowerToys(string[] args)
+    {
+        int pid;
+        long handle;
+        uint tick;
+        if (args.Length != 5 || !Int32.TryParse(args[1],out pid) || pid <= 0 ||
+            !Int64.TryParse(args[2],out handle) || handle <= 0 || !UInt32.TryParse(args[3],out tick) ||
+            !Regex.IsMatch(args[4],@"\A[A-Za-z][A-Za-z -]{1,39}\z")) return "unavailable";
+        var window = new IntPtr(handle);
+        using (var process = OpenProcess(0x1000,false,pid)) {
+            var path = new StringBuilder(512);
+            uint size = (uint)path.Capacity;
+            var expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                                        @"PowerToys\WinUI3Apps\PowerToys.Settings.exe");
+            if (process.IsInvalid || !QueryFullProcessImageName(process,0,path,ref size) ||
+                !String.Equals(path.ToString(),expected,StringComparison.OrdinalIgnoreCase)) return "unavailable";
+            var cls = Type.GetTypeFromCLSID(new Guid("e22ad333-b25f-460c-83d0-0581107395c9"),true);
+            var api = (IAutomation)Activator.CreateInstance(cls);
+            Func<bool> current = () => {
+                int owner;
+                return SameInput(tick) && GetForegroundWindow() == window && IsWindowVisible(window) &&
+                       !IsIconic(window) && GetWindowThreadProcessId(window,out owner) != 0 && owner == pid;
+            };
+            var timer = Stopwatch.StartNew();
+            string previous = null;
+            while (timer.ElapsedMilliseconds < 3500 && current()) {
+                string key = null;
+                try { key = PowerToysHeading(api,window,pid,args[4]); }
+                catch (ElementNotAvailableException) { }
+                if (key != null && key == previous && current()) return "verified";
+                previous = key;
+                Thread.Sleep(110);
+            }
+        }
+        return "uncertain";
+    }
+
     static string ParentPage(string uri,string heading)
     {
         if (uri == "ms-settings:display-advanced" && heading == "Advanced display" ||
@@ -333,6 +385,7 @@ static class SettingsPage
 
     static string Run(string[] args)
     {
+        if (args.Length > 0 && args[0] == "powertoys") return ObservePowerToys(args);
         bool probe = args.Length == 2 && args[0] == "probe";
         string parent = args.Length == 3 && args[0] == "route" ? ParentPage(args[1],args[2]) : null;
         if (!probe && (args.Length != 3 || (args[0] != "open" && parent == null) ||

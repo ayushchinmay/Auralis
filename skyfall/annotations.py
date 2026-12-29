@@ -204,7 +204,8 @@ class TaskBadge:
                 or type(total) is not int or not 1 <= index <= total <= 16
                 or state not in ("running", "verified", "stopped", "check")
                 or (state == "verified" and index != total)
-                or app not in (entry.title for entry in CATALOG.values())):
+                or (app not in (entry.title for entry in CATALOG.values())
+                    and not (app in ("Windows Settings", "PowerToys") and total == 1 and reading is None))):
             return
         if reading is not None:
             from .navigation import TabComparison, TabReading
