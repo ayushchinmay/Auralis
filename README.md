@@ -26,6 +26,26 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
+**Quick bar in the 0.223.0 prerelease** ·
+[Download for Windows x64](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.223.0/Open-Computer-Use-0.223.0-Windows-x64-Setup.exe) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.223.0)
+
+In **Ask**, leave the window picker empty and select **Quick bar**.
+In the app you want to use, hold **Ctrl + left Alt + Space** until the
+bar appears. Release the keys, type your request and press **Enter** to
+open the highlighted tool. Press **Esc** to cancel.
+
+![Quick bar showing the path to Freeze Panes in Excel](docs/quick-bar-excel.png)
+
+In Word, Excel, PowerPoint or the KiCad PCB and Schematic editors,
+request one tool or menu at a time. You choose what to apply in the
+menu. In Chrome, Edge or VS Code, combine up to three destinations.
+Try **history then downloads then extensions** in Chrome or
+**git then errors** in VS Code. Built-in requests need no model.
+
+[Set up optional local AI and automatic opening](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.223.0/docs/setup.md#type-in-the-quick-bar) ·
+[See which paths were tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.223.0/docs/benchmarks.md#windows-02230-quick-bar-in-more-editors)
+
 **Windows 0.218.0 preview** · A gentle, steady mint light behind the
 arrow and two small sparkles ✨ identify the assistant. Your Windows
 pointer stays unchanged. Try **Settings → Cursor & overlays → Preview
