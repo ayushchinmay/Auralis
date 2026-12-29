@@ -926,7 +926,7 @@ internal sealed class Annotations : ApplicationContext
                 foreach (double phase in new[] { 0.0, .5, 1.0 }) {
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
-                    var shoulder = probe.GetPixel(51, 41);
+                    var shoulder = probe.GetPixel(52, 41);
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
                 }
@@ -995,7 +995,7 @@ internal sealed class Annotations : ApplicationContext
             refresh.Bounds = InkLayer.DrawingBounds(refresh.Mark, area, 1);
             if (follow.Refresh(glide) || !follow.Refresh(refresh) || follow.Mark.Caption != "Updated" ||
                 follow.Bounds != refresh.Bounds || follow.Size(0, 1) != glide.Size(1, .32) ||
-                Math.Abs(follow.Size(0, 1) - .9f) > .001 || follow.Size(.3, 1) <= follow.Size(0, 1) ||
+                Math.Abs(follow.Size(0, 1) - .875f) > .001 || follow.Size(.3, 1) <= follow.Size(0, 1) ||
                 follow.Size(.6, 1) <= 1 || follow.Size(1, 1) != 1) return false;
             var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
             redirected.ContinueFrom(follow, glide.End, .2);

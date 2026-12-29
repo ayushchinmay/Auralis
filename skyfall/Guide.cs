@@ -111,7 +111,7 @@ internal sealed class Ink
         // Keep the silhouette legible on white and dark surfaces. The soft
         // falloff sits behind the body and disappears at the outer boundary.
         float flight = (float)Math.Max(0, Math.Min(1, glow));
-        float radius = 18 + 4 * flight;
+        float radius = 20 + 2 * flight;
         using (var haze = new GraphicsPath())
         {
             haze.AddEllipse(9 - radius, 10 - radius, radius * 2, radius * 2);
@@ -123,8 +123,8 @@ internal sealed class Ink
                     Colors = new[] {
                         System.Drawing.Color.FromArgb(0, 48, 237, 193),
                         System.Drawing.Color.FromArgb(5, 48, 237, 193),
-                        System.Drawing.Color.FromArgb(31 + (int)(54 * flight), 48, 237, 193),
-                        System.Drawing.Color.FromArgb(85 + (int)(45 * flight), 120, 255, 222)
+                        System.Drawing.Color.FromArgb(20 + (int)(29 * flight), 48, 237, 193),
+                        System.Drawing.Color.FromArgb(66 + (int)(34 * flight), 120, 255, 222)
                     }
                 };
                 g.FillPath(light, haze);
@@ -132,11 +132,12 @@ internal sealed class Ink
         }
         using (var p = new GraphicsPath())
         {
-            p.AddBezier(.35f, 6, -1.1f, 1.25f, 1.35f, -1.05f, 6, .55f);
-            p.AddLine(6, .55f, 17.4f, 4.85f);
-            p.AddBezier(17.4f, 4.85f, 22.3f, 6.7f, 22, 12, 17.45f, 13.1f);
-            p.AddBezier(17.45f, 13.1f, 14.1f, 13.9f, 13.75f, 14.3f, 12.85f, 17.5f);
-            p.AddBezier(12.85f, 17.5f, 11.45f, 22.7f, 5.95f, 22, 4.6f, 17.9f);
+            // A continuous curve from the rounded nose to the two shoulders.
+            p.AddBezier(.4f, 6.6f, -1.05f, 1.6f, 1.4f, -1.1f, 6.4f, .5f);
+            p.AddLine(6.4f, .5f, 18.4f, 4.7f);
+            p.AddBezier(18.4f, 4.7f, 23.9f, 6.65f, 23.2f, 13.3f, 18.1f, 14.4f);
+            p.AddBezier(18.1f, 14.4f, 15.3f, 15, 14.9f, 15.7f, 14.3f, 18.6f);
+            p.AddBezier(14.3f, 18.6f, 13.25f, 24.2f, 6.6f, 24.6f, 4.9f, 19.5f);
             p.CloseFigure();
             g.TranslateTransform(0, 1.4f);
             for (int i = 4; i >= 2; i -= 2)
@@ -144,7 +145,7 @@ internal sealed class Ink
                     g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1.4f);
             g.FillPath(Brushes.Black, p);
-            using (var edge = new Pen(System.Drawing.Color.White, 1.55f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.White, 1.75f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -215,7 +216,7 @@ internal sealed class Ink
             bool aligned = side != 0 && mid >= target.Top && mid <= target.Bottom;
             float tail = !aligned ? 0 : box.Right < target.Left ? scale : box.Left > target.Right ? -scale : 0;
             float x = box.Left + (float)(5 * tail * (1 - visibility));
-            float y = box.Top;
+            float y = box.Top + (float)(3 * scale * (1 - visibility));
             float radius = Math.Min(width / 2, (detail ? 15 : tail == 0 ? 18 : 11) * scale);
             if (check < 0 && ink.ToArgb() == System.Drawing.Color.FromArgb(30, 112, 252).ToArgb())
                 ink = System.Drawing.Color.FromArgb(105, 238, 202);
@@ -225,9 +226,9 @@ internal sealed class Ink
                     g.FillPath(shadow, p);
             using (var p = Bubble(x, y, width, height, radius, tail))
             using (var bg = new LinearGradientBrush(new RectangleF(x, y - 1, width, height + 2),
-                System.Drawing.Color.FromArgb((int)(242 * visibility), 35, 51, 59),
-                System.Drawing.Color.FromArgb((int)(249 * visibility), 15, 24, 34), 90f))
-            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(88 * visibility), 153, 240, 222), Math.Max(1, scale * .8f)))
+                System.Drawing.Color.FromArgb((int)(242 * visibility), 26, 27, 30),
+                System.Drawing.Color.FromArgb((int)(249 * visibility), 16, 17, 20), 90f))
+            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(46 * visibility), 255, 255, 255), Math.Max(1, scale * .8f)))
             {
                 g.FillPath(bg, p);
                 g.DrawPath(edge, p);
@@ -278,7 +279,7 @@ internal sealed class Ink
     {
         t = Math.Max(0, Math.Min(1, t));
         // Bias time toward the destination, then ease acceleration at both ends.
-        t += .22 * t * (1 - t);
+        t += .32 * t * (1 - t);
         return t * t * t * (10 + t * (6 * t - 15));
     }
 
@@ -697,7 +698,7 @@ internal sealed class NavigationPointer : IDisposable
                 return lifted - .025f * (float)Ink.Ease((fraction - .42) / .58);
             }
             if (pulse < 0 || pulse >= 1) return 1;
-            return 1 - .10f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
+            return 1 - .125f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
         }
 
         internal bool Refresh(Move next)
@@ -740,7 +741,7 @@ internal sealed class NavigationPointer : IDisposable
             // Front-load travel and brake gently without overshooting the target.
             double t = Ink.Glide(fraction);
             double dx = End.X - start.X, dy = End.Y - start.Y;
-            double bend = 4 * t * (1 - t) * Math.Min(.018, 8 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+            double bend = 4 * t * (1 - t) * Math.Min(.035, 14 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
             double carry = fraction * (1 - fraction) * (1 - fraction);
             return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend + tangent.X*carry)),
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));
