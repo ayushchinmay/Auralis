@@ -58,7 +58,7 @@ internal sealed class VoiceBadge
 
     internal static Rectangle Place(Rectangle area, Point cursor, float scale, bool folder = false, bool wake = false)
     {
-        if (!folder && !wake) return Place(area, cursor, scale, 132, 92);
+        if (!folder && !wake) return Place(area, cursor, scale, 202, 96);
         return Place(area, cursor, scale, folder ? 236 : 218, folder ? 76 : 56);
     }
 
@@ -85,6 +85,53 @@ internal sealed class VoiceBadge
         return path;
     }
 
+    // QPC shares a timebase across the microphone and annotation processes.
+    // Never persist voice data or keep a layer alive to bridge the two helpers.
+    internal static int ActivityFrame(double speed)
+    {
+        long ticks = System.Diagnostics.Stopwatch.GetTimestamp();
+        return Phase(ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency, speed);
+    }
+
+    internal static int Phase(double ms, double speed)
+    {
+        return speed <= 0 ? -1 : (int)(ms / (40 * speed) % 48);
+    }
+
+    internal static void Activity(Graphics g, string state, string app, int step, int total, int phase, int strength = 0)
+    {
+        bool running = state == "running", listening = state == "listening";
+        double cycle = phase < 0 ? 0 : phase / 48.0;
+        double breath = .5 - .5 * Math.Cos(cycle * 2 * Math.PI);
+        float width = running ? 196 : 126;
+        using (var pill = Round(101 - width/2, 54, width, 40, 18))
+        using (var bg = new SolidBrush(Color.FromArgb(242, 21, 25, 37)))
+        using (var rim = new Pen(Color.FromArgb(75, 223, 244, 255)))
+        using (var text = new Font("Segoe UI", 14, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var small = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (var center = new StringFormat { Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap,
+                Trimming = StringTrimming.EllipsisCharacter }) {
+            g.FillPath(bg, pill);
+            g.DrawPath(rim, pill);
+            if (listening) {
+                g.DrawString("Listening", text, Brushes.White, 49, 64);
+                g.DrawLine(rim, 122, 67, 122, 81);
+                g.DrawString("Esc", small, Brushes.Gainsboro, 129, 66);
+            } else {
+                if (running) {
+                    g.DrawString(app, text, Brushes.White, new RectangleF(12, 56, 126, 19), center);
+                    g.DrawString(step + "/" + total, small, Brushes.Aquamarine,
+                                 new RectangleF(138, 56, 49, 19), center);
+                } else g.DrawString("Thinking", text, Brushes.White, new RectangleF(40, 56, 122, 19), center);
+                g.DrawString(running ? "Move the mouse to stop" : "Using local AI",
+                             small, Brushes.Gainsboro, new RectangleF(5, 74, 192, 16), center);
+            }
+        }
+        Ink.Pointer(g, new PointF(90, 20), 1.36f, 0, phase: cycle,
+                    activity: .66 + .055 * strength + (listening ? .12 : .32) * breath);
+    }
+
     internal static void Paint(Graphics g, Rectangle bounds, float scale, bool wake, int strength, bool folder = false, int phase = -1)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
@@ -92,21 +139,7 @@ internal sealed class VoiceBadge
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         if (!wake && !folder) {
-            double cycle = phase < 0 ? 0 : phase / 48.0;
-            double breath = .5 - .5 * Math.Cos(cycle * 2 * Math.PI);
-            using (var pill = Round(3, 55, 126, 34, 17))
-            using (var bg = new SolidBrush(Color.FromArgb(242, 21, 25, 37)))
-            using (var rim = new Pen(Color.FromArgb(75, 223, 244, 255)))
-            using (var text = new Font("Segoe UI", 14, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var shortcut = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel)) {
-                g.FillPath(bg, pill);
-                g.DrawPath(rim, pill);
-                g.DrawString("Listening", text, Brushes.White, 14, 62);
-                g.DrawLine(rim, 87, 65, 87, 79);
-                g.DrawString("Esc", shortcut, Brushes.Gainsboro, 94, 64);
-            }
-            Ink.Pointer(g, new PointF(55, 20), 1.36f, 0, phase: cycle,
-                        activity: .66 + .055 * strength + .12 * breath);
+            Activity(g, "listening", "", 0, 0, phase, strength);
             return;
         }
         var accent = wake ? Color.FromArgb(112, 223, 204) : Color.FromArgb(255, 157, 138);
@@ -156,7 +189,7 @@ internal sealed class VoiceBadge
         if (bounds.IsEmpty || !allowed()) return;
         using (var layer = new InkLayer(bounds)) {
             int previous = -1, previousPhase = -1;
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
             while (allowed()) {
                 var next = position();
                 if (next.IsEmpty) return;
@@ -165,7 +198,7 @@ internal sealed class VoiceBadge
                     bounds = next;
                 }
                 int strength = pulse || inspect != null ? level : 0;
-                int phase = pulse ? (int)(clock.ElapsedMilliseconds / 40 % 48) : -1;
+                int phase = pulse ? ActivityFrame(speed) : -1;
                 if (strength != previous || phase != previousPhase) {
                     previousPhase = phase;
                     layer.Render(g => Paint(g, bounds, scale, wake, strength, folder, phase));

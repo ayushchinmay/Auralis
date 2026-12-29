@@ -324,7 +324,7 @@ internal sealed class Annotations : ApplicationContext
     {
         if (speed <= 0) return -1;
         int frame = (int)(ms / (32 * speed));
-        if (state == "thinking" || state == "running") return frame % 40;
+        if (state == "thinking" || state == "running") return VoiceBadge.Phase(ms, speed);
         if (state == "verified" || state == "cpu" || state == "memory" || state == "both" || state == "capacity")
             return Math.Min(6, frame);
         return -1;
@@ -336,14 +336,15 @@ internal sealed class Annotations : ApplicationContext
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        bool running = state == "running", verified = state == "verified" || state == "memory" || state == "cpu" || state == "both" || state == "capacity";
-        bool thinking = state == "thinking";
-        Color accent = thinking ? Color.FromArgb(185, 165, 255) : verified ? Color.FromArgb(112, 223, 204) :
-                       running ? Color.FromArgb(139, 190, 255) : Color.FromArgb(255, 163, 144);
-        string heading = thinking ? "Thinking" : running ? app : verified ? "Sequence verified" :
+        if (state == "running" || state == "thinking") {
+            VoiceBadge.Activity(g, state, app, step, total, frame);
+            return;
+        }
+        bool verified = state == "verified" || state == "memory" || state == "cpu" || state == "both" || state == "capacity";
+        Color accent = verified ? Color.FromArgb(112, 223, 204) : Color.FromArgb(255, 163, 144);
+        string heading = verified ? "Sequence verified" :
                          state == "check" ? "Check the result" : "Sequence stopped";
-        string detail = thinking ? "Using local AI" : running ? "Move the mouse to stop" : verified ?
-                        (total == 1 ? "1 step verified" : total + " steps verified") :
+        string detail = verified ? (total == 1 ? "1 step verified" : total + " steps verified") :
                         "Step " + step + " of " + total + "  \u00b7  See Ask";
         bool prompt = VoicePrompt(state);
         if (prompt) {
@@ -389,7 +390,7 @@ internal sealed class Annotations : ApplicationContext
         {
             g.FillPath(bg, body);
             g.DrawPath(border, body);
-            if (!prompt && !thinking) g.DrawEllipse(track, 17, 18, 30, 30);
+            if (!prompt) g.DrawEllipse(track, 17, 18, 30, 30);
             if (prompt) {
                 // A speech bubble keeps review prompts distinct from verified results.
                 using (var bubble = VoiceBadge.Round(17, 19, 30, 25, 8)) {
@@ -398,20 +399,6 @@ internal sealed class Annotations : ApplicationContext
                 }
                 g.DrawLines(line, new[] {new Point(24, 44), new Point(23, 49), new Point(31, 44)});
                 for (int i = 0; i < 3; i++) g.FillEllipse(color, 23 + 7*i, 30, 4, 4);
-            } else if (thinking) {
-                double cycle = frame < 0 ? 0 : frame / 40.0;
-                Ink.Pointer(g, new PointF(25, 26), .88f, 0,
-                            phase: cycle, activity: .82 - .16 * Math.Cos(2 * Math.PI * cycle));
-            } else if (running) {
-                if (frame >= 0) {
-                    double angle = frame * Math.PI / 20;
-                    g.FillEllipse(color, 29 + 19*(float)Math.Sin(angle), 30 - 19*(float)Math.Cos(angle), 6, 6);
-                }
-                g.DrawArc(line, 17, 18, 30, 30, -90, 360f * step / total);
-                string number = step.ToString();
-                g.DrawString(number, title, color, 32 - g.MeasureString(number, title).Width / 2, 23);
-                string count = step + "/" + total;
-                g.DrawString(count, small, color, 253 - g.MeasureString(count, small).Width, 15);
             } else {
                 g.DrawEllipse(line, 17, 18, 30, 30);
                 if (verified) {
@@ -439,7 +426,7 @@ internal sealed class Annotations : ApplicationContext
         try {
             bool busy = state == "running" || state == "thinking";
             double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
-            int frame = TaskFrame(state, 0, speed);
+            int frame = busy ? VoiceBadge.ActivityFrame(speed) : TaskFrame(state, 0, speed);
             Action draw = () => layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app, frame));
             draw();
             if (!valid()) { layer.Dispose(); return null; }
@@ -451,7 +438,7 @@ internal sealed class Annotations : ApplicationContext
                     layer.Close();
                     return;
                 }
-                int next = TaskFrame(state, ms, speed);
+                int next = busy ? VoiceBadge.ActivityFrame(speed) : TaskFrame(state, ms, speed);
                 if (frame != next) {
                     frame = next;
                     try { draw(); } catch (Exception) { layer.Close(); }
@@ -496,7 +483,9 @@ internal sealed class Annotations : ApplicationContext
         if (!valid()) return false;
         var point = Cursor.Position;
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(window) / 96f));
-        var bounds = VoiceBadge.Place(Screen.FromPoint(point).WorkingArea, point, scale, 272, 67);
+        var area = Screen.FromPoint(point).WorkingArea;
+        var bounds = parts[4] == "running" || parts[4] == "thinking"
+            ? VoiceBadge.Place(area, point, scale) : VoiceBadge.Place(area, point, scale, 272, 67);
         practice = TaskLayer(bounds, scale, step, total, parts[4], parts[5], valid);
         return practice != null;
     }
@@ -695,14 +684,14 @@ internal sealed class Annotations : ApplicationContext
                     (speed > 0 && TaskFrame(state, end/2, speed) != 3)) return false;
             }
             foreach (var state in new[] { "running", "thinking" })
-                if (TaskFrame(state, end, speed) != (speed == 0 ? -1 : 6) ||
-                    TaskFrame(state, (long)(1280 * speed), speed) != (speed == 0 ? -1 : 0)) return false;
+                if (TaskFrame(state, (long)(240 * speed), speed) != (speed == 0 ? -1 : 6) ||
+                    TaskFrame(state, (long)(1920 * speed), speed) != (speed == 0 ? -1 : 0)) return false;
             if (TaskFrame("review", end, speed) != -1 || TaskFrame("stopped", end, speed) != -1) return false;
         }
         if (TaskLayer(bounds, 1, 1, 2, "running", "Chrome", () => false) != null) return false;
         foreach (string state in new[] {"thinking", "running", "missed", "review", "choose", "reuse", "scope"}) {
             bool valid = true;
-            using (var busy = TaskLayer(bounds, 1, 1, 1, state, "Chrome", () => valid)) {
+            using (var busy = TaskLayer(state == "running" || state == "thinking" ? VoiceBadge.Place(area, area.Location, 1) : bounds, 1, 1, 1, state, "Chrome", () => valid)) {
                 var elapsed = System.Diagnostics.Stopwatch.StartNew();
                 while (elapsed.ElapsedMilliseconds < 240) { Application.DoEvents(); Thread.Sleep(5); }
                 if (busy == null || busy.IsDisposed || GetActiveWindow() == busy.Handle ||
@@ -785,13 +774,13 @@ internal sealed class Annotations : ApplicationContext
                 image.Save(output, ImageFormat.Png);
         }
         string[] states = { "running", "verified", "check", "stopped" };
-        using (var image = new Bitmap(1160, 324))
+        using (var image = new Bitmap(1160, 444))
         using (var g = Graphics.FromImage(image)) {
             g.Clear(Color.FromArgb(32, 42, 60));
             for (int i = 0; i < states.Length; i++) {
                 bool held = true;
                 int index = i == 0 ? 1 : 2;
-                using (var layer = TaskLayer(bounds, 1, index, 2, states[i], "Chrome", () => held)) {
+                using (var layer = TaskLayer(i == 0 ? VoiceBadge.Place(area, area.Location, 1) : bounds, 1, index, 2, states[i], "Chrome", () => held)) {
                     if (layer == null || GetActiveWindow() == layer.Handle || GetFocus() == layer.Handle ||
                         SendMessage(layer.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return false;
                     held = false;
@@ -803,7 +792,7 @@ internal sealed class Annotations : ApplicationContext
                     if (!layer.IsDisposed) return false;
                 }
                 g.ResetTransform();
-                PaintTask(g, new Rectangle(24 + (i%2)*568, 18 + (i/2)*154, 544, 134),
+                PaintTask(g, new Rectangle(24 + (i%2)*568, 18 + (i/2)*214, 544, 192),
                           2, index, 2, states[i], "Chrome");
             }
             using (var output = System.IO.File.Open("task-progress.png", System.IO.FileMode.CreateNew))
@@ -812,10 +801,37 @@ internal sealed class Annotations : ApplicationContext
         return true;
     }
 
+    // At the same phase and energy, the entire pointer above the caption
+    // must stay pixel aligned across independently rendered helper windows.
+    static bool HandoffTest(Rectangle area)
+    {
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f }) {
+            var bounds = VoiceBadge.Place(area, new Point(area.Right-1, area.Bottom-1), scale);
+            if (bounds.IsEmpty || !area.Contains(bounds)) return false;
+            bounds.Location = Point.Empty;
+            using (var voice = new Bitmap(bounds.Width, bounds.Height))
+            using (var task = new Bitmap(bounds.Width, bounds.Height))
+            using (var mic = Graphics.FromImage(voice))
+            using (var g = Graphics.FromImage(task)) {
+                VoiceBadge.Paint(mic, bounds, scale, false, 0, false, 0);
+                if (voice.GetPixel((int)(100*scale), (int)(28*scale)).A < 240) return false;
+                foreach (string state in new[] { "thinking", "running" }) {
+                    g.ResetTransform();
+                    g.Clear(Color.Transparent);
+                    PaintTask(g, bounds, scale, 16, 16, state, "Windows Settings", 0);
+                    for (int y = 0; y < 52*scale; y++)
+                        for (int x = (int)(68*scale); x < 134*scale; x++)
+                            if (voice.GetPixel(x, y) != task.GetPixel(x, y)) return false;
+                }
+            }
+        }
+        return true;
+    }
+
     static bool BadgeTest(Rectangle area)
     {
         area.Height = 400;
-        if (!TaskTest(area)) return false;
+        if (!HandoffTest(area) || !TaskTest(area)) return false;
         if (!BadgeLayerTest(area, false) || !BadgeLayerTest(area, true)) return false;
         if (!VoiceBadge.Place(new Rectangle(0, 0, 220, 220), new Point(10, 20), 1, true).IsEmpty) return false;
         using (var image = new Bitmap(1440, 208))
@@ -823,7 +839,7 @@ internal sealed class Annotations : ApplicationContext
             g.Clear(Color.FromArgb(32, 42, 60));
             VoiceBadge.Paint(g, new Rectangle(24, 48, 436, 112), 2, true, 0);
             g.ResetTransform();
-            VoiceBadge.Paint(g, new Rectangle(570, 10, 264, 184), 2, false, 4);
+            VoiceBadge.Paint(g, new Rectangle(500, 8, 404, 192), 2, false, 4);
             g.ResetTransform();
             VoiceBadge.Paint(g, new Rectangle(944, 28, 472, 152), 2, false, 2, true);
             using (var output = System.IO.File.Open("voice-badge.png", System.IO.FileMode.CreateNew))

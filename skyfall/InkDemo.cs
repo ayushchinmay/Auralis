@@ -220,15 +220,17 @@ internal static class InkDemo
             preview.Save("mint-halo.png", ImageFormat.Png);
         }
         using (var file = File.Open("activity.gif", FileMode.CreateNew))
-        using (var frame = new Bitmap(Bounds.Width, Bounds.Height)) {
-            for (int n = 0; n < 48; n++) {
+        using (var frame = new Bitmap(500, 260)) {
+            var badge = new Rectangle(48, 34, 404, 192);
+            for (int n = 0; n < 144; n++) {
                 using (var g = Graphics.FromImage(frame)) {
                     g.Clear(Color.FromArgb(16, 21, 29));
-                    VoiceBadge.Paint(g, new Rectangle(133, 18, 264, 184), 2, false, (int)(2 - 2 * Math.Cos(n * Math.PI / 8)), false, n);
-                    g.ResetTransform();
-                    Annotations.PaintTask(g, new Rectangle(52, 234, 544, 134), 2, 1, 1, "thinking", "", Annotations.TaskFrame("thinking", n * 40, 1));
-                    g.ResetTransform();
-                    Annotations.PaintTask(g, new Rectangle(512, 87, 408, 101), 1.5f, 1, 2, "running", "Chrome", Annotations.TaskFrame("running", n * 40, 1));
+                    int phase = VoiceBadge.Phase(n * 40, 1);
+                    if (n < 48)
+                        VoiceBadge.Paint(g, badge, 2, false, (int)(2 - 2 * Math.Cos(n * Math.PI / 8)), false, phase);
+                    else
+                        Annotations.PaintTask(g, badge, 2, n < 96 ? 1 : 2, 2, n < 80 ? "thinking" : "running",
+                                              n < 96 ? "Chrome" : "Explorer", phase);
                 }
                 AddFrame(file, frame, 4, menu: true);
             }
@@ -241,7 +243,7 @@ internal static class InkDemo
                 for (int i = 0; i <= count; i++) {
                     using (var g = Graphics.FromImage(frame)) {
                         g.Clear(Color.FromArgb(19, 24, 34));
-                        Annotations.PaintTask(g, new Rectangle(104, 132, 816, 201), 3, 1, 1, state,
+                        Annotations.PaintTask(g, state == "verified" ? new Rectangle(104, 132, 816, 201) : new Rectangle(209, 89, 606, 288), 3, 1, 1, state,
                             "Chrome", Annotations.TaskFrame(state, i * 32, 1));
                     }
                     AddFrame(file, frame, (ushort)(state == "verified" && i == count ? 140 : (i % 5 == 4 ? 4 : 3)));
