@@ -102,31 +102,35 @@ internal sealed class Ink
         g.ScaleTransform(left ? -1 : 1, up ? -1 : 1);
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
-        // Expand from a quiet navigation tint to a rounded, voice-responsive bloom.
-        // Rotate the colour and contour independently of the anchored pointer.
         float flight = (float)Math.Max(0, Math.Min(1, glow));
         float bloom = (float)Math.Max(0, Math.Min(1, activity));
-        float energy = Math.Max(flight * .56f, bloom);
-        float radius = 16 + 3 * energy;
-        var petals = new PointF[24];
-        for (int i = 0; i < petals.Length; i++) {
-            double a = i * Math.PI / 12 + phase * Math.PI / 3;
-            // Broader crests and short valleys keep the lobes round at small sizes.
-            float crest = (float)Math.Cos(i * Math.PI / 2);
-            float r = radius * (1 + energy * (.132f * crest + .056f * (1 - crest * crest)));
-            petals[i] = new PointF(8 + r * (float)Math.Cos(a), 8 + r * (float)Math.Sin(a));
-        }
+        // Keep the moving silhouette clean. Only sustained activity opens
+        // the six rounded lobes, with one lobe of rotation per breathing cycle.
+        float radius = 17 + flight + 2 * bloom;
         using (var haze = new GraphicsPath()) {
-            haze.AddClosedCurve(petals, .55f);
+            if (bloom == 0) {
+                haze.AddEllipse(9 - radius, 9 - radius, radius * 2, radius * 2);
+            } else {
+                var rim = new PointF[36];
+                for (int i = 0; i < rim.Length; i++) {
+                    double a = (i / 6.0 + phase) * Math.PI / 3;
+                    float wave = (float)Math.Cos(i * Math.PI / 3);
+                    float r = radius * (1 + bloom * (.085f * wave - .026f * wave * wave));
+                    rim[i] = new PointF(9 + r * (float)Math.Cos(a), 9 + r * (float)Math.Sin(a));
+                }
+                haze.AddClosedCurve(rim, .55f);
+            }
             using (var light = new PathGradientBrush(haze)) {
-                light.CenterPoint = new PointF(8, 8);
+                light.CenterPoint = new PointF(9, 9);
+                int tint = (int)(34 + 50 * flight);
                 light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .12f, .44f, 1f },
+                    Positions = new[] { 0f, .09f, .32f, .65f, 1f },
                     Colors = new[] {
-                        System.Drawing.Color.FromArgb((int)(120 * bloom), 160, 255, 222),
-                        System.Drawing.Color.FromArgb(4 + (int)(190 * energy), 75, 255, 202),
-                        System.Drawing.Color.FromArgb(32 + (int)(209 * energy), 23, 222, 182),
-                        System.Drawing.Color.FromArgb(88 + (int)(167 * energy), 51, 162, 233)
+                        System.Drawing.Color.FromArgb(0, 215, 255, 246),
+                        System.Drawing.Color.FromArgb((int)(tint * .24 + 213 * bloom), 172, 255, 225),
+                        System.Drawing.Color.FromArgb((int)(tint * .66 + 180 * bloom), 68, 244, 195),
+                        System.Drawing.Color.FromArgb((int)(tint + 167 * bloom), 23, 211, 204),
+                        System.Drawing.Color.FromArgb((int)(tint + 170 * bloom), 47, 152, 240)
                     }
                 };
                 g.FillPath(light, haze);
@@ -134,23 +138,20 @@ internal sealed class Ink
         }
         using (var p = new GraphicsPath())
         {
-            // A tapered wedge with a small fillet where the two wings meet.
-            // Keep its nose fixed through the landing compression.
-            p.AddBezier(.12f, 3.4f, -.55f, .68f, .68f, -.55f, 3.4f, .12f);
-            p.AddLine(3.4f, .12f, 16.7f, 4.65f);
-            p.AddBezier(16.7f, 4.65f, 20.3f, 5.9f, 20.1f, 9.6f, 16.5f, 10.7f);
-            p.AddLine(16.5f, 10.7f, 13.7f, 11.55f);
-            p.AddBezier(13.7f, 11.55f, 12.45f, 11.95f, 11.95f, 12.45f, 11.55f, 13.7f);
-            p.AddLine(11.55f, 13.7f, 10.7f, 16.5f);
-            p.AddBezier(10.7f, 16.5f, 9.6f, 20.1f, 5.9f, 20.3f, 4.65f, 16.7f);
+            // Continuous rounded shoulders and a shallow concave heel.
+            p.AddBezier(.28f, 5, -.86f, 1.35f, 1.35f, -.86f, 5, .28f);
+            p.AddLine(5, .28f, 16.9f, 4.2f);
+            p.AddBezier(16.9f, 4.2f, 21.4f, 5.7f, 21.1f, 11, 16.8f, 12);
+            p.AddBezier(16.8f, 12, 13.5f, 12.7f, 12.7f, 13.5f, 12, 16.8f);
+            p.AddBezier(12, 16.8f, 11, 21.1f, 5.7f, 21.4f, 4.2f, 16.9f);
             p.CloseFigure();
             g.TranslateTransform(0, 1);
-            using (var shadow = new Pen(System.Drawing.Color.FromArgb(45, 4, 15, 22), 3))
+            using (var shadow = new Pen(System.Drawing.Color.FromArgb(31, 4, 15, 22), 3))
                 g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1);
-            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(7, 17, 27)))
+            using (var body = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 - 163 * bloom), 1, 4, 9)))
                 g.FillPath(body, p);
-            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(252 - 220 * bloom), 255, 255, 255), 1.35f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(255 - 246 * bloom), 255, 255, 255), 1.4f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -720,11 +721,11 @@ internal sealed class NavigationPointer : IDisposable
         {
             if (fraction < 1) {
                 // Grow into the glide, including when redirected during a press.
-                float lifted = initialSize + (1.065f - initialSize) * (float)Ink.Ease(fraction / .42);
-                return lifted - .065f * (float)Ink.Ease((fraction - .42) / .58);
+                float lifted = initialSize + (1.025f - initialSize) * (float)Ink.Ease(fraction / .42);
+                return lifted - .025f * (float)Ink.Ease((fraction - .42) / .58);
             }
             if (pulse < 0 || pulse >= 1) return 1;
-            return 1 - .125f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
+            return 1 - .10f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
         }
 
         internal bool Refresh(Move next)
