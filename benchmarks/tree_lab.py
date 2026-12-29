@@ -108,6 +108,8 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-topic-ai", "sidebar-routing-topic-direct", "sidebar-routing-topic-duplicate",
                    "sidebar-routing-topic-voice", "sidebar-routing-selector-offline",
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control-aliases-replay",
+                   "menu-uia-sidebar-routing-control-neutral", "sidebar-routing-control-neutral", "sidebar-routing-control-neutral-budget",
+                   "sidebar-routing-control-neutral-missing", "sidebar-routing-control-neutral-tree",
                    "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
                    "sidebar-routing-dedicated-input", "sidebar-routing-dedicated-output",
@@ -437,6 +439,31 @@ def exercise_tree(name, home, job, task):
                     check(not panel.work.tree_replay and panel.work.page_categories == remaining_hints,
                           "interruption must only discard the interrupted route")
                 check(state() == (34,2,1,1,0,1,0), "pair replay moved")
+                return
+            if "control-neutral" in task:
+                text = "Open preferences and find Lookahead" if menu else "Where is Lookahead in preferences?"
+                if task.endswith("-budget"):
+                    with patch.dict(config["safety"], max_batch=5):
+                        navigate(text, "returned_limit")
+                    check(state() == (1,4,4,0,0,1,0) and not panel.work.page_categories, "budget rollback")
+                    return
+                if task.endswith("-missing"):
+                    navigate("Find the oversampling setting in preferences", "returned_missing")
+                    check(state() == (1,7,4,3,0,1,0) and not panel.work.page_categories, "missing rollback")
+                    return
+                navigate(text, "opened")
+                check(state() == (34,4,3,1,0,1,0), "wrong lookahead route "+str(state()))
+                check((7,1) in panel.work.page_categories.values(), "uncached lookahead")
+                navigate(panel.work.tree_replay, "present")
+                check(state() == (34,4,3,1,0,1,0), "repeat moved")
+                if not menu:
+                    navigate("Find the Appearance page in settings", "opened")
+                    check(state() == (6,5,4,1,0,1,0), "wrong detour")
+                    # Only the cached outer rank can skip General and Display
+                    # with just one visit and the reserved return available.
+                    with patch.dict(config["safety"], max_batch=2):
+                        navigate(text, "opened")
+                    check(state() == (34,6,5,1,0,1,0), "cached category not verified")
                 return
             if "routing-control" in task and not task.endswith("-replay"):
                 text = "Find the playback offset setting in preferences"
@@ -1406,7 +1433,7 @@ def exercise_tree(name, home, job, task):
             check(calls.call_count == int(ai) and session.router is None and not panel.work.ticket, "unexpected authority")
             check(not any(s in str(run.events).lower() for s in (
                 "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters",
-                "buffer size", "audio device", "sample rate", "midi", "synthetic value",
+                "buffer size", "audio device", "sample rate", "midi", "synthetic value", "lookahead", "oversampling",
                 "audio output", "output device", "recording device", "playback offset", "playback volume",
                 "hardware acceleration", "graphics processor", "gpu power", "sampling frequency", "audio buffer length")),
                   "fixture data in audit")

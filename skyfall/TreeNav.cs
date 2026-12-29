@@ -416,7 +416,7 @@ static partial class TreeNav
         var fields = line.Split(' ');
         if (!kicad && !audacity &&
             ((fields.Length >= 4 && Regex.IsMatch(fields[0],@"\Adiscover-(?:0|(?:[1-9]|1[0-5])(?:-[1-5])?)\z")) ||
-             (fields.Length == 3 && Regex.IsMatch(fields[0],@"\Acontrol-(?:0|[1-6](?:-[1-5])?)\z")) ||
+             (fields.Length == 3 && Regex.IsMatch(fields[0],@"\Acontrol-(?:0|(?:[1-9]|1[0-5])(?:-[1-5])?)\z")) ||
              (fields.Length == 4 && Regex.IsMatch(fields[0],@"\A(?:pair|audio)-(?:0|[1-6](?:-[1-5])?)\z")))) {
             var hints = fields[0].Split('-');
             preferredCategory = int.Parse(hints[1]);

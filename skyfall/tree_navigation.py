@@ -111,9 +111,10 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
     mode = "control" if control else "discover" if discovering else "tree"
     if control and goal.pair:
         mode = "audio" if goal.read_audio else "pair"
+    max_rank = 6 if control and goal.pair else 15
     if category is not None:
         if (not nested_ok or type(category) is not CategoryHint
-                or type(category.preferred) is not int or not 0 <= category.preferred <= (6 if control else 15)
+                or type(category.preferred) is not int or not 0 <= category.preferred <= max_rank
                 or type(category.preferred_tab) is not int or not 0 <= category.preferred_tab <= 5
                 or (category.preferred_tab and not category.preferred)):
             raise ProbeError("tabs_invalid_request")
@@ -145,7 +146,7 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
             if category is None or (moves and not (visiting or inside or selected)):
                 raise ProbeError("tabs_unverified")
             line, rank, tab = match[1], int(match[2]), int(match[3] or 0)
-            if (tab and selected) or (control and rank > 6):
+            if (tab and selected) or rank > max_rank:
                 raise ProbeError("tabs_unverified")
         if line == "reached":
             # The newly selected category opened on the requested page.

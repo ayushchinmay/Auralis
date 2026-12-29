@@ -645,6 +645,15 @@ spacing setting in preferences”. Replace the label with up to six short
 English words. Only preset phrases are available by voice. The search
 works with local AI off.
 
+On the Windows development branch, you can also type **Open preferences
+and find Lookahead** from the main window. In a picked settings dialog, try
+**Where is Lookahead in preferences?** An unfamiliar label can lead through public
+categories such as Audio and Graphics to related tabs such as Playback
+or Renderer. Use the exact control label. The search stops at the first
+page with a unique match. It reserves moves to return on a miss, so it
+may stop before checking every category. An interruption stops movement
+immediately and can leave the last visited page open.
+
 Use **setting** for a checkbox, radio button, slider or dropdown.
 You can type “Where can I adjust the playback offset setting?”
 A slider caption can include a colon and a unit such as (ms), (Hz),

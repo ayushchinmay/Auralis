@@ -357,6 +357,9 @@ Preferences, the follow-up stops without opening another window.
 preferences and find the playback offset setting”. Substitute the exact
 control label. The cursor can follow a settings sidebar and nested tabs
 to the matching control without changing its value or calling a model.
+On the Windows development branch, labels without a clear category
+also work. Try **Open preferences and find Lookahead**. The search can
+check Audio and its Playback tab even when the request gives no path.
 While connected it tries the last verified category and tab first
 when searching again, even for a label outside its built-in guide.
 

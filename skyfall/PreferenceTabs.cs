@@ -539,7 +539,7 @@ static partial class TreeNav
         // Literal user requests and arbitrary provider strings stay private.
         string caption = move == "return" || move == "back" ? "Returning to start" : "Opening page";
         if (visiting) {
-            var choices = nested ? RelatedTabs() : Categories();
+            var choices = nested ? RelatedTabs(prior) : Categories();
             var label = choices.FirstOrDefault(name => name == strip.labels[index]);
             caption = label == null ? "Checking category" :
                 (nested ? "Checking tab" : "Checking category") + "\n" +
@@ -617,7 +617,7 @@ static partial class TreeNav
         int rank = Array.IndexOf(Categories(),state.top.labels[state.top.active]) + 1;
         if (rank == 0) return outcome;
         int tab = control && state.inner != null ?
-            Array.IndexOf(RelatedTabs(),state.inner.labels[state.inner.active]) + 1 : 0;
+            Array.IndexOf(RelatedTabs(state),state.inner.labels[state.inner.active]) + 1 : 0;
         return outcome + " " + rank + (tab == 0 ? "" : " " + tab);
     }
 
@@ -707,12 +707,33 @@ static partial class TreeNav
             return new[]{"graphics","video","display","performance","advanced"};
         if (words.Intersect(new[]{"font","color","colour","text","theme","contrast"}).Any())
             return new[]{"appearance","display","interface","fonts","editor"};
+        // A literal caption can be domain-neutral. Search only built-in
+        // navigation categories, still reserving a return path on each move.
+        if (!Pair) return NeutralCategories;
         return new[]{"general","editor","display","appearance","interface","advanced"};
     }
 
-    static string[] ControlTabs()
+    static readonly string[] NeutralCategories = {
+        "general","editor","display","appearance","interface","advanced",
+        "audio","sound","graphics","video","input","controls","devices","hardware","performance"
+    };
+
+    static string[] ControlTabs(Layout state)
     {
-        switch (ControlCategories()[0]) {
+        var categories = ControlCategories();
+        string domain = categories[0];
+        if (categories == NeutralCategories) {
+            // Use the actual public parent of this tab strip. No provider
+            // strings are sent to the caller or used as target captions.
+            switch (state.top.labels[state.top.active]) {
+                case "audio": case "sound": case "devices":
+                    return new[]{"playback","recording","devices","hardware","advanced"};
+                case "graphics": case "video": case "performance": domain = "graphics"; break;
+                case "input": case "controls": domain = "input"; break;
+                case "appearance": case "interface": domain = "appearance"; break;
+            }
+        }
+        switch (domain) {
             case "audio":
                 if (String.Join(" ",controlNames.SelectMany(group => group)).Split(' ', '-').Intersect(new[]{"microphone","recording","input"}).Any())
                     return new[]{"recording","input","devices","hardware","advanced"};
@@ -726,9 +747,9 @@ static partial class TreeNav
 
     // In a related category, a setting can live *inside* a tab with a
     // different name. Never use this for a literal page or an arbitrary tab.
-    static string[] RelatedTabs()
+    static string[] RelatedTabs(Layout state)
     {
-        if (controlOnly) return ControlTabs();
+        if (controlOnly) return ControlTabs(state);
         if (wanted.Length < 2) return new string[0];
         switch (wanted[0]) {
             case "audio output": return new[] { "playback", "output", "devices", "audio devices", "hardware" };
@@ -784,7 +805,7 @@ static partial class TreeNav
         int reserve = away ? 2 : 1;
         string problem = null;
         int category = Array.IndexOf(Categories(),state.top.labels[state.top.active]) + 1;
-        var order = SearchOrder(RelatedTabs(), preferredCategory == category ? preferredTab : 0);
+        var order = SearchOrder(RelatedTabs(state), preferredCategory == category ? preferredTab : 0);
         foreach (var name in order) {
             int index = inner.labels.IndexOf(name);
             if (index < 0) continue;

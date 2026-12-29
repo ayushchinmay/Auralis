@@ -8941,3 +8941,22 @@ editor. Input sampling was simulated on the private desktop. No model ran.
 The separate `python -B -m benchmarks.voice_catalog_lab` test matched
 the editor font size question using synthetic Zira and David speech.
 It does not measure microphone accuracy.
+
+## Finding a setting without a category clue on Windows
+
+On a private Windows desktop, the synthetic WPF app exposed a Lookahead
+dropdown under Audio and Playback. A button and a password field shared
+its label. Opening preferences from the main window took 5.78 seconds
+including the final pointer display. The fixture recorded four page
+selections, zero decoy actions and zero model calls. The list sidebar
+trial found the control again in one category selection after a detour
+to Appearance. The two-move budget reserved one move for rollback.
+A missing label and a separate five-move trial both restored the start.
+These results cover the fixture, not arbitrary third-party layouts.
+
+Run on a Windows lab branch with disposable profiles.
+
+```text
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-sidebar-routing-control-neutral tree/sidebar-routing-control-neutral tree/sidebar-routing-control-neutral-tree
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-neutral-budget tree/sidebar-routing-control-neutral-missing
+```

@@ -37,6 +37,18 @@ class PageGoalTests(TestCase):
         with self.assertRaises(ValueError):
             Search(page_goals._TOPICS["audio"], control=True)
 
+    def test_unfamiliar_literal_requires_explicit_scope_and_keeps_existing_topics(self):
+        goal = Search(("lookahead",), control=True)
+        for phrase in ("Where is Lookahead in preferences?", "Open preferences and find Lookahead",
+                       "Find the Lookahead in settings", "Now find Lookahead"):
+            self.assertEqual(tree_goals.request(phrase, "Mixer.exe"), goal)
+            self.assertIsNone(tree_goals.request(phrase, "chrome.exe"))
+        self.assertEqual(request("Find the buffer size in settings"), Search(page_goals._TOPICS["buffer size"]))
+        for label in ("password", "lookahead then reset", "lookahead and save", "check for updates",
+                      "lookahead or quality", "toggle lookahead", "my private key", "security"):
+            self.assertIsNone(tree_goals.request("Open preferences and find "+label, "Mixer.exe"))
+        self.assertIsNone(request("Where is Lookahead?", "Mixer.exe"))
+
     def test_pair_requires_two_distinct_plain_settings_on_one_page(self):
         pair = Search(("playback offset", "playback volume"), control=True)
         self.assertTrue(pair.pair)

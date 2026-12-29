@@ -138,6 +138,7 @@ static partial class TreeNav
         Require(wanted.Distinct().Count() == wanted.Length);
         if (controlOnly) {
             Require(wanted.Length <= 2 && !wanted.Any(s => SensitiveBranch.IsMatch(s)));
+            Require(preferredCategory <= ControlCategories().Length);
             // A matching page name is not evidence of a matching control.
             return DiscoverTabs();
         }

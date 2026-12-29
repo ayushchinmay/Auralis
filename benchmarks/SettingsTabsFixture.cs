@@ -164,6 +164,7 @@ static class SettingsTabsFixture
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
                         (mode != "menu-uia" && mode != "menu-uia-deep" && mode != "menu-uia-deeper" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
                          mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing" &&
+                         mode != "menu-uia-sidebar-routing-control-neutral" &&
                          mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair" &&
                          mode != "menu-uia-sidebar-routing-control-pair-aliases-read")) {
                         ++actions; report(); return;
@@ -375,6 +376,10 @@ static class SettingsTabsFixture
                 device.SelectedIndex = 0;
                 AutomationProperties.SetName(device,device == output ? (exact ? "Playback offset" : "Output device") : "Recording device");
             }
+            if (mode.Contains("-neutral")) {
+                AutomationProperties.SetName(output,"Lookahead");
+                button.Content = "Lookahead";
+            }
             if (aliases) {
                 AutomationProperties.SetName(output,"Audio buffer length");
                 button.Content = "Buffer size";
@@ -400,6 +405,7 @@ static class SettingsTabsFixture
                 if (player.Children.Count != 0) return;
                 player.Children.Add(button);
                 AutomationProperties.SetName(protectedEdit,aliases ? "Sample rate" : exact ? "Playback offset" : "Audio output");
+                if (mode.Contains("-neutral")) AutomationProperties.SetName(protectedEdit,"Lookahead");
                 player.Children.Add(protectedEdit);
                 if (mode.EndsWith("-read")) {
                     var buffer = new Slider { Height = 24, Width = 180, Maximum = 4096, Value = 256 };

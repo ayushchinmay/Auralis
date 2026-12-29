@@ -231,6 +231,17 @@ def request(text, image=None):
     if controls_allowed and (match := _AUDIO_GOAL.fullmatch(body)):
         topic = _AUDIO_DESTINATIONS[match[1]] if match[1] else "buffer size"
         return Search(_TOPICS[topic])
+    # An explicit preferences scope allows a literal caption even if the user
+    # omits "setting". Preserve all known topics and action exclusions above.
+    if scoped and controls_allowed and (match := re.fullmatch(
+            r"(?:find|where is|where can i find) (?:the )?([a-z][a-z -]+)", body)):
+        label = match[1]
+        if not re.search(r"\b(?:settings?|preferences?|options?|menu|dialog|my|your|find|how|"
+                         r"read|make|set|adjust|configure|use|launch|please|check|toggle|switch)\b", label):
+            try:
+                return Search((label,), control=True)
+            except ValueError:
+                return None
     from .page_intent import question
     return question(body)
 

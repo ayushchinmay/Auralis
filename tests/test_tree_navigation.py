@@ -276,14 +276,22 @@ class TreeNavigationTests(TestCase):
         self.assertEqual(self.exchange(["inspect 1", "reached 1 1"], goal=goal, limit=2, category=hint), "opened")
         self.assertEqual(self.commands()[0].split()[0], b"control-1-3")
         self.assertEqual((hint.verified, hint.verified_tab), (1, 1))
-        for line in ("select 1", "expand 1", "present 7", "present 1 6", "reached 1 3"):
+        for line in ("select 1", "expand 1", "present 16", "present 1 6", "reached 1 3"):
             self.child.stdin = BytesIO()
             with self.assertRaises(ProbeError):
                 self.exchange([line], goal=goal, category=hint)
             self.assertNotIn(b"go", self.commands())
             self.assertEqual((hint.verified, hint.verified_tab), (0, 0))
         with self.assertRaises(ProbeError):
-            self.exchange([], goal=goal, category=tree_navigation.CategoryHint(7))
+            self.exchange([], goal=goal, category=tree_navigation.CategoryHint(16))
+
+    def test_neutral_control_can_reuse_a_verified_public_category(self):
+        goal = tree_goals.request("Find the lookahead setting in preferences")
+        hint = tree_navigation.CategoryHint(7, preferred_tab=1)
+        self.assertEqual(self.exchange(["visit 1", "inspect 2", "reached 7 1"], goal=goal,
+                                       limit=4, category=hint), "opened")
+        self.assertEqual(self.commands()[0].split()[0], b"control-7-1")
+        self.assertEqual((hint.verified, hint.verified_tab), (7, 1))
 
     def test_only_equivalent_control_searches_share_a_route_priority(self):
         from skyfall.page_goals import Search, _CONTROL_GROUPS
