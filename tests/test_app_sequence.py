@@ -259,6 +259,66 @@ class AppSequenceTests(TestCase):
         self.assertEqual(self.work.app_replay, command.lower())
         self.work.session.model_call.assert_not_called()
 
+    def test_content_voice_phrases_stay_conditional_and_use_fixed_views(self):
+        from skyfall.voice import vocabulary
+        named = vocabulary(False, ask=True, browser="named")
+        for topic, key in (("javascript", "jsprefs"), ("images", "imageprefs"), ("popups", "popupprefs")):
+            for condition, expected in (("allowed", "allow"), ("blocked", "block")):
+                phrase = f"check {topic} in chrome then if {condition} open search in vs code"
+                first, second = app_sequence.parse(named[phrase])
+                self.assertEqual(first.routes(), (("chrome", key),))
+                self.assertEqual(second.routes(), (("code", "find"),))
+                self.assertEqual(second.when, expected)
+                self.assertFalse(second.purposes)
+
+    def test_content_ai_receives_only_the_second_view(self):
+        router = Mock()
+        router.choose.return_value = ("scm", False)
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.side_effect = lambda route: route(router)
+        text = "Check images in Chrome then if allowed show me files with pending Git edits in VS Code"
+        self.default = "allow"
+        self.assertEqual(self.send(text, ai=True).outcome, "opened")
+        self.assertEqual(self.focus, ["chrome", "code"])
+        router.choose.assert_called_once()
+        self.assertNotIn("images", str(router.choose.call_args).lower())
+        self.assertEqual(self.work.app_replay,
+                         "check images permissions in chrome then if allowed open source control in vs code")
+
+    def test_content_gate_checks_fresh_default_before_focus_or_launch(self):
+        self.default = "allow"
+        command = "Check JavaScript in Chrome then if allowed open Search in VS Code"
+        self.assertEqual(self.send(command, ai=True).outcome, "opened")
+        self.assertEqual(self.focus, ["chrome", "code"])
+        replay = self.work.app_replay
+        self.assertEqual(replay, "check javascript permissions in chrome then if allowed open search in vs code")
+        self.focused = self.initial
+        self.windows.pop("code")
+        self.default = "block"
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.send(replay, startup=True)
+        self.work.session.config["safety"]["max_batch"] = 9
+        self.assertIn("Skipped", self.send(replay, startup=True).detail)
+        self.assertEqual(self.focus, ["chrome", "code", "chrome"])
+        self.assertFalse(self.opened)
+        self.work.session.model_call.assert_not_called()
+
+    def test_content_gate_rejects_foreign_defaults_and_extra_actions(self):
+        tail = " open Search in VS Code"
+        for prefix in ("Check popups in Chrome then if set to ask", "Check microphone in Chrome then if allowed",
+                       "Check images and JavaScript in Chrome then if allowed",
+                       "Check images in Edge then if blocked", "Check images then if blocked",
+                       "Check images then open Downloads in Chrome then if blocked"):
+            self.assertFalse(app_sequence.parse(prefix + tail, ai=True), prefix)
+        for topic in ("images", "pop ups", "pop-ups", "java script"):
+            steps = app_sequence.parse(f"Check {topic} in Chrome then if blocked" + tail)
+            self.assertEqual(steps[1].when, "block")
+        self.default = "ask"
+        result = self.send("Check pop-ups permissions in Chrome then if blocked" + tail)
+        self.assertEqual(result.outcome, "uncertain")
+        self.assertEqual(self.focus, ["chrome"])
+        self.assertIsNone(self.work.app_replay)
+
     def test_permission_gate_requires_structured_read_even_when_text_says_block(self):
         command = "Check camera permissions in Chrome then if blocked open Search in VS Code"
         self.assertEqual(self.send(command).outcome, "uncertain")

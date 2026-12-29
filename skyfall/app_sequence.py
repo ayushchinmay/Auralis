@@ -18,6 +18,7 @@ _METRIC_NAMES = {"cpu": "CPU", "memory": "memory", "both": "CPU and memory",
 # Routine-only IDs preserve the read intent without persisting a device
 # state. Native navigation still receives the existing fixed page IDs.
 DEVICE_CHECKS = {"check" + key.removesuffix("prefs"): name for key, name in navigation.DEFAULT_NAMES.items()}
+_CONDITIONS = {"blocked": "block", "set to ask": "ask", "allowed": "allow"}
 
 
 def _stored_keys(command, routes):
@@ -121,15 +122,24 @@ def parse(text, *, ai=False):
         # This grammar is closed. Never pass the condition to an AI planner
         # or let an extra clause turn it into an unconditional sequence.
         match = re.fullmatch(
-            r"(check (?:camera|microphone|location|notification) permissions in chrome),? "
-            r"then if (blocked|set to ask) ([a-z0-9 ]+?)[?.!]?", text.lower(), re.ASCII)
+            r"check ([a-z]+|java script|pop[ -]ups?)(?: permissions)? in chrome,? "
+            r"then if (blocked|set to ask|allowed) ([a-z0-9 ]+?)[?.!]?", text.lower(), re.ASCII)
         if not match or " then " in match[3]:
             return ()
-        when = "block" if match[2] == "blocked" else "ask"
+        # Resolve one explicit topic before considering the second clause.
+        # Ask is a device default, Allow is a content default.
+        routes = navigation.single_device(f"check {match[1]} permissions in chrome")
+        when = _CONDITIONS[match[2]]
+        if not routes or not navigation.valid_default(routes[0][1], when):
+            return ()
+        topic = navigation.DEFAULT_NAMES[routes[0][1]].lower()
+        first = Step("chrome", f"check {topic} permissions in chrome")
+        if first.routes() != routes or not navigation.device_report(first.command, routes):
+            return ()
         if not match[3].startswith("open "):
             if ai is not True:
                 return ()
-            plans = goal_views.groups(match[1] + " then " + match[3])
+            plans = goal_views.groups(first.command + " then " + match[3])
             if (len(plans) != 2 or not plans[0][0].permission_read or len(plans[1]) != 1
                     or plans[1][0].exact):
                 return ()
@@ -137,9 +147,8 @@ def parse(text, *, ai=False):
         app = navigation.named_app(match[3], ai=False)
         if not app or app == "chrome":
             return ()
-        first = Step("chrome", match[1])
         second = Step(app, match[3], when=when)
-        if not navigation.device_report(first.command, first.routes()) or len(second.routes()) != 1:
+        if len(second.routes()) != 1:
             return ()
         return first, second
     if tail := explorer_goals.sequence_file(text):
@@ -318,9 +327,9 @@ def fixed_command(steps):
 
 
 def _conditional_command(steps):
-    if len(steps) != 2 or steps[1].when not in ("ask", "block"):
+    if len(steps) != 2 or steps[1].when not in _CONDITIONS.values():
         return None
-    condition = "blocked" if steps[1].when == "block" else "set to ask"
+    condition = next(label for label, value in _CONDITIONS.items() if value == steps[1].when)
     text = f"{steps[0].command} then if {condition} {steps[1].command}"
     return text if parse(text, ai=bool(steps[1].purposes)) == tuple(steps) else None
 
@@ -655,7 +664,7 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 if conditional and not complete:
                     if stop.is_set():
                         raise ProbeError("tabs_cancelled")
-                    if reply.permission_default not in ("ask", "block"):
+                    if not navigation.valid_default(option[0][0][1], reply.permission_default):
                         return Review("navigation", "Could not verify Chrome default",
                                       "The second app was skipped.", "uncertain")
                     if reply.permission_default != steps[1].when:

@@ -480,6 +480,11 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 if browser in ("named", "chrome.exe") and not continuing:
                     from itertools import permutations
                     names = ("camera", "microphone", "location", "notification")
+                    if browser == "named":
+                        for topic in ("JavaScript", "images", "popups"):
+                            for state in ("allowed", "blocked"):
+                                prompt = f"Check {topic} in Chrome then if {state} open Search in VS Code"
+                                phrases[prompt.lower()] = prompt
                     for question in CONTENT_STATUS:
                         prompt = question + (" in Chrome" if browser == "named" else "")
                         phrases[prompt.lower()] = prompt

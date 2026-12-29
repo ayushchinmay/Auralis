@@ -173,7 +173,11 @@ Run with `python -B -m benchmarks.editor_navigation_lab launch/sequence-permissi
 In the Windows source trial with disposable Chrome and VS Code profiles,
 Chrome's microphone default was Block. The request with **if set to ask**
 stopped at Chrome. The request with **if blocked** continued to VS Code
-Search. Neither preview moved focus to an app. The fixture recorded
+Search. With JavaScript allowed, **if blocked** stopped at Chrome and
+**if allowed** continued to Search. The pop-up default was Block and
+**if blocked** continued to Search. These checks used the Ask panel
+with typed commands. Voice phrase mapping was tested separately without
+a microphone. No preview moved focus to an app and the fixture recorded
 no model calls. Run with
 `python -B -m benchmarks.editor_navigation_lab launch/sequence-routines`.
 Unit tests cover a different default on replay and a missing reading.

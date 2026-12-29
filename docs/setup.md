@@ -2479,7 +2479,16 @@ apps must be available before navigation starts. Enable **Start apps if
 needed** to allow launches. The second app only opens or takes focus
 when the Chrome default matches.
 
-You can substitute camera, location or notification, use **if set to ask**,
+In the Windows development build, start Chrome and VS Code and try
+**Check popups in Chrome then if blocked open Search in VS Code**.
+This works from Ask by text or as a voice draft. You can also check
+**JavaScript** or **images** with **if allowed** or **if blocked**.
+The agent checks the browser default, leaves site exceptions alone and
+skips VS Code if the condition fails. Replay reads the default again.
+With both apps running this fits the default eight-action limit. Starting
+either app needs an extra action, so open both first at the default limit.
+
+For microphone checks you can substitute camera, location or notification, use **if set to ask**,
 or name another supported view such as **open Search in VS Code**.
 This checks the Chrome default only. An unreadable default stops the
 sequence. **Replay apps** checks the condition again. These conditional
