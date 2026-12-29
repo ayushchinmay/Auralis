@@ -722,6 +722,25 @@ class AppSequenceTests(TestCase):
             self.assertIs(self.read_memory.call_args.kwargs["focus"].func, window.focus)
             self.assertFalse(self.tools or self.opened)
 
+    def test_final_ranking_followup_never_relaunches_the_preceding_editor(self):
+        from skyfall import workspace_plan
+        text = "Open VS Code to check Git changes then open Chrome to rank top three tabs by RAM"
+        reading = app_sequence.navigation.TabReading(2, 2048, 1234, 1, False, "memory", manager=22, ranking=())
+        result = self.send(text, workspace=True, automatic=True, startup=True, reading=reading)
+        self.assertEqual(result.outcome, "opened")
+        self.assertEqual(self.read_memory.call_args.kwargs["metric"], "topmemory")
+        step, = workspace_plan.follow_steps(self.work, "Show the top three by CPU")
+        self.assertEqual((step.manager, step.app, step.tab_metric), ((100, 22), "chrome", "topcpu"))
+        self.assertFalse(step.explicit)
+        self.focused = self.initial
+        self.errors["chrome"] = "named_missing"
+        self.signed.clear()
+        with self.assertRaisesRegex(ProbeError, "named_missing"):
+            self.send("Show the top three by CPU", workspace=True, automatic=True, startup=True)
+        self.assertEqual(self.signed, ["chrome"])
+        self.assertFalse(self.opened or self.work.tab_context)
+        self.read_memory.assert_not_called()
+
     def test_metric_followups_pin_manager_without_startup_or_model(self):
         from skyfall import workspace_plan
         from dataclasses import replace

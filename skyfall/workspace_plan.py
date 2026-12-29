@@ -211,19 +211,28 @@ def _tab_comparison(item):
     return "cpu" if cpu else "memory"
 
 
-def _tools(text):
-    raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
+def _ranking(text, owner=None):
+    """One explicit browser source, either the launch clause or the ranking itself."""
     ranked = re.fullmatch(
         r"(?:please )?(?:which|what|show me the|find the) (?:top )?(?:3|three) "
         r"(?:(chrome|edge) tabs|tabs) (?:use|are using|using|consume|are consuming|consuming) "
-        r"the most (cpu|memory|ram)(?: in (chrome|edge))?", raw)
+        r"the most (cpu|memory|ram)(?: in (chrome|edge))?", text)
     if not ranked:
         ranked = re.fullmatch(
             r"(?:please )?(?:show(?: me)?|list|find|rank) (?:the )?top (?:3|three) "
-            r"(?:(chrome|edge) tabs|tabs) by (cpu|memory|ram)(?: usage)?(?: in (chrome|edge))?", raw)
-    if ranked and bool(ranked[1]) != bool(ranked[3]):
-        app = "chrome" if (ranked[1] or ranked[3]) == "chrome" else "msedge"
-        metric = "topcpu" if ranked[2] == "cpu" else "topmemory"
+            r"(?:(chrome|edge) tabs|tabs) by (cpu|memory|ram)(?: usage)?(?: in (chrome|edge))?", text)
+    if not ranked or sum(bool(x) for x in (owner, ranked[1], ranked[3])) != 1:
+        return None
+    app = owner or navigation.APPLICATIONS[ranked[1] or ranked[3]]
+    if app not in ("chrome", "msedge"):
+        return None
+    return app, "topcpu" if ranked[2] == "cpu" else "topmemory"
+
+
+def _tools(text):
+    raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
+    if ranked := _ranking(raw):
+        app, metric = ranked
         return (app_sequence.Step(app, "Open Browser Task Manager", workspace=True, tab_metric=metric),)
     # Keep a paired measurement together before splitting app clauses.
     pair = r"(?:cpu and (?:memory|ram)|(?:memory|ram) and cpu)"
@@ -259,6 +268,13 @@ def _tools(text):
                 part = named[2]
             if not owner:
                 return ()
+        if ranked := _ranking(part, owner):
+            app, metric = ranked
+            if len(items) >= 4:
+                return ()
+            items.append(goal_views.Purpose(app, "", (("tasks", navigation.LABELS["tasks"]),), "tasks"))
+            compare[app] = metric
+            continue
         group = _expand(part, owner)
         if not group or len(items) + len(group) > 4:
             return ()
@@ -517,6 +533,11 @@ LAUNCH_SPOKEN = (
     "Open VS Code to prepare for code review then open Chrome to check tab RAM usage",
     "Open Chrome to check tab CPU usage",
     "Open Edge to check tab CPU usage",
+    "Open Chrome to show the top three tabs by memory",
+    "Open Chrome to show the top three tabs by CPU",
+    "Open Edge to show the top three tabs by memory",
+    "Open Edge to show the top three tabs by CPU",
+    "Open VS Code to check Git changes then open Chrome to rank top three tabs by RAM",
 )
 
 

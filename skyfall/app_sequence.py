@@ -717,7 +717,9 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                           if visit.app == step.app for route in routes)
             read = not option[1] and navigation.device_report(step.command, option[0])
             work.tool_context = navigation.ToolContext(step.app, pid, handle).record_views(views, permission_read=read)
-        if len(steps) == 1 and readings and readings[-1].manager and work.app_replay:
+        # Readings are recorded only for the final step. Pin that manager,
+        # never the preceding apps or their startup permissions, for follow-ups.
+        if readings and readings[-1].manager and work.app_replay:
             from .workspace_plan import TabContext
             work.tab_context = TabContext(step.app, step.tab_metric, pid, readings[-1].manager, work.app_replay)
     count = len({step.app for step in steps})

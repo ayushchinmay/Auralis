@@ -56,6 +56,9 @@ def profile_flags(app, home, name, *, hidden_bar=False):
 
 DESIGN = ("sequence-design", "sequence-design-voice")
 INSPECTIONS = {
+    "sequence-rank-review": ("Open VS Code to check Git changes then open Chrome to rank top three tabs by RAM",
+                             ("code", "chrome"), ("scm", "tasks")),
+    "sequence-rank-edge": ("Open Edge to show the top three tabs by memory", ("msedge",), ("tasks",)),
     "sequence-review": ("Open VS Code to prepare for code review then open Chrome to check tab RAM usage",
                         ("code", "chrome"), ("scm", "problems", "tasks")),
     "sequence-edge-memory": ("Open Edge to investigate high memory usage", ("msedge",), ("system", "tasks")),
@@ -720,7 +723,8 @@ def inspection(panel, children, requested, run, desk, wait, task):
           "inspection destinations " + str([(e["action"], e["status"]) for e in rows]) + panel.detail.cget("text"))
     check(len(children) == len(requested) == len(apps), "duplicate launch")
     if "code" in apps:
-        check_code(requested[0], children[0].pid, expected[1])
+        if task != "sequence-rank-review":
+            check_code(requested[0], children[0].pid, expected[1])
         if expected[0] == "scm":
             check_code(requested[0], children[0].pid, "scm")
     if apps[-1] in ("chrome", "msedge"):
@@ -734,6 +738,12 @@ def inspection(panel, children, requested, run, desk, wait, task):
                 check_busy_tab(next(h for h, name in windows.items() if name == title), detail)
                 check("SampleBusy" not in detail + str(run.events) and "SampleIdle" not in detail + str(run.events),
                       "tab name escaped")
+            if task in ("sequence-rank-review", "sequence-rank-edge"):
+                detail = panel.detail.cget("text")
+                check("memory (top three)" in preview and "Top 3 of" in detail and detail.count("MiB") == 3
+                      and detail.count("PID") == 3, "ranking "+detail[-180:])
+                check(all(label not in detail + str(run.events) for label in ("SampleA", "SampleB", "SampleC")),
+                      "tab title escaped")
             if task in ("sequence-memory", "sequence-edge-memory"):
                 detail = panel.detail.cget("text")
                 check("visible tabs" in detail and "MiB" in detail and "PID" in detail, detail[-140:])
@@ -742,6 +752,21 @@ def inspection(panel, children, requested, run, desk, wait, task):
         else:
             check(windows[requested[-1]].startswith("Settings"), "download settings")
     check(panel.work.app_replay and not panel.session.router, "missing verified replay")
+    if task in ("sequence-rank-review", "sequence-rank-edge"):
+        manager, = [h for h, caption in windows.items() if caption == title]
+        requested.clear()
+        panel.text.set("Show the top three by CPU")
+        panel.preview()
+        check(not requested and panel.automatic_action() and "CPU (top three)" in panel.detail.cget("text"),
+              "missing pinned ranking preview "+panel.detail.cget("text")[-110:])
+        with patch.object(panel.session, "model_call", side_effect=AssertionError("unexpected inference")):
+            panel.open_button.invoke()
+            wait()
+        detail = panel.detail.cget("text")
+        check(requested == [manager] and len(children) == len(apps) and detail.count("% CPU") == 3 and
+              "MiB" not in detail and panel.work.app_replay == "Which three "+("Chrome" if apps[-1] == "chrome" else "Edge")+" tabs use the most CPU?",
+              "ranked follow-up "+detail[-170:])
+        return dict(speech=True, verified=expected, pinned=True, memory_rows=3, cpu_rows=3, model_calls=0)
     if task == "sequence-review":
         check("MiB" in panel.detail.cget("text"), "missing initial measurement")
         requested.clear()
@@ -1294,6 +1319,8 @@ def exercise_start(name, home, job, task):
         flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
     if task in ("sequence-tabs-ai", "sequence-permission-ai"):
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
+    if task in ("sequence-rank-review", "sequence-rank-edge"):
+        flags[apps[-1]].extend("data:text/html,<title>Sample"+label+"</title>" for label in "ABC")
     if task in ("sequence-memory", "sequence-edge-memory", "sequence-tabs-ai", "sequence-review"):
         flags[apps[-1]].extend(["data:text/html,<title>SampleA</title>", "data:text/html,<title>SampleB</title>"])
     if task in ("sequence-cpu", "sequence-edge-cpu"):
@@ -1469,7 +1496,8 @@ def exercise_start(name, home, job, task):
                 return 71, origin
             # No physical activation on an inactive desktop. Simulate Windows
             # moving focus to the real new native Task Manager as soon as it appears.
-            if task in ("sequence-cpu", "sequence-edge-cpu", "sequence-cpu-stop", "sequence-tabs-ai") and requested and children:
+            if task in ("sequence-cpu", "sequence-edge-cpu", "sequence-cpu-stop", "sequence-tabs-ai",
+                        "sequence-rank-review", "sequence-rank-edge") and requested and children:
                 title = "Browser Task Manager" if apps[-1] == "msedge" else "Task Manager - Google Chrome"
                 for hwnd, caption in lab.windows(desk, children[-1].pid):
                     if caption == title:

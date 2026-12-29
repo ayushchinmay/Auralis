@@ -8948,6 +8948,18 @@ LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
 the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
 lab branch. The Windows version runs only the generated offscreen test.
 
+## Spoken startup and tab rankings on Windows
+
+Run `python -B -m benchmarks.editor_navigation_lab launch/sequence-rank-review launch/sequence-rank-edge`
+on a Windows lab branch. The tests used synthesized speech, disposable profiles,
+offline sample tabs and simulated foreground changes on a private desktop.
+With startup disabled, the spoken requests displayed a preview. With startup
+and automatic navigation enabled, the first request opened VS Code Source
+Control and Chrome Task Manager. The second used Edge Task Manager. Each
+showed three memory readings and the typed CPU follow-up showed three CPU
+readings in the same manager. No model calls were needed. This checks routing
+and window reuse, without measuring microphone accuracy or live desktop focus.
+
 ## Native Windows settings menus with two submenus
 
 Run `python -B -m benchmarks.editor_navigation_lab tree/menu-nested-deep tree/handoff tree/menu-nested-deep-stale tree/menu-nested-deep-stop tree/menu-nested-deep-duplicate tree/menu-nested-deep-disabled tree/menu-nested-deep-repeat`

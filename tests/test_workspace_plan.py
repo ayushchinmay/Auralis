@@ -137,6 +137,36 @@ class WorkspacePlanTests(TestCase):
                      "Show the top 3 Chrome tabs by CPU and close them", "Rank the top 3 tabs by CPU"):
             self.assertFalse(plans.parse(text))
 
+    def test_rankings_compose_with_explicit_launch_and_running_app_plans(self):
+        for text, app, metric, start in (
+            ("Open Chrome to show the top three tabs by CPU", "chrome", "topcpu", True),
+            ("Start Microsoft Edge to rank top 3 tabs by RAM", "msedge", "topmemory", True),
+            ("Help me review Git changes then show the top three tabs by CPU in Edge", "msedge", "topcpu", False),
+            ("Open VS Code to check Git changes then open Chrome to rank top three tabs by RAM",
+             "chrome", "topmemory", True),
+        ):
+            steps = plans.parse(text)
+            self.assertTrue(steps and plans.hands_free(steps, start), text)
+            self.assertFalse(plans.hands_free(steps, not start))
+            self.assertEqual(steps[-1].routes(), ((app, "tasks"),))
+            self.assertEqual(steps[-1].tab_metric, metric)
+            self.assertFalse(app_sequence.parse(text, ai=True))
+            replay = app_sequence.replay_command(steps, [(s.routes(), False) for s in steps])
+            again = plans.parse(replay)
+            self.assertEqual(again[-1].tab_metric, metric)
+            if len(steps) > 1:
+                self.assertEqual(again, steps)
+            else:
+                self.assertFalse(again[0].explicit)
+        for text in ("Open Edge to rank top three Chrome tabs by CPU",
+                     "Start Chrome to rank top three tabs by memory in Chrome",
+                     "Open VS Code to rank top three tabs by RAM",
+                     "Help me review Git changes then rank top three tabs by CPU",
+                     "Open Chrome to rank top three tabs by CPU then close them",
+                     "Open Chrome to rank top three tabs by CPU then open VS Code to review Git changes",
+                     "Open Edge to rank top three tabs by CPU then rank top three tabs by memory"):
+            self.assertFalse(plans.parse(text), text)
+
     def test_cpu_preview_and_shortcut_require_the_requested_metric(self):
         memory = plans.PlanMemory()
         cpu = plans.parse("Which tab is using the most CPU in Edge?")

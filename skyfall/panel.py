@@ -1898,8 +1898,11 @@ class Panel(RoutinePanel):
                 detail = result.detail
                 if result.outcome == "opened" and workspace_plan.follow_steps(self.work, "Check again"):
                     self.detail.configure(height=0)
-                    rank = "Show the top three by CPU" if self.work.tab_context.metric == "both" else "Show the top three"
-                    detail += f'\nFor two minutes, try "{rank}", "What about memory?" or "Check both again".'
+                    metric = self.work.tab_context.metric
+                    rank = {"both": "Show the top three by CPU", "topmemory": "Show the top three by CPU",
+                            "topcpu": "Show the top three by memory"}.get(metric, "Show the top three")
+                    other = "What about CPU?" if metric in ("memory", "topmemory") else "What about memory?"
+                    detail += f'\nFor two minutes, try "{rank}", "{other}" or "Check both again".'
                 self.message(result.title, detail)
                 if result.outcome == "interrupted" and result.remaining and self.can_stage_remaining(text):
                     self.remaining_request = (text, result.remaining)

@@ -1394,6 +1394,17 @@ row numbers and process IDs. The cursor badge shows just the first result.
 Ties retain table order. Unavailable CPU readings are counted and skipped.
 Two rows can share a process, so avoid adding their memory figures together.
 
+On the Windows development branch, you can also type or say **Open Edge
+to show the top three tabs by memory** or **Open VS Code to check Git
+changes then open Chrome to rank top three tabs by RAM**. The latter opens
+Source Control, then reads visible tabs in Chrome's Task Manager. Choose
+**Run plan** after reviewing the apps. Hands-free launch needs both
+automatic navigation and **Start apps if needed**.
+
+If the final check verified the Task Manager window, you can say **Show
+the top three by CPU** within two minutes. Only that window is rechecked.
+This follow-up cannot start an app or repeat the earlier editor steps.
+
 Within two minutes of a single metric check, say **Show the top three**.
 After a combined check, specify **Show the top three by memory** or
 **Show the top three by CPU**. A follow-up requires the same browser
