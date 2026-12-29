@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.198.0/Open-Computer-Use-0.198.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.199.0/Open-Computer-Use-0.199.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.198.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.199.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -18,7 +18,7 @@ Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
 Task Manager and check that the window appeared. Built-in tasks like this work
 without a language model.
 
-**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.198.0/docs/setup.md)** ·
+**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.199.0/docs/setup.md)** ·
 [Features](#features) · [Screenshots](#screenshots) · [Settings](#settings)
 
 The desktop app shown here lives on the [Windows development branch](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy).
@@ -26,7 +26,11 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.198.0** A single mint sparkle identifies the assistant cursor.
+**New in 0.199.0** The pointer keeps a steady angle when it draws near the
+edge of your screen. [Watch it circle a control](docs/edge-motion.gif).
+It also carries its speed through quick menu turns.
+
+A single mint sparkle identifies the assistant cursor.
 The glow stays faint behind the arrow as it moves between controls.
 Try **Settings → Cursor & overlays → Preview** to choose a speed or
 select **Instant** to skip animation.
@@ -38,8 +42,10 @@ for that connection. Move your mouse or press **Esc** to interrupt.
 
 | Try asking | What the assistant does |
 | --- | --- |
-| Where is the Dark Mode option? | Opens the matching [WPF submenu](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.198.0/docs/setup.md#open-a-menu-in-a-picked-windows-app) and verifies the option without changing your theme. |
-| Open app preferences | Finds the [settings command](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.198.0/docs/setup.md#open-a-nested-settings-page) in supported apps, including classic Windows apps with app-specific menu headings. |
+| Where is the Dark Mode option? | Opens the matching [WPF submenu](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.199.0/docs/setup.md#open-a-menu-in-a-picked-windows-app) and verifies the option without changing your theme. |
+| Open app preferences | Finds the [settings command](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.199.0/docs/setup.md#open-a-nested-settings-page) in supported apps, including classic Windows apps with app-specific menu headings. |
+| Open preferences and find the buffer size | Opens the page without editing the value. On supported WPF toolbars, a gear button needs a matching accessibility ID and help text. |
+| Open the Playback tab | If a Windows app draws its own tabs, choose **Open with OCR** to read unnamed tab headers locally and verify the selected tab. |
 | Where can I make the text bigger? | Opens Preferences and locates the size control in supported dialogs. |
 | Open that menu again | Rechecks the last verified WPF path in the same window for up to two minutes. |
 
@@ -60,12 +66,12 @@ Watch how the arrow leaves the menu button, turns and settles on
 **Where can I make the text bigger?** The assistant opens Preferences
 and finds the size control without changing it. With automatic navigation
 enabled, the assistant can prepare while you speak. Common WPF submenus
-open faster. [Try a settings request](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.198.0/docs/setup.md#find-a-setting-by-describing-it).
+open faster. [Try a settings request](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.199.0/docs/setup.md#find-a-setting-by-describing-it).
 
 **In 0.195.0** Pick a trusted Windows app with a standard WPF menu
 bar and ask **Which menu has Dark Mode?** Choose **Open menu**. The
 assistant opens the menu and points to the option without changing
-your theme. [See the menu guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.198.0/docs/setup.md#open-a-menu-in-a-picked-windows-app)
+your theme. [See the menu guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.199.0/docs/setup.md#open-a-menu-in-a-picked-windows-app)
 for voice commands and other labels.
 
 Try **Open and solve Sudoku in Chrome** or name Edge. During rapid
@@ -83,7 +89,7 @@ in **Ask**. Choose **Open** or enable automatic navigation for this connection.
 | Open the symbol browser in KiCad Schematic Editor | The Symbol Library Browser |
 | Where is the Color Themes menu? | The matching submenu in a picked Windows app with a standard WPF menu bar |
 
-The [KiCad commands](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.198.0/docs/setup.md#open-a-kicad-tool)
+The [KiCad commands](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.199.0/docs/setup.md#open-a-kicad-tool)
 stop at the requested tool and leave your library tables alone.
 Menu search checks common headings, closes dead ends and verifies the
 open submenu. Say **Open that menu again** within two minutes to retrace
@@ -214,7 +220,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.198.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.199.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -284,7 +290,7 @@ review the choices and choose **Open with AI**. Once the assistant
 verifies the view, **Reuse views** can open it again in that window
 with AI turned off. Enable automatic navigation to repeat the request
 by voice or Enter for two minutes. Try **Now show me the files changed
-with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.198.0/docs/setup.md#describe-the-next-view-in-the-same-app).
+with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.199.0/docs/setup.md#describe-the-next-view-in-the-same-app).
 
 **More offline commands** - Start in **Ask** without a picked window. Say
 **Open Search in VS Code**, then **Now open Extensions**. Or ask
@@ -435,7 +441,7 @@ to apply changes.
 
 For hands-free navigation, enable **Open tools, tabs, folders or Settings on
 Enter or voice** in **Ask**. Starting apps, visiting sites and filling Sudoku
-each have a separate checkbox. See the [Windows setup guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.198.0/docs/setup.md) for details.
+each have a separate checkbox. See the [Windows setup guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.199.0/docs/setup.md) for details.
 
 ## SkyFall diagnostics on main
 
