@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.189.0
+# Install Open Computer Use 0.190.0
 
 ## Install the Windows preview
 
@@ -9,8 +9,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.189.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.189.0.txt)
+1. Get **Open-Computer-Use-0.190.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.190.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -3049,7 +3049,7 @@ reading order. The search can continue into later sections. The cursor
 scrolls only to the requested match and checks both phrases again. A missing
 reference stops the search. Neither phrase goes to the language model.
 
-On the Windows development branch, type **Find "lodging costs" after
+In Windows 0.190.0, type **Find "lodging costs" after
 "travel budget" in the Workshop Notes tab in Edge**. Choose **Find in tab**
 or enable automatic navigation. If you picked the browser window in Ask,
 you can omit the browser name. This requires a two-step allowance. The app

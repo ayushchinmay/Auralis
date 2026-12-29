@@ -319,7 +319,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.189.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.190.0") if "--installed" in sys.argv else None
         if "--subpages" in sys.argv:
             os.environ["OCU_SUBPAGES"] = "1"
             for compact in (False, True):

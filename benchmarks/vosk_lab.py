@@ -145,7 +145,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--installed"]:
         from benchmarks.installed_menu_lab import install
         with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
-            app, digest = install(Path(directory)/"voice", "0.189.0")
+            app, digest = install(Path(directory)/"voice", "0.190.0")
             script = ("import sys,pathlib;sys.path[:0]=[sys.argv[1],str(pathlib.Path.cwd())];"
                       "from benchmarks.vosk_lab import trial;trial(pathlib.Path(sys.argv[1]))")
             subprocess.run([app/"runtime/python.exe", "-I", "-B", "-S", "-c", script, app], timeout=120, check=True)

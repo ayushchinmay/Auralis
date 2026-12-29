@@ -1,5 +1,24 @@
 # Open Computer Use measurements
 
+## Windows 0.190.0 installed checks
+
+The [Windows installer](SHA256SUMS-0.190.0.txt) passed clean installation,
+tamper refusal, restart, uninstall and upgrade from 0.189.0 in disposable
+profiles. Settings, a saved routine and a test note survived. The recovery
+copy still passed inspection. Five overlay samples matched the installed
+renderer after refreshing the voice prompt image.
+
+With an intentionally stalled menu reader on a private desktop, cancellation
+took 7.5, 37.5 and 42.2 ms with polling enabled. The same fixture with
+polling deliberately disabled took 914.5, 889.6 and 867.5 ms. These are
+three trials per mode, measuring a simulated interruption in the menu
+reader. They do not measure physical keyboard latency or other products.
+
+The installed tab-title fixture passed 22 steps each in Chrome and Edge
+on local HTML pages. The fixture included ambiguous titles, page content
+posing as tabs, contextual passage search, cancellation and tab restoration.
+Foreground and input checks were simulated at the Python layer.
+
 ## Windows 0.185.0 installed checks
 
 In a temporary Windows profile, upgrading from 0.184.0 preserved settings
