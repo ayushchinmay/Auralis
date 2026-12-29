@@ -95,7 +95,7 @@ internal sealed class Ink
 
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
                                bool left = false, bool up = false, double glow = 0,
-                               double activity = 0, double phase = 0)
+                               double activity = 0)
     {
         var state = g.Save();
         g.TranslateTransform(tip.X, tip.Y);
@@ -103,34 +103,22 @@ internal sealed class Ink
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
         float flight = (float)Math.Max(0, Math.Min(1, glow));
-        float bloom = (float)Math.Max(0, Math.Min(1, activity));
-        // Keep the moving silhouette clean. Only sustained activity opens
-        // the six rounded lobes, with one lobe of rotation per breathing cycle.
-        float radius = 17 + flight + 2 * bloom;
+        // Keep the silhouette opaque. A small pool of light behind the heel
+        // expands on movement and breathes independently during a wait.
+        float breath = (float)Math.Max(0, Math.Min(1, activity));
+        float radius = 16 + 2 * flight + 3 * breath;
+        int tint = (int)(28 + 42 * flight + 95 * breath);
         using (var haze = new GraphicsPath()) {
-            if (bloom == 0) {
-                haze.AddEllipse(9 - radius, 9 - radius, radius * 2, radius * 2);
-            } else {
-                var rim = new PointF[36];
-                for (int i = 0; i < rim.Length; i++) {
-                    double a = (i / 6.0 + phase) * Math.PI / 3;
-                    float wave = (float)Math.Cos(i * Math.PI / 3);
-                    float r = radius * (1 + bloom * (.085f * wave - .026f * wave * wave));
-                    rim[i] = new PointF(9 + r * (float)Math.Cos(a), 9 + r * (float)Math.Sin(a));
-                }
-                haze.AddClosedCurve(rim, .55f);
-            }
+            haze.AddEllipse(10 - radius, 10 - radius, radius * 2, radius * 2);
             using (var light = new PathGradientBrush(haze)) {
-                light.CenterPoint = new PointF(9, 9);
-                int tint = (int)(34 + 50 * flight);
+                light.CenterPoint = new PointF(10, 10);
                 light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .09f, .32f, .65f, 1f },
+                    Positions = new[] { 0f, .28f, .56f, 1f },
                     Colors = new[] {
-                        System.Drawing.Color.FromArgb(0, 215, 255, 246),
-                        System.Drawing.Color.FromArgb((int)(tint * .24 + 213 * bloom), 172, 255, 225),
-                        System.Drawing.Color.FromArgb((int)(tint * .66 + 180 * bloom), 68, 244, 195),
-                        System.Drawing.Color.FromArgb((int)(tint + 167 * bloom), 23, 211, 204),
-                        System.Drawing.Color.FromArgb((int)(tint + 170 * bloom), 47, 152, 240)
+                        System.Drawing.Color.FromArgb(0, 53, 242, 190),
+                        System.Drawing.Color.FromArgb(tint / 2, 53, 242, 190),
+                        System.Drawing.Color.FromArgb(tint, 98, 255, 207),
+                        System.Drawing.Color.FromArgb(tint, 186, 255, 235)
                     }
                 };
                 g.FillPath(light, haze);
@@ -149,9 +137,9 @@ internal sealed class Ink
             using (var shadow = new Pen(System.Drawing.Color.FromArgb(31, 4, 15, 22), 3))
                 g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1);
-            using (var body = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 - 163 * bloom), 1, 4, 9)))
+            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 2, 3, 5)))
                 g.FillPath(body, p);
-            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(255 - 246 * bloom), 255, 255, 255), 1.4f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(246, 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -214,13 +202,24 @@ internal sealed class Ink
         {
             float measured = Math.Max(g.MeasureString(lines[0], font).Width,
                 detail ? g.MeasureString(lines[1], small).Width : 0);
-            float width = Math.Min(bounds.Width - 16, Math.Min(390 * scale, measured + 48 * scale));
+            float width = Math.Min(bounds.Width - 16, Math.Min(390 * scale, measured + (check < 0 ? 34 : 48) * scale));
             float height = (detail ? 58 : 36) * scale;
             var box = CaptionBounds(anchor, bounds, target, width, height, scale, side);
             if (box.IsEmpty) return;
             float x = box.Left;
-            float y = box.Top + (float)(3 * scale * (1 - visibility));
-            float radius = Math.Min(width / 2, (detail ? 12 : 10) * scale);
+            float y = box.Top;
+            // Reveal towards the trailing dot without moving or reflowing the words.
+            float fullWidth = width;
+            // Reserve the last few pixels for the dot so it never crosses the
+            // caption's safe rectangle, even on the menu-facing edge.
+            float gutter = check < 0 ? 6 * scale : 0;
+            if (check < 0) width = Math.Min(width, 24 * scale + (width - 24 * scale) * (float)Glide(visibility));
+            // Keep the near edge beside the menu on either side of the screen.
+            if (!target.IsEmpty && box.Right <= target.Left) x = box.Right - width;
+            float dotX = x + width - gutter;
+            float lead = Math.Min(width - 22 * scale, 12 * scale * (float)Math.Sin(Math.PI * visibility));
+            width -= gutter + (check < 0 ? Math.Max(0, lead) : 0);
+            float radius = Math.Min(width / 2, (detail ? 9 : 7) * scale);
             if (check < 0 && ink.ToArgb() == System.Drawing.Color.FromArgb(30, 112, 252).ToArgb())
                 ink = System.Drawing.Color.FromArgb(105, 238, 202);
             for (int n = 5; n >= 1; n--)
@@ -241,7 +240,7 @@ internal sealed class Ink
                 double wave = busy < 0 ? 0 : .5 - .5 * Math.Cos(2 * Math.PI * busy);
                 float r = (float)(3.5 + 1.5 * wave) * scale;
                 using (var dot = new SolidBrush(System.Drawing.Color.FromArgb((int)(ink.A * visibility * (1 - .38 * wave)), ink)))
-                    g.FillEllipse(dot, x + 17 * scale - r, y + 18 * scale - r, 2*r, 2*r);
+                    g.FillEllipse(dot, dotX - r, y + 18 * scale - r, 2*r, 2*r);
             } else if (check > 0) {
                 using (var pen = new Pen(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink), 2.3f * scale)
                     { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
@@ -253,13 +252,18 @@ internal sealed class Ink
                     g.DrawPath(pen, mark);
                 }
             }
+            var labelState = g.Save();
+            float inset = (check < 0 ? 10 : 29) * scale;
+            if (check < 0)
+                g.SetClip(new RectangleF(x, y, Math.Max(0, width - 8 * scale), height), CombineMode.Intersect);
             using (var title = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 250, 251, 252)))
                 g.DrawString(lines[0], font, title,
-                new RectangleF(x + 29 * scale, y, width - 40 * scale, 36 * scale), fmt);
+                new RectangleF(x + inset, y, fullWidth - inset - 11 * scale, 36 * scale), fmt);
             if (detail)
                 using (var hint = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 204, 210, 218)))
                     g.DrawString(lines[1], small, hint,
-                        new RectangleF(x + 29 * scale, y + 26 * scale, width - 40 * scale, 26 * scale), fmt);
+                        new RectangleF(x + inset, y + 26 * scale, fullWidth - inset - 11 * scale, 26 * scale), fmt);
+            g.Restore(labelState);
         }
     }
 
@@ -394,8 +398,7 @@ internal sealed class Ink
             Pointer(g, tip, scale * pointerSize, facing - (float)(3 * t),
                     glow: busy >= 0 ? .24 * (1 - Math.Cos(2 * Math.PI * busy)) :
                     Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
-                    activity: busy < 0 ? 0 : .31 * (1 - Math.Cos(2 * Math.PI * busy)),
-                    phase: busy < 0 ? 0 : busy);
+                    activity: busy < 0 ? 0 : .31 * (1 - Math.Cos(2 * Math.PI * busy)));
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
         if (pointer && Verified)

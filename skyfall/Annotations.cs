@@ -401,7 +401,7 @@ internal sealed class Annotations : ApplicationContext
             } else if (thinking) {
                 double cycle = frame < 0 ? 0 : frame / 40.0;
                 Ink.Pointer(g, new PointF(25, 26), .88f, 0,
-                            activity: .82 - .16 * Math.Cos(2 * Math.PI * cycle), phase: cycle);
+                            activity: .82 - .16 * Math.Cos(2 * Math.PI * cycle));
             } else if (running) {
                 if (frame >= 0) {
                     double angle = frame * Math.PI / 20;

@@ -108,9 +108,8 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 This preview uses the Windows renderer on a sample menu.
 The compact dark pointer glides to the menu row and presses briefly in place.
-A soft mint halo follows the pointer. A rounded bloom appears while listening
-and during longer waits. The dot beside the caption
-pulses gently while the text stays still. Try **Tour → Preview example → Start sample** to practice
+A soft mint halo follows the pointer. A trailing dot reveals each caption
+and pulses during longer waits while the words stay still. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
