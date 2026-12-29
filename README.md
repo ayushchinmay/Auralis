@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.188.0/Open-Computer-Use-0.188.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.189.0/Open-Computer-Use-0.189.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.188.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.189.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,7 +26,9 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.188.0** · The mint halo responds to your voice and the cursor opens into a ring on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
+**New in 0.189.0** · Try **Find "delivery time" after "international shipping" on this page in Chrome** or name Edge. For a Sudoku snip, choose **Convert > Paste and solve Sudoku** in Ask. Related settings searches reuse verified categories, and the app checks recent model memory use before reloading.
+
+**Cursor and models** · The mint halo responds to your voice and the cursor opens into a ring on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
 
 **Browser search** · Type **Find "shipping details" on this page in Chrome**
 or name Edge. The assistant searches accessible text locally and can scroll
@@ -136,7 +138,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.188.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.189.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
