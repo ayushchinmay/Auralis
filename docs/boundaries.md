@@ -1630,8 +1630,18 @@ cannot specify a menu heading, control name or native command.
 
 An explicit display change in a picked WPF window uses a separate
 checkmark review. Discovery may open branches and read a leaf. The
-user must confirm the requested state in Ask. The model has no role
-in selecting a setting or issuing a change. In-memory review and undo
+user must confirm the requested state in Ask. A display request can
+match one of two predefined labels. Two matches in one popup stop
+the review. Only the single, verified label goes to the change helper.
+
+The local model can interpret an earlier read-only question. A subsequent
+“Turn it on” or “Turn it off” must stay on the last verified path in the
+same picked window. The helper issues a scoped reference for a supported
+row, separate from its approval digest. The controller checks the route
+before each expansion and compares the reference before reading again.
+It refuses a new row, even one with the same name. A follow-up needs a
+fresh review. Speech, Enter and inference cannot authorize a toggle.
+In-memory review and undo
 records contain the original state, window lease, route and a scoped
 digest of process start, window, thread, headings and row identities.
 They expire after two minutes. Unfamiliar menu names stay inside the
@@ -1643,6 +1653,9 @@ same popup hierarchy. A changed identity, checkmark, role or input
 boundary stops dispatch. Only one UI Automation Toggle is permitted
 after the controller rechecks the lease and input guard. No click or
 Invoke fallback is allowed. Verify the resulting checkmark repeatedly.
+If every popup disappears, the controller can grant one readback of
+the original route within the remaining action limit. Each expansion
+requires its own input check. The readback has no toggle grant.
 If confirmation fails after dispatch, report uncertainty and withhold
 undo. A trusted app can persist settings or implement additional side
 effects. The checkmark alone cannot prove the resulting document layout

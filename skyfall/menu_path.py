@@ -39,9 +39,13 @@ _TAG = re.compile(r"~[0-9a-f]{32}")
 # Keep in sync with TreeNav.DisplayMark. Inference never supplies a write target.
 EDITABLE = ("Word Wrap", "Soft Wrap", "Line Numbers", "Grid Lines", "Dark Mode",
             "Status Bar", "Minimap", "Ruler", "Guides")
-_EDITABLE = frozenset(name.lower() for name in EDITABLE)
+VISIBLE_ITEMS = ("Line Numbers", "Grid Lines", "Status Bar", "Minimap", "Ruler", "Guides")
+_ALTERNATIVES = {name.lower(): ("show " + name.lower(),) for name in VISIBLE_ITEMS}
+_ALTERNATIVES["word wrap"] = ("soft wrap",)
+_EXACT = frozenset(name.lower() for name in EDITABLE)
+_EDITABLE = _EXACT.union(*_ALTERNATIVES.values())
 DISPLAY_OPTIONS = EDITABLE + ("Light Mode", "Snap to Grid", "Full Screen", "Presentation Mode", "High Contrast")
-_OPTION_NAMES = {name.lower(): name for name in DISPLAY_OPTIONS}
+_OPTION_NAMES = {name.lower(): name for name in (*DISPLAY_OPTIONS, *("Show " + x for x in VISIBLE_ITEMS))}
 _GROUPS = (
     ("view display appearance layout workspace panels window interface toolbars themes style colors fonts zoom",
      "theme colour colours color font sizes styles panes panel toolbar workspaces contrast grid dark light screen"),
@@ -106,6 +110,7 @@ class Trail:
 class Edit:
     option: str | None
     desired: bool
+    alternatives: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, repr=False)
@@ -114,7 +119,15 @@ class Snapshot:
     stamp: str
     before: bool
     undo: bool = False
-    relative: bool = False
+    requested: Edit | None = None
+
+    def matches(self, work, task):
+        """Bind a review to the request and the single live row it resolved."""
+        if type(task) is not Edit or task != self.requested or not self.trail.current(work):
+            return False
+        if task.option is None:
+            return follow_option(work) is self.trail
+        return self.trail.item in (task.option, *task.alternatives)
 
     def accepts(self, work, task):
         if (not self.trail.current(work) or self.trail.item not in _EDITABLE or type(self.before) is not bool
@@ -123,10 +136,8 @@ class Snapshot:
             return False
         if self.undo:
             return task == "undo" and work.menu_receipt is self
-        if self.relative:
-            return (task == Edit(None, not self.before) and work.menu_offer is self
-                    and follow_option(work) is self.trail)
-        return task == Edit(self.trail.item, not self.before) and work.menu_offer is self
+        return (work.menu_offer is self and self.matches(work, task)
+                and task.desired is not self.before)
 
 
 def follow_option(work):
@@ -148,9 +159,16 @@ def edit_request(text, image):
         return "undo"
     if follow := re.fullmatch(r"(?:please |now )?turn (?:it|that) (on|off)", command):
         return Edit(None, follow[1] == "on")
+    # These phrases describe display behavior in the picked window. The
+    # existing exact-label syntax below never expands to another name.
+    if wrap := re.fullmatch(r"(?:please )?(wrap|stop wrapping) long lines(?: in this (?:window|editor))?", command):
+        return Edit("word wrap", wrap[1] == "wrap", _ALTERNATIVES["word wrap"])
+    visible = re.fullmatch(r"(?:please )?(show|hide) (?:the )?([a-z ]+) in this (?:window|editor)", command)
+    if visible and visible[2] in _ALTERNATIVES and visible[2] != "word wrap":
+        return Edit(visible[2], visible[1] == "show", _ALTERNATIVES[visible[2]])
     match = re.fullmatch(r"(?:please )?(turn on|turn off|enable|disable) (?:the )?([a-z ]+?) "
                          r"(?:in the menu|menu option)", command)
-    if match and match[2] in _EDITABLE:
+    if match and match[2] in _EXACT:
         return Edit(match[2], match[1] in ("enable", "turn on"))
 
 
@@ -276,6 +294,8 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
         raise ProbeError("tabs_invalid_request")
     meaning = None
     options = ()
+    if inspect and task.alternatives:
+        options = (task.option, *task.alternatives)
     if isinstance(path, menu_intent.Purpose):
         options = remembered(work, path)
         if not options and ai is True:
@@ -414,7 +434,7 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
                         work.last_menu = Trail(lease, pid, handle, labels, monotonic(), matched,
                                                scope if keep_scope else None, meaning, reference)
                         if inspect:
-                            return Snapshot(work.last_menu, stamp, mark.checked, relative=follow is not None)
+                            return Snapshot(work.last_menu, stamp, mark.checked, requested=task)
                     return mark or reply
                 if verifying:
                     raise ProbeError("native_incomplete")

@@ -1652,6 +1652,9 @@ class Panel(RoutinePanel):
                 return self.message(f"Check {name}", menu_path.display_path(trail.labels) +
                                     f" → {name}. Verify this option again before changing it.")
             name = menu_path.display_option(task.option)
+            if task.alternatives:
+                labels = " or ".join(menu_path.display_option(item) for item in (task.option, *task.alternatives))
+                return self.message(f"Check {name}", f"Find {labels} in this window. Review the exact option before changing it.")
             self.message(f"Check {name}", "Find the option in the picked window. Review the live checkmark before changing it.")
 
     def preview_menu_path(self):

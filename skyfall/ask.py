@@ -1073,9 +1073,7 @@ class Workspace:
             return Review("navigation", *menu_path.OUTCOMES[result], result)
         trail = result.trail
         task = menu_path.edit_request(text, trail.lease.image_name())
-        if (type(task) is not menu_path.Edit or not trail.current(self)
-                or result.relative != (task.option is None)
-                or (menu_path.follow_option(self) is not trail if result.relative else task.option != trail.item)):
+        if not result.matches(self, task):
             raise ProbeError("tabs_stale")
         name = menu_path.display_option(trail.item)
         value = "on" if task.desired else "off"
@@ -1087,7 +1085,10 @@ class Workspace:
         self.menu_offer = result
         self.session.run.emit(dict(event="menu_appearance", status="preview"))
         old = "on" if result.before else "off"
-        return Review("navigation", f"Turn {name} {value}?", menu_path.display_path(trail.labels) +
+        title = f"Turn {name} {value}?"
+        if name.startswith("Show "):
+            title = ("Show " if task.desired else "Hide ") + name[5:] + "?"
+        return Review("navigation", title, menu_path.display_path(trail.labels) +
                       f" → {name} is {old}. The app may save this setting. Apply only in a trusted window.", "review")
 
     def apply_menu(self, text, snapshot, *, boundary, stop):

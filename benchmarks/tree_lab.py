@@ -143,7 +143,10 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-dismiss-cancel",
                    "menu-uia-path-option-mark-edit-follow-wrap", "menu-uia-path-option-mark-edit-follow-voice",
                    "menu-uia-path-option-mark-edit-follow-intent-unknown", "menu-uia-path-option-mark-edit-follow-replace",
+                   "menu-uia-path-option-mark-edit-follow-intent-unknown-voice",
                    "menu-uia-path-option-mark-edit-follow-unknown",
+                   "menu-uia-path-option-mark-edit-natural-wrap", "menu-uia-path-option-mark-edit-natural-voice",
+                   "menu-uia-path-option-mark-edit-natural-duplicate",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
@@ -1146,12 +1149,24 @@ def exercise_tree(name, home, job, task):
             def status():
                 return [r["status"] for r in run.events if r["event"] == "menu_appearance"]
 
+            def speak(words):
+                with compiled_helper(run, "SpeechSample") as synth, compiled_helper(run, "SpeechBridge") as engine:
+                    audio = synthesize(synth, words.lower(), "Zira")
+                    draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="desktop-tabs")
+                    check(draft.text == words and not draft.review_only, "menu speech mismatch")
+                panel.voice_draft(draft)
+
             wrap = task.endswith("-wrap")
             follow = "-follow-" in task
+            natural = "-natural-" in task
             option = "Soft Wrap" if menu_purpose else "Word Wrap" if wrap else "Dark Mode"
             value = "on" if wrap else "off"
             explicit = f"Turn {value} {option} in the menu"
             command = f"Turn it {value}" if follow else explicit
+            if natural:
+                command = "Wrap long lines" if wrap else "Hide Line Numbers in this window"
+                option = "Soft Wrap" if wrap else "Show Line Numbers"
             changed = "1" if wrap else "0"
             if follow:
                 if menu_purpose:
@@ -1159,8 +1174,12 @@ def exercise_tree(name, home, job, task):
                     panel.change_ai()
                 request = ("Is the menu option to wrap long lines checked" if menu_purpose else
                            f"Which menu has {option}" if task.endswith("-unknown") else f"Is {option} on")
-                panel.text.set(request)
-                panel.open_button.invoke()
+                if task.endswith("-voice"):
+                    panel.auto_toggle.invoke()
+                    speak(request)
+                else:
+                    panel.text.set(request)
+                    panel.open_button.invoke()
                 wait()
                 prior = paths.follow_option(panel.work)
                 check(prior and prior.item == option.lower() and not panel.work.menu_offer and not observed()
@@ -1182,14 +1201,10 @@ def exercise_tree(name, home, job, task):
             panel.preview()
             check(panel.navigation_action() == "Review menu" and panel.open_button.cget("text") == "Find setting"
                   and not focus and not observed(), "preview changed a menu")
-            panel.auto_toggle.invoke()
+            if not panel.auto_open.get():
+                panel.auto_toggle.invoke()
             if task.endswith("-voice"):
-                with compiled_helper(run, "SpeechSample") as synth, compiled_helper(run, "SpeechBridge") as engine:
-                    audio = synthesize(synth, command.lower(), "Zira")
-                    draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
-                                       Event(), ask=True, browser="desktop-tabs")
-                    check(draft.text == command and not draft.review_only, "menu edit speech mismatch")
-                panel.voice_draft(draft)
+                speak(command)
             else:
                 panel.open_destination(automatic=True)
             wait()
@@ -1202,7 +1217,7 @@ def exercise_tree(name, home, job, task):
                           "offered a change to a different row")
                     results.extend(status())
                     return
-                check(panel.reviewed_menu and panel.reviewed_menu.relative
+                check(panel.reviewed_menu and panel.reviewed_menu.requested == paths.Edit(None, wrap)
                       and panel.reviewed_menu.trail.reference == prior.reference
                       and panel.summary.cget("text") == f"Turn {option} {value}?", "unbound review")
             if task.endswith(("-plain", "-duplicate")):
@@ -1211,11 +1226,14 @@ def exercise_tree(name, home, job, task):
                 results.extend(status())
                 return
             snap = panel.reviewed_menu
+            if natural:
+                check(snap and snap.trail.item == option.lower() and option in panel.detail.cget("text")
+                      and not calls.called, f"incorrect option {panel.summary.cget('text')}")
             check(snap and snap.before == (not wrap) and status() == ["preview"] and not panel.automatic_action()
                   and panel.open_button.cget("text") == "Apply change", f"missing review {status()} {panel.summary.cget('text')}")
             panel.open_destination(automatic=True)
             check(not panel.busy and not observed() and panel.reviewed_menu is snap, "automatic approval")
-            if task.endswith("-unknown"):
+            if "-unknown" in task:
                 check(all(paths._TAG.fullmatch(s) for s in snap.trail.labels), "unexpected disclosure")
             focus.clear()
             if task.endswith("-replace"):
@@ -1310,7 +1328,7 @@ def exercise_tree(name, home, job, task):
             if follow:
                 check(calls.call_count == int(menu_purpose), "replay used inference")
             check(not state()[-1] and not any(s in str(run.events).lower() for s in
-                  ("dark mode", "word wrap", "soft wrap", "long lines", "pigment library", "long sentence")),
+                  ("dark mode", "word wrap", "soft wrap", "line numbers", "long lines", "pigment library", "long sentence")),
                   "command or leaked label")
             results.extend(status())
 

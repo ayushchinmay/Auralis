@@ -564,8 +564,14 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases["reopen that menu"] = "Reopen that menu"
                 phrases["open that menu again"] = "Open that menu again"
                 from .menu_intent import VOICE as menu_questions
-                from .menu_path import DISPLAY_OPTIONS, EDITABLE
+                from .menu_path import DISPLAY_OPTIONS, EDITABLE, VISIBLE_ITEMS
                 phrases.update((question.lower(), question) for question in menu_questions)
+                for prompt in ("Wrap long lines", "Stop wrapping long lines"):
+                    phrases[prompt.lower()] = prompt
+                for item in VISIBLE_ITEMS:
+                    for verb in ("Show", "Hide"):
+                        prompt = f"{verb} {item} in this window"
+                        phrases[prompt.lower()] = prompt
                 for pronoun in ("it", "that"):
                     for value in ("on", "off"):
                         for prefix in ("Turn", "Now turn"):

@@ -159,12 +159,14 @@ static class SettingsTabsFixture
                     var night = new MenuItem { Header = option ? "_Dark Mode" : "Night Sky" };
                     bool purpose = mode.Contains("-intent-");
                     if (purpose) night.Header = "_Soft Wrap";
+                    bool natural = mode.Contains("-edit-natural-");
+                    if (natural) night.Header = "Show _Line Numbers";
                     if (mode.Contains("-mark-") && !mode.EndsWith("-plain")) {
                         night.IsCheckable = true;
                         bool wrapping = mode.EndsWith("-wrap");
                         night.IsChecked = !wrapping;
                         if (wrapping) {
-                            night.Header = "_Word Wrap";
+                            night.Header = natural ? "_Soft Wrap" : "_Word Wrap";
                             example = new TextBox {
                                 Width = 190, Height = 120, IsReadOnly = true, FontSize = 16,
                                 Text = "The editor should wrap this long sentence across several lines inside its narrow text area."
@@ -207,7 +209,7 @@ static class SettingsTabsFixture
                     themes.Items.Add(night);
                     if (option && mode.EndsWith("-disabled")) night.IsEnabled = false;
                     if (option && mode.EndsWith("-duplicate")) {
-                        decoyItem.Header = purpose ? "Wrap _Lines" : "Dark Mode";
+                        decoyItem.Header = natural ? "_Line Numbers" : purpose ? "Wrap _Lines" : "Dark Mode";
                         themes.Items.Add(decoyItem);
                     }
                     if (option && mode.EndsWith("-replace")) {

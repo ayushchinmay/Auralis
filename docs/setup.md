@@ -1300,9 +1300,26 @@ Repeat the original question to search the updated layout.
 ### Change a display option in a menu
 
 In **Ask → Pick window**, select a trusted app with a standard WPF menu.
-Type or say **Turn on Word Wrap in the menu** or **Turn off Dark Mode
-in the menu**. You can also name Soft Wrap, Line Numbers, Grid Lines,
-Status Bar, Minimap, Ruler or Guides. Use the exact English label.
+Try one of these requests in English.
+
+| Say or type | What Ask checks |
+| --- | --- |
+| **Wrap long lines** or **Stop wrapping long lines** | Word Wrap or Soft Wrap |
+| **Hide Line Numbers in this window** | Line Numbers or Show Line Numbers |
+| **Show Grid Lines in this window** | Grid Lines or Show Grid Lines |
+| **Turn off Dark Mode in the menu** | The exact Dark Mode label |
+
+You can also show or hide Status Bar, Minimap, Ruler or Guides in this
+window. If both candidate names appear in the same menu, Ask stops.
+To choose one explicitly, use its exact name, such as **Turn on Soft
+Wrap in the menu**. These direct commands work without a model.
+
+After **Is Word Wrap on?** or **Which menu has Dark Mode?**, try
+**Turn it on** or **Turn it off** within two minutes in the same
+window. This also works when a description such as **Is the menu
+option to wrap long lines checked?** finds a supported setting with
+local AI. Ask verifies the same menu path and row again without
+calling the model. If the app replaces that row, ask again by name.
 
 1. Choose **Find setting**. With automatic navigation enabled, Enter or
    speech can start this search. The pointer follows the live menu path

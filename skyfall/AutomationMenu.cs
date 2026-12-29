@@ -716,9 +716,21 @@ static partial class TreeNav
 
     static bool DisplayMark(string name)
     {
-        return name == "word wrap" || name == "soft wrap" || name == "line numbers" ||
-               name == "grid lines" || name == "dark mode" || name == "status bar" ||
+        if (name == "word wrap" || name == "soft wrap" || name == "dark mode") return true;
+        if (name.StartsWith("show ", StringComparison.Ordinal)) name = name.Substring(5);
+        return name == "line numbers" || name == "grid lines" || name == "status bar" ||
                name == "minimap" || name == "ruler" || name == "guides";
+    }
+
+    static bool DisplaySearch(string name)
+    {
+        if (!DisplayMark(name)) return false;
+        if (optionAliases == null) return true;
+        // Only one predeclared synonym may participate in read-only review.
+        // SetMark always takes one exact name and one reviewed row identity.
+        return optionAliases.Length == 2 && optionAliases[0] == name &&
+               DisplayMark(optionAliases[1]) &&
+               optionAliases[1] == (name == "word wrap" ? "soft wrap" : "show " + name);
     }
 
     static string MarkIdentity(string[] path, List<BranchNode> opened, string name, string row, bool reference = false)

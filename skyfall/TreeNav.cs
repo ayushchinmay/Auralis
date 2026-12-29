@@ -411,7 +411,7 @@ static partial class TreeNav
             Require(line.Length - extra <= 1024);
             var choices = MenuLabels(tokens, 2, true, containing);
             inspectMark = firstMode == "inspectmark";
-            if (inspectMark) Require(optionAliases == null && DisplayMark(choices[0]));
+            if (inspectMark) Require(DisplaySearch(choices[0]));
             readCheckmark = firstMode == "checkmenu" || inspectMark;
             return SeekMenu(choices, int.Parse(tokens[1]), containing);
         }

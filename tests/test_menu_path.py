@@ -255,6 +255,53 @@ class MenuPathTests(TestCase):
             self.assertNotIn(b"read", self.pipe.getvalue().splitlines()[1:])
             self.assertIsNone(menu_path.follow_option(self.work))
 
+    def test_display_requests_match_only_a_bounded_pair_in_the_picked_app(self):
+        commands = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for item in menu_path.VISIBLE_ITEMS:
+            for verb in ("show", "hide"):
+                prompt = commands[f"{verb} {item.lower()} in this window"]
+                self.assertEqual(menu_path.edit_request(prompt, APP),
+                                 menu_path.Edit(item.lower(), verb == "show", ("show " + item.lower(),)))
+                for image in ("Code.exe", "chrome.exe", "bitwarden.exe"):
+                    self.assertIsNone(menu_path.edit_request(prompt, image))
+        for prompt in ("Wrap long lines", "Stop wrapping long lines in this editor"):
+            self.assertEqual(menu_path.edit_request(prompt, APP),
+                             menu_path.Edit("word wrap", prompt.startswith("Wrap"), ("soft wrap",)))
+        for prompt in ("Wrap selected text", "Show ruler and guides in this window",
+                       "Wrap long lines then save", "Hide updates in this window", "Hide line numbers in Chrome",
+                       "Hide passwords in this editor", "Stop wrapping long lines in the file"):
+            self.assertIsNone(menu_path.edit_request(prompt, APP))
+
+    def test_review_binds_only_the_matched_row_and_original_direction(self):
+        stamp = "a"*64
+        text = "Wrap long lines"
+        for index, label in ((0, "word wrap"), (1, "soft wrap")):
+            snap = self.navigate(["seek 1 1", f"state 1 {index} #" + "b"*64, "unchecked " + stamp],
+                                 text=text, inspect=True, ai=True)
+            self.assertEqual(snap.trail.item, label)
+            self.work.menu_offer = snap
+            self.assertTrue(snap.accepts(self.work, menu_path.edit_request(text, APP)))
+            for other in ("Stop wrapping long lines", "Turn on Soft Wrap in the menu", "Turn it on"):
+                self.assertFalse(snap.accepts(self.work, menu_path.edit_request(other, APP)))
+            self.pipe = BytesIO()
+            self.assertEqual(self.navigate(["branch 1", f"ready unchecked {stamp}", "verified checked"],
+                                           text=text, change=snap), "changed")
+            command, *actions = self.pipe.getvalue().splitlines()
+            self.assertFalse(any(field.startswith(b"+") for field in command.split()))
+            self.assertEqual(actions, [b"go", b"toggle"])
+            self.assertEqual(self.work.menu_receipt.trail.item, label)
+        self.work.session.model_call.assert_not_called()
+
+    def test_mixed_or_missing_synonym_evidence_cannot_create_a_review(self):
+        for evidence in ("state 1", "state 1 2", "state 1 01"):
+            self.pipe = BytesIO()
+            with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.navigate(["seek 1 1", evidence], text="Wrap long lines", inspect=True)
+            self.assertEqual(self.pipe.getvalue().splitlines()[1:], [b"go"])
+            self.assertIsNone(self.work.last_menu)
+        self.assertEqual(self.navigate(["seek 1 1", "ambiguous"], text="Wrap long lines", inspect=True),
+                         "ambiguous")
+
     def test_unlisted_purpose_must_retain_the_users_words(self):
         router = self.local_model(None)
         query = "Find the menu option for image rotation"
