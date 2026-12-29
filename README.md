@@ -23,7 +23,7 @@ work without a language model.
 
 ## Features
 
-**Quick bar in the 0.223.0 prerelease** · In Ask, leave the window
+**Quick bar in the 0.224.0 prerelease** · In Ask, leave the window
 picker empty and choose **Quick bar**. In the app you want to use,
 hold **Ctrl + left Alt + Space** until the bar appears. Release the keys,
 type a request and press **Enter** on the highlighted destination.
@@ -44,8 +44,17 @@ each view in the original window before moving on.
 
 ![Quick bar proposing Source Control and Problems in VS Code](docs/quick-bar-plan.png)
 
-[Download the unsigned Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.223.0/Open-Computer-Use-0.223.0-Windows-x64-Setup.exe) ·
+**Solve a puzzle in the current window.** Try **Open Sudoku in Chrome**
+in Ask to start an offline board. In that window, bring up Quick bar,
+type **Solve Sudoku** and click the result. The assistant fills the
+blanks and checks the solution. Type **Undo Sudoku** and click to restore
+the original entries. **Sudoku hint** explains one move without editing.
+
+![The Windows Quick bar awaiting approval to fill empty Sudoku cells](docs/quick-bar-sudoku.png)
+
+[Download the unsigned Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.224.0/Open-Computer-Use-0.224.0-Windows-x64-Setup.exe) ·
 [Quick bar instructions](docs/setup.md#type-in-the-quick-bar) ·
+[Sudoku controls](docs/setup.md#solve-sudoku-in-the-current-window) ·
 [See a three-step request](docs/quick-bar-three.png)
 
 **Voice shortcut** · Turn off Quick bar first. In Ask, leave the window

@@ -1300,13 +1300,24 @@ stop during an unverified write, may prevent restoration.
   Normal searches stay in the popup. Query text is never passed to a
   native tool as an instruction.
   The popup closes after 60 seconds or on observed loss of foreground.
-- Clicking a visible row or releasing Enter on a selected row approves
+- For navigation, clicking a visible row or releasing Enter on a selected row approves
   that row once, even if automatic navigation in Ask is disabled. The
   command, app and action IDs must match the fixed catalog and current
   navigation parser again in the worker. Each step uses the existing
   window identity, signature, input and batch checks. It cannot change a
   setting, run a terminal command, start an app or grant microphone access.
   Opening a tool such as History may reveal private information on screen.
+- Sudoku has a separate approval. The shortcut holds the original Chrome
+  or Edge process and window and checks the visible supported grid before
+  any action. A previous board or undo must still match. Hints and checks
+  are read-only. Filling blanks needs a click unless **Fill Sudoku on
+  Enter or voice** is on. A Quick bar resume or undo always requires a
+  click. The bar cannot request corrections, open a new puzzle or submit
+  a form. Site scripts may see edits and keep their own progress.
+  Undo is limited to the latest verified changes on a matching grid.
+  A voice shortcut can request a fill, hint or check in the captured
+  browser. Uncertain speech stays in review. Existing puzzle sessions
+  keep their own board binding.
 - Office and KiCad accept one destination at a time. Ribbon tabs can
   be selected and menus expanded. A gallery choice that edits a document
   is outside this grant. KiCad can open a modal that disables the editor.

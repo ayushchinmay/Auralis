@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.223.0
+# Install Open Computer Use 0.224.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.223.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.223.0.txt)
+1. Get **Open-Computer-Use-0.224.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.224.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -3550,6 +3550,44 @@ Word, Excel, PowerPoint and the KiCad PCB and Schematic editors.
 3. Press **Enter** to open the highlighted result, or click a row.
    A partial search needs **↑** or **↓** to choose a result before Enter.
    You can browse the first five tools with the field empty.
+
+### Solve Sudoku in the current window
+
+Try an offline puzzle first. In **Ask**, type **Open Sudoku in Chrome**
+or **Open Sudoku in Edge** and approve **Open board**. Leave the whole
+grid visible. Press **Ctrl + left Alt + Space** in the board window and
+release the keys. Type one request at a time.
+
+![Solve Sudoku in the Windows Quick bar](quick-bar-sudoku.png)
+
+| Type | What happens |
+| --- | --- |
+| **Check Sudoku** | Press Enter to check the entries. The pointer marks a conflict or confirms a clean board. |
+| **Sudoku hint** | Press Enter for a suggested move and its reason. The grid stays unchanged. |
+| **Next Sudoku move** | Click the result to fill one blank. |
+| **Solve Sudoku** | Click to fill the blanks and verify the solution. Existing guesses stay in place. |
+| **Resume Sudoku** | Click to continue a stopped solve after the window, puzzle and all entries match again. |
+| **Undo Sudoku** | Click to restore the entries from before the last fill. A resumed solve has one combined undo. |
+
+**Fill Sudoku on Enter or voice** lets Enter approve a fill. This permission
+starts off and is separate from automatic navigation. Resume and Undo
+always need a click in Quick bar. Move the mouse or press Esc to stop.
+The current cell may finish. If a puzzle has an interrupted solve, use
+**Resume Sudoku** or **Undo Sudoku** before starting another fill.
+
+The bar stays with the original Chrome or Edge window even if a second
+window has the same title. It supports the built-in offline sheet and
+the experimental direct board at `east.websudoku.com`. A site may observe
+edits immediately. Undo can restore matching cells but cannot reverse
+site activity. Use Ask for a new board or to review corrections.
+
+To start by voice on a visible board before Ask has selected a puzzle,
+switch from Quick bar to the [voice shortcut](#ask-from-another-app).
+Wait for **Listening** in Chrome or Edge. Say “Solve Sudoku here”,
+“Next Sudoku move here”, “Sudoku hint here” or “Check my Sudoku here”.
+Review the prompt within 30 seconds unless you enabled automatic filling.
+Once Ask has verified a board, say “Solve Sudoku” or “Sudoku hint” to
+continue on that board.
 
 ### Open an Office menu or KiCad tool
 

@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## Windows 0.224.0 Sudoku shortcuts
+
+The [Windows installer](SHA256SUMS-0.224.0.txt) passed four isolated
+shortcut cases. Each case used two actual browser windows with the same
+title in one process, each displaying a different script-free offline
+board. A separate UI Automation reader checked all 81 cells in both
+windows. The other board stayed unchanged in every case.
+
+| Input | Chrome | Edge | Verified behavior |
+| --- | --- | --- | --- |
+| Quick bar | Pass | Pass | A check left the grid intact. Enter alone could not fill by default. Clicking solved the board. With automatic filling on, Esc cancelled the next request and Enter solved on a fresh request. Click-only Undo restored the original grid after each solve. The Ask draft stayed intact. |
+| Voice shortcut | Pass | Pass | The local recognizer heard “Solve Sudoku here” from synthetic Zira speech. Escape dismissed one review. Confirming Fill on a new turn solved the original board. Switching to Quick bar allowed click-only Undo. |
+
+Shortcut delivery, focus transfer and the physical input clock were
+simulated on inactive Windows desktops. No microphone, live website or
+language model was used. The checks cover the grid and approval outcomes.
+They do not measure animation quality, live speech accuracy or competitor
+performance. Separate unit tests cover resuming an interrupted fill and
+refusing a changed grid.
+
+An isolated update from 0.223.0 also passed the recovery, restart and
+uninstall checks. Preferences, the saved routine and a synthetic user
+note were retained.
+
 ## Windows 0.223.0 Quick bar in more editors
 
 The [Windows installer](SHA256SUMS-0.223.0.txt) ran on inactive desktops

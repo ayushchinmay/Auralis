@@ -43,6 +43,11 @@
    `tools/code-ai-auto` case checks one-press opening. To exercise the
    built-in browser and VS Code commands without inference, run
    `python -B -m benchmarks.editor_navigation_lab --installed tools/chrome-triple tools/msedge tools/code`.
+   To test the [Sudoku shortcuts](setup.md#solve-sudoku-in-the-current-window)
+   on two offline boards in one browser process, run
+   `python -B -m benchmarks.editor_navigation_lab --installed tools/sudoku-chrome tools/sudoku-msedge tools/sudoku-voice-chrome tools/sudoku-voice-msedge`.
+   The speech cases feed synthetic Zira audio into the local recognizer.
+   An independent UI Automation reader checks both grids.
    The unfamiliar-menu trials use a synthetic WPF app on an inactive
    desktop. To run the source checks separately on a Windows lab branch,
    run `python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-unknown-voice tree/menu-uia-path-option-unknown-back tree/menu-uia-path-option-unknown-renamed tree/menu-uia-path-find-unknown-budget`.
