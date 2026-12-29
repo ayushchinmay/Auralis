@@ -397,14 +397,15 @@ static partial class TreeNav
     {
         Check();
         string line = Console.ReadLine();
-        bool searchMenu = firstMode == "seek" || firstMode == "containing";
+        bool searchMenu = firstMode == "seek" || firstMode == "containing" || firstMode == "checkmenu";
         Require(line != null && line.Length <= (searchMenu ? 1024 : 340));
         if (searchMenu) {
             var tokens = line.Split(' ');
             Require(owner == IntPtr.Zero && tokens.Length >= 6 && tokens.Length <= 68 && tokens[0] == firstMode &&
                     Regex.IsMatch(tokens[1], @"\A(?:[1-9]|1[0-6])\z"));
             var choices = MenuLabels(tokens, 2, true);
-            return SeekMenu(choices, int.Parse(tokens[1]), firstMode == "containing");
+            readCheckmark = firstMode == "checkmenu";
+            return SeekMenu(choices, int.Parse(tokens[1]), firstMode == "containing" || readCheckmark);
         }
         if (firstMode == "branches") {
             var tokens = line.Split(' ');
@@ -551,13 +552,14 @@ static partial class TreeNav
                 else if (grant.StartsWith("branches ",StringComparison.Ordinal)) firstMode = "branches";
                 else if (grant.StartsWith("seek ",StringComparison.Ordinal)) firstMode = "seek";
                 else if (grant.StartsWith("containing ",StringComparison.Ordinal)) firstMode = "containing";
+                else if (grant.StartsWith("checkmenu ",StringComparison.Ordinal)) firstMode = "checkmenu";
                 if (firstMode != null) grant = grant.Substring(firstMode.Length + 1);
                 Require(Regex.IsMatch(grant,@"\A[1-9][0-9]{0,9} [1-9][0-9]{0,18} [a-f0-9]{32}\z"));
                 args = grant.Split(' ');
                 age.Restart();
             }
             bool menuPath = !standby && args.Length == 4 &&
-                (args[3] == "branches" || args[3] == "seek" || args[3] == "containing");
+                (args[3] == "branches" || args[3] == "seek" || args[3] == "containing" || args[3] == "checkmenu");
             if (menuPath) firstMode = args[3];
             kicad = args.Length == 4 && args[3] == "preferences";
             bool timing = args.Length == 4 && args[3] == "audtiming";

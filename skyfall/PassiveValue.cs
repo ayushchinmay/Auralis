@@ -51,10 +51,20 @@ static partial class BrowserNav
 #if TREE_NAV || TAB_BRIDGE
         void Select(int flags);
         void DoDefaultAction();
+#if TREE_NAV
+        void _VtblGap1_2();
+        [return: MarshalAs(UnmanagedType.BStr)]
+        string CurrentName();
+        void _VtblGap2_2();
+#else
         void _VtblGap1_5();
+#endif
         uint CurrentRole();
 #if TREE_NAV
         uint CurrentState();
+        void _VtblGap3_3();
+        [return: MarshalAs(UnmanagedType.BStr)]
+        string CurrentDefaultAction();
 #endif
 #else
         void _VtblGap1_1();

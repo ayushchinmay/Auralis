@@ -126,17 +126,9 @@ static partial class TreeNav
         Require(item.expand.Current.ExpandCollapseState == before,"changed");
         Require(PointAt(new Target(item.box,null,false,false),(open ? "Open " : "Close ") + name));
         PermitMenu((open ? "expand " : "collapse ") + name);
-        // Resolve the passive action first, then recheck the full path and
-        // expand state immediately before dispatch. Collapse is never a toggle.
-        var action = open ? MenuAction(item.item) : null;
+        var action = PopupAction(item.item,name,open);
         item = CurrentHeading(original,name);
-        Require(item.expand.Current.ExpandCollapseState == before,"changed");
-        if (open) DispatchMenu(action);
-        else {
-            Check();
-            pending = true;
-            item.expand.Collapse();
-        }
+        ChangePopup(action,item.expand,name,open);
         --remaining;
         long until = age.ElapsedMilliseconds + 950;
         do {
@@ -214,10 +206,9 @@ static partial class TreeNav
         Require(command.branch.expand.Current.ExpandCollapseState == ExpandCollapseState.Collapsed,"changed");
         Require(PointAt(new Target(command.box,null,false,false),"Open " + command.name));
         PermitMenu("submenu " + command.name);
-        var action = MenuAction(command.branch.item);
+        var action = PopupAction(command.branch.item,command.name,true);
         var branch = current();
-        Require(branch.expand.Current.ExpandCollapseState == ExpandCollapseState.Collapsed,"changed");
-        DispatchMenu(action);
+        ChangePopup(action,branch.expand,command.name,true);
         --remaining;
         long until = age.ElapsedMilliseconds + 950;
         do {
@@ -385,25 +376,49 @@ static partial class TreeNav
         return "missing";
     }
 
-    // Only fixed, structural WPF headings can use the same passive path
-    // as Preferences. Unknown labels always require explicit Expand.
-    static readonly HashSet<string> FastHeadings = new HashSet<string>(StringComparer.Ordinal) {
-        "file", "edit", "view", "format", "insert", "tools", "window", "layout",
-        "appearance", "display", "workspace", "panels", "toolbars", "themes",
-        "color themes", "color theme", "fonts", "font size", "text size", "zoom",
-        "audio", "audio devices", "input devices", "output devices", "playback"
-    };
-
-    static bool PopupHeading(ILegacyAccessible peer)
+    // A caption alone cannot distinguish a popup from a command. Require
+    // the same runtime path, UIA branch role and the specific direction
+    // reported by the accessibility peer both before and after revalidation.
+    static ILegacyAccessible PopupAction(AutomationElement item, string name, bool open)
     {
-        // STATE_SYSTEM flags from WinUser.h and OleAcc.h. Never dispatch
-        // through a disabled, checked, open, hidden or protected peer.
+        if (name != "edit" && !PublicMenuHeading(name)) return null;
+        var node = PassiveNode(item,window,app.Id,Check,"changed");
+        var peer = (ILegacyAccessible)node.GetCurrentPattern(10018);
+        return peer != null && PopupHeading(peer,name,open) ? peer : null;
+    }
+
+    static bool PopupHeading(ILegacyAccessible peer, string name, bool open)
+    {
+        // STATE_SYSTEM flags from WinUser.h and OleAcc.h.
         const uint disabled = 0x1, marked = 0x10, mixed = 0x20, expanded = 0x200, collapsed = 0x400;
         const uint invisible = 0x8000, offscreen = 0x10000, password = 0x20000000, hasPopup = 0x40000000;
-        const uint blocked = disabled | marked | mixed | expanded | invisible | offscreen | password;
+        const uint blocked = disabled | marked | mixed | invisible | offscreen | password;
+        Require(peer.CurrentRole() == 0x0c &&
+                String.Equals(peer.CurrentName(),name,StringComparison.OrdinalIgnoreCase),"changed");
+        string verb = peer.CurrentDefaultAction();
         uint state = peer.CurrentState();
-        Require(peer.CurrentRole() == 0x0c && (state & blocked) == 0, "changed");
-        return (state & (hasPopup | collapsed)) != 0;
+        Require((state & (blocked | (open ? expanded : collapsed))) == 0,"changed");
+        return (state & hasPopup) != 0 && (state & (open ? collapsed : expanded)) != 0 &&
+               String.Equals(verb,open ? "Open" : "Close",StringComparison.Ordinal);
+    }
+
+    static void ChangePopup(ILegacyAccessible peer, ExpandCollapsePattern pattern, string name, bool open)
+    {
+        var before = open ? ExpandCollapseState.Collapsed : ExpandCollapseState.Expanded;
+        Require(pattern.Current.ExpandCollapseState == before,"changed");
+        if (peer != null) {
+            // Losing any previously verified signal aborts dispatch. Never
+            // retry a popup action after the provider has received it.
+            Require(PopupHeading(peer,name,open),"changed");
+            DispatchMenu(peer);
+            return;
+        }
+        // Incomplete or localized verb metadata. Keep the direction-specific
+        // UIA operation on the freshly revalidated, non-invokable branch.
+        Check();
+        pending = true;
+        if (open) pattern.Expand();
+        else pattern.Collapse();
     }
 
     sealed class BranchNode
@@ -439,8 +454,9 @@ static partial class TreeNav
         var item = NamedRow(parent, name, ancestor);
         object pattern;
         Require(MenuItemOf(parent, item), "changed");
-        Require(!item.TryGetCurrentPattern(InvokePattern.Pattern, out pattern), "not_branch");
-        Require(item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern), "not_branch");
+        string reason = settingsMenuId == null ? "not_branch" : "changed";
+        Require(!item.TryGetCurrentPattern(InvokePattern.Pattern, out pattern), reason);
+        Require(item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern), reason);
         IntPtr surface;
         var box = MenuBounds(item, out surface);
         Require(surface == expected, "changed");
@@ -508,23 +524,11 @@ static partial class TreeNav
         Require(settingsMenuId == null || state == ExpandCollapseState.Collapsed,"changed");
         Require(PointAt(new Target(node.box, null, false, false), caption));
         PermitMenu(permit);
-        ILegacyAccessible heading = null;
-        if (state == ExpandCollapseState.Collapsed && FastHeadings.Contains(path[opened.Count])) {
-            var peer = MenuAction(node.item);
-            if (PopupHeading(peer)) heading = peer;
-        }
+        var name = path[opened.Count];
+        var heading = state == ExpandCollapseState.Collapsed ? PopupAction(node.item,name,true) : null;
         var fresh = ReadBranch(path, opened);
         Require(node.Same(fresh) && fresh.expand.Current.ExpandCollapseState == state, "changed");
-        if (state == ExpandCollapseState.Collapsed) {
-            if (heading != null) {
-                Require(PopupHeading(heading), "changed");
-                DispatchMenu(heading);
-            } else {
-                Check();
-                pending = true;
-                fresh.expand.Expand();
-            }
-        }
+        if (state == ExpandCollapseState.Collapsed) ChangePopup(heading,fresh.expand,name,true);
         long deadline = age.ElapsedMilliseconds + 1100;
         IntPtr popup = IntPtr.Zero;
         do {
@@ -616,7 +620,7 @@ static partial class TreeNav
         public string Identity { get { return name + "/" + id; } }
     }
 
-    // Only direct WPF children, never default actions on unknown headings.
+    // Only direct WPF children with a non-invokable submenu role.
     // A live popup limits discovery to its branch, even during replay.
     static MenuPick[] BranchChoices(AutomationElement parent, string[] choices)
     {
@@ -673,11 +677,11 @@ static partial class TreeNav
         Require(node.Same(live) && BranchPopup(live, opened) == node.popup, "changed");
         Require(PointAt(new Target(node.box, null, false, false), "Back"));
         PermitMenu(settingsMenuId == null ? "back " + (menuMoves + 1) : "return " + (opened.Count + 1));
+        var name = path[opened.Count];
+        var heading = PopupAction(node.item,name,false);
         live = ReadBranch(path, opened);
         Require(node.Same(live) && BranchPopup(live, opened) == node.popup, "changed");
-        Check();
-        pending = true;
-        live.expand.Collapse();
+        ChangePopup(heading,live.expand,name,false);
         long deadline = age.ElapsedMilliseconds + 950;
         do {
             Pause(30);
@@ -687,12 +691,15 @@ static partial class TreeNav
         pending = false;
     }
 
-    // The requested row can be a command or a checkbox. Return only its
-    // identity and drawing bounds. Never obtain an action for that row.
-    static Tuple<string,Rectangle> OptionRow(string[] path, List<BranchNode> opened, string name)
+    // The requested row is never dispatched. The separate checkmenu mode
+    // permits reading its toggle state only after a fresh controller grant.
+    static bool readCheckmark;
+
+    static Tuple<string,Rectangle> OptionRow(string[] path, List<BranchNode> opened, string name,
+                                              out AutomationElement row)
     {
         var parent = BranchParent(path, opened);
-        var row = NamedRow(parent, name, true);
+        row = NamedRow(parent, name, true);
         Require(VisibleMenuRow(parent, row), "changed");
         IntPtr surface;
         var box = MenuBounds(row, out surface);
@@ -700,24 +707,45 @@ static partial class TreeNav
         return Tuple.Create(Id(row), box);
     }
 
+    static string ReadMark(string[] path, List<BranchNode> opened, string name, Tuple<string,Rectangle> expected)
+    {
+        AutomationElement item;
+        Require(expected.Equals(OptionRow(path, opened, name, out item)), "changed");
+        if (!readCheckmark) return "located";
+        object pattern;
+        if (item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern) ||
+            !item.TryGetCurrentPattern(TogglePattern.Pattern,out pattern)) return "unreadable";
+        Check();
+        var state = ((TogglePattern)pattern).Current.ToggleState;
+        Check();
+        return state == ToggleState.On ? "checked" : state == ToggleState.Off ? "unchecked" : "unreadable";
+    }
+
     static string LocateOption(string[] path, List<BranchNode> opened, string name, string matchId)
     {
         if (opened.Count == 0) return "missing";
-        var row = OptionRow(path, opened, name);
+        AutomationElement item;
+        var row = OptionRow(path, opened, name, out item);
         Require(row.Item1 == matchId, "changed");
         // Ask rechecks the window lease before the read-only marker.
         // Neither a row label nor an action grant crosses this boundary.
-        Console.WriteLine("row " + opened.Count);
+        Console.WriteLine((readCheckmark ? "state " : "row ") + opened.Count);
         Console.Out.Flush();
-        Require(Console.ReadLine() == "verify", "interrupted");
+        Require(Console.ReadLine() == (readCheckmark ? "read" : "verify"), "interrupted");
         Check();
-        Require(row.Equals(OptionRow(path, opened, name)), "changed");
-        Require(PointAt(new Target(row.Item2, null, false, false), "Option found"));
+        var reading = ReadMark(path, opened, name, row);
+        if (reading == "unreadable") return reading;
+        if (readCheckmark) {
+            Pause(60);
+            Require(reading == ReadMark(path, opened, name, row), "changed");
+        }
+        string caption = !readCheckmark ? "Option found" : reading == "checked" ? "Checked" : "Unchecked";
+        Require(PointAt(new Target(row.Item2, null, false, false), caption));
         // Keep the marker visible briefly. Stop wakes the wait immediately.
         Pause(650);
-        Require(row.Equals(OptionRow(path, opened, name)), "changed");
+        Require(reading == ReadMark(path, opened, name, row), "changed");
         Check();
-        return "located";
+        return reading;
     }
 
     static string SeekMenu(string[] choices, int limit, bool containing)
@@ -744,7 +772,9 @@ static partial class TreeNav
             bool moved = ExpandBranch(path, opened, permit, caption, pick.id);
             if (slot == 0) return moved ? "opened" : "present";
             var result = SeekLevel(choices, limit, path, opened, containing, reserve + (moved ? 1 : 0));
-            if (result == "opened" || result == "present" || result == "located") return result;
+            // Once a row is found the read grant is terminal, even when
+            // the row cannot expose a checkmark. Do not move another menu.
+            if (result != "missing" && result != "budget") return result;
             if (!moved) {
                 opened.RemoveAt(depth);
                 return result;

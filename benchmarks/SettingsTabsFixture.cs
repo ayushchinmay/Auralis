@@ -156,6 +156,25 @@ static class SettingsTabsFixture
                     var appearance = new PassiveHeading { Header = "_Appearance", keepOpen = true };
                     var themes = new PassiveHeading { Header = "Color _Themes", keepOpen = true };
                     var night = new MenuItem { Header = option ? "_Dark Mode" : "Night Sky" };
+                    if (mode.Contains("-mark-") && !mode.EndsWith("-plain")) {
+                        night.IsCheckable = true;
+                        night.IsChecked = true;
+                        var flip = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+                        bool delayFlip = mode.EndsWith("-drift");
+                        flip.Tick += delegate {
+                            var dir = AppDomain.CurrentDomain.BaseDirectory;
+                            if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(dir,"flip-check.flag"))) return;
+                            if (delayFlip) {
+                                delayFlip = false;
+                                flip.Interval = TimeSpan.FromMilliseconds(300);
+                                return;
+                            }
+                            flip.Stop();
+                            night.IsChecked = false;
+                            System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"flipped.flag"),"");
+                        };
+                        flip.Start();
+                    }
                     var decoyItem = new MenuItem { Header = "Appearance" };
                     var toggle = new MenuItem { Header = "Grid Lines", IsCheckable = true };
                     foreach (var item in new[] { night, decoyItem, toggle })
@@ -281,9 +300,10 @@ static class SettingsTabsFixture
                         avoid.SubmenuOpened += delegate { ++actions; report(); };
                         menu.Items.Add(avoid);
                     }
-                    if (mode.EndsWith("-back")) {
+                    if (mode.EndsWith("-back") || mode.StartsWith("menu-uia-scan-return-",StringComparison.Ordinal)) {
                         empty = new PassiveHeading { Header="_Palette" };
                         empty.Items.Add(other); // bare Options is not permission to open a dialog
+                        empty.Click += (sender, e) => { if (e.OriginalSource == empty) { ++actions; report(); } };
                         empty.SubmenuOpened += delegate { if (isolated()) System.IO.File.WriteAllText(
                             System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"visited.flag"),""); };
                         empty.SubmenuClosed += delegate { if (isolated()) System.IO.File.WriteAllText(
@@ -378,13 +398,16 @@ static class SettingsTabsFixture
                     dismiss.Start();
                 }
                 if (mode == "menu-uia-stale" || mode == "menu-uia-deep-stale" || mode == "menu-uia-deeper-stale" ||
-                    mode == "menu-uia-deeper-toggle" || mode == "menu-uia-scan-stale" || mode == "menu-uia-scan-toggle") {
+                    mode == "menu-uia-deeper-toggle" || mode == "menu-uia-scan-stale" || mode == "menu-uia-scan-toggle" ||
+                    mode == "menu-uia-scan-return-command" || mode == "menu-uia-scan-return-toggle") {
                     var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                     rename.Tick += delegate {
                         var folder = AppDomain.CurrentDomain.BaseDirectory;
                         if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
                         rename.Stop();
-                        if (mode == "menu-uia-deeper-stale" || mode == "menu-uia-scan-stale") outerMenu.Header = "Export";
+                        if (mode == "menu-uia-scan-return-command") empty.Items.Clear();
+                        else if (mode == "menu-uia-scan-return-toggle") empty.IsCheckable = true;
+                        else if (mode == "menu-uia-deeper-stale" || mode == "menu-uia-scan-stale") outerMenu.Header = "Export";
                         else if (mode == "menu-uia-deeper-toggle" || mode == "menu-uia-scan-toggle") prefs.IsCheckable = true;
                         else prefs.Header = "Save As...";
                         menu.UpdateLayout();

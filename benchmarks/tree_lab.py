@@ -122,6 +122,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-scan", "menu-uia-scan-known", "menu-uia-scan-back",
                    "menu-uia-scan-generic", "menu-uia-scan-duplicate", "menu-uia-scan-budget",
                    "menu-uia-scan-stale", "menu-uia-scan-toggle", "menu-uia-scan-stop",
+                   "menu-uia-scan-return-command", "menu-uia-scan-return-toggle", "menu-uia-scan-return-stop",
                    "menu-uia-path", "menu-uia-path-stop", "menu-uia-path-duplicate", "menu-uia-path-stale",
                    "menu-uia-path-toggle", "menu-uia-path-leaf", "menu-uia-path-voice",
                    "menu-uia-path-find", "menu-uia-path-find-moved", "menu-uia-path-find-back",
@@ -131,6 +132,8 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-find-unknown", "menu-uia-path-find-unknown-stop",
                    "menu-uia-path-find-unknown-budget", "menu-uia-path-option-unknown-renamed",
                    "menu-uia-path-option-unknown", "menu-uia-path-option-unknown-voice",
+                   "menu-uia-path-option-mark-voice", "menu-uia-path-option-mark-unknown",
+                   "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
                    "menu-uia-path-option-unknown-back", "menu-uia-path-option-unknown-stale",
                    "menu-uia-path-option-unknown-becomes-command", "menu-uia-path-option-unknown-becomes-toggle",
                    "menu-uia-path-option", "menu-uia-path-option-voice", "menu-uia-path-option-duplicate",
@@ -1117,6 +1120,7 @@ def exercise_tree(name, home, job, task):
             phrase = "Open menu View > Appearance > Color Themes"
             search = task.startswith("menu-uia-path-find")
             option = task.startswith("menu-uia-path-option")
+            reading = "-mark-" in task
             if search:
                 phrase = "Where is the Color Themes menu?"
                 if task.endswith("-custom"):
@@ -1128,6 +1132,8 @@ def exercise_tree(name, home, job, task):
                 phrase = "Open menu View > Grid Lines"
             if option:
                 phrase = "Open the menu containing " + ("Grid Lines" if task.endswith("-toggle") and not role_change else "Dark Mode")
+            if reading:
+                phrase = "Is Dark Mode on"
             if task.endswith("-leaf"):
                 phrase = "Find the Full Screen menu" if search else phrase + " > Night Sky"
             draft = None
@@ -1142,7 +1148,7 @@ def exercise_tree(name, home, job, task):
                         check(heard.text == command and not heard.review_only, "speech mismatch for " + command)
                         return heard
                     draft = hear(phrase)
-                    if option:
+                    if option and not reading:
                         draft = hear("Where is the Dark Mode option" if unknown else "Which menu has Dark Mode")
                     if not search and not option:
                         child = hear("Open the Color Themes submenu")
@@ -1150,6 +1156,8 @@ def exercise_tree(name, home, job, task):
             panel.text.set(phrase)
             check(panel.navigation_action() == "Open menu" and panel.open_button.winfo_manager(), "missing menu action")
             panel.preview()
+            if reading:
+                check("read the checkmark" in panel.detail.cget("text"), "missing checkmark preview")
             if draft:
                 panel.voice_draft(draft)
                 idle = panel.work.tree_standby
@@ -1158,10 +1166,17 @@ def exercise_tree(name, home, job, task):
                 check(prepared.poll() is None and not lab.layers(desk, prepared.pid), "preview drew a pointer")
             check(not panel.busy and not focus and state() == (1,0,0,0,0,0,0), "preview opened a menu")
             transitions = []
-            if role_change or task.endswith(("-stop", "-stale", "-replace")):
+            if role_change or task.endswith(("-stop", "-stale", "-replace", "-drift")):
                 stop = ApprovalStop()
                 def interrupt(index, total, label):
                     transitions.append((index, state()[2:4]))
+                    if reading:
+                        if label == "Reading checkmark":
+                            if task.endswith("-drift"):
+                                (home/"flip-check.flag").touch(exist_ok=False)
+                            else:
+                                stop.set()
+                        return
                     if task.endswith("-replace"):
                         if label == "Checking option":
                             (home/"swap.flag").touch()
@@ -1187,12 +1202,14 @@ def exercise_tree(name, home, job, task):
                     check(task.endswith("-stop") and str(error) == "tabs_cancelled", str(error))
                     outcome = "cancelled"
                 allowed = ("changed", "not_branch") if role_change else ("cancelled" if task.endswith("-stop") else "changed",)
-                check(outcome in allowed and len(transitions) == (4 if task.endswith("-replace") else 3),
+                check(outcome in allowed and len(transitions) == (4 if reading or task.endswith("-replace") else 3),
                       f"stale dispatch {outcome} at {transitions}")
                 results.append(outcome)
-                mask = 7 if task.endswith("-replace") else 3
+                mask = 7 if reading or task.endswith("-replace") else 3
                 if task.endswith("-replace"):
                     check((home/"swapped.flag").exists(), "replacement missed the check")
+                if task.endswith("-drift"):
+                    check((home/"flipped.flag").exists(), "checkmark did not change while reading")
             else:
                 if draft:
                     panel.auto_toggle.invoke()
@@ -1211,7 +1228,8 @@ def exercise_tree(name, home, job, task):
                                      "leaf": ("not_branch", 1)}.get(task.split("-")[-1], ("opened", 7))
                 if option:
                     outcome, mask = {"duplicate": ("ambiguous", 7), "disabled": ("changed", 7),
-                                     "toggle": ("located", 1)}.get(task.split("-")[-1], ("located", 7))
+                                     "toggle": ("located", 1), "plain": ("unavailable", 7)}.get(
+                                         task.split("-")[-1], ("located", 7))
                 check(rows == [outcome], f"menu outcome {rows}, {state()}, {panel.summary.cget('text')}")
                 results.extend(rows)
             expansions = mask.bit_count() + int(task.endswith(("-back", "-budget", "-miss")))
@@ -1234,6 +1252,29 @@ def exercise_tree(name, home, job, task):
                 else:
                     check(panel.work.last_menu is None, "unverified option remembered")
                 check("dark mode" not in str(run.events).lower(), "option name in audit")
+            if reading and results[-1] == "located":
+                check(panel.summary.cget("text") == "Dark Mode is checked", "missing checked state")
+                # Simulate an external preference change. The next question must
+                # read the current value without re-opening or clicking the row.
+                lab.isolated(desk, name)
+                (home/"flip-check.flag").touch(exist_ok=False)
+                until = time.monotonic()+3
+                while not (home/"flipped.flag").exists():
+                    check(time.monotonic() < until, "fixture state did not change")
+                    time.sleep(.015)
+                focus.clear()
+                panel.text.set(phrase)
+                panel.open_button.invoke()
+                wait()
+                rows = [r["status"] for r in run.events if r["event"] == "tree_navigation"]
+                check(rows == ["located", "located"] and panel.summary.cget("text") == "Dark Mode is unchecked"
+                      and state() == observed, "stale menu state or extra action")
+                check("checked" not in str(run.events).lower() and "dark mode" not in str(run.events).lower(),
+                      "checkmark leaked into audit")
+                results.append("located")
+                stop_metrics["resampled"] = True
+            elif reading and results[-1] == "unavailable":
+                check(panel.summary.cget("text") == "Checkmark unavailable", "reported a command as unchecked")
             if search and results[-1] == "opened":
                 prefix = ("window", "layout") if task.endswith(("-moved", "-back")) else ("view", "appearance")
                 labels = prefix + ("wave palette" if task.endswith("-custom") else "color themes",)
@@ -1404,15 +1445,19 @@ def exercise_tree(name, home, job, task):
                 return
             if task in ("menu-bar-qualified-stale", "menu-bar-stop", "menu-bar-gear-stale", "menu-bar-gear-stop",
                         "menu-uia-scan-stop", "menu-uia-scan-stale", "menu-uia-scan-toggle",
+                        "menu-uia-scan-return-command", "menu-uia-scan-return-toggle", "menu-uia-scan-return-stop",
                         "menu-native-stale", "menu-native-stop",
                         "menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
                         "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
                         "menu-nested-stale", "menu-nested-deep-stop", "menu-nested-deep-stale", "menu-uia-stop", "menu-uia-stale"):
                 focus.clear()
                 stop, steps = ApprovalStop(), []
+                closing = task.startswith("menu-uia-scan-return-")
+                target = ("Closing app menu" if closing else
+                          "Opening Settings" if task.startswith("menu-nested") else "Opening Preferences")
                 def interrupt(index, total, label):
                     steps.append(label)
-                    if label != ("Opening Settings" if task.startswith("menu-nested") else "Opening Preferences"):
+                    if label != target:
                         return
                     if task.endswith("-stop"):
                         stop.set()
@@ -1427,6 +1472,11 @@ def exercise_tree(name, home, job, task):
                 expected = "interrupted" if task.endswith("-stop") else "changed"
                 if task.startswith("menu-native-"):
                     check(steps == ["Checking app preferences", "Opening Preferences"], "unexpected app heading")
+                elif closing:
+                    check(steps == ["Checking app menu", "Closing app menu"] and (home/"visited.flag").exists(),
+                          "missed or continued a cancelled return")
+                    if task.endswith("-stop"):
+                        check(not (home/"returned.flag").exists(), "closed a menu after Stop")
                 elif task.startswith("menu-uia-scan"):
                     check(steps == ["Checking app menu", "Checking submenu", "Opening Preferences"],
                           "missed discovery or leaked a heading")
@@ -1686,6 +1736,8 @@ def exercise_tree(name, home, job, task):
                         for grant in (f"branches {pid} {hwnd} {signal.key}\nmenu 2",
                                       f"seek {pid} {hwnd} {signal.key}\nbranches dmlldw==",
                                       f"containing {pid} {hwnd} {signal.key}\nseek 2 dmlldw== dG9vbHM=",
+                                      f"checkmenu {pid} {hwnd} {signal.key}\ncontaining 2 @{'0'*32} 1 dmlldw== dG9vbHM=",
+                                      f"containing {pid} {hwnd} {signal.key}\ncheckmenu 2 @{'0'*32} 1 dmlldw== dG9vbHM=",
                                       menu + "locate 2", menu + "dialog", menu + "tree 2 Zm9udHM=", "menu 2", f"{pid} {hwnd} {signal.key} settings", f"{pid} {hwnd} {signal.key}",
                                       locate + "menu 2", locate + "dialog", locate + "discover 2 Zm9udHM=",
                                       locate + "tree 2 Zm9udHM=", f"control {pid} {hwnd} {signal.key}\nmenu 2",

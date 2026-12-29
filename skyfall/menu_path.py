@@ -18,6 +18,7 @@ OUTCOMES = {
     "opened": ("Menu opened", "Verified the open menu. Choose a command yourself or press Esc."),
     "present": ("Already open", "Verified the same menu is visible."),
     "located": ("Option found", "Verified the option in its open menu. No command was selected."),
+    "unreadable": ("Checkmark unavailable", "The menu item has no clear on or off state. Nothing was selected."),
     "expired": ("Name the menu path", "Open the parent menu in the same app first. Follow-ups last two minutes."),
     "budget": ("Move limit reached", "The menu needs more steps. Try a shorter path or press Esc to dismiss it."),
     "not_branch": ("Command left untouched", "The item is not an expandable menu."),
@@ -33,6 +34,9 @@ _BLOCK = re.compile(r"\b(?:menu|submenu|containing|and|or|then|instead|not|never
 # Prioritize relevant families, then custom submenus, then unrelated
 # standard groups. The provider supplies the actual nesting.
 _TAG = re.compile(r"~[0-9a-f]{32}")
+DISPLAY_OPTIONS = ("Dark Mode", "Light Mode", "Grid Lines", "Snap to Grid", "Full Screen", "Word Wrap",
+                   "Line Numbers", "Presentation Mode", "High Contrast")
+_OPTION_NAMES = {name.lower(): name for name in DISPLAY_OPTIONS}
 _GROUPS = (
     ("view display appearance layout workspace panels window interface toolbars themes style colors fonts zoom",
      "theme colour colours color font sizes styles panes panel toolbar workspaces contrast grid dark light screen"),
@@ -51,6 +55,7 @@ _SUBMENUS = ("color themes", "color theme", "color scheme", "theme mode", "font 
 class Discovery:
     target: str
     containing: bool = False
+    read: bool = False
 
     def ranked(self, previous=None):
         words = set(self.target.replace("-", " ").split())
@@ -66,6 +71,13 @@ class Discovery:
 
     def choices(self, previous=None):
         return self.ranked(previous)[0]
+
+
+@dataclass(frozen=True, repr=False)
+class Checkmark:
+    """One live result. Never retained in the navigation trail or audit."""
+    option: str
+    checked: bool
 
 
 @dataclass(frozen=True, repr=False)
@@ -100,6 +112,10 @@ def display_path(labels):
                       else label.title() for i, label in enumerate(labels))
 
 
+def display_option(label):
+    return _OPTION_NAMES.get(label, label.title())
+
+
 def request(text, image):
     """Return a discovery, an explicit path or a path relative to the last menu."""
     if (not tree_goals.eligible(image) or type(text) is not str or not text.isascii()
@@ -108,13 +124,22 @@ def request(text, image):
     command = " ".join(text.lower().split()).removesuffix(".")
     if command in ("reopen that menu", "open that menu again"):
         return ("",)
+    state = re.fullmatch(r"(?:please )?(?:is|are) (?:the )?(.+?)( menu option)? (?:checked|unchecked|on|off|enabled)\??", command)
+    if state:
+        # Only exact display names can include a routing word such as "to".
+        # Keep the stricter path grammar for arbitrary user-supplied labels.
+        if state[1] in _OPTION_NAMES or (state[2] and _valid((state[1],))):
+            return Discovery(state[1], containing=True, read=True)
+        return None
     inside = (re.fullmatch(r"(?:please )?(?:(?:where is|find(?: and open)?|open) (?:the )?menu "
                            r"(?:containing|with)|which menu (?:has|contains)) (?:the )?(.+?)\??", command)
               or re.fullmatch(r"(?:please )?(?:where is|where (?:can|do) i find|find|show me) "
                               r"(?:the )?(.+?) (?:menu )?option\??", command)
               or re.fullmatch(r"which menu is (?:the )?(.+?) in\??", command))
     if inside:
-        return Discovery(inside[1], containing=True) if _valid((inside[1],)) else None
+        if inside[1] in _OPTION_NAMES or _valid((inside[1],)):
+            return Discovery(inside[1], containing=True)
+        return None
     follow = re.fullmatch(r"(?:please )?open (?:the )?(.+) submenu\??", command)
     if follow and _valid((follow[1],)):
         return ("", follow[1])
@@ -169,6 +194,7 @@ def navigate(work, text, boundary, stop, progress=None):
     if not path:
         raise ProbeError("tabs_invalid_request")
     containing = isinstance(path, Discovery) and path.containing
+    reading = containing and path.read
     if isinstance(path, Discovery):
         prior = work.last_menu
         if (not isinstance(prior, Trail) or not prior.current(work)
@@ -209,7 +235,7 @@ def navigate(work, text, boundary, stop, progress=None):
         verify()
         if guard.boundary[1] != handle:
             raise ProbeError("named_focus")
-        mode = "containing" if containing else "seek" if choices else "branches"
+        mode = "checkmenu" if reading else "containing" if containing else "seek" if choices else "branches"
         with ExitStack() as helpers:
             channel = tree_standby.take(work, helpers, program, run, stop)
             verify()
@@ -240,8 +266,15 @@ def navigate(work, text, boundary, stop, progress=None):
                 reply = receive(cancelled=stop)
                 if reply == "interrupted":
                     raise ProbeError("tabs_cancelled")
+                mark = None
+                if reply in ("checked", "unchecked", "unreadable"):
+                    if not reading or not verifying:
+                        raise ProbeError("native_incomplete")
+                    if reply != "unreadable":
+                        mark = Checkmark(path.target, reply == "checked")
+                        reply = "located"
                 if reply in OUTCOMES:
-                    if reply == "located" and not verifying:
+                    if reply == "located" and (not verifying or (reading and mark is None)):
                         raise ProbeError("native_incomplete")
                     if reply in ("opened", "present"):
                         complete = labels[-1:] == choices[:1] if choices else count == len(labels)
@@ -253,15 +286,16 @@ def navigate(work, text, boundary, stop, progress=None):
                     if reply in ("opened", "present", "located"):
                         work.last_menu = Trail(lease, pid, handle, labels, monotonic(), choices[0] if containing else None,
                                                scope if any(_TAG.fullmatch(s) for s in labels) else None)
-                    return reply
+                    return mark or reply
                 if verifying:
                     raise ProbeError("native_incomplete")
-                if containing and labels and reply == f"row {len(labels)}":
+                receipt = "state" if reading else "row"
+                if containing and labels and reply == f"{receipt} {len(labels)}":
                     if progress:
-                        progress(count, count, "Checking option")
+                        progress(count, count, "Reading checkmark" if reading else "Checking option")
                     verify()
                     verifying = True
-                    child.stdin.write(b"verify\n")
+                    child.stdin.write(b"read\n" if reading else b"verify\n")
                     child.stdin.flush()
                     continue
                 count += 1

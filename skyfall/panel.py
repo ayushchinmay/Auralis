@@ -1601,8 +1601,12 @@ class Panel(RoutinePanel):
             from .tree_standby import prepare
             prepare(self.work)
         if search:
+            if path.read:
+                return self.message("Check " + menu_path.display_option(path.target),
+                                    "Open menus in the picked app and read the checkmark. "
+                                    "The setting will stay unchanged.")
             if path.containing:
-                return self.message("Find " + path.target.title(),
+                return self.message("Find " + menu_path.display_option(path.target),
                                     "Open menus in the picked app until this option is visible. "
                                     "The cursor will point to it and leave it unchanged.")
             return self.message("Find " + path.target.title(),

@@ -149,7 +149,11 @@ class MenuPathTests(TestCase):
             if isinstance(goal, menu_path.Discovery):
                 choices = goal.choices()
                 self.assertEqual(choices[0], goal.target)
-                self.assertTrue(all(menu_path._valid((name,)) for name in choices))
+                if goal.containing:
+                    self.assertIn(menu_path.display_option(goal.target), menu_path.DISPLAY_OPTIONS)
+                    with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                        menu_path._step("seek 1 0", 1, choices, (), containing=goal.containing)
+                self.assertTrue(all(menu_path._valid((name,)) for name in choices[int(goal.containing):]))
                 self.assertEqual(len(choices), len(set(choices)))
                 self.assertLessEqual(len(choices), 64)
 
@@ -217,6 +221,69 @@ class MenuPathTests(TestCase):
         self.assertEqual(self.navigate(["branch 1", "branch 2", "branch 3", "branch 4", "opened"],
                                        text="Reopen that menu"), "opened")
         self.assertIsNone(self.work.last_menu.item)
+
+    def test_mark_questions_require_a_named_display_option_or_an_explicit_menu_label(self):
+        commands = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for phrase, name in (("is word wrap on", "word wrap"), ("are line numbers checked", "line numbers"),
+                             ("is dark mode on", "dark mode")):
+            self.assertEqual(menu_path.request(commands[phrase], APP), menu_path.Discovery(name, True, True))
+            self.assertIsNone(menu_path.request(phrase, "chrome.exe"))
+        self.assertEqual(menu_path.request("Is the Snap to Grid menu option checked?", APP),
+                         menu_path.Discovery("snap to grid", True, True))
+        self.assertEqual(menu_path.request("Is Snap to Grid off?", APP),
+                         menu_path.Discovery("snap to grid", True, True))
+        self.assertEqual(menu_path.request("Which menu has Snap to Grid?", APP),
+                         menu_path.Discovery("snap to grid", True))
+        self.assertEqual(menu_path.request("Is the Smart Guides menu option unchecked?", APP),
+                         menu_path.Discovery("smart guides", True, True))
+        for phrase in ("Is Smart Guides checked?", "Are notifications on?", "Enable Word Wrap",
+                       "Is the Snap to Grid then Delete menu option checked?", "Open menu Snap to Grid",
+                       "Is the Delete menu option checked?", "Is the Passwords menu option enabled?",
+                       "Is Word Wrap on then close", "Is the ~abcdef menu option checked?"):
+            self.assertIsNone(menu_path.request(phrase, APP), phrase)
+
+    def test_checkmark_is_fresh_and_not_part_of_menu_replay(self):
+        for state in ("checked", "unchecked"):
+            self.pipe = BytesIO()
+            result = self.navigate(["seek 1 1", "state 1", state], text="Is Dark Mode on?")
+            self.assertEqual(result, menu_path.Checkmark("dark mode", state == "checked"))
+            self.assertEqual(self.launch.call_args.args[-1], "checkmenu")
+            self.assertEqual(self.pipe.getvalue().splitlines()[1:], [b"go", b"read"])
+            self.assertNotIn("checked", repr(result))
+            self.assertFalse(hasattr(self.work.last_menu, "checked"))
+            self.assertEqual(self.work.last_menu.item, "dark mode")
+        self.pipe = BytesIO()
+        self.assertEqual(self.navigate(["branch 1", "present"], text="Open that menu again"), "present")
+        self.assertNotIn(b"read\n", self.pipe.getvalue())
+
+    def test_mark_requires_its_own_grant_and_is_terminal_even_for_ordinary_commands(self):
+        query = "Is Word Wrap on?"
+        for request, replies in (
+            (query, ["checked"]), (query, ["state 0"]), (query, ["seek 1 1", "row 1"]),
+            (query, ["seek 1 1", "state 2"]), (query, ["seek 1 1", "state 1", "located"]),
+            (query, ["seek 1 1", "state 1", "unchecked title"]),
+            (query, ["seek 1 1", "state 1", "back 2"]),
+            ("Which menu has Word Wrap?", ["seek 1 1", "state 1"]),
+            ("Which menu has Word Wrap?", ["seek 1 1", "row 1", "checked"]),
+            ("Which menu has Word Wrap?", ["seek 1 1", "row 1", "unreadable"]),
+        ):
+            self.pipe = BytesIO()
+            with self.subTest(request=request, replies=replies), self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.navigate(replies, text=request)
+            self.assertIsNone(self.work.last_menu)
+            self.assertLessEqual(self.pipe.getvalue().count(b"go\n"), 1)
+        for reply in ("unreadable", "changed"):
+            self.assertEqual(self.navigate(["seek 1 1", "state 1", reply], text=query), reply)
+            self.assertIsNone(self.work.last_menu)
+
+    def test_mark_does_not_read_after_a_lease_change(self):
+        def revoke(index, total, label):
+            if label == "Reading checkmark":
+                self.work.handle = 1234
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.navigate(["seek 1 1", "state 1"], text="Is Dark Mode on?", progress=revoke)
+        self.assertNotIn(b"read\n", self.pipe.getvalue())
+        self.assertIsNone(self.work.last_menu)
 
     def test_custom_headings_stay_local_and_only_verified_segments_replay(self):
         text = "Which menu has Dark Mode?"

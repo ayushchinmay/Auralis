@@ -560,10 +560,12 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(desktop_tab_commands())
                 phrases["reopen that menu"] = "Reopen that menu"
                 phrases["open that menu again"] = "Open that menu again"
-                for option in ("Dark Mode", "Light Mode", "Grid Lines", "Full Screen", "Word Wrap",
-                               "Line Numbers", "Presentation Mode", "High Contrast"):
+                from .menu_path import DISPLAY_OPTIONS
+                for option in DISPLAY_OPTIONS:
+                    verb = "Are" if option in ("Grid Lines", "Line Numbers") else "Is"
                     for prompt in (f"Open the menu containing {option}", f"Which menu has {option}",
-                                   f"Where is the {option} option"):
+                                   f"Where is the {option} option", f"{verb} {option} on",
+                                   f"{verb} {option} checked"):
                         phrases[prompt.lower()] = prompt
                 for title in ("View", "Tools", "File", "Window", "Help"):
                     prompt = f"Open the {title} menu"
