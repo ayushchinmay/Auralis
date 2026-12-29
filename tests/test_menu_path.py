@@ -14,7 +14,7 @@ PATH = "Open menu View > Appearance"
 
 class MenuPathTests(TestCase):
     def setUp(self):
-        self.work = Mock(pid=10, handle=20, writable=True, last_menu=None)
+        self.work = Mock(pid=10, handle=20, writable=True, last_menu=None, tree_standby=None)
         self.work.check.image_name.return_value = APP
         self.work.session.config = {"safety": {"max_batch": 4}}
         self.guard = Mock(boundary=(1, 20))
@@ -34,6 +34,78 @@ class MenuPathTests(TestCase):
               patch.object(menu_path, "compiled_helper", return_value=nullcontext("helper")),
               patch.object(menu_path, "helper_process", self.launch)):
             return menu_path.navigate(self.work, text, (1, 30), Mock(), progress)
+
+    def test_prepared_channel_binds_one_mode_after_focus_and_still_needs_every_approval(self):
+        self.guard.signal.key = "a" * 32
+        for mode, text, steps, expected in (
+            ("branches", PATH, ["branch 1", "branch 2", "opened"], [b"go", b"go"]),
+            ("seek", "Find the Color Themes menu", ["seek 1 1", "seek 2 0", "opened"], [b"go", b"go"]),
+            ("containing", "Which menu has Dark Mode", ["seek 1 1", "row 1", "located"], [b"go", b"verify"]),
+        ):
+            self.focus.reset_mock()
+            idle = self.work.tree_standby = Mock()
+            stream, replies = BytesIO(), iter(steps)
+
+            def take(owner, program, run, stop):
+                self.focus.assert_called_once()
+                self.assertEqual(program, "helper")
+                self.assertIs(run, self.work.session.run)
+                return SimpleNamespace(stdin=stream), lambda **opts: None if opts.get("eof") else next(replies)
+
+            idle.take.side_effect = take
+            self.assertEqual(self.navigate(text=text), steps[-1])
+            wire = stream.getvalue().splitlines()
+            self.assertEqual(wire[0], (mode + " 10 20 " + self.guard.signal.key).encode())
+            self.assertTrue(wire[1].startswith(mode.encode() + b" "))
+            self.assertEqual(wire[2:], expected)
+            self.assertIsNone(self.work.tree_standby)
+            self.assertFalse(self.pipe.getvalue())
+            self.launch.assert_not_called()
+
+    def test_prepared_menu_rechecks_lease_before_sending_anything(self):
+        self.work.tree_standby = Mock()
+        def revoked(*args):
+            self.work.check = Mock()
+            return SimpleNamespace(stdin=self.pipe), Mock()
+        self.work.tree_standby.take.side_effect = revoked
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.navigate()
+        self.assertFalse(self.pipe.getvalue())
+        self.launch.assert_not_called()
+        self.assertIsNone(self.work.last_menu)
+
+    def test_prepared_menu_failure_never_retries_or_arms_replay(self):
+        def failed(*args, **kwargs):
+            raise ProbeError("native_incomplete")
+        self.work.tree_standby = Mock()
+        self.work.tree_standby.take.return_value = SimpleNamespace(stdin=self.pipe), failed
+        with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+            self.navigate()
+        self.launch.assert_not_called()
+        self.assertIsNone(self.work.tree_standby)
+        self.assertIsNone(self.work.last_menu)
+        self.assertNotIn(b"go\n", self.pipe.getvalue())
+
+    def test_unclean_helper_exit_cannot_arm_replay(self):
+        def fail_exit():
+            raise ProbeError("native_failed")
+        replies = iter(["branch 1", "branch 2", "opened"])
+        def take(owner, *args):
+            owner.callback(fail_exit)
+            return SimpleNamespace(stdin=self.pipe), lambda **opts: None if opts.get("eof") else next(replies)
+        self.work.tree_standby = Mock()
+        self.work.tree_standby.take.side_effect = take
+        with self.assertRaisesRegex(ProbeError, "native_failed"):
+            self.navigate()
+        self.assertIsNone(self.work.last_menu)
+        self.launch.assert_not_called()
+
+    def test_expired_preparation_falls_back_only_before_any_grant(self):
+        self.work.tree_standby = Mock()
+        self.work.tree_standby.take.return_value = None
+        self.assertEqual(self.navigate(["branch 1", "branch 2", "opened"]), "opened")
+        self.launch.assert_called_once()
+        self.assertTrue(self.pipe.getvalue().startswith(b"branches "))
 
     def test_explicit_names_and_scoped_speech(self):
         for text in (PATH, "Open the Appearance submenu of View", "Please open Appearance submenu under the View."):

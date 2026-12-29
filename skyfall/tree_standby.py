@@ -7,15 +7,25 @@ from .ollama import ProbeError
 from .windows import compiled_helper, helper_process, tree_image_digest
 
 
-def prepare(workspace):
-    """One target-free helper at a time. Never wait for startup on the UI thread."""
+def prepare(workspace, *, immediate=False):
+    """Start at most one target-free helper. Return only a newly started one."""
     idle = workspace.tree_standby
     if idle is not None and idle.worker.is_alive():
         return
     try:
-        workspace.tree_standby = TreeStandby(workspace.session.run).start()
+        idle = TreeStandby(workspace.session.run)
+        if immediate:
+            idle.delay_seconds = 0
+        workspace.tree_standby = idle.start()
+        return idle
     except RuntimeError:
         workspace.tree_standby = None
+
+
+def take(workspace, helpers, program, run, stop):
+    """One foreground owner. Never retry a request on a second process."""
+    standby, workspace.tree_standby = workspace.tree_standby, None
+    return standby.take(helpers, program, run, stop) if standby is not None else None
 
 
 class TreeStandby:

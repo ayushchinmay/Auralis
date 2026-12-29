@@ -238,6 +238,7 @@ class Panel(RoutinePanel):
         self.resume_on_insert = False
         self.preparing = None
         self.voice_preparation = None
+        self.voice_navigation = None
         self.inventory_stop = ModelStop()
         self.inventory_results = SimpleQueue()
         self.inventory_note = ""
@@ -904,6 +905,27 @@ class Panel(RoutinePanel):
             self.start_preparation()
             self.voice_preparation = self.preparing
 
+    def prepare_voice_navigation(self):
+        # Only overlap the target-free Windows process with an actual Ask
+        # utterance. Wake listening, review-only sessions and unpicked apps
+        # never start it. The worker receives neither audio nor a target.
+        if (self.voice_navigation is None and self.voice_open and self.voice_focus is not None
+                and not self.closing and not self.stop.is_set() and not self.folder_origin
+                and self.auto_open.get() is True and _tree_window(self) and _desktop_tabs(self)):
+            from .tree_standby import prepare
+            self.voice_navigation = prepare(self.work, immediate=True)
+
+    def finish_voice_preparation(self, draft):
+        preparation, self.voice_preparation = self.voice_preparation, None
+        navigation, self.voice_navigation = self.voice_navigation, None
+        if preparation is not None and (not draft or not draft.text):
+            preparation.cancel()
+        if navigation is None:
+            return
+        if (self.closing or self.stop.is_set() or not draft or not draft.text or draft.review_only
+                or not (menu_path.request(draft.text, self.target_image) or tree_request(draft.text, self.target_image))):
+            navigation.retire.set()
+
     def voice_progress(self, *, finished=False):
         try:
             current = input_boundary()
@@ -934,6 +956,7 @@ class Panel(RoutinePanel):
                                                  "Screenshots, Camera Roll and Saved Pictures.")
             elif stage == "listening":
                 if not finished:
+                    self.prepare_voice_navigation()
                     self.prepare_voice_model()
                 example = ("“Where is the task manager in Chrome?”" if self.ask_mode.get() and not self.work.pid else
                            "“Open the tab with the Monitor button”" if _desktop_tabs(self) else
@@ -1553,7 +1576,14 @@ class Panel(RoutinePanel):
 
     def preview_menu_path(self):
         path = menu_path.request(self.text.get(), self.target_image)
-        if isinstance(path, menu_path.Discovery):
+        search = isinstance(path, menu_path.Discovery)
+        labels = menu_path.resolve(self.work, path) if path and not search else None
+        if not (search or labels):
+            return self.message(*menu_path.OUTCOMES["expired"])
+        if not self.busy and not self.closing and _tree_window(self):
+            from .tree_standby import prepare
+            prepare(self.work)
+        if search:
             if path.containing:
                 return self.message("Find " + path.target.title(),
                                     "Open menus in the picked app until this option is visible. "
@@ -1561,9 +1591,6 @@ class Panel(RoutinePanel):
             return self.message("Find " + path.target.title(),
                                 "Search common menu headings in the picked app. The assistant may open and "
                                 "close several menus. No command will be selected.")
-        labels = menu_path.resolve(self.work, path) if path else None
-        if not labels:
-            return self.message(*menu_path.OUTCOMES["expired"])
         self.message("Open menu", " > ".join(name.title() for name in labels) +
                      "\nExpand these menus in the picked app. No command will be selected.")
 
@@ -2601,10 +2628,8 @@ class Panel(RoutinePanel):
                 return
             self.busy = False
             if self.voice_focus is not None:
-                preparation, self.voice_preparation = self.voice_preparation, None
-                if preparation is not None and (self.discard_result or future.cancelled()
-                        or future.exception() is not None or not future.result().text):
-                    preparation.cancel()
+                failed = self.discard_result or future.cancelled() or future.exception() is not None
+                self.finish_voice_preparation(None if failed else future.result())
                 self.hide_voice()
             applied, self.applying = self.applying, False
             if self.closing:
@@ -2657,6 +2682,8 @@ class Panel(RoutinePanel):
         self.resume_on_insert = False
         if self.voice_preparation is not None:
             self.voice_preparation.cancel()
+        if self.voice_navigation is not None:
+            self.voice_navigation.retire.set()
         if not self.busy and os.name == "nt" and self.app_choices.winfo_manager():
             self.reset()
             self.entry.focus_set()

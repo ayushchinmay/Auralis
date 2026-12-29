@@ -543,6 +543,16 @@ app. Type “Where is the buffer size?” Check **Preview**,
 then choose **Open page**. To act on speech or Enter, enable **Open tabs,
 menus or settings pages on Enter or voice** for this connection.
 
+On the Windows development branch, the assistant can start the local
+menu and settings helper while you speak. Try “Which menu has Dark Mode?”
+in a supported WPF app. The helper starts only after **Listening** appears
+for a command with automatic navigation enabled. Waiting for the wake
+phrase alone leaves it off. The helper gets no microphone audio, partial
+transcript or window details during startup. Before acting, the assistant
+checks the recognized request, your input and the selected window.
+Menu previews can also start this helper while you read. An unused helper
+exits after 20 seconds. Menu navigation works with local AI off.
+
 | Try saying | What the cursor looks for |
 | --- | --- |
 | “Where is the buffer size?” | Buffer settings, including a matching slider |

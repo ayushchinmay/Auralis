@@ -9572,3 +9572,27 @@ abstentions. Warm decision time had a median of 278 ms and p95 of 307 ms.
 These timings exclude model startup, speech, desktop actions and result
 verification. They do not measure the benefit of skipping a reload or
 compare this release with another agent.
+
+## Windows voice navigation startup
+
+The development build ran each request twice, once with helper preparation
+disabled and once with it enabled. Each run used a fresh WPF fixture on a
+private desktop, paced synthetic speech and simulated foreground and input
+signals. The timer started when the recognizer returned the command. It
+excluded speech and model loading. Neither task used a language model.
+
+| Spoken request | First cursor, cold | First cursor, prepared | Completed, cold | Completed, prepared |
+| --- | ---: | ---: | ---: | ---: |
+| Which menu has Dark Mode? | 2,179 ms | 261 ms | 10,446 ms | 9,007 ms |
+| Where can I make the text bigger? | 2,247 ms | 338 ms | 3,483 ms | 1,583 ms |
+
+The observer polled for the helper’s first visible, click-through overlay.
+Completion required the panel to finish verifying the option or slider.
+The three menu levels opened at 2,281, 5,228 and 7,936 ms with preparation.
+The fixture kept the menus open without capturing the physical mouse.
+The control values and decoy commands stayed untouched. Each cell is one
+observation from source. The installed build includes precompiled helpers,
+so its startup time can differ.
+
+To repeat on a Windows lab branch, run
+`python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-cold-spoken tree/menu-uia-path-option-spoken tree/sidebar-lettering-cold-spoken tree/sidebar-lettering-spoken`.

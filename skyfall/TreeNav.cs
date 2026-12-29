@@ -539,6 +539,11 @@ static partial class TreeNav
                 else if (grant.StartsWith("menu ",StringComparison.Ordinal)) firstMode = "menu";
                 else if (grant.StartsWith("control ",StringComparison.Ordinal)) firstMode = "control";
                 else if (grant.StartsWith("pair ",StringComparison.Ordinal)) firstMode = "pair";
+                // Branch navigation has no settings handoff. Navigate checks
+                // the command against this exact mode before reading labels.
+                else if (grant.StartsWith("branches ",StringComparison.Ordinal)) firstMode = "branches";
+                else if (grant.StartsWith("seek ",StringComparison.Ordinal)) firstMode = "seek";
+                else if (grant.StartsWith("containing ",StringComparison.Ordinal)) firstMode = "containing";
                 if (firstMode != null) grant = grant.Substring(firstMode.Length + 1);
                 Require(Regex.IsMatch(grant,@"\A[1-9][0-9]{0,9} [1-9][0-9]{0,18} [a-f0-9]{32}\z"));
                 args = grant.Split(' ');

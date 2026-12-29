@@ -1,4 +1,5 @@
 from contextlib import ExitStack, contextmanager
+from queue import SimpleQueue
 from threading import Event
 from types import SimpleNamespace
 from unittest import TestCase
@@ -63,6 +64,93 @@ class TreeStandbyTests(TestCase):
             self.assertIsNot(first, second)
             self.assertTrue(second.ready.wait(3))
             self.process.stdin.write.assert_not_called()
+
+    def test_voice_overlaps_only_live_picked_auto_navigation(self):
+        from skyfall.panel import Panel
+        p = Mock(voice_navigation=None, voice_focus=10, voice_open=True, closing=False, folder_origin=None,
+                 target_image="studio.exe", stop=Event(), voice_updates=SimpleQueue())
+        p.work = SimpleNamespace(pid=12, handle=45, writable=True, tree_standby=None,
+                                 session=SimpleNamespace(run=self.run))
+        p.prepare_voice_navigation.side_effect = lambda: Panel.prepare_voice_navigation(p)
+        p.pid_text.get.return_value = "12"
+        p.ask_mode.get.return_value = True
+        p.auto_open.get.return_value = False
+        p.session.config = {"voice": {"wake_phrase": "hey cursor"}}
+
+        def update(stage="listening", finished=False):
+            p.voice_updates.put(stage)
+            Panel.voice_progress(p, finished=finished)
+
+        with (patch("skyfall.panel.os", SimpleNamespace(name="nt")),
+              patch("skyfall.panel.input_boundary", return_value=(100, 10)),
+              patch.object(tree_standby.TreeStandby, "delay_seconds", 30)):
+            update()
+            p.auto_open.get.return_value = True
+            for stage in ("armed", "awake", "processing"):
+                update(stage)
+            update(finished=True)
+            p.folder_origin = (100, 10)
+            update()
+            p.folder_origin = None
+            p.work.writable = False
+            update()
+            p.work.writable = True
+            p.target_image = "chrome.exe"
+            update()
+            p.target_image = "studio.exe"
+            p.pid_text.get.return_value = "other"
+            update()
+            p.pid_text.get.return_value = "12"
+            self.assertIsNone(p.work.tree_standby)
+            update()
+            idle = p.work.tree_standby
+            self.addCleanup(idle.close)
+            self.assertIs(idle, p.voice_navigation)
+            self.assertTrue(idle.ready.wait(2))
+            update()
+            self.assertIs(idle, p.work.tree_standby)
+            self.receive.assert_called_once()
+            self.process.stdin.write.assert_not_called()
+            Panel.cancel(p)
+            self.assertTrue(self.closed.wait(2))
+            self.process.stdin.write.assert_not_called()
+
+    def test_voice_retires_unused_helper_without_touching_previous_idle_work(self):
+        from skyfall.panel import Panel
+        from skyfall.voice import Draft
+        p = Mock(voice_preparation=None, closing=False, target_image="studio.exe", stop=Event())
+        for text, review, keep in (
+            (None, False, False), ("Switch to the next tab", False, False),
+            ("Which menu has Dark Mode", True, False), ("Which menu has Dark Mode", False, True),
+            ("Where can I make the text bigger", False, True),
+        ):
+            helper = p.voice_navigation = Mock()
+            Panel.finish_voice_preparation(p, Draft(text, "draft", 800, 8, True, review))
+            self.assertEqual(helper.retire.set.called, not keep, text)
+            self.assertIsNone(p.voice_navigation)
+        p.work.tree_standby.retire.set.assert_not_called()
+
+    def test_menu_preview_needs_valid_request_and_live_window(self):
+        from skyfall.panel import Panel
+        p = Mock(busy=False, closing=False, target_image="studio.exe")
+        p.work = Mock(pid=12, handle=45, writable=True, last_menu=None)
+        p.pid_text.get.return_value = "12"
+        p.ask_mode.get.return_value = True
+        with patch("skyfall.panel.os", SimpleNamespace(name="nt")), patch.object(tree_standby, "prepare") as prepare:
+            for text in ("Which menu has Dark Mode", "Open menu View > Appearance", "Find the Color Themes menu"):
+                p.text.get.return_value = text
+                Panel.preview_menu_path(p)
+                prepare.assert_called_once_with(p.work)
+                prepare.reset_mock()
+            for text in ("Open that menu again", "Open menu Passwords", "Open menu View then Reset"):
+                p.text.get.return_value = text
+                Panel.preview_menu_path(p)
+                prepare.assert_not_called()
+            p.text.get.return_value = "Open menu View"
+            p.work.writable = False
+            Panel.preview_menu_path(p)
+            prepare.assert_not_called()
+        p.work.open_menu.assert_not_called()
 
     def test_preview_prepares_only_eligible_settings_requests(self):
         from skyfall.panel import Panel

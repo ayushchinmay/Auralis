@@ -1,12 +1,13 @@
 """Find and open WPF menu branches in a single picked window."""
 
 from base64 import b64encode
+from contextlib import ExitStack
 from dataclasses import dataclass
 from time import monotonic
 import os
 import re
 
-from . import named_window, tree_goals
+from . import named_window, tree_goals, tree_standby
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 from .windows import compiled_helper, helper_process
@@ -164,6 +165,8 @@ def navigate(work, text, boundary, stop, progress=None):
         return "budget"
     desktop = named_window.Desktop()
     run = work.session.run
+    if work.tree_standby is not None:
+        work.tree_standby.cancel_if_deferred()
     with DispatchGuard(boundary, stop, target_focus=handle) as guard, compiled_helper(run, "TreeNav") as program:
         def verify():
             guard.check()
@@ -181,7 +184,17 @@ def navigate(work, text, boundary, stop, progress=None):
         if guard.boundary[1] != handle:
             raise ProbeError("named_focus")
         mode = "containing" if containing else "seek" if choices else "branches"
-        with helper_process(program, str(pid), str(handle), guard.signal.key, mode, run=run) as channel:
+        with ExitStack() as helpers:
+            channel = tree_standby.take(work, helpers, program, run, stop)
+            verify()
+            if channel is None:
+                channel = helpers.enter_context(helper_process(program, str(pid), str(handle), guard.signal.key,
+                                                               mode, run=run))
+                verify()
+            else:
+                # The standby process has never seen a target. Bind it once,
+                # after the image, motion setting, lease and focus checks.
+                channel[0].stdin.write(f"{mode} {pid} {handle} {guard.signal.key}\n".encode("ascii"))
             child, receive = channel
             prefix = f"{mode} {limit} " if choices else "branches "
             child.stdin.write(prefix.encode() + b" ".join(b64encode(label.encode("ascii"))
@@ -201,6 +214,7 @@ def navigate(work, text, boundary, stop, progress=None):
                         if containing or not complete:
                             raise ProbeError("native_incomplete")
                     receive(cancelled=stop, eof=True)
+                    helpers.close()
                     verify()
                     if reply in ("opened", "present", "located"):
                         work.last_menu = Trail(lease, pid, handle, labels, monotonic(), choices[0] if containing else None)

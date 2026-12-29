@@ -120,6 +120,8 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-find-stale", "menu-uia-path-find-budget", "menu-uia-path-find-leaf",
                    "menu-uia-path-find-custom", "menu-uia-path-find-miss",
                    "menu-uia-path-option", "menu-uia-path-option-voice", "menu-uia-path-option-duplicate",
+                   "menu-uia-path-option-spoken", "sidebar-lettering-spoken",
+                   "menu-uia-path-option-cold-spoken", "sidebar-lettering-cold-spoken",
                    "menu-uia-path-option-toggle", "menu-uia-path-option-stop", "menu-uia-path-option-stale",
                    "menu-uia-path-option-back", "menu-uia-path-option-replace", "menu-uia-path-option-disabled",
                    "menu-uia-deeper", "menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
@@ -192,6 +194,7 @@ def exercise_tree(name, home, job, task):
     pointer_positions = set()
     transitions = {}
     observe_pair = task.endswith(("routing-control-pair", "-pair-direct", "-pair-partial"))
+    spoken = task.endswith("-spoken")
     observer = None
     from skyfall import tree_navigation
     original_helper = tree_navigation.helper_process
@@ -199,14 +202,15 @@ def exercise_tree(name, home, job, task):
     @contextmanager
     def timed_helper(*args, **kwargs):
         nonlocal observer
-        if not started:
+        if not started and not spoken:
             with original_helper(*args, **kwargs) as channel:
                 yield channel
             return
         trace = traces[-1]
 
         def stamp(name):
-            trace.append((name, round(1000 * (time.perf_counter() - started))))
+            if started:
+                trace.append((name, round(1000 * (time.perf_counter() - started))))
 
         stamp("launch")
         with original_helper(*args, **kwargs) as (child, receive):
@@ -217,7 +221,7 @@ def exercise_tree(name, home, job, task):
                 stamp("read")
                 reply = receive(**options)
                 kind = reply.partition(" ")[0] if reply else "eof"
-                stamp(kind if kind in {"expand", "invoke", "dispatched", "inspect", "visit",
+                stamp(kind if kind in {"expand", "invoke", "dispatched", "inspect", "visit", "seek", "row", "located",
                                        "reached", "present", "opened", "eof"} else "reply")
                 return reply
 
@@ -257,6 +261,14 @@ def exercise_tree(name, home, job, task):
                 check(time.monotonic() < deadline, "panel timeout")
                 root.update()
                 process = observer
+                if process is not None and spoken and started and process.poll() is None:
+                    if "pointer_ms" not in stop_metrics and lab.layers(desk, process.pid):
+                        stop_metrics["pointer_ms"] = round(1000 * (time.perf_counter() - started))
+                    match = TITLE.fullmatch(dict(lab.windows(desk, pid)).get(hwnd, ""))
+                    if match:
+                        count = int(match[1].split()[3 if menu else 1])
+                        if count and count not in transitions:
+                            transitions[count] = round(1000 * (time.perf_counter() - started))
                 if process is not None and process.poll() is None and observe_pair:
                     pointer_positions.update(lab.layers(desk, process.pid))
                     if len(traces) == 1:
@@ -702,6 +714,56 @@ def exercise_tree(name, home, job, task):
                 check(state() == (1,4,2,2,0,1,0), "missing two-level restoration")
             check(not panel.work.tree_replay and not panel.work.page_categories, "failed route saved")
 
+        def spoken_navigation():
+            # Exercise the whole panel handoff with paced synthesized speech.
+            # No prior typed request, preview, microphone or forced readiness.
+            nonlocal started
+            text = "Which menu has Dark Mode" if menu else "Where can I make the text bigger"
+            cold = task.endswith("-cold-spoken")
+            traces.append([])
+            check(panel.work.tree_standby is None and not panel.ai.get(), "unexpected preparation")
+            with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                speech_only(engine)
+                pcm = synthesize(speaker, text.lower(), "Zira")
+
+                def recorded(*args, update, stop, browser, **kwargs):
+                    nonlocal started
+                    check(browser == "desktop-tabs", "unexpected speech scope")
+                    @contextmanager
+                    def stream():
+                        update("listening")
+                        yield chunks(pcm, True)
+                        update("processing")
+                    draft = transcribe(engine, stream, False, DEFAULTS, stop, ask=True, browser=browser)
+                    check(draft.text == text and not draft.review_only, "wrong command")
+                    idle = panel.work.tree_standby
+                    check(not focus and state() == (1,0,0,0,0,0,0), "acted before speech end")
+                    if cold:
+                        check(idle is None and observer is None, "unexpected preparation")
+                    else:
+                        check(idle and idle.slot and idle.slot[1][0] is observer, "helper not ready by speech end")
+                        check(observer.poll() is None and not lab.layers(desk, observer.pid), "early pointer")
+                    started = time.perf_counter()
+                    return draft
+
+                panel.auto_toggle.invoke()
+                disable = patch.object(panel, "prepare_voice_navigation", return_value=None) if cold else nullcontext()
+                with (patch("skyfall.panel.listen", recorded), disable,
+                      patch("skyfall.tree_standby.helper_process", timed_helper),
+                      patch("skyfall.menu_path.helper_process", timed_helper)):
+                    panel.offer_voice()
+                    panel.start_voice()
+                    wait()
+                rows = [r["status"] for r in run.events if r["event"] == "tree_navigation"]
+                check(rows == ["located" if menu else "opened"] and traces[-1][-1][0] == "closed"
+                      and sum(stage == "launch" for stage, _ in traces[-1]) == int(cold),
+                      f"speech handoff failed {rows}, {panel.summary.cget('text')}")
+                durations.append(round(1000 * (time.perf_counter() - started)))
+                check("pointer_ms" in stop_metrics and focus == [hwnd], "prepared helper never drew the cursor")
+                check(state() == ((1,0,7,3,0,0,0) if menu else (22,2,1,1,0,0,0)), "incorrect speech target")
+                results.extend(rows)
+                started = 0
+
         def spoken_latency():
             words = ("where can i adjust buffering for audio recordings" if ai else
                      "where can i reduce latency for audio recordings" if task == "sidebar-routing-selector-offline" else
@@ -1054,6 +1116,10 @@ def exercise_tree(name, home, job, task):
             panel.preview()
             if draft:
                 panel.voice_draft(draft)
+                idle = panel.work.tree_standby
+                check(idle and idle.ready.wait(5) and idle.slot, "menu preview did not prepare")
+                prepared = idle.slot[1][0]
+                check(prepared.poll() is None and not lab.layers(desk, prepared.pid), "preview drew a pointer")
             check(not panel.busy and not focus and state() == (1,0,0,0,0,0,0), "preview opened a menu")
             if task.endswith(("-stop", "-stale", "-replace")):
                 stop = ApprovalStop()
@@ -1090,7 +1156,10 @@ def exercise_tree(name, home, job, task):
             else:
                 if draft:
                     panel.auto_toggle.invoke()
-                    panel.voice_draft(draft)
+                    with patch("skyfall.menu_path.helper_process", side_effect=AssertionError("unused preview")):
+                        panel.voice_draft(draft)
+                        wait()
+                    check(prepared.poll() == 0, "menu preview process survived dispatch")
                 else:
                     panel.open_button.invoke()
                 wait()
@@ -1463,7 +1532,9 @@ def exercise_tree(name, home, job, task):
             panel.attach(pid, hwnd)
             wait()
             check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")
-            if task == "handoff":
+            if spoken:
+                spoken_navigation()
+            elif task == "handoff":
                 from skyfall.interruption import StopSignal
                 from skyfall.windows import helper_process
                 # An already visible settings window may only continue on
@@ -1488,7 +1559,10 @@ def exercise_tree(name, home, job, task):
                     try:
                         locate = f"locate {pid} {hwnd} {signal.key}\n"
                         menu = f"menu {pid} {hwnd} {signal.key}\n"
-                        for grant in (menu + "locate 2", menu + "dialog", menu + "tree 2 Zm9udHM=", "menu 2", f"{pid} {hwnd} {signal.key} settings", f"{pid} {hwnd} {signal.key}",
+                        for grant in (f"branches {pid} {hwnd} {signal.key}\nmenu 2",
+                                      f"seek {pid} {hwnd} {signal.key}\nbranches dmlldw==",
+                                      f"containing {pid} {hwnd} {signal.key}\nseek 2 dmlldw== dG9vbHM=",
+                                      menu + "locate 2", menu + "dialog", menu + "tree 2 Zm9udHM=", "menu 2", f"{pid} {hwnd} {signal.key} settings", f"{pid} {hwnd} {signal.key}",
                                       locate + "menu 2", locate + "dialog", locate + "discover 2 Zm9udHM=",
                                       locate + "tree 2 Zm9udHM=", f"control {pid} {hwnd} {signal.key}\nmenu 2",
                                       f"pair {pid} {hwnd} {signal.key}\naudio-0 2 Zm9udHM= Zm9udHM="):
@@ -1772,13 +1846,13 @@ def exercise_tree(name, home, job, task):
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations, helper_ms=traces, selection_ms=transitions, **stop_metrics,
-                    speech=ai or task in ("menu-uia-path-voice", "menu-uia-path-find-voice", "menu-uia-path-option-voice", "menu-uia-sidebar-routing-control-pair-aliases-read", "menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
+                    speech=ai or spoken or task in ("menu-uia-path-voice", "menu-uia-path-find-voice", "menu-uia-path-option-voice", "menu-uia-sidebar-routing-control-pair-aliases-read", "menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai and task != "menu-dialog-ai", reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
-                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=voice_load or task in ("sidebar-lettering-voice", "sheet-intent", "sheets", "sidebar-routing-topic-ai",
+                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=voice_load or spoken or task in ("sidebar-lettering-voice", "sheet-intent", "sheets", "sidebar-routing-topic-ai",
                         "sidebar-routing-topic-direct", "sidebar-routing-selector-ai", "sidebar-routing-selector-offline"),
                     model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}

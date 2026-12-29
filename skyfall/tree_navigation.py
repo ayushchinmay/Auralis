@@ -12,7 +12,7 @@ from . import launch, named_window, page_goals, tree_goals
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 from .windows import compiled_helper, helper_process
-from .tree_standby import prepare as prepare_standby
+from .tree_standby import prepare as prepare_standby, take as _take_standby
 
 
 OUTCOMES = {
@@ -331,11 +331,6 @@ def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, foc
     with target.bind(pid, handle) as lease:
         return _navigate(run, app, pid, handle, lease, goal, page.cost, boundary, stop, verify, focus, None,
                          timing=timing)
-
-
-def _take_standby(workspace, helpers, program, run, stop):
-    standby, workspace.tree_standby = workspace.tree_standby, None
-    return standby.take(helpers, program, run, stop) if standby is not None else None
 
 
 def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_source, focus, progress,
