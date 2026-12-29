@@ -37,7 +37,7 @@ _CODE = {
     "codeformat": ("editor formatting preferences", "formatting formatter"),
     "codefiles": ("file saving preferences", "autosave"),
     "codecursor": ("text cursor appearance", "caret cursor"),
-    "codeminimap": ("editor minimap options", "minimap"),
+    # Bare "minimap" names the View menu toggle. Require an explicit settings request.
     "codebench": ("workbench preferences", "workbench"),
     "problems": ("compiler errors, warnings and diagnostics", "warnings errors issues diagnostics compiler problems lint"),
     "output": ("output and extension logs", "logs messages output log"),
