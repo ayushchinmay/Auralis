@@ -37,7 +37,9 @@ class ViewerRouter:
         self.client, self.config = client, config
         self.digest = digest
         self.footprints = footprints
-        self.row, self.request, self.stop = row.copy(), request, stop
+        # Keep the live turn's eviction receipt. The admission event is a
+        # snapshot, emitted separately before the router is handed out.
+        self.row, self.request, self.stop = row, request, stop
         self.closed = False
 
     def _verify(self):

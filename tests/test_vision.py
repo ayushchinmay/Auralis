@@ -126,6 +126,188 @@ class VisionTests(unittest.TestCase):
         for item in ("private-pixels", "workshop", "No desktop pixels captured"):
             self.assertNotIn(item, text)
 
+    def ready_router(self):
+        client = patch("skyfall.session.panel_client", side_effect=lambda *a, **k: nullcontext(self.model))
+        client.start()
+        self.addCleanup(client.stop)
+        policy = self.config["roles"]["roi_grounder"]
+        # The first vision tag is missing. The second one is this session's
+        # resident multimodal router, also selected by the shipped policy.
+        self.model.tags.remove(policy["candidates"][0])
+        self.session._infer(lambda router: None)
+        self.model.calls.clear()
+        return self.session.router.row["candidate"]
+
+    def generations(self):
+        return [body for op, body in self.model.calls if op == "generate"]
+
+    def test_owned_router_probes_vision_in_place_then_unloads_before_mark(self):
+        tag = self.ready_router()
+        def mark(tool, point):
+            self.assertFalse(self.model.running)
+            self.assertIsNone(self.session.router)
+            self.assertIsNone(self.session.release_at)
+            return "scheduled"
+        self.finder.mark.side_effect = mark
+        result = self.session.analyze_crop(self.review(), approved=True, ai=True, cancelled=Event())
+        self.assertEqual(result, {"result": "scheduled", "source": "vision"})
+        smoke, crop, release = self.generations()
+        self.assertNotEqual(smoke["images"], crop["images"])
+        self.assertEqual(crop["images"], ["private-pixels"])
+        self.assertEqual(release["keep_alive"], 0)
+        for req in (smoke, crop):
+            self.assertEqual((req["model"], req["keep_alive"], req["options"]["num_ctx"]), (tag, "15s", 2048))
+        first, second = [e for e in self.run.events if e["event"] == "probe"]
+        self.assertNotIn("evicted", first)
+        self.assertTrue(second["resident_router"] and second["evicted"] and second["schema_ok"])
+        self.assertEqual((second["selected_model"], second["rank"], second["cold_ms"]), (tag, 2, None))
+        for key in ("load_ms", "probe_ms", "eviction_ms"):
+            self.assertGreaterEqual(second[key], 0)
+        report = packet(self.run.events)
+        self.assertIn("resident router", report)
+        self.assertIn("synthetic crop — 1", report)
+        for value in (tag, "private-pixels", "workshop"):
+            self.assertNotIn(value, report.lower())
+
+    def test_router_is_untouched_until_a_real_approved_ocr_miss(self):
+        tag = self.ready_router()
+        with self.assertRaisesRegex(ProbeError, "crop_stale"):
+            self.session.analyze_crop(self.review(), ai=True)
+        self.session.analyze_crop(self.review(), approved=True, ai=False)
+        for state in ("ambiguous", "found"):
+            self.finder.ocr.return_value = state, (18, 19) if state == "found" else None, None
+            self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual(set(self.model.running), {tag})
+        self.assertEqual(self.generations(), [])
+
+    def test_vision_rank_or_context_change_requires_eviction_before_cold_load(self):
+        tag = self.ready_router()
+        policy = self.config["roles"]["roi_grounder"]
+        policy["num_ctx"] = 4096
+        self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual([r["keep_alive"] for r in self.generations()], [0, "15s", "15s", "15s", 0])
+        self.assertEqual(self.model.crop_calls()[0]["options"]["num_ctx"], 4096)
+        self.assertFalse(self.model.running)
+        policy["num_ctx"] = 2048
+        self.session._infer(lambda router: None)
+        self.model.calls.clear()
+        first = policy["candidates"][0]
+        self.model.tags.add(first)
+        self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual([r["model"] for r in self.generations()], [tag, first, first, first, first])
+        self.assertFalse(self.model.running)
+
+    def test_failed_warm_image_probe_is_evicted_before_another_candidate(self):
+        tag = self.ready_router()
+        self.model.bad_json.add(tag)
+        self.session.analyze_crop(self.review(), approved=True, ai=True)
+        failed, release, *others = self.generations()
+        self.assertEqual(failed["model"], tag)
+        self.assertEqual(release["keep_alive"], 0)
+        self.assertTrue(all(r["model"] != tag for r in others))
+        self.assertEqual(len(self.model.crop_calls()), 1)
+        denied, accepted = [e for e in self.run.events if e.get("role") == "roi_grounder" and e.get("evicted")]
+        self.assertEqual(denied["status"], "schema_failed")
+        self.assertNotIn("resident_router", accepted)
+
+    def test_warm_vision_checks_the_current_headroom_for_prior_peaks(self):
+        tag = self.ready_router()
+        router = self.session.router
+        self.session.footprints.observe(self.model, dict(router.row, role="roi_grounder",
+                                        resident_bytes=4200*MIB, vram_bytes=4200*MIB), router.digest)
+        # 3 GB already loaded, 1.3 GB free. The peak would eat into our reserve.
+        self.model.read_free_vram = lambda: 1300*MIB
+        self.model.tags = {tag}
+        with self.assertRaisesRegex(ProbeError, "no_vision"):
+            self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual([req["keep_alive"] for req in self.generations()], [0])
+        denied, = [e for e in self.run.events if e.get("resident_router")]
+        self.assertEqual(denied["status"], "vram_budget")
+        self.assertTrue(denied["evicted"])
+        self.finder.mark.assert_not_called()
+
+    def test_router_spill_during_vision_smoke_prevents_pixels(self):
+        tag = self.ready_router()
+        self.model.tags = {tag}
+        self.model.spill.add(tag)
+        with self.assertRaisesRegex(ProbeError, "no_vision"):
+            self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertFalse(self.model.crop_calls())
+        self.assertFalse(self.model.running)
+        denied, = [e for e in self.run.events if e.get("resident_router")]
+        self.assertTrue(denied["evicted"] and denied["vram_spill"])
+        self.assertEqual(denied["status"], "spill")
+
+    def test_expired_router_takes_the_cold_path(self):
+        self.ready_router()
+        self.session.release_at = 0
+        self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual([r["keep_alive"] for r in self.generations()], [0, "15s", "15s", "15s", 0])
+        self.assertFalse(any(e.get("resident_router") for e in self.run.events))
+
+    def test_malformed_warm_prediction_is_not_replayed_on_another_candidate(self):
+        self.ready_router()
+        self.model.response = '{"count":1,"x":10,"y":15,"click":true}'
+        with self.assertRaisesRegex(ProbeError, "invalid_decision"):
+            self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual(len(self.model.crop_calls()), 1)
+        self.assertFalse(self.model.running)
+        self.finder.mark.assert_not_called()
+
+    def test_altered_resident_identity_is_not_used_or_evicted(self):
+        tag = self.ready_router()
+        self.model.running[tag]["digest"] = "c" * 64
+        with self.assertRaisesRegex(ProbeError, "eviction_failed"):
+            self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual(self.generations(), [])
+        self.assertIn(tag, self.model.running)
+        self.assertTrue(self.session.models.failed.is_set())
+        self.finder.mark.assert_not_called()
+        self.session.models.failed.clear()  # Dispose the fixture session.
+
+    def test_cancel_during_warm_image_probe_never_shares_the_crop(self):
+        self.ready_router()
+        stop = Event()
+        original = self.model.call
+        def interrupt(endpoint, body=None):
+            result = original(endpoint, body)
+            if endpoint == "generate" and body.get("images"):
+                stop.set()
+            return result
+        self.model.call = interrupt
+        with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+            self.session.analyze_crop(self.review(), approved=True, ai=True, cancelled=stop)
+        self.session.models.join()
+        self.assertFalse(self.model.running)
+        self.assertFalse(self.model.crop_calls())
+        self.finder.mark.assert_not_called()
+
+    def test_failed_warm_release_suppresses_result_and_never_retries(self):
+        self.ready_router()
+        self.model.settings["eviction_timeout_s"] = 0
+        self.model.stuck = True
+        with self.assertRaisesRegex(ProbeError, "eviction_failed"):
+            self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual(len(self.model.crop_calls()), 1)
+        self.finder.mark.assert_not_called()
+        self.assertFalse(any(e["event"] == "roi" for e in self.run.events))
+        failed = self.run.events[-1]
+        self.assertIs(failed["evicted"], False)
+        self.assertEqual(failed["status"], "eviction_failed")
+        self.assertTrue(self.session.models.failed.is_set())
+        self.session.models.failed.clear()
+
+    def test_grid_transcription_is_not_available_after_a_failed_unload(self):
+        self.model.settings["eviction_timeout_s"] = 0
+        self.model.stuck = True
+        self.model.response = '{"labels":["Workshop","Back"]}'
+        grid = Grid.parse("2 20,25 75,25", self.crop)
+        readings = []
+        with self.assertRaisesRegex(ProbeError, "eviction_failed"):
+            ground(self.model, self.config, self.run, self.review(), None, grid, readings=readings)
+        self.assertEqual(len(self.model.crop_calls()), 1)
+        self.assertEqual(readings, [])
+
     def test_vision_peak_skips_oversized_reload_before_sharing_a_new_crop(self):
         first, second = self.config["roles"]["roi_grounder"]["candidates"][:2]
         original = self.model.call

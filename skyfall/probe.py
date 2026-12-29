@@ -248,41 +248,81 @@ def _checked_candidate(client, config, row, manifest, *, footprints=None):
     digest = manifest.get("digest")
     with exclusive_turn(client, tag, options, policy["keep_alive"], digest=digest,
                         evidence=row, before_load=before_load) as request:
-        request = {**request, "format": SMOKE_SCHEMA, "think": False,
-                   "prompt": 'Return exactly {"ok":true} as JSON.'}
-        if role == "roi_grounder":
-            request["images"] = [synthetic_roi()]
-        # A failed first sample cannot be admitted. Release it without another generation.
-        status = "ok"
-        for sample in ("cold_ms", "probe_ms"):
-            check_model_stop()
-            start = time.perf_counter_ns()
-            row["schema_ok"] = None
-            try:
-                # Let loading finish before permitting cancellation. The second
-                # request follows successful identity and residency checks.
-                if sample == "cold_ms":
-                    response = client.call("generate", request)
-                else:
-                    limit = policy["max_probe_ms"] if role == "reflex_router" else None
-                    response = generate(client, request, max_ms=limit)
-            finally:
-                row[sample] = round((time.perf_counter_ns() - start) / 1e6, 3)
-            if sample == "cold_ms":
-                load = response.get("load_duration")
-                if type(load) is int and load >= 0:
-                    row["load_ms"] = round(load / 1e6, 3)
-            row["schema_ok"] = smoke_ok(response)
-            status = check_residency(client, row, config, digest, footprints=footprints)
-            if status != "ok" or not row["schema_ok"]:
-                break
+        yield _smoke(client, config, row, digest, request, footprints=footprints)
+
+
+def probe_resident_vision(router, config, row, manifest):
+    """Re-qualify the session's own live model for vision inside its original slot."""
+    if router.closed or router.row["status"] != "ok" or router.row["role"] != "reflex_router":
+        raise ProbeError("unexpected_residency")
+    client, digest = router.client, router.digest
+    require_identity(manifest, digest)
+    if (router.request["model"] != row["candidate"] or
+            router.request["options"]["num_ctx"] != row["num_ctx"]):
+        raise ProbeError("context_unverified")
+    router._verify()
+    status = eligibility(client, config, row, manifest)
+    if status != "ok":
+        return status, None
+    # The router is already charged to the GPU. Use the free space measured
+    # before it loaded, plus a fresh check of the remaining reserve.
+    if "free_before_bytes" in router.row:
+        row["free_before_bytes"] = router.row["free_before_bytes"]
+    required = manifest["size"]
+    if router.footprints is not None:
+        required = router.footprints.required(client, row, digest, required)
+    if required > gpu_budget(client, config, row.get("free_before_bytes")):
+        return "vram_budget", None
+    status = check_residency(client, row, config, digest, footprints=router.footprints)
+    if status != "ok":
+        raise ProbeError(status)
+    # Another application may have used the spare VRAM since admission.
+    # Count the GPU bytes already owned once, then budget for prior vision peaks.
+    free = row.get("min_free_resident_bytes")
+    if free is not None and required > gpu_budget(client, config, free + row["vram_bytes"]):
+        return "vram_budget", None
+    request = dict(router.request, keep_alive=config["roles"]["roi_grounder"]["keep_alive"])
+    return _smoke(client, config, row, digest, request, footprints=router.footprints, resident=True)
+
+
+def _smoke(client, config, row, digest, request, *, footprints=None, resident=False):
+    role = row["role"]
+    policy = config["roles"][role]
+    request = {**request, "format": SMOKE_SCHEMA, "think": False,
+               "prompt": 'Return exactly {"ok":true} as JSON.'}
+    if role == "roi_grounder":
+        request["images"] = [synthetic_roi()]
+    # A failed first sample cannot be admitted. Release it without another generation.
+    status = "ok"
+    for sample in (("probe_ms",) if resident else ("cold_ms", "probe_ms")):
         check_model_stop()
-        if status == "ok" and not row["schema_ok"]:
-            status = "schema_failed"
-        elif (status == "ok" and role == "reflex_router"
-              and row["probe_ms"] >= policy["max_probe_ms"]):
-            status = "latency_budget"
-        yield status, request if status == "ok" else None
+        start = time.perf_counter_ns()
+        row["schema_ok"] = None
+        try:
+            # Let loading finish before permitting cancellation. The second
+            # request follows successful identity and residency checks.
+            if sample == "cold_ms":
+                response = client.call("generate", request)
+            else:
+                limit = policy["max_probe_ms"] if role == "reflex_router" else None
+                response = generate(client, request, max_ms=limit)
+        finally:
+            row[sample] = round((time.perf_counter_ns() - start) / 1e6, 3)
+        if resident or sample == "cold_ms":
+            load = response.get("load_duration")
+            if type(load) is int and load >= 0:
+                row["load_ms"] = round(load / 1e6, 3)
+        row["schema_ok"] = smoke_ok(response)
+        status = check_residency(client, row, config, digest, footprints=footprints)
+        if status != "ok" or not row["schema_ok"]:
+            break
+    check_model_stop()
+    if status == "ok" and not row["schema_ok"]:
+        status = "schema_failed"
+    elif (status == "ok" and role == "reflex_router"
+          and row["probe_ms"] >= policy["max_probe_ms"]):
+        status = "latency_budget"
+    return status, request if status == "ok" else None
 
 
 def sweep(client, config, emit, *, pull=False):

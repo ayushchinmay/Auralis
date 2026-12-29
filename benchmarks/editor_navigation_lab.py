@@ -100,6 +100,9 @@ def main():
             elif (app, task) == ("setup", "cursor"):
                 from benchmarks.cursor_preview_lab import exercise as practice
                 result = practice(home)
+            elif app == "vision" and task in ("ready", "cold", "missing", "mixed"):
+                from benchmarks.vision_lab import handoff
+                result = handoff(task)
             elif (app, task) == ("tabs", "painted"):
                 from benchmarks.tab_explore_lab import painted
                 result = painted(name)

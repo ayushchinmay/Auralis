@@ -5,6 +5,7 @@ from contextlib import nullcontext
 import json
 from pathlib import Path
 import time
+from threading import Event
 from unittest.mock import patch
 
 from skyfall.audit import Run, branch, timings
@@ -52,6 +53,8 @@ def inside(slot, point, layout):
         left, top, width, height = 31 + slot % 2 * 218, 42 + slot // 2 * 65, 201, 54
     elif layout == 10:
         left, top, width, height = 128, 40 + slot * 33, 224, 28
+    elif layout == 20:
+        left, top, width, height = 12 + slot % 4 * 116, 52 + slot // 4 * 89, 106, 72
     elif layout >= 18:
         left, top, width, height = ((16,48,98,46), (125,48,180,46), (316,48,148,46),
                                     (16,106,215,46), (242,106,222,46), (16,170,448,46))[slot]
@@ -59,6 +62,88 @@ def inside(slot, point, layout):
         left, width = ((16, 137), (166, 298))[slot % 2]
         top, height = ((48, 43), (102, 58), (171, 52))[slot // 2]
     return left <= x < left + width and top <= y < top + height
+
+
+def handoff(task):
+    """Use a real router, OCR and an eight-button offscreen fixture on the private lab desktop."""
+    from skyfall.windows import bundled_helpers
+    import skyfall
+    path = Path(skyfall.__file__).resolve().parents[2]/"data/config.yaml" if bundled_helpers() else Path("config.yaml")
+    cfg = load_config(path)
+    require(task in ("ready", "cold", "missing", "mixed") and not cfg["ollama"]["auto_pull"]
+            and cfg["ollama"]["url"] == "http://127.0.0.1:11434" and cfg["hardware"]["max_loaded_models"] == 1,
+            "private lab policy")
+    run = Run()
+    session = Session(cfg, run)
+    missing = task == "missing"
+    stats = dict(preparation_ms=0, installed=bundled_helpers(), ocr=[], sources=[])
+    try:
+        with compiled_helper(run, "VisionFixture") as program, helper_process(program) as (app, ready):
+            require(ready() == "ready", "fixture")
+            app.stdin.write(b"21\n" if task == "mixed" else b"20\n")
+            app.stdin.flush()
+            require(ready() == "ok", "toolbar")
+            session.attach(app.pid, find=True)
+            if task != "cold":
+                start = time.perf_counter_ns()
+                handle = session.prepare_model(allow_wait=True)
+                require(handle.done.wait(75) and not handle.error, "router unavailable")
+                session.models.join()
+                stats["preparation_ms"] = elapsed(start)
+            bridge = session.backend
+            ocr, mark = bridge.ocr, bridge.mark
+            points = []
+
+            def observe_mark(tool, point):
+                if stats["ocr"][-1] != "found":
+                    require(session.router is None and session.release_at is None, "live model at hint")
+                points.append(point)
+                return mark(tool, point)
+
+            def observe_ocr(review):
+                # Keep the controlled comparison separate from the unmodified
+                # OCR path on the mixed toolbar and the negative control.
+                if task in ("cold", "ready"):
+                    review = Review(Request("Fixture sentinel", review.request.tool), review.crop, review.expires)
+                state, point, grid = ocr(review)
+                stats["ocr"].append(state)
+                if task == "mixed" and state == "found":
+                    return state, point, grid
+                require(state in ("missing", "unavailable") and grid is not None and len(grid.centers) == 8 and
+                        all(inside(i, center, 20) for i, center in enumerate(grid.centers)), "toolbar geometry")
+                return state, point, grid
+
+            with patch.object(bridge, "ocr", observe_ocr), patch.object(bridge, "mark", observe_mark):
+                cases = [("Vocoder", None)] if missing else [("Quantize", 5), ("Mixer", 2)]
+                for i, (label, slot) in enumerate(cases):
+                    require(session.preview("circle the " + label + " button", False) == {"result": "missing"},
+                            "expected UIA miss")
+                    review = session.capture_crop(session.fallback_request)
+                    start = time.perf_counter_ns()
+                    result = session.analyze_crop(review, approved=True, ai=True, cancelled=Event())
+                    stats["reuse_ms" if i else "turn_ms"] = elapsed(start)
+                    if task != "mixed":
+                        require(result["source"] == ("reused" if i else "vision"), "unexpected path")
+                    stats["sources"].append(result["source"])
+                    require(not session.pending and not session.guiding and not session.can_undo, "armed action")
+                    if missing:
+                        require(result["result"] == "abstain" and not points, "false positive")
+                    else:
+                        require(result["result"] == "hidden" and len(points) == i+1
+                                and inside(slot, points[i], 20), "wrong control")
+            stats.update(points=len(points), abstained=missing)
+            if stats["sources"] == ["ocr", "ocr"]:
+                require(not any(e.get("role") == "roi_grounder" for e in run.events), "unexpected vision")
+                return stats
+            vision, = [e for e in run.events if e.get("role") == "roi_grounder" and e.get("selected_model")]
+            require(vision.get("evicted") is True and vision.get("vram_spill") is False and vision["schema_ok"]
+                    and bool(vision.get("resident_router")) == (task != "cold"), "vision handoff")
+            stats.update({key: vision.get(key) for key in ("resident_router", "selected_model", "cold_ms",
+                                                           "probe_ms", "load_ms", "eviction_ms", "vram_spill")})
+    finally:
+        session.close()
+        run.finish(False)
+    return stats
 
 
 def suite(session, fixture, receive, ai, cases, *, reuse=False):

@@ -49,6 +49,17 @@ sealed class VisionFixture : Form
         using (var pen = new Pen(Color.FromArgb(166, 185, 207)))
         {
             g.DrawString("Canvas tools", title, dark, 17, 14);
+            if (layout == 20 || layout == 21) {
+                string[] strip = { "Trim", "Split", "Mixer", "Loop", "Snap", "Quantize", "Markers", "Tempo" };
+                if (layout == 21) strip[3] = "+";
+                for (int i = 0; i < strip.Length; ++i) {
+                    var key = new Rectangle(12 + i % 4 * 116, 52 + i / 4 * 89, 106, 72);
+                    g.FillRectangle(dark, key);
+                    g.DrawRectangle(pen, key);
+                    g.DrawString(strip[i], label, Brushes.White, key, fmt);
+                }
+                return;
+            }
             string[] alternate = { "Browse", "Reset", "Options", "Format", "Layout", "Stop" };
             string[] pairs = { "Export", "Export All", "Solo", "Solo Safe", "Zoom", "Zoom In" };
             string[] longer = { "Load", "Save As", "Mute", "Mute Track", "Print", "Print Preview" };
@@ -92,7 +103,7 @@ sealed class VisionFixture : Form
         if (line == "protect") Controls.Add(entry);
         else if (line == "unprotect") Controls.Remove(entry);
         else if (line == "move") Left -= 10;
-        else if (Int32.TryParse(line, out next) && next >= 0 && next <= 19) layout = next;
+        else if (Int32.TryParse(line, out next) && next >= 0 && next <= 21) layout = next;
         else { Console.WriteLine("invalid"); return; }
         Refresh();
         Console.WriteLine("ok");

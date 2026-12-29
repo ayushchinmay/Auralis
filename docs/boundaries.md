@@ -2090,8 +2090,15 @@ The helper re-renders and compares it before [Windows OCR](https://learn.microso
 and again before drawing. OCR output stays inside the helper. OCR availability
 depends on WinRT metadata and installed language support. An OCR duplicate
 blocks further processing. With separate consent, a miss or unavailable OCR
-can release the router, probe installed vision candidates on a blank image,
-and send the reviewed PNG once via [Ollama vision](https://docs.ollama.com/capabilities/vision).
+can trigger a blank-image probe, then one submission of the reviewed PNG
+via [Ollama vision](https://docs.ollama.com/capabilities/vision).
+When the first installed vision choice matches this session's unexpired
+router and context size, the app can use the existing model slot. It
+checks the digest, vision capability, memory reserve and JSON response
+before the reviewed image goes to Ollama. It uses the vision role's
+keep-alive and checks residency before and after inference. The app
+never adopts a model left running by another client. When switching
+models it must verify eviction before a new load.
 No image retry is permitted. The panel waits for verified unload before using
 any point. Esc suppresses pending output. It cannot recall a request in flight.
 

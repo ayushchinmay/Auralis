@@ -1,6 +1,6 @@
 """The foreground panel owns exactly one target and one reviewable proposal."""
 
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 import os
 import re
 import time
@@ -453,6 +453,15 @@ class Session:
         self.active_review = Review(request, crop, time.monotonic() + 30)
         return self.active_review
 
+    @contextmanager
+    def _vision_slot(self):
+        """Consume a live router once. Never keep a vision turn warm."""
+        try:
+            live = self.release_at is not None and time.monotonic() < self.release_at
+            yield self.router if live else None
+        finally:
+            self._unload()
+
     def analyze_crop(self, review, *, approved=False, ai=False, cancelled=None):
         prior, self.active_review = self.active_review, None
         if (not self.finding or not isinstance(self.backend, WindowsFinder)
@@ -479,12 +488,10 @@ class Session:
                 # The approval must arrive within 30s. Allow for cold model startup after consent.
                 turn = Review(prior.request, prior.crop, prior.expires + 85)
                 def vision():
-                    self._unload()
-                    check_cancelled(cancelled)
                     readings = []
                     match = ground(None, self.config, self.run, turn, cancelled, grid,
                                    source=panel_client(self.config["ollama"]), readings=readings,
-                                   footprints=self.footprints)
+                                   footprints=self.footprints, prepared=self._vision_slot())
                     # Only publish after the model has been successfully evicted.
                     return match, readings[0] if readings else None
                 point, keep = self.model_call(vision, cancelled)

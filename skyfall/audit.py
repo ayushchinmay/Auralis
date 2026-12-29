@@ -122,6 +122,8 @@ def public_row(row):
             public["residency_at_unload"] = True
         if row.get("cuda_restart") is True:
             public["cuda_restart"] = True
+        if row.get("resident_router") is True and public.get("role") == "roi_grounder":
+            public["resident_router"] = True
         if type(row.get("evicted")) is bool:
             public["evicted"] = row["evicted"]
             ms = row.get("eviction_ms")
@@ -302,6 +304,8 @@ def packet(events):
             lines.append("| " + " | ".join("-" if v is None else str(v) for v in cells) + " |")
     if any(r.get("cuda_restart") for r in rows):
         lines += ["", "The router repeated a cold probe after restarting its private CUDA server."]
+    if any(r.get("resident_router") for r in rows):
+        lines += ["", "A vision check used the session's resident router. Cold timing is omitted for that check."]
     if not any(r.get("event") == "probe" for r in rows):
         lines += ["", "No candidate measurements for this run."]
     if metrics := timings(events):
@@ -417,7 +421,8 @@ def packet(events):
         count = sum(e.get("event") == "fixture" and e.get("route") == key for e in events)
         if count:
             lines.append(f"- {label} fixture hits — {count}")
-    images = sum(r.get("role") == "roi_grounder" and r.get("cold_ms") is not None for r in rows)
+    images = sum(r.get("role") == "roi_grounder" and
+                 (r.get("cold_ms") is not None or r.get("probe_ms") is not None) for r in rows)
     lines += [f"- Vision probes using a synthetic crop — {images}", "",
               "## Redacted run.jsonl slice", "", "```jsonl",
               *(json.dumps(r, separators=(",", ":")) for r in rows[-12:]), "```", "",
