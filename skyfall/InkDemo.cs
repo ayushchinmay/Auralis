@@ -122,7 +122,7 @@ internal static class InkDemo
             float tilt = 0;
             NavigationPointer.Move prior = null;
             PointF priorStart = start;
-            double priorFraction = 0;
+            double priorFraction = 0, busy = -1;
             for (int i = 0; i < targets.Length; ++i)
             {
                 var ink = Ink.ForControl("point", targets[i], Bounds, labels[i]);
@@ -133,10 +133,14 @@ internal static class InkDemo
                     move.ContinueFrom(prior, priorStart, priorFraction);
                     move.Redirect(previous, start, 10, move.Duration(start, 1), tilt);
                 }
+                if (busy >= 0) move.ContinueFrom(prior, priorStart, priorFraction, busy: busy);
                 bool turn = redirect && i == 1;
                 int pulseFrames = (int)Math.Ceiling(move.PulseDuration(1) / 10);
-                move.TemporaryCaption = realtime && i < 2;
-                int end = turn ? frames / 2 : move.TemporaryCaption ? 60 : frames + pulseFrames;
+                // Leave the first target at peak brightness to show the
+                // wait-to-glide transition, then demonstrate a short caption.
+                bool wait = realtime && i == 0;
+                move.TemporaryCaption = realtime && i == 1;
+                int end = wait ? 90 : turn ? frames / 2 : move.TemporaryCaption ? 60 : frames + pulseFrames;
                 PointF tip = start;
                 for (int n = 0; n <= end; ++n)
                 {
@@ -168,13 +172,14 @@ internal static class InkDemo
                             g.DrawString("Reading mode", body, muted, 414, 244);
                             g.DrawString(labels[2], body, Brushes.White, 414, 297);
                         }
+                        busy = wait ? move.WaitPhase(n * 10, 1) : -1;
                         move.Draw(g, start, tip, t, true, pulseFrames == 0 ? 1 : (double)(n - frames) / pulseFrames,
-                                  opacity: move.CaptionOpacity(n * 10, 1, i == 0));
+                                  busy: busy, opacity: move.CaptionOpacity(n * 10, 1, i == 0));
                     }
                     if (!redirect && !realtime && n == frames / 2) frame.Save("glide-" + i + ".png", ImageFormat.Png);
                     if (!redirect && !realtime && n == end) frame.Save("menu-" + i + ".png", ImageFormat.Png);
                     if (!realtime || n % 2 == 0 || n == end)
-                        MenuFrame(file, frame, (ushort)(!turn && n == end ? (move.TemporaryCaption ? 18 : 110) :
+                        MenuFrame(file, frame, (ushort)(!turn && !wait && n == end ? (move.TemporaryCaption ? 18 : 110) :
                             realtime ? 2 : 4), canvas);
                 }
                 prior = move;

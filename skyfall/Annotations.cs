@@ -1074,6 +1074,27 @@ internal sealed class Annotations : ApplicationContext
                             diff = diff.IsEmpty ? pixel : Rectangle.Union(diff, pixel);
                         }
                 if (changed < 40 || diff.IsEmpty || diff.Width > 18 || diff.Height > 18) return false;
+                // At any waiting phase the first outbound frame must retain
+                // exactly the same tip, both sparkles and the diffuse halo.
+                foreach (double phase in new[] { .0, .25, .5, .82 }) {
+                    var depart = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
+                    depart.ContinueFrom(glide, start, 1, busy: phase);
+                    foreach (var frame in new[] { landed, approach })
+                        using (var g = Graphics.FromImage(frame)) {
+                            g.Clear(Color.Transparent);
+                            g.TranslateTransform(-area.Left, -area.Top);
+                            if (frame == landed) glide.Draw(g, start, glide.End, 1, busy: phase, opacity: 0);
+                            else depart.Draw(g, glide.End, glide.End, 0, caption: false);
+                        }
+                    var box = Rectangle.Intersect(area, Rectangle.Ceiling(halo));
+                    for (int y = box.Top - area.Top; y < box.Bottom - area.Top; ++y)
+                        for (int x = box.Left - area.Left; x < box.Right - area.Left; ++x)
+                            if (landed.GetPixel(x,y) != approach.GetPixel(x,y)) return false;
+                    var next = new NavigationPointer.Move { Mark = right, Screen = area, Scale = 1 };
+                    next.ContinueFrom(depart, glide.End, .12);
+                    if (next.Glow(0) != depart.Glow(.12) || next.Activity(0) != depart.Activity(.12) ||
+                        next.Activity(.36) != 0 || Math.Abs(next.Glow(1)) > .001) return false;
+                }
             }
             // A fast submenu can open while the first press is still down.
             var follow = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };

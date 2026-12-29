@@ -320,7 +320,7 @@ internal sealed class Ink
             }
             if (check < 0) {
                 // Keep the label still as the waiting dot breathes.
-                double wave = busy < 0 ? 0 : .5 - .5 * Math.Cos(2 * Math.PI * busy);
+                double wave = WaitWave(busy);
                 float r = (float)(3.5 + 1.5 * wave) * scale;
                 using (var dot = new SolidBrush(System.Drawing.Color.FromArgb((int)(ink.A * visibility * (1 - .38 * wave)), ink)))
                     g.FillEllipse(dot, dotX - r, y + 18 * scale - r, 2*r, 2*r);
@@ -357,6 +357,13 @@ internal sealed class Ink
             g.DrawPath(pen, path);
         }
     }
+
+    internal static double WaitWave(double phase)
+    {
+        return phase < 0 ? 0 : .5 - .5 * Math.Cos(2 * Math.PI * phase);
+    }
+
+    internal const double WaitGlow = .48, WaitActivity = .62;
 
     internal static double Glide(double t)
     {
@@ -475,10 +482,11 @@ internal sealed class Ink
             bool left = cursor.Left + cursor.Width / 2 < tip.X;
             bool up = cursor.Top + cursor.Height / 2 < tip.Y;
             float facing = left ? (up ? 180 : 90) : (up ? -90 : 0);
+            double wave = WaitWave(busy);
             Pointer(g, tip, scale * pointerSize, facing - (float)(3 * t),
-                    glow: busy >= 0 ? .24 * (1 - Math.Cos(2 * Math.PI * busy)) :
+                    glow: busy >= 0 ? WaitGlow * wave :
                     Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
-                    press: press, phase: Math.Max(0, busy), activity: busy < 0 ? 0 : .31 * (1 - Math.Cos(2 * Math.PI * busy)));
+                    press: press, phase: Math.Max(0, busy), activity: WaitActivity * wave);
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
         if (pointer && Verified)
@@ -805,7 +813,7 @@ internal sealed class NavigationPointer : IDisposable
         PointF tangent;
         float initialTilt;
         float? initialFacing;
-        double initialGlow;
+        double initialGlow, initialActivity, initialPhase;
 
         // The resting dart faces into the monitor. Turn through the short arc
         // instead of mirroring the whole bitmap when the tip crosses the rim.
@@ -830,6 +838,11 @@ internal sealed class NavigationPointer : IDisposable
         {
             return initialGlow + (1 - initialGlow) * Ink.Ease(fraction / .36)
                    - Ink.Ease((fraction - .46) / .54);
+        }
+
+        internal double Activity(double fraction)
+        {
+            return initialActivity * (1 - Ink.Ease(fraction / .36));
         }
 
         float initialPress;
@@ -862,12 +875,17 @@ internal sealed class NavigationPointer : IDisposable
             return true;
         }
 
-        internal void ContinueFrom(Move prior, PointF priorStart, double fraction, double pulse = 1)
+        internal void ContinueFrom(Move prior, PointF priorStart, double fraction, double pulse = 1, double busy = -1)
         {
             initialPress = prior.Press(fraction, pulse);
             initialSize = prior.Size(fraction, pulse);
             initialFacing = prior.Facing(priorStart, fraction);
-            initialGlow = prior.Glow(fraction);
+            // Start from the last painted halo and stars, including a wait
+            // pulse partway through its cycle or an interrupted departure.
+            double wave = Ink.WaitWave(busy);
+            initialGlow = busy < 0 ? prior.Glow(fraction) : Ink.WaitGlow * wave;
+            initialActivity = busy < 0 ? prior.Activity(fraction) : Ink.WaitActivity * wave;
+            initialPhase = busy < 0 ? prior.initialPhase : busy;
         }
 
         // Blend the last displayed velocity into the next curve. The Hermite
@@ -972,7 +990,8 @@ internal sealed class NavigationPointer : IDisposable
                 Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction) * opacity, side: Mark.CaptionSide);
             }
             float angle = Facing(start, fraction) + Tilt(fraction);
-            Ink.Pointer(g, tip, Scale * size, angle, glow: Glow(fraction), press: Press(fraction, pulse));
+            Ink.Pointer(g, tip, Scale * size, angle, glow: Glow(fraction), press: Press(fraction, pulse),
+                        activity: Activity(fraction), phase: initialPhase);
         }
     }
 
@@ -1090,9 +1109,10 @@ internal sealed class NavigationPointer : IDisposable
                 bool repaint = pulsing;
                 lock (gate) {
                     if (closed || cancel.WaitOne(0)) return;
-                    // A label refresh at the same hotspot must not restart the
-                    // flight clock or cut short the landing press.
-                    if (pending != null && (moving || pulsing) && move.Refresh(pending)) {
+                    // Keep the motion clock through label updates, including
+                    // a wait pulse. Renew an expired temporary caption normally.
+                    if (pending != null && move != null && (moving || pulsing || !move.TemporaryCaption)
+                            && move.Refresh(pending)) {
                         pending = origin = null;
                     } else if (pending != null) {
                         if (move == null && origin != null && origin.Screen == pending.Screen) {
@@ -1100,8 +1120,8 @@ internal sealed class NavigationPointer : IDisposable
                             tip = origin.End;
                         }
                         origin = null;
-                        if ((moving || pulsing) && move.Screen == pending.Screen)
-                            pending.ContinueFrom(move, start, fraction, pulse);
+                        if ((moving || pulsing || busy >= 0) && move.Screen == pending.Screen)
+                            pending.ContinueFrom(move, start, fraction, pulse, busy);
                         start = tip;
                         double age = clock.Elapsed.TotalMilliseconds;
                         double gap = age - lastMs;
@@ -1130,7 +1150,8 @@ internal sealed class NavigationPointer : IDisposable
                         if (move.TemporaryCaption) {
                             if (clock.ElapsedMilliseconds >= 600) caption = false;
                             else if (move.CaptionOpacity(clock.Elapsed.TotalMilliseconds, speed, cold) >= 1) continue;
-                        } else if (move.WaitPhase(clock.Elapsed.TotalMilliseconds + leadMs - duration, speed) < 0) {
+                        } else if (move.Mark.Batch != null ||
+                                   move.WaitPhase(clock.Elapsed.TotalMilliseconds + leadMs - duration, speed) < 0) {
                             continue;
                         }
                         repaint = true;
@@ -1173,7 +1194,7 @@ internal sealed class NavigationPointer : IDisposable
                 double settledMs = now + leadMs - duration;
                 pulse = moving || pulseMs <= 0 ? 1 : settledMs / pulseMs;
                 pulsing = !firstLabel && pulse < 1;
-                busy = moving || firstLabel || !caption ? -1 : move.WaitPhase(settledMs, speed);
+                busy = moving || !inline ? -1 : move.WaitPhase(settledMs, speed);
                 double opacity = move.CaptionOpacity(now, speed, cold);
                 layer.RenderAt(frame, g => move.Draw(g, start, tip, t, inline, pulse, busy, opacity));
                 if (first) {

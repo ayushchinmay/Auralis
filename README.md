@@ -139,7 +139,9 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-This preview uses the Windows renderer on a sample menu.
+This preview uses the Windows development build’s renderer on a sample menu.
+Watch the two sparkles beside the menu button. The glow carries through
+from the waiting pulse into the first glide.
 The pointer glides to the menu row and presses down briefly. Its tip stays fixed as the arrow returns to full size.
 A soft mint halo follows the pointer. The captions float beside the cursor. The whole phrase fades in together, and a mint dot
 pulses during longer waits. Temporary labels fade out after a handoff.
