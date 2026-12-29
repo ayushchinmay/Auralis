@@ -426,6 +426,23 @@ class BrowserNavigation(unittest.TestCase):
         self.assertNotIn("open download settings", vocabulary(False, ask=True))
         self.assertIsNone(intent("open search engine settings in Chrome", "msedge.exe"))
 
+    def test_chrome_subpages_are_navigation_only_and_scoped(self):
+        from skyfall.navigation import preview_path
+        from skyfall.voice import CHROME_SUBPAGES, purpose_commands
+        named = purpose_commands()
+        picked = vocabulary(False, ask=True, browser="chrome.exe")
+        for text, key in zip(CHROME_SUBPAGES, ("engines", "fonts", "engines"), strict=True):
+            route = (("chrome", key),)
+            self.assertEqual(plan(picked[text.lower()], "chrome.exe"), route)
+            self.assertEqual(plan(named[text.lower() + " in chrome"], "chrome.exe"), route)
+            self.assertFalse(plan(text + " in Edge", "msedge.exe"))
+            self.assertFalse(plan(text + " in Chrome then delete history", "chrome.exe"))
+            self.assertEqual(preview_path("chrome", key).count("→"), 2)
+        for text in ("Change my fonts", "Make Bing my default search engine", "Delete site search",
+                     "Open site search then add a shortcut", "Open fonts in Edge"):
+            self.assertFalse(plan(text, "chrome.exe"))
+        self.assertEqual(cost(plan("Open site search then fonts", "chrome.exe")), 11)
+
     def test_no_partial_parse_and_one_budget(self):
         route = plan("Open Chrome settings then privacy and security then languages", "chrome.exe")
         self.assertEqual(route, (("chrome", "privacy"), ("chrome", "languages")))

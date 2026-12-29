@@ -37,6 +37,8 @@ static partial class BrowserNav
             rows.Add("popupprefs", new Section("Pop-ups and redirects","content/popups","popups"));
             rows.Add("performance", new Section("Performance", "performance"));
             rows.Add("search", new Section("Search engine", "search"));
+            rows.Add("engines", new Section("Manage search engines and site search", "searchEngines", "enginesSubpageTrigger"));
+            rows.Add("fonts", new Section("Customize fonts", "fonts", "customize-fonts-subpage-trigger"));
         }
         return rows;
     }
@@ -205,7 +207,7 @@ static partial class BrowserNav
 
     // Only allow direct navigation links under Chrome's internal Settings
     // main group. Never descend into site lists, device pickers or switches.
-    static AutomationElement PermissionLink(AutomationElement doc, Section section, string backFrom, bool allowHidden = false)
+    static AutomationElement SettingsLink(AutomationElement doc, Section section, string backFrom, bool allowHidden = false)
     {
         var main = Children(doc).SingleOrDefault(n => UsableGroup(n) && n.Current.AutomationId == "main");
         if (main == null) return null;
@@ -310,12 +312,13 @@ static partial class BrowserNav
         return value;
     }
 
-    static string OpenPermission(string destination, string origin, Section section)
+    static string OpenSubpage(string destination, string origin, Section section)
     {
         Require(!edge && origin != null);
-        string parent = destination == "siteprefs" ? "privacy" : "siteprefs";
+        string parent = destination == "engines" ? "search" : destination == "fonts" ? "appearance" :
+            destination == "siteprefs" ? "privacy" : "siteprefs";
         string backFrom = null;
-        if (destination == "siteprefs" && origin != "settings" && Sections()[origin].row != null) {
+        if (destination == "siteprefs" && origin != "settings" && Sections()[origin].path.StartsWith("content/", StringComparison.Ordinal)) {
             parent = origin;
             backFrom = Sections()[origin].name;
         }
@@ -324,14 +327,14 @@ static partial class BrowserNav
             if (result != "opened" && result != "present") return result;
         }
         stage = "section";
-        bool canScroll = destination == "jsprefs" || destination == "imageprefs" || destination == "popupprefs";
+        bool canScroll = destination == "fonts" || destination == "jsprefs" || destination == "imageprefs" || destination == "popupprefs";
         long until = timer.ElapsedMilliseconds + 1800;
         do {
             Check();
             var doc = VisibleDocument();
             if (doc == null || Windows(true).Count != 0 || DocumentAddress(doc) != Address(parent))
                 return "changed";
-            var link = PermissionLink(doc,section,backFrom,canScroll);
+            var link = SettingsLink(doc,section,backFrom,canScroll);
             if (link == null) { Thread.Sleep(40); continue; }
             if (canScroll && link.Cached.IsOffscreen) {
                 canScroll = false;
@@ -347,7 +350,7 @@ static partial class BrowserNav
             var fresh = VisibleDocument();
             Require(fresh != null && Automation.Compare(fresh,doc) && DocumentAddress(fresh) == Address(parent)
                     && fresh.Current.Name == "Settings - " + Sections()[parent].name);
-            var confirmed = PermissionLink(fresh,section,backFrom);
+            var confirmed = SettingsLink(fresh,section,backFrom);
             Require(confirmed != null && Automation.Compare(confirmed,link));
             var invoke = (InvokePattern)confirmed.GetCurrentPattern(InvokePattern.Pattern);
             Require(Windows(true).Count == 0 && DocumentAddress(fresh) == Address(parent));
@@ -362,7 +365,7 @@ static partial class BrowserNav
     static string OpenSection(string destination, string origin)
     {
         var section = Sections()[destination];
-        if (section.row != null && destination != origin) return OpenPermission(destination,origin,section);
+        if (section.row != null && destination != origin) return OpenSubpage(destination,origin,section);
         stage = "section";
         var until = timer.ElapsedMilliseconds + 2600;
         bool expanded = false;

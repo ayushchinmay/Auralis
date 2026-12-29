@@ -81,6 +81,15 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             send("Open settings then delete history", state="abstain")
             send("Open privacy then languages then accessibility", state="abstain")
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
+            if app == "Chrome" and os.environ.get("OCU_SUBPAGES") == "1":
+                send("Where can I manage search engines in Chrome?", "engines")
+                send("Show me site search shortcuts", "engines", state="present")
+                send("Where can I customize fonts in Chrome?", "fonts")
+                send("Open customize fonts", "fonts", state="present")
+                send("Open site settings", "siteprefs")
+                check(not session.router, "unexpected inference")
+                run.finish(False)
+                return dict(app=app, compact=compact, verified=actions)
             if app == "Chrome" and os.environ.get("OCU_CONTENT_LINKS") == "1":
                 from skyfall.voice import CONTENT_QUESTIONS, CONTENT_STATUS
                 keys = ("jsprefs", "imageprefs", "popupprefs")
@@ -304,13 +313,18 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
 
 if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--location-block", "--follow", "--content"}, "unexpected arguments")
+    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--location-block", "--follow", "--content", "--subpages"}, "unexpected arguments")
     os.environ["OCU_LAB_SETTINGS_AI"] = "1" if "--ai" in sys.argv else "0"
     os.environ["OCU_PERMISSION_TRIAL"] = "1" if "--permissions" in sys.argv else "0"
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.185.0") if "--installed" in sys.argv else None
+        if "--subpages" in sys.argv:
+            os.environ["OCU_SUBPAGES"] = "1"
+            for compact in (False, True):
+                print(json.dumps(trial("Chrome", package, compact, paths=3)), flush=True)
+            raise SystemExit(0)
         if "--content" in sys.argv:
             os.environ["OCU_CONTENT_LINKS"] = "1"
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)

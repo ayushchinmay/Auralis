@@ -678,6 +678,12 @@ Chrome?" or choose **App guide > Tools > Chrome > Browsing history**.
 Chrome displays your history, which may be private. The agent checks
 the internal page address and leaves the entries unopened.
 
+On the Windows development branch, ask **“Where can I manage search engines
+in Chrome?”** or **“Where can I customize fonts in Chrome?”** The cursor
+opens the matching Settings subpage and verifies its address and title.
+Chrome may display site search shortcuts on screen. The agent leaves
+the entries, default provider and font choices unchanged.
+
 Try “Where can I manage camera permissions in
 Chrome?” The cursor opens **Privacy and security → Site settings → Camera**
 and verifies the page. You can also ask for microphone, location or

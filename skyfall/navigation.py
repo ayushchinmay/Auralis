@@ -37,6 +37,9 @@ SECTIONS = {
     "system": ("System", "system", "system and performance"),
     "performance": ("Performance", "performance", "memory saver", "energy saver"),
     "search": ("Search engine", "search engine", "default search engine"),
+    "engines": ("Manage search engines and site search", "manage search engines and site search",
+                "manage search engines", "search engines", "site search", "site search shortcuts"),
+    "fonts": ("Customize fonts", "customize fonts", "customise fonts", "fonts", "font"),
 }
 LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings", "tabtitle": "Browser tab",
           "apptab": "Application tab", "favorites": "Favorites", "bookmarks": "Bookmark Manager",
@@ -94,7 +97,7 @@ def intent(text, image):
             return None
         if browser == "msedge" and action == "performance":
             action = "system"
-        if browser == "msedge" and action == "search":
+        if browser == "msedge" and action in ("search", "engines", "fonts"):
             return None
         if browser == "chrome" and topic.startswith(("system and performance", "privacy search", "start home")):
             return None
@@ -429,6 +432,9 @@ def preview_path(app, key):
         leaf = {"notificationprefs": "Notifications", "imageprefs": "Images", "popupprefs": "Pop-ups and redirects"}.get(
             key, LABELS[key].removesuffix(" settings"))
         return path if key == "siteprefs" else path + " → " + leaf
+    if key in ("engines", "fonts"):
+        parent = "Search engine" if key == "engines" else "Appearance"
+        return f"Settings → {parent} → {LABELS[key]}"
     if key in SECTIONS:
         return "Settings → " + LABELS[key]
     if key in ("tasks", "extensions"):
@@ -487,7 +493,7 @@ def cost(routes):
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
                else 3 if app == "msedge" and key in ("downloads", "favorites")
                else 7 if key in ("jsprefs", "imageprefs", "popupprefs")
-               else 5 if key == "siteprefs" else 6 if key in PERMISSIONS
+               else 6 if key == "fonts" else 5 if key in ("siteprefs", "engines") else 6 if key in PERMISSIONS
                else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions", "bookmarks", "history") else 2
                for app, key in routes)
 

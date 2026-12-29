@@ -140,6 +140,8 @@ def named_commands():
     return words
 
 
+CHROME_SUBPAGES = ("Where can I manage search engines", "Where can I customize fonts",
+                   "Show me site search shortcuts")
 SITE_QUESTIONS = (
     "Which sites can use my camera", "Which sites can use my microphone",
     "Which sites can see my location", "Which sites can send me notifications",
@@ -181,7 +183,7 @@ def purpose_commands():
         for request in ("Show me where downloads go", "Show me which tabs are using the most memory",
                         "Show me where to change the font size", "Show me how to restore my tabs"):
             phrases.append(request + " in " + name)
-    phrases.extend(question + " in Chrome" for question in SITE_QUESTIONS + CONTENT_QUESTIONS)
+    phrases.extend(question + " in Chrome" for question in SITE_QUESTIONS + CONTENT_QUESTIONS + CHROME_SUBPAGES)
     phrases.extend("Where can I manage " + topic + " permissions in Chrome"
                    for topic in ("site", "camera", "microphone", "location", "notification"))
     phrases.extend(("Show me compiler warnings in VS Code", "Show me local changes in VS Code",
@@ -555,6 +557,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     from .chrome_appearance import COMMANDS
                     phrases.update((question.lower().replace("javascript", "java script"), question)
                                    for question in SITE_QUESTIONS + CONTENT_QUESTIONS)
+                    phrases.update((text.lower(), text) for text in CHROME_SUBPAGES)
+                    for topic in ("site search", "search engines", "font settings", "customize fonts"):
+                        phrases["open " + topic] = "Open " + topic
                     for phrase in COMMANDS:
                         phrases[phrase] = phrase.capitalize()
                 phrases.update({"solve this sudoku": "Solve this Sudoku", "solve sudoku": "Solve Sudoku",

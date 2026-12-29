@@ -47,6 +47,8 @@ _BROWSER = {
                 _SETTING + r"(?:pages to open (?:at|on) startup|startup pages)"),
     "defaultbrowser": (_SETTING + r"(?:default browser|which browser opens links)",),
     "system": (_SETTING + r"(?:hardware|graphics) acceleration(?: settings)?",),
+    "engines": (r"(?:(?:where|how) to manage )?(?:search engines(?: and site search)?|site search(?: shortcuts)?)",),
+    "fonts": (r"(?:where|how) to (?:customi[sz]e|change) (?:my |the )?(?:browser )?fonts",),
     "search": (_SETTING + r"(?:default )?search (?:engine|provider)",),
 }
 _CODE = {
@@ -151,7 +153,7 @@ def destination(app, clause):
             return None
         if key in navigation.PERMISSIONS:
             return "privacy" if key != "locationprefs" and phrase.endswith(" permissions") else None
-        if key == "search":
+        if key in ("search", "engines", "fonts"):
             return None
         if key == "performance":
             return "system"
