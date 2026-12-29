@@ -253,7 +253,22 @@ class TaskBadge:
         except (OSError, ProbeError):
             yield
             return
-        message = self._queue(f"task {tick} 1 1 thinking {window}", delay=.12)
+        with self._activity(f"task {tick} 1 1 thinking {window}", .12):
+            yield
+
+    @contextmanager
+    def recognizing(self, origin):
+        if (type(origin) is not tuple or len(origin) != 2 or
+                type(origin[0]) is not int or not 0 <= origin[0] < 2**32 or
+                type(origin[1]) is not int or not 0 < origin[1] < 2**63):
+            yield
+            return
+        with self._activity(f"task {origin[0]} 1 1 recognizing {origin[1]}", .08):
+            yield
+
+    @contextmanager
+    def _activity(self, command, delay):
+        message = self._queue(command, delay=delay)
         try:
             yield
         finally:
@@ -262,7 +277,7 @@ class TaskBadge:
                     # The call finished before the badge could paint.
                     self.pending = None
                     self.changed.notify()
-                if message is not None and self.displaying and self.pending is None:
+                if message is not None and self.displaying is message and self.pending is None:
                     self._queue("dismiss")
 
     def _queue(self, command, delay=0):
@@ -317,7 +332,7 @@ class TaskBadge:
                     if self.pending is None or self.pending[0] > monotonic():
                         continue
                     started, command = self.pending
-                    self.displaying = " thinking " in command
+                    self.displaying = self.pending
                     self.pending = None
                 if command == "dismiss" or monotonic() - started < 1.5:
                     self.ink._send(command)

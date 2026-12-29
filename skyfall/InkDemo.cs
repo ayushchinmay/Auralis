@@ -226,11 +226,11 @@ internal static class InkDemo
                 using (var g = Graphics.FromImage(frame)) {
                     g.Clear(Color.FromArgb(16, 21, 29));
                     int phase = VoiceBadge.Phase(n * 40, 1);
-                    if (n < 48)
+                    if (n < 36)
                         VoiceBadge.Paint(g, badge, 2, false, (int)(2 - 2 * Math.Cos(n * Math.PI / 8)), false, phase);
                     else
-                        Annotations.PaintTask(g, badge, 2, n < 96 ? 1 : 2, 2, n < 80 ? "thinking" : "running",
-                                              n < 96 ? "Chrome" : "Explorer", phase);
+                        Annotations.PaintTask(g, badge, 2, n < 117 ? 1 : 2, 2, n < 62 ? "recognizing" : n < 90 ? "thinking" : "running",
+                                              n < 117 ? "Chrome" : "Explorer", phase);
                 }
                 AddFrame(file, frame, 4, menu: true);
             }

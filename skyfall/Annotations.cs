@@ -314,6 +314,11 @@ internal sealed class Annotations : ApplicationContext
         return true;
     }
 
+    static bool Busy(string state)
+    {
+        return state == "recognizing" || state == "thinking" || state == "running";
+    }
+
     static bool VoicePrompt(string state)
     {
         return state == "missed" || state == "review" || state == "choose" || state == "reuse" || state == "scope";
@@ -324,7 +329,7 @@ internal sealed class Annotations : ApplicationContext
     {
         if (speed <= 0) return -1;
         int frame = (int)(ms / (32 * speed));
-        if (state == "thinking" || state == "running") return VoiceBadge.Phase(ms, speed);
+        if (Busy(state)) return VoiceBadge.Phase(ms, speed);
         if (state == "verified" || state == "cpu" || state == "memory" || state == "both" || state == "capacity")
             return Math.Min(6, frame);
         return -1;
@@ -336,7 +341,7 @@ internal sealed class Annotations : ApplicationContext
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        if (state == "running" || state == "thinking") {
+        if (Busy(state)) {
             VoiceBadge.Activity(g, state, app, step, total, frame);
             return;
         }
@@ -424,7 +429,7 @@ internal sealed class Annotations : ApplicationContext
         if (bounds.IsEmpty || !valid()) return null;
         var layer = new InkLayer(bounds);
         try {
-            bool busy = state == "running" || state == "thinking";
+            bool busy = Busy(state);
             double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
             int frame = busy ? VoiceBadge.ActivityFrame(speed) : TaskFrame(state, 0, speed);
             Action draw = () => layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app, frame));
@@ -462,10 +467,10 @@ internal sealed class Annotations : ApplicationContext
         if (parts.Length != 6 || !UInt32.TryParse(parts[1], out tick) ||
             !Int32.TryParse(parts[2], out step) || !Int32.TryParse(parts[3], out total) ||
             step < 1 || total < step || total > 16 ||
-            (!VoicePrompt(parts[4]) && !new[] {"thinking", "running", "verified", "stopped", "check", "memory", "cpu", "both", "capacity"}.Contains(parts[4])) ||
-            (VoicePrompt(parts[4]) && !Owns(window)) ||
+            (!VoicePrompt(parts[4]) && !new[] {"thinking", "recognizing", "running", "verified", "stopped", "check", "memory", "cpu", "both", "capacity"}.Contains(parts[4])) ||
+            ((VoicePrompt(parts[4]) || parts[4] == "recognizing") && !Owns(window)) ||
             ((parts[4] == "verified" || parts[4] == "memory" || parts[4] == "cpu" || parts[4] == "both") && step != total) ||
-            (parts[4] == "thinking" || VoicePrompt(parts[4]) ? (total != 1 || !Int64.TryParse(parts[5], out expected) ||
+            (parts[4] == "thinking" || parts[4] == "recognizing" || VoicePrompt(parts[4]) ? (total != 1 || !Int64.TryParse(parts[5], out expected) ||
                                       expected <= 0 || expected != window.ToInt64()) :
              parts[4] == "capacity" ? (total != 1 || !Owns(window) ||
                 !CapacityText(parts[5], out heading, out detail) ||
@@ -484,7 +489,7 @@ internal sealed class Annotations : ApplicationContext
         var point = Cursor.Position;
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(window) / 96f));
         var area = Screen.FromPoint(point).WorkingArea;
-        var bounds = parts[4] == "running" || parts[4] == "thinking"
+        var bounds = Busy(parts[4])
             ? VoiceBadge.Place(area, point, scale) : VoiceBadge.Place(area, point, scale, 272, 67);
         practice = TaskLayer(bounds, scale, step, total, parts[4], parts[5], valid);
         return practice != null;
@@ -683,15 +688,15 @@ internal sealed class Annotations : ApplicationContext
                     TaskFrame(state, 3000, speed) != TaskFrame(state, end, speed) ||
                     (speed > 0 && TaskFrame(state, end/2, speed) != 3)) return false;
             }
-            foreach (var state in new[] { "running", "thinking" })
+            foreach (var state in new[] { "running", "thinking", "recognizing" })
                 if (TaskFrame(state, (long)(240 * speed), speed) != (speed == 0 ? -1 : 6) ||
                     TaskFrame(state, (long)(1920 * speed), speed) != (speed == 0 ? -1 : 0)) return false;
             if (TaskFrame("review", end, speed) != -1 || TaskFrame("stopped", end, speed) != -1) return false;
         }
         if (TaskLayer(bounds, 1, 1, 2, "running", "Chrome", () => false) != null) return false;
-        foreach (string state in new[] {"thinking", "running", "missed", "review", "choose", "reuse", "scope"}) {
+        foreach (string state in new[] {"thinking", "recognizing", "running", "missed", "review", "choose", "reuse", "scope"}) {
             bool valid = true;
-            using (var busy = TaskLayer(state == "running" || state == "thinking" ? VoiceBadge.Place(area, area.Location, 1) : bounds, 1, 1, 1, state, "Chrome", () => valid)) {
+            using (var busy = TaskLayer(Busy(state) ? VoiceBadge.Place(area, area.Location, 1) : bounds, 1, 1, 1, state, "Chrome", () => valid)) {
                 var elapsed = System.Diagnostics.Stopwatch.StartNew();
                 while (elapsed.ElapsedMilliseconds < 240) { Application.DoEvents(); Thread.Sleep(5); }
                 if (busy == null || busy.IsDisposed || GetActiveWindow() == busy.Handle ||

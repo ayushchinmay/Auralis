@@ -136,7 +136,8 @@ same pointer drawing a ring. [Compare the resting and moving pointer on light an
 ![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
 
 While you speak, a mint and blue halo turns around the pointer above
-the **Listening** label. Press **Esc** to cancel. The halo pulses while
+the **Listening** label. Press **Esc** to cancel. If recognition takes a moment,
+**Checking speech** confirms that the microphone is off. The halo pulses while
 the agent thinks, then a step counter shows progress. Choose **Instant**
 in Settings to turn off the motion. This preview uses simulated microphone
 levels and task states.

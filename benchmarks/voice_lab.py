@@ -5,14 +5,16 @@ from contextlib import nullcontext
 from pathlib import Path
 import subprocess
 from threading import Event
+from unittest.mock import patch
 import time
 
+from skyfall.annotations import TaskBadge
 from skyfall.audit import Run, branch, timings
 from skyfall.config import load_config
 from skyfall.endpoint import level
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
-from skyfall.voice import DEFAULTS, microphone, transcribe
+from skyfall.voice import DEFAULTS, listen, microphone, transcribe
 from skyfall.windows import compiled_helper
 
 
@@ -97,8 +99,17 @@ def test_buffers(run, engine, settings):
             count = sum(1 for frame in frames if len(frame) == 640)
         if not 1 <= count <= 6:
             raise RuntimeError("simulated focus loss ignored")
-        draft = transcribe(engine, lambda: microphone(fixture, 1, stop, events.append),
-                           False, settings, stop)
+        # Exercise the production handoff with a synthetic device and real
+        # streaming recognizer. Never open an overlay on the user's desktop.
+        badge = TaskBadge(run)
+        programs = {"VoiceInput": fixture, "SpeechBridge": engine}
+        with (patch("skyfall.voice.compiled_helper", side_effect=lambda _, name: nullcontext(programs[name])),
+              patch.object(badge, "_start"), patch.object(badge, "_queue", wraps=badge._queue) as queued):
+            draft = listen(run, {"voice": settings}, approved=True, focus=1, finder=False, stop=stop,
+                           update=events.append, progress=badge, origin=(17, 1))
+            queued.assert_called_once_with("task 17 1 1 recognizing 1", delay=.08)
+            if badge.pending is not None:
+                raise RuntimeError("stale recognition badge")
         if (draft.text != "circle tab 3" or not draft.streaming or
                 events != ["listening", "processing"]*2):
             raise RuntimeError("capture to draft failed")

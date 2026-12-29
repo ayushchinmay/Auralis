@@ -1,6 +1,6 @@
 """One foreground voice request. The only output is an editable, unapproved draft."""
 
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -875,7 +875,7 @@ def await_wake(program, phrase, focus, stop, update, badge=None):
 
 
 def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False, ask=False, browser=None,
-           routine_names=()):
+           routine_names=(), progress=None, origin=None):
     settings = config.get("voice", DEFAULTS)
     if (approved is not True or settings["activation"] != "once" or settings["device"] != "cpu"
             or (browser == "folder-answer" and (wake or ask or finder or routine_names))
@@ -902,8 +902,16 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
                     if not await_wake(program, settings.get("wake_phrase", DEFAULTS["wake_phrase"]), focus, stop, update, badge):
                         return Draft(None, "timeout", 0, 0, False)
                 check(stop)
-            result = transcribe(engine, lambda: microphone(device, focus, stop, update, badge), finder, settings, stop,
-                                ask=ask, browser=browser, routine_names=routine_names, pack_base=pack_base, run=run)
+            # Keep the original input boundary across the end of capture.
+            with ExitStack() as pending:
+                def stage(name):
+                    update(name)
+                    if (name == "processing" and badge and progress is not None and not stop.is_set()
+                            and type(origin) is tuple and len(origin) == 2 and origin[1] == focus):
+                        pending.enter_context(progress.recognizing(origin))
+
+                result = transcribe(engine, lambda: microphone(device, focus, stop, stage, badge), finder, settings, stop,
+                                    ask=ask, browser=browser, routine_names=routine_names, pack_base=pack_base, run=run)
         check(stop)
     except (OSError, subprocess.SubprocessError, ProbeError) as error:
         if stop.is_set() or str(error) == "voice_cancelled":

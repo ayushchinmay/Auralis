@@ -83,6 +83,24 @@ class EndpointTests(unittest.TestCase):
 
 
 class VoiceTests(unittest.TestCase):
+    def test_recognition_badge_dismisses_only_its_own_frame(self):
+        from skyfall.annotations import TaskBadge
+        badge = TaskBadge(None)
+        with patch.object(badge, "_start"):
+            for invalid in (None, (True, 1), (1, 0), (2**32, 1), (1, "private")):
+                with badge.recognizing(invalid):
+                    self.assertIsNone(badge.pending)
+            with badge.recognizing((17, 22)):
+                self.assertEqual(badge.pending[1], "task 17 1 1 recognizing 22")
+            self.assertIsNone(badge.pending)
+            with badge.recognizing((17, 22)):
+                badge.displaying, badge.pending = badge.pending, None
+            self.assertEqual(badge.pending[1], "dismiss")
+            with badge.recognizing((17, 22)):
+                badge.displaying, badge.pending = badge.pending, None
+                badge.voice_prompt((17, 22), "review")
+            self.assertEqual(badge.pending[1], "task 17 1 1 review 22")
+
     def test_cursor_prompt_wire_refuses_arbitrary_speech_or_window_data(self):
         from skyfall.annotations import TaskBadge
         badge = TaskBadge(None)

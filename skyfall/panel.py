@@ -856,6 +856,7 @@ class Panel(RoutinePanel):
         self.busy = False
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
                                      finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake, ask=ask,
+                                     progress=self.session.task_badge, origin=origin,
                                      browser=browser, routine_names=routine_names),
                       lambda draft: self.voice_draft(draft, origin=origin, follow=follow), cancellable=True)
 
@@ -872,7 +873,7 @@ class Panel(RoutinePanel):
         self.voice_detail.configure(text="Wait for Listening. Say “in Documents” or “in Downloads”. Esc cancels.")
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=origin[1],
                                      finder=False, stop=self.stop, update=self.voice_updates.put,
-                                     browser="folder-answer"),
+                                     progress=self.session.task_badge, origin=origin, browser="folder-answer"),
                       lambda reply: self.folder_reply(original, origin, reply), cancellable=True)
 
     def folder_reply(self, original, origin, reply):
