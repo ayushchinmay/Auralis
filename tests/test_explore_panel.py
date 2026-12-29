@@ -363,6 +363,7 @@ class ExplorePanelTests(TestCase):
     def test_folder_answer_cannot_bypass_permissions_or_change_the_request(self):
         p = self.p
         p.work.pid, p.target_image, p.folder_options = None, "", Mock()
+        p.paired_folders = Mock()
         p.pid_text.set("")
         question = "Show me my latest PDF"
         origin = (17, 33)

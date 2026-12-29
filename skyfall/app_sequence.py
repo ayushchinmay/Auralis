@@ -52,7 +52,7 @@ class Step:
                     f"Select {goal.order} {goal.kind}" + (" by filename" if goal.fragment else ""))
             if goal.day:
                 what += f" modified {goal.day} (local time)"
-            return f"File Explorer → {goal.folder.title()} → {what}"
+            return f"File Explorer → {goal.location} → {what}"
         if self.manager:
             return ("Recheck " + launch.CATALOG[self.app].title + " in the same Task Manager"
                     + " - Compare visible tab " + _METRIC_NAMES[self.tab_metric])

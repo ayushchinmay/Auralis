@@ -207,10 +207,32 @@ class ExplorerGoalTests(TestCase):
                     "Find the second third newest PDF in Downloads", "Show my second last screenshot"):
             self.assertIsNone(request(bad))
 
+    def test_rank_across_two_explicit_folders(self):
+        text = 'Select the second largest PDF matching "board" across Documents and Downloads from yesterday'
+        goal = Goal("documents", "second largest", "pdf", fragment="board", day="yesterday",
+                    second_folder="downloads")
+        self.assertEqual(request(text), goal)
+        self.assertEqual(request(text.replace("across", "in")), goal)
+        self.assertFalse(explorer_goals.needs_folder(text))
+        self.assertEqual(explorer_goals.sequence_file("Open Chrome then " + text), ("Open Chrome", goal))
+        self.assertIsNone(explorer_goals.sequence_file(text))
+        self.assertEqual(explorer_goals.sequence_file(text + " then open Chrome"), ("", goal))
+        complete = explorer_goals.with_documents_and_downloads
+        self.assertEqual(complete("Find my latest PDF?"), "Find my latest PDF across Documents and Downloads")
+        for other in (text, "Select Plan.pdf", "Find a PDF matching 'plan'", "Find my latest PDF in Music"):
+            self.assertIsNone(complete(other))
+        for bad in ("Documents and Documents", "Downloads and Music and Videos", "Desktop or Downloads",
+                    "Documents and D:/temp", "Documents and Downloads then send", "Documents and private"):
+            self.assertIsNone(request(text.replace("Documents and Downloads", bad)))
+        for bad in ("Select sample.pdf", 'Find a PDF matching "test"', "Open folder", "Open newest PDF"):
+            self.assertIsNone(request(bad + " across Desktop and Downloads"))
+        with self.assertRaises(ValueError):
+            Goal("documents", second_folder="desktop")
+
     def test_closed_voice_commands_fit_without_overriding_existing_grammar(self):
         aliases = tuple(chr(97 + i) * 32 for i in range(12))
         commands = vocabulary()
-        self.assertEqual(len(commands), 27)
+        self.assertEqual(len(commands), 29)
         self.assertIn("open my downloads folder", commands)
         self.assertIn("select the newest p d f in downloads", commands)
         self.assertIn("select the largest video in videos", commands)

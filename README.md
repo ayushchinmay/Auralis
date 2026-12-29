@@ -321,6 +321,10 @@ selected tab. It leaves timing unchanged. In the Windows preview,
 say “Open video effects in VLC” to open the Video Effects tab in that
 same dialog. See [VLC tools](docs/setup.md#open-a-vlc-tool).
 
+On the Windows development branch, say **Find my latest FL Studio project
+across Documents and Downloads**. If you leave out the folders, choose
+**Documents and Downloads** to compare both in one search.
+
 **Find a file in Explorer.** Try “Select the newest PDF in Downloads”
 or “Select Report.pdf in Documents”. Choose **Show file**. For hands-free
 navigation, enable automatic navigation and **Start apps if needed**.

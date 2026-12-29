@@ -26,7 +26,7 @@ from .session import Session
 from . import system_status
 from .settings_pages import CHILD_PAGES, PAGES as WINDOWS_PAGES, request as settings_request
 from .settings_intent import question as settings_question
-from .explorer_goals import needs_folder, request as explorer_request, with_folder
+from .explorer_goals import needs_folder, request as explorer_request, with_folder, with_documents_and_downloads
 from .tabs import Strip
 from .tree_goals import eligible as tree_eligible, is_continuation, menu_body, request as tree_request
 from .voice import listen
@@ -672,6 +672,9 @@ class Panel(RoutinePanel):
             self.folder_options.columnconfigure(i % 3, weight=1)
             self.button(self.folder_options, folder.title(), lambda key=folder: self.choose_file_folder(key),
                         theme.SELECTED, theme.ACCENT, x=5, y=4).grid(row=i//3, column=i%3, sticky="ew", padx=2, pady=2)
+        self.paired_folders = self.button(self.folder_options, "Documents and Downloads",
+                                          lambda: self.choose_file_folder(None),
+                                          theme.SELECTED, theme.ACCENT, x=5, y=4)
         self.file_options = tk.Frame(note, bg=theme.NAV)
         for order in ("newest", "oldest", "largest", "smallest"):
             self.button(self.file_options, order.title(), lambda key=order: self.select_match(key),
@@ -1680,8 +1683,14 @@ class Panel(RoutinePanel):
         if (self.busy or self.closing or not self.folder_options.winfo_ismapped()
                 or self.file_choice != self.text.get() or self.navigation_action() != "Choose folder"):
             return
-        if scoped := with_folder(self.text.get(), folder):
-            # A click authorizes only this folder. Re-enter the normal approval and input checks.
+        if folder is None:
+            if not self.paired_folders.winfo_ismapped():
+                return
+            scoped = with_documents_and_downloads(self.text.get())
+        else:
+            scoped = with_folder(self.text.get(), folder)
+        if scoped:
+            # A click authorizes only the displayed scope. Recheck input before dispatch.
             self.text.set(scoped)
             if self.navigation_action() == "Show file":
                 self.open_destination()
@@ -1693,9 +1702,13 @@ class Panel(RoutinePanel):
             self.message("File Explorer · Preview", preview(goal, self.automatic_action()))
         elif needs_folder(self.text.get()):
             self.detail.configure(height=0)
-            self.message("Which folder?", "Choose one folder to select the file in Explorer. "
+            self.message("Which folder?", "Choose where to look for the file. "
                          "Explorer may show previews.")
             self.file_choice = self.text.get()
+            if with_documents_and_downloads(self.file_choice):
+                self.paired_folders.grid(row=3, column=0, columnspan=3, sticky="ew", padx=2, pady=2)
+            else:
+                self.paired_folders.grid_remove()
             self.folder_options.pack(after=self.detail, fill="x", pady=(0, 8))
 
     def explorer_result(self, result, original):

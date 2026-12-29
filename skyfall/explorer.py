@@ -34,7 +34,7 @@ _EXCLUDE = 0x1406 | 0x40000 | 0x400000
 
 
 def preview(goal, automatic):
-    place = goal.folder.title()
+    place = goal.location
     folder_only = goal.order == "folder"
     action = "Open folder" if folder_only else "Show file"
     how = "Enter or voice can continue." if automatic else f"Choose {action} to continue."
@@ -48,14 +48,17 @@ def preview(goal, automatic):
     by = " by modified time" if goal.order.endswith(("newest", "oldest")) else ""
     if goal.day:
         by = f" modified {goal.day} (local time)"
-    return f"Select {what}{by} in {place}. Explorer may show previews. {how}"
+    where = "across" if goal.second_folder else "in"
+    return f"Select {what}{by} {where} {place}. Explorer may show previews. {how}"
 
 
 def outcome(goal, state):
     if state == "verified":
         if goal.order == "folder":
-            return "Folder confirmed", f"{goal.folder.title()} is open in File Explorer."
-        return "File selected", f"One file selected in {goal.folder.title()}. I didn’t open the file."
+            return "Folder confirmed", f"{goal.location} is open in File Explorer."
+        if goal.second_folder:
+            return "File selected", f"Compared {goal.location} and selected one file without opening it."
+        return "File selected", f"One file selected in {goal.location}. I didn’t open the file."
     if state == "accepted":
         return "Check File Explorer", "Windows accepted the request. I couldn’t confirm the result."
     if state == "uncertain":
@@ -71,7 +74,9 @@ def outcome(goal, state):
     if state == "missing":
         position = RANKS.get(goal.order, (1, None))[0]
         if position > 1:
-            return "File unavailable", f"Fewer than {position} eligible files matched in {goal.folder.title()}."
+            return "File unavailable", f"Fewer than {position} eligible files matched in {goal.location}."
+        if goal.second_folder:
+            return "File unavailable", f"No eligible file matched across {goal.location}. Subfolders aren't searched."
         return "File unavailable", "No eligible local file matched in this folder. Subfolders aren’t searched."
     return "File unavailable", "I couldn’t safely access the local folder or start File Explorer."
 
@@ -102,7 +107,9 @@ def _stamp(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
-def _select(folder, goal, stop):
+def _select(folder, goal, stop, second=None):
+    if bool(goal.second_folder) != (second is not None) or folder == second:
+        raise ProbeError("unavailable")
     if goal.order == "folder":
         return None
     position, metric = RANKS.get(goal.order, (1, goal.order))
@@ -111,45 +118,50 @@ def _select(folder, goal, stop):
     day = date.today() - timedelta(days=int(goal.day == "yesterday")) if goal.day else None
     # Keep one extra neighbor to detect ties on either side of the requested file.
     ranked = []
-    with os.scandir(folder) as entries:
-        for index, entry in enumerate(entries):
-            if stop.is_set():
-                raise ProbeError("cancelled")
-            if index >= _LIMIT:
-                raise ProbeError("too_many")
-            if goal.name and entry.name.lower() != goal.name.lower():
-                continue
-            if goal.fragment and goal.fragment.lower() not in entry.name.partition(".")[0].lower():
-                continue
-            if not safe_name(entry.name, goal.kind):
-                continue
-            # Don't open cloud placeholders to get identity or link count.
-            info = entry.stat(follow_symlinks=False)
-            if getattr(info, "st_file_attributes", 0) & _EXCLUDE or not stat.S_ISREG(info.st_mode):
-                continue
-            path = folder / entry.name
-            stamp = _stamp(path.lstat())
-            if stamp is None or len(str(path)) >= 260:
-                continue
-            _, _, size, modified = stamp
-            if day:
-                try:
-                    if date.fromtimestamp(modified // 1_000_000_000) != day:
-                        continue
-                except (OverflowError, OSError, ValueError):
+    index = 0
+    for folder in (folder, second) if second else (folder,):
+        if stop.is_set():
+            raise ProbeError("cancelled")
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if stop.is_set():
+                    raise ProbeError("cancelled")
+                if index >= _LIMIT:
+                    raise ProbeError("too_many")
+                index += 1
+                if goal.name and entry.name.lower() != goal.name.lower():
                     continue
-            rank = {"exact": 0, "matching": 0, "newest": modified, "oldest": -modified,
-                    "largest": size, "smallest": -size}[metric]
-            if len(ranked) <= position or rank > ranked[-1][0]:
-                ranked.append((rank, entry.name, stamp))
-                ranked.sort(reverse=True)
-                del ranked[position+1:]
+                if goal.fragment and goal.fragment.lower() not in entry.name.partition(".")[0].lower():
+                    continue
+                if not safe_name(entry.name, goal.kind):
+                    continue
+                # Don't open cloud placeholders to get identity or link count.
+                info = entry.stat(follow_symlinks=False)
+                if getattr(info, "st_file_attributes", 0) & _EXCLUDE or not stat.S_ISREG(info.st_mode):
+                    continue
+                path = folder / entry.name
+                stamp = _stamp(path.lstat())
+                if stamp is None or len(str(path)) >= 260:
+                    continue
+                _, _, size, modified = stamp
+                if day:
+                    try:
+                        if date.fromtimestamp(modified // 1_000_000_000) != day:
+                            continue
+                    except (OverflowError, OSError, ValueError):
+                        continue
+                rank = {"exact": 0, "matching": 0, "newest": modified, "oldest": -modified,
+                        "largest": size, "smallest": -size}[metric]
+                if len(ranked) <= position or rank > ranked[-1][0]:
+                    ranked.append((rank, entry.name, stamp, folder))
+                    ranked.sort(reverse=True)
+                    del ranked[position+1:]
     if len(ranked) < position:
         raise ProbeError("missing")
-    score, name, stamp = ranked[position-1]
+    score, name, stamp, source = ranked[position-1]
     if sum(row[0] == score for row in ranked) > 1:
         raise ProbeError("ambiguous")
-    return name, stamp
+    return name, stamp, source
 
 
 @contextmanager
@@ -207,14 +219,22 @@ def reserve(goal, stop, guard):
     goal.__post_init__()
     with ExitStack() as locks:
         guard.check()
-        folder = _folder(goal.folder)
-        if ".{" in str(folder):
-            raise ProbeError("unavailable")
-        pinned = locks.enter_context(Folder(folder))
-        if folder.lstat().st_file_attributes & _EXCLUDE:
-            raise ProbeError("unavailable")
+        keys = (goal.folder, goal.second_folder) if goal.second_folder else (goal.folder,)
+        folders, pins = [], []
+        for key in keys:
+            guard.check()
+            path = _folder(key)
+            if ".{" in str(path) or path in folders:
+                raise ProbeError("unavailable")
+            pin = locks.enter_context(Folder(path))
+            if path.lstat().st_file_attributes & _EXCLUDE:
+                raise ProbeError("unavailable")
+            folders.append(path)
+            pins.append(pin)
         guard.check()
-        selection = _select(folder, goal, stop)
+        first, second = folders[0], folders[1] if goal.second_folder else None
+        selection = _select(first, goal, stop, second)
+        folder = selection[2] if selection else first
         selected = folder / selection[0] if selection else None
         if selected:
             locks.enter_context(_pin(selected, selection[1]))
@@ -222,8 +242,11 @@ def reserve(goal, stop, guard):
 
         def recheck():
             try:
-                pinned.verify()
-                if str(_folder(goal.folder)) != str(folder) or _select(folder, goal, stop) != selection:
+                for key, path, pin in zip(keys, folders, pins):
+                    pin.verify()
+                    if str(_folder(key)) != str(path) or path.lstat().st_file_attributes & _EXCLUDE:
+                        raise ProbeError("changed")
+                if _select(first, goal, stop, second) != selection:
                     raise ProbeError("changed")
             except (OSError, ProbeError):
                 raise ProbeError("changed") from None

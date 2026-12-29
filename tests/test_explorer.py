@@ -49,6 +49,46 @@ class SelectionTests(TestCase):
             with patch.object(explorer.os, "scandir", side_effect=AssertionError("folder enumeration")):
                 self.assertIsNone(explorer._select(self.folder, Goal("desktop"), self.stop))
 
+    def test_combined_rank_and_budget_are_global(self):
+        other = self.root/"Other"
+        other.mkdir()
+        extra = other/self.a.name
+        extra.write_bytes(b"ab")
+        goal = explorer_goals.request("Select the second largest PDF across Documents and Downloads")
+        self.assertIn("across Documents and Downloads", explorer.preview(goal, False))
+        def choose():
+            with patch.object(Path, "open", side_effect=AssertionError("read contents")):
+                return explorer._select(self.folder, goal, self.stop, other)
+        self.assertEqual(choose()[2], other)
+        with patch.object(explorer, "_LIMIT", 2), self.assertRaisesRegex(ProbeError, "too_many"):
+            choose()
+        extra.write_bytes(b"abc")
+        with self.assertRaisesRegex(ProbeError, "ambiguous"):
+            choose()
+        with self.assertRaisesRegex(ProbeError, "unavailable"):
+            explorer._select(self.folder, goal, self.stop, self.folder)
+        self.stop.set()
+        with self.assertRaisesRegex(ProbeError, "cancelled"):
+            choose()
+
+    @skipUnless(os.name == "nt", "Windows file sharing")
+    def test_competitor_in_other_folder_changes_before_handoff(self):
+        other = self.root/"Other"
+        other.mkdir()
+        extra = other/"Other.pdf"
+        extra.write_bytes(b"abcde")
+        goal = explorer_goals.request("Select the largest PDF across Documents and Downloads")
+        def intercept(run, folder, selected, stop, boundary, verify):
+            self.assertEqual((folder, selected), (other, extra))
+            self.a.write_bytes(b"now larger")
+            verify()
+            self.fail("changed winner accepted")
+        with (patch.object(explorer, "_folder", side_effect={"documents": self.folder, "downloads": other}.__getitem__),
+              patch.object(explorer.target, "caller", return_value=nullcontext(Mock())),
+              patch.object(explorer, "DispatchGuard", return_value=nullcontext(Mock())),
+              patch.object(explorer, "_launch", side_effect=intercept)):
+            self.assertEqual(explorer.navigate(None, goal, self.stop, (11, 42)), "changed")
+
     def test_local_midnight_filters_before_ranking_and_never_falls_back(self):
         midnight = int(datetime(2025, 1, 1).timestamp())
         os.utime(self.a, (midnight - 1, midnight - 1))

@@ -98,10 +98,17 @@ class Goal:
     name: str = ""
     fragment: str = ""
     day: str = ""
+    second_folder: str = ""
+
+    @property
+    def location(self):
+        return self.folder.title() + (" and " + self.second_folder.title() if self.second_folder else "")
 
     def __post_init__(self):
         if (any(type(x) is not str for x in (self.folder, self.order, self.kind, self.name, self.fragment))
-                or self.folder not in FOLDERS or type(self.day) is not str
+                or self.folder not in FOLDERS or type(self.day) is not str or type(self.second_folder) is not str
+                or (self.second_folder and (self.second_folder not in FOLDERS or self.second_folder == self.folder
+                                            or self.order not in RANKS))
                 or self.day not in ("", "today", "yesterday") or (self.day and self.order not in RANKS)):
             raise ValueError("Invalid known folder")
         if self.order == "folder":
@@ -123,6 +130,8 @@ _FOLDER = re.compile(r"(?:open|show(?: me)?|find|go to|take me to|where is|where
                      + _LOCATION + r"( folder)?(" + _EXPLORER + r")?", re.I)
 _SHOW = r"(?:select|highlight|reveal|locate|find|show(?: me)?|where is|where can i find) "
 _FILE = re.compile(_SHOW + r"(.{1,110}) (in|on) " + _LOCATION + r"(?: folder)?(?:" + _EXPLORER + r")?", re.I)
+_PAIR = re.compile(_SHOW + r"(.{1,110}) (?:in|across) " + _LOCATION + r" and " + _LOCATION
+                   + r"(?: folders)?(?:" + _EXPLORER + r")?", re.I)
 _FILTER = re.compile(r"""(.+?) (?:matching (["'])([^"']+)\2|with (["'])([^"']+)\4 in (?:its|the) (?:file)?name)""", re.I)
 _ORDERS = {
     "newest": "newest", "latest": "newest", "most recent": "newest", "most recently modified": "newest",
@@ -166,13 +175,19 @@ def request(text) -> Goal | None:
         phrase, fragment = trailing[1], trailing[3] or trailing[5]
         if not safe_fragment(fragment):
             return None
-    match = _FILE.fullmatch(phrase)
-    if not match:
-        return None
-    item, folder = match[1], match[3].lower()
-    if match[2].lower() == "on" and folder != "desktop":
-        return None
-    if not fragment and not day and safe_name(item):
+    second = ""
+    if pair := _PAIR.fullmatch(phrase):
+        item, folder, second = pair[1], pair[2].lower(), pair[3].lower()
+        if folder == second:
+            return None
+    else:
+        match = _FILE.fullmatch(phrase)
+        if not match:
+            return None
+        item, folder = match[1], match[3].lower()
+        if match[2].lower() == "on" and folder != "desktop":
+            return None
+    if not second and not fragment and not day and safe_name(item):
         return Goal(folder, "exact", name=item)
     if dated := _DAY.fullmatch(item):
         if day:
@@ -184,7 +199,7 @@ def request(text) -> Goal | None:
         item, fragment = filtered[1], filtered[3] or filtered[5]
         if not safe_fragment(fragment):
             return None
-    if fragment and not day:
+    if fragment and not day and not second:
         category = re.sub(r"^(?:the|my|a|an) ", "", item.lower()).removesuffix(" file")
         kind = _KINDS.get(category, category)
         if kind in _TYPES:
@@ -192,7 +207,7 @@ def request(text) -> Goal | None:
     if ranked := _RANKED.fullmatch(item.lower()):
         kind = _KINDS.get(ranked[2], ranked[2])
         if kind in _TYPES:
-            return Goal(folder, _ORDERS[ranked[1]], kind, fragment=fragment, day=day)
+            return Goal(folder, _ORDERS[ranked[1]], kind, fragment=fragment, day=day, second_folder=second)
     return None
 
 
@@ -208,7 +223,16 @@ def with_folder(text, folder):
         return None
     scoped = prefix + " in " + folder.title()
     goal = request(scoped)
-    return scoped if goal and goal.folder == folder and goal.order != "folder" else None
+    return scoped if goal and goal.folder == folder and not goal.second_folder and goal.order != "folder" else None
+
+
+def with_documents_and_downloads(text):
+    """Offer both folders only for unscoped requests with an explicit rank."""
+    if not with_folder(text, "documents"):
+        return None
+    scoped = re.sub(r"[.?!]$", "", text.strip()) + " across Documents and Downloads"
+    goal = request(scoped)
+    return scoped if goal and goal.folder == "documents" and goal.second_folder == "downloads" else None
 
 
 def needs_folder(text):
@@ -221,13 +245,21 @@ def sequence_file(text):
     if type(text) is not str or len(text) > 240 or not text.isascii() or not text.isprintable():
         return None
     text = text.strip()
+    # Consume a complete two-folder tail before splitting on its internal "and".
+    if " and " in text.lower() and request(text):
+        return None
     start = 0
+    previous = None
     for match in re.finditer(r",? +(?:and +)?then +| +and +", text, re.I):
         if goal := request(text[start:match.start()]):
             return "", goal
+        # A pair spans two clauses. Block it as a nonterminal step too.
+        if previous is not None and (pair := request(text[previous:match.start()])) and pair.second_folder:
+            return "", pair
+        previous = start
         prefix_end, start = match.span()
-    if start and (goal := request(text[start:])):
-        return text[:prefix_end], goal
+        if goal := request(text[start:]):
+            return text[:prefix_end], goal
     return None
 
 
@@ -242,6 +274,10 @@ def vocabulary() -> dict[str, str]:
     }
     return {
         **prompts,
+        "find my latest f l studio project across documents and downloads":
+            "Find my latest FL Studio project across Documents and Downloads",
+        "find the newest p d f across downloads and documents":
+            "Find the newest PDF across Downloads and Documents",
         **{words + " in documents": text + " in Documents" for words, text in prompts.items()},
         "show me my latest screenshot from yesterday": "Show me my latest screenshot from yesterday",
         "select the newest p d f in downloads from today": "Select the newest PDF in Downloads from today",

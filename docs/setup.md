@@ -82,6 +82,20 @@ folder. Explorer may display thumbnails, previews and other filenames.
 | Select Report.pdf in Documents | Type a single filename |
 | Select the oldest project on my Desktop | Type a category and order |
 
+**Two-folder searches on the Windows development branch**
+
+Say **Find my latest FL Studio project across Documents and Downloads**
+or **Find the newest PDF across Downloads and Documents**. If you leave
+out the location in a ranked search, you can choose **Documents and
+Downloads** in the panel. For another pair, type a request such as
+**Select the second largest image across Pictures and Screenshots**.
+
+The assistant ranks eligible files from both folders together. A scan
+covers up to 4,096 entries total and skips subfolders. Both folders must
+be available and distinct. A tie at the requested rank stops selection.
+The assistant checks the ranking again before asking Explorer to select
+one file. Exact filenames still require one folder.
+
 **In Windows 0.171.0**, type or say **Show me my latest
 screenshot from yesterday** or **Select the newest PDF in Downloads from
 today**. The assistant uses the local calendar date of the last modification,

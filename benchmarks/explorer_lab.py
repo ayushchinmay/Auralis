@@ -84,7 +84,9 @@ def recognize(run, commands):
                 folder = "documents"
                 text = explorer_goals.with_folder(text, folder)
             day = words.split()[-1] if words.endswith(("from today", "from yesterday")) else ""
-            check(text and explorer_goals.request(text) == explorer_goals.Goal(folder, order, kind, day=day),
+            second = words.split(" and ")[-1] if " across " in words else ""
+            check(text and explorer_goals.request(text) == explorer_goals.Goal(folder, order, kind, day=day,
+                                                                               second_folder=second),
                   "Explorer speech mismatch "+order)
             drafts.append(draft)
     return drafts
@@ -147,6 +149,11 @@ def exercise_explorer(name, home, job, task):
     commands = SPEECH
     if task == "dated":
         commands += DATED_SPEECH
+        if hasattr(explorer_goals.Goal, "second_folder"):
+            commands += (("find my latest f l studio project across documents and downloads",
+                          "documents", "newest", "fl studio project"),)
+            latest_track = create("downloads", "Studio demo.flp", 22, base+120)
+            prepare_only(run, folders["downloads"], latest_track)
         blend = create("documents", "Scene.blend", 20, base)
         create("documents", "Newer scene.aep", 20, base+90)
         create("documents", "Scene.blend.exe", 20, base+120)
@@ -164,14 +171,14 @@ def exercise_explorer(name, home, job, task):
 
     def resolve(key):
         lab.isolated(desk, name)
-        check(pending and pending[0] == key and key in folders, "unapproved folder lookup")
+        check(pending and key in pending[3] and key in folders, "unapproved folder lookup")
         return folders[key]
 
     def intercept(run, folder, selected, stop, boundary, verify):
         lab.isolated(desk, name)
         check(pending and run is session.run and boundary == approval and stop is panel.stop
               and not stop.is_set(), "unapproved Explorer handoff")
-        key, expected, status = pending
+        key, expected, status, _ = pending
         check(folder == folders[key] and selected == expected, "wrong Explorer selection")
         verify()
         if status == "changed":
@@ -219,11 +226,11 @@ def exercise_explorer(name, home, job, task):
                   and panel.open_button.winfo_manager() and panel.open_button.cget("text") == action
                   and panel.summary.cget("text") == "File Explorer · Preview", "unsafe preview "+action)
 
-        def submit(key, expected, status, trigger):
+        def submit(key, expected, status, trigger, other=None):
             nonlocal pending
             check(pending is None, "overlapping cases")
             before, start = handoff.call_count, len(run.events)
-            pending = key, expected, status
+            pending = key, expected, status, (key, other)
             trigger()
             wait(cancel=status == "cancelled")
             pending = None
@@ -320,7 +327,8 @@ def exercise_explorer(name, home, job, task):
             panel.voice_draft(pdf_prompt)
             wait()
             choices = {w.cget("text"): w for w in panel.folder_options.winfo_children()}
-            check(len(choices) == 9 and panel.folder_options.winfo_ismapped() and not panel.automatic_action()
+            paired = "Documents and Downloads"
+            check(len(choices) == (10 if hasattr(panel, "paired_folders") else 9) and panel.folder_options.winfo_ismapped() and not panel.automatic_action()
                   and panel.navigation_action() == "Choose folder", "missing folder prompt")
             enter()
             panel.open_button.invoke()
@@ -349,7 +357,15 @@ def exercise_explorer(name, home, job, task):
             submit("camera roll", None, "verified", lambda: panel.voice_draft(camera))
             submit("camera roll", photo, "verified", lambda: panel.voice_draft(picture))
             if extra:
-                yesterday, today, blender, photoshop = extra
+                yesterday, today, blender, photoshop, *pair = extra
+                if pair:
+                    panel.voice_draft(studio_prompt)
+                    wait()
+                    check(choices[paired].winfo_ismapped(), "two-folder option unavailable")
+                    submit("downloads", latest_track, "verified", choices[paired].invoke, "documents")
+                    submit("downloads", latest_track, "verified", lambda: panel.voice_draft(pair[0]), "documents")
+                    panel.text.set("Select the newest PDF across Documents and Downloads")
+                    submit("documents", None, "ambiguous", enter, "downloads")
                 with patch.object(explorer, "date", wraps=date) as clock:
                     clock.today.return_value = date.fromtimestamp(base)
                     submit("screenshots", previous, "verified", lambda: panel.voice_draft(yesterday))
