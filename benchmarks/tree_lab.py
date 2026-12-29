@@ -133,6 +133,11 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-find-unknown-budget", "menu-uia-path-option-unknown-renamed",
                    "menu-uia-path-option-unknown", "menu-uia-path-option-unknown-voice",
                    "menu-uia-path-option-mark-voice", "menu-uia-path-option-mark-unknown",
+                   "menu-uia-path-option-mark-edit-unknown", "menu-uia-path-option-mark-edit-voice",
+                   "menu-uia-path-option-mark-edit-plain", "menu-uia-path-option-mark-edit-duplicate",
+                   "menu-uia-path-option-mark-edit-replace", "menu-uia-path-option-mark-edit-drift",
+                   "menu-uia-path-option-mark-edit-stop", "menu-uia-path-option-mark-edit-stale",
+                   "menu-uia-path-option-mark-edit-late",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
@@ -1117,6 +1122,123 @@ def exercise_tree(name, home, job, task):
             verify(16, previous[1] + 3, mask | 1)
             check(calls.call_count == 1, "layout change reran inference")
 
+        def menu_edit():
+            from skyfall import menu_path as paths
+            events = home / "mark-events.txt"
+
+            def observed():
+                return events.read_text() if events.exists() else ""
+
+            def await_event(test):
+                deadline = time.monotonic() + 3
+                while not test():
+                    lab.isolated(desk, name)
+                    check(time.monotonic() < deadline, "missing test event")
+                    root.update()
+                    time.sleep(.01)
+
+            def status():
+                return [r["status"] for r in run.events if r["event"] == "menu_appearance"]
+
+            command = "Turn off Dark Mode in the menu"
+            panel.text.set(command)
+            panel.preview()
+            check(panel.navigation_action() == "Review menu" and panel.open_button.cget("text") == "Find setting"
+                  and not focus and not observed(), "preview changed a menu")
+            panel.auto_toggle.invoke()
+            if task.endswith("-voice"):
+                with compiled_helper(run, "SpeechSample") as synth, compiled_helper(run, "SpeechBridge") as engine:
+                    audio = synthesize(synth, command.lower(), "Zira")
+                    draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="desktop-tabs")
+                    check(draft.text == command and not draft.review_only, "menu edit speech mismatch")
+                panel.voice_draft(draft)
+            else:
+                panel.open_destination(automatic=True)
+            wait()
+            check(not observed() and not state()[-1], "discovery changed a menu")
+            if task.endswith(("-plain", "-duplicate")):
+                check(not panel.work.menu_offer and not panel.reviewed_menu and status() == ["unavailable"],
+                      f"unsafe offer {status()}")
+                results.extend(status())
+                return
+            snap = panel.reviewed_menu
+            check(snap and snap.before and status() == ["preview"] and not panel.automatic_action()
+                  and panel.open_button.cget("text") == "Apply change", f"missing review {status()} {panel.summary.cget('text')}")
+            panel.open_destination(automatic=True)
+            check(not panel.busy and not observed() and panel.reviewed_menu is snap, "automatic approval")
+            if task.endswith("-unknown"):
+                check(all(paths._TAG.fullmatch(s) for s in snap.trail.labels), "unexpected disclosure")
+            focus.clear()
+            if task.endswith("-replace"):
+                (home/"swap.flag").touch()
+                await_event(lambda: (home/"swapped.flag").exists())
+            elif task.endswith("-drift"):
+                (home/"flip-check.flag").touch()
+                await_event(lambda: (home/"flipped.flag").exists())
+            else:
+                (home/"dismiss-path.flag").touch()
+                await_event(lambda: state()[2] == 0)
+            if task.endswith("-stop"):
+                launch = paths.helper_process
+                @contextmanager
+                def interrupt(*args, **kwargs):
+                    with launch(*args, **kwargs) as (child, receive):
+                        def intercept(**opts):
+                            reply = receive(**opts)
+                            if reply and reply.startswith("ready "):
+                                panel.stop.set()
+                            return reply
+                        yield child, intercept
+                with patch.object(paths, "helper_process", interrupt):
+                    panel.open_button.invoke()
+                    wait()
+                check(panel.stop.is_set() and not observed() and not panel.work.menu_receipt, "change after stop")
+                results.append("cancelled")
+                return
+            if task.endswith("-late"):
+                def after_toggle():
+                    if observed() == "0":
+                        panel.cancel()
+                    elif panel.busy:
+                        root.after(10, after_toggle)
+                root.after(10, after_toggle)
+            panel.open_button.invoke()
+            wait()
+            if task.endswith("-late"):
+                check(observed() == "0" and panel.stop.is_set() and not panel.work.menu_receipt
+                      and status()[-1] == "uncertain" and panel.summary.cget("text") == "Check the menu",
+                      f"late stop {status()} {observed()} {panel.summary.cget('text')}")
+                results.extend(status())
+                return
+            if task.endswith(("-replace", "-drift")):
+                check(status()[-1] == "stale" and observed() == ("0" if task.endswith("-drift") else "")
+                      and not state()[-1] and not panel.work.menu_receipt, "stale change")
+                results.extend(status())
+                return
+            check(status() == ["preview", "changed"] and observed() == "0" and panel.work.menu_receipt,
+                  f"change failed {status()} {observed()} {state()} {panel.summary.cget('text')}")
+            focus.clear()
+            panel.open_button.invoke()
+            wait()
+            check(status()[-1] == "present" and observed() == "0" and not panel.reviewed_menu, "already set")
+            focus.clear()
+            panel.undo.invoke()
+            check(panel.text.get() == "Undo menu change" and not panel.busy and not panel.automatic_action()
+                  and observed() == "0", "unreviewed restore")
+            if task.endswith("-stale"):
+                (home/"rename.flag").touch()
+                await_event(lambda: (home/"renamed.flag").exists())
+            panel.open_button.invoke()
+            wait()
+            if task.endswith("-stale"):
+                check(status()[-1] == "stale" and observed() == "0" and panel.work.menu_receipt is None, "undo after path drift")
+            else:
+                check(status()[-1] == "undone" and observed() == "01" and not panel.work.menu_receipt,
+                      f"undo failed {status()} {observed()}")
+            check(not state()[-1] and "dark mode" not in str(run.events).lower(), "command or leaked label")
+            results.extend(status())
+
         def menu_path():
             from skyfall import menu_path as paths
             unknown = "-unknown" in task
@@ -1924,6 +2046,8 @@ def exercise_tree(name, home, job, task):
                 navigate(panel.work.tree_replay, "present")
                 navigate("Now find the Colors page under Display", "present")
                 check(focus == [popup] and state() == (1,2,1,1,0,0,0), "repeated selection")
+            elif task.startswith("menu-uia-path-option-mark-edit-"):
+                menu_edit()
             elif task.startswith("menu-uia-path"):
                 menu_path()
             elif menu:

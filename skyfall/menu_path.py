@@ -38,6 +38,10 @@ _TAG = re.compile(r"~[0-9a-f]{32}")
 DISPLAY_OPTIONS = ("Dark Mode", "Light Mode", "Grid Lines", "Snap to Grid", "Full Screen", "Word Wrap",
                    "Line Numbers", "Presentation Mode", "High Contrast")
 _OPTION_NAMES = {name.lower(): name for name in DISPLAY_OPTIONS}
+# Keep in sync with TreeNav.DisplayMark. Inference never supplies a write target.
+EDITABLE = ("Word Wrap", "Soft Wrap", "Line Numbers", "Grid Lines", "Dark Mode",
+            "Status Bar", "Minimap", "Ruler", "Guides")
+_EDITABLE = frozenset(name.lower() for name in EDITABLE)
 _GROUPS = (
     ("view display appearance layout workspace panels window interface toolbars themes style colors fonts zoom",
      "theme colour colours color font sizes styles panes panel toolbar workspaces contrast grid dark light screen"),
@@ -95,6 +99,42 @@ class Trail:
     def current(self, work):
         return (work.check is self.lease and work.pid == self.pid and work.handle == self.handle
                 and work.writable is True and 0 <= monotonic() - self.created < 120)
+
+
+@dataclass(frozen=True, repr=False)
+class Edit:
+    option: str
+    desired: bool
+
+
+@dataclass(frozen=True, repr=False)
+class Snapshot:
+    trail: Trail
+    stamp: str
+    before: bool
+    undo: bool = False
+
+    def accepts(self, work, task):
+        if (not self.trail.current(work) or self.trail.item not in _EDITABLE or type(self.before) is not bool
+                or not _route(self.trail.labels) or not re.fullmatch("[0-9a-f]{32}", self.trail.scope or "")
+                or not re.fullmatch("[0-9a-f]{64}", self.stamp)):
+            return False
+        if self.undo:
+            return task == "undo" and work.menu_receipt is self
+        return task == Edit(self.trail.item, not self.before) and work.menu_offer is self
+
+
+def edit_request(text, image):
+    if (not tree_goals.eligible(image) or type(text) is not str or len(text) > 100
+            or not text.isascii() or not text.isprintable()):
+        return None
+    command = " ".join(text.lower().split()).removesuffix(".")
+    if command == "undo menu change":
+        return "undo"
+    match = re.fullmatch(r"(?:please )?(turn on|turn off|enable|disable) (?:the )?([a-z ]+?) "
+                         r"(?:in the menu|menu option)", command)
+    if match and match[2] in _EDITABLE:
+        return Edit(match[2], match[1] in ("enable", "turn on"))
 
 
 def _valid(labels):
@@ -195,14 +235,20 @@ def remembered(work, purpose):
     return ()
 
 
-def navigate(work, text, boundary, stop, progress=None, *, ai=False):
+def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=False):
     if (os.name != "nt" or not boundary or stop is None or work.writable is not True
             or type(work.pid) is not int or work.pid <= 0 or type(work.handle) is not int or work.handle <= 0):
         raise ProbeError("tabs_window")
     work._verify(stop)
     lease, pid, handle = work.check, work.pid, work.handle
     image = lease.image_name()
-    path = request(text, image)
+    if inspect:
+        task = edit_request(text, image)
+        if type(task) is not Edit:
+            raise ProbeError("tabs_invalid_request")
+        path = Discovery(task.option, containing=True, read=True)
+    else:
+        path = request(text, image)
     if not path:
         raise ProbeError("tabs_invalid_request")
     meaning = None
@@ -276,7 +322,8 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False):
         verify()
         if guard.boundary[1] != handle:
             raise ProbeError("named_focus")
-        mode = "checkmenu" if reading else "containing" if containing else "seek" if choices else "branches"
+        mode = ("inspectmark" if inspect else "checkmenu" if reading else
+                "containing" if containing else "seek" if choices else "branches")
         with ExitStack() as helpers:
             channel = tree_standby.take(work, helpers, program, run, stop)
             verify()
@@ -311,10 +358,15 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False):
                 if reply == "interrupted":
                     raise ProbeError("tabs_cancelled")
                 mark = None
+                stamp = None
+                if inspect and (found := re.fullmatch(r"(checked|unchecked) ([0-9a-f]{64})", reply)):
+                    reply, stamp = found.groups()
                 if reply in ("checked", "unchecked", "unreadable"):
                     if not reading or not verifying:
                         raise ProbeError("native_incomplete")
                     if reply != "unreadable":
+                        if inspect and stamp is None:
+                            raise ProbeError("native_incomplete")
                         mark = Checkmark(matched, reply == "checked")
                         reply = "located"
                 if reply in OUTCOMES:
@@ -329,7 +381,9 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False):
                     verify()
                     if reply in ("opened", "present", "located"):
                         work.last_menu = Trail(lease, pid, handle, labels, monotonic(), matched,
-                                               scope if any(_TAG.fullmatch(s) for s in labels) else None, meaning)
+                                               scope if inspect or any(_TAG.fullmatch(s) for s in labels) else None, meaning)
+                        if inspect:
+                            return Snapshot(work.last_menu, stamp, mark.checked)
                     return mark or reply
                 if verifying:
                     raise ProbeError("native_incomplete")
@@ -362,3 +416,80 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False):
                 verify()
                 child.stdin.write(b"go\n")
                 child.stdin.flush()
+
+
+def apply_mark(work, text, snapshot, boundary, stop):
+    """Consume one manual approval. No discovery or model is permitted on this path."""
+    if os.name != "nt" or not boundary or stop is None or type(snapshot) is not Snapshot:
+        raise ProbeError("tabs_invalid_request")
+    work._verify(stop)
+    task = edit_request(text, work.check.image_name())
+    if not snapshot.accepts(work, task):
+        return "stale"
+    trail = snapshot.trail
+    work.menu_offer = None
+    work.last_menu = None
+    if len(trail.labels) + 1 > work.session.config["safety"]["max_batch"]:
+        return "budget"
+    if snapshot.undo:
+        # A restore attempt consumes the receipt, even on identity drift.
+        work.menu_receipt = None
+    desktop = named_window.Desktop()
+    run = work.session.run
+    if work.tree_standby is not None:
+        work.tree_standby.cancel_if_deferred()
+    sent = False
+    try:
+        with DispatchGuard(boundary, stop, target_focus=trail.handle) as guard, compiled_helper(run, "TreeNav") as program:
+            def verify():
+                guard.check()
+                work._verify(stop)
+                if (not trail.current(work) or edit_request(text, work.check.image_name()) != task
+                        or desktop.owner(trail.handle, 4) or not desktop.enabled(trail.handle)):
+                    raise ProbeError("tabs_stale")
+                guard.check()
+
+            verify()
+            named_window.focus_window(desktop, trail.handle, stop, guard)
+            verify()
+            if guard.boundary[1] != trail.handle:
+                raise ProbeError("named_focus")
+            with helper_process(program, str(trail.pid), str(trail.handle), guard.signal.key, "setmark", run=run) as channel:
+                child, receive = channel
+                before, after = ("checked", "unchecked") if snapshot.before else ("unchecked", "checked")
+                fields = [b"setmark", b"off" if snapshot.before else b"on", snapshot.stamp.encode("ascii"),
+                          b64encode(trail.item.encode("ascii")), b"@" + trail.scope.encode("ascii")]
+                fields.extend(s.encode("ascii") if _TAG.fullmatch(s) else b64encode(s.encode("ascii")) for s in trail.labels)
+                child.stdin.write(b" ".join(fields) + b"\n")
+                child.stdin.flush()
+                for step in range(1, len(trail.labels) + 2):
+                    reply = receive(cancelled=stop)
+                    if reply == "interrupted":
+                        raise ProbeError("tabs_cancelled")
+                    if reply in ("missing", "unavailable", "ambiguous", "not_branch", "changed", "uncertain"):
+                        receive(cancelled=stop, eof=True)
+                        return "stale"
+                    final = step > len(trail.labels)
+                    expected = f"ready {before} {snapshot.stamp}" if final else f"branch {step}"
+                    if reply != expected:
+                        raise ProbeError("native_incomplete")
+                    verify()
+                    if final:
+                        work.menu_receipt = None
+                        sent = True
+                    child.stdin.write(b"toggle\n" if final else b"go\n")
+                    child.stdin.flush()
+                result = receive(cancelled=stop)
+                receive(cancelled=stop, eof=True)
+                if result != "verified " + after:
+                    return "uncertain"
+            verify()
+    except (OSError, ProbeError):
+        if sent:
+            return "uncertain"
+        raise
+    if snapshot.undo:
+        return "undone"
+    restored = Trail(trail.lease, trail.pid, trail.handle, trail.labels, monotonic(), trail.item, trail.scope)
+    work.menu_receipt = Snapshot(restored, snapshot.stamp, not snapshot.before, undo=True)
+    return "changed"

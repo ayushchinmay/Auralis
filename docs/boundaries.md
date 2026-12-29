@@ -1628,6 +1628,26 @@ page name alone stays in the picked window. The preview explains the
 scope. Only settings topics enter optional model selection. The model
 cannot specify a menu heading, control name or native command.
 
+An explicit display change in a picked WPF window uses a separate
+checkmark review. Discovery may open branches and read a leaf. The
+user must confirm the requested state in Ask. The model has no role
+in selecting a setting or issuing a change. In-memory review and undo
+records contain the original state, window lease, route and a scoped
+digest of process start, window, thread, headings and row identities.
+They expire after two minutes. Unfamiliar menu names stay inside the
+Windows helper. Neither setting names nor values enter the audit.
+
+The change helper follows only that reviewed path. It must find one
+enabled non-password WPF menu row with the exact allowed name in the
+same popup hierarchy. A changed identity, checkmark, role or input
+boundary stops dispatch. Only one UI Automation Toggle is permitted
+after the controller rechecks the lease and input guard. No click or
+Invoke fallback is allowed. Verify the resulting checkmark repeatedly.
+If confirmation fails after dispatch, report uncertainty and withhold
+undo. A trusted app can persist settings or implement additional side
+effects. The checkmark alone cannot prove the resulting document layout
+or reverse those other effects.
+
 For a standard Windows menu, read the live Edit, Tools and Settings
 headings and their direct commands. Accept one plain enabled Preferences,
 Settings or Options command. Reject a duplicate identifier anywhere in

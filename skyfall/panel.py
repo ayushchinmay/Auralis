@@ -266,6 +266,7 @@ class Panel(RoutinePanel):
         self.auto_sites = tk.BooleanVar(value=False)
         self.reviewed_web_request = None
         self.reviewed_chrome = None
+        self.reviewed_menu = None
         self.reviewed_routine = self.routine_store = None
         self.menu_data = None
         self.approved_routines = {}
@@ -1052,6 +1053,8 @@ class Panel(RoutinePanel):
             return self.preview_explorer()
         if action == "Open menu":
             return self.preview_menu_path()
+        if action == "Review menu":
+            return self.preview_menu_edit()
         if tree_request(draft.text, self.target_image):
             return self.preview_tree()
         if action in TAB_ACTIONS:
@@ -1154,6 +1157,10 @@ class Panel(RoutinePanel):
             return (_tree_window(self) and self.auto_open.get() is True
                     and (not isinstance(path, menu_intent.Purpose) or self.ai.get() is True
                          or bool(menu_path.remembered(self.work, path))))
+        if action == "Review menu":
+            # Enter and voice may inspect, never approve the write.
+            return (self.auto_open.get() is True and self.reviewed_menu is None and
+                    isinstance(menu_path.edit_request(self.text.get(), self.target_image), menu_path.Edit))
         if action == "Open page":
             return _tree_allowed(self) and self.auto_open.get() is True
         if action in TAB_ACTIONS:
@@ -1303,6 +1310,8 @@ class Panel(RoutinePanel):
                 return "Run routine" if self.reviewed_routine and self.routine_scope() else None
             if task := rule_request(self.text.get()):
                 return RULE_ACTIONS[task] if _game_browser(self) else None
+            if _tree_window(self) and menu_path.edit_request(self.text.get(), self.target_image):
+                return "Review menu"
             if _tree_window(self) and menu_path.request(self.text.get(), self.target_image):
                 return "Open menu"
             if new_game(self.text.get()):
@@ -1616,6 +1625,23 @@ class Panel(RoutinePanel):
         else:
             self.message("Switch by title", "Match one open tab locally. Titles can be misleading. "
                          "Switching can reveal the page or resume its activity.")
+
+    def preview_menu_edit(self):
+        task = menu_path.edit_request(self.text.get(), self.target_image)
+        if self.reviewed_menu and self.reviewed_menu.accepts(self.work, task):
+            return
+        self.detail.configure(height=0)
+        if task == "undo":
+            saved = self.work.menu_receipt
+            if not saved or not saved.accepts(self.work, task):
+                return self.message("No menu change to undo", "Undo needs a verified change in this window within two minutes.")
+            name = menu_path.display_option(saved.trail.item)
+            value = "off" if saved.before else "on"
+            self.message(f"Restore {name} to {value}?", "Check the menu and restore only the last verified change.")
+            self.reviewed_menu = saved
+        elif task:
+            name = menu_path.display_option(task.option)
+            self.message(f"Check {name}", "Find the option in the picked window. Review the live checkmark before changing it.")
 
     def preview_menu_path(self):
         path = menu_path.request(self.text.get(), self.target_image)
@@ -1989,6 +2015,15 @@ class Panel(RoutinePanel):
                     (isinstance(path, menu_intent.Purpose) and not self.ai.get()
                      and not menu_path.remembered(self.work, path))):
                 return self.preview_menu_path()
+        if action == "Review menu":
+            task = menu_path.edit_request(self.text.get(), self.target_image)
+            snapshot = self.reviewed_menu
+            if (preview or not _tree_window(self) or (automatic and (snapshot is not None or not self.automatic_action()))
+                    or (task == "undo" and snapshot is None)):
+                return self.preview_menu_edit()
+            if snapshot is not None and not snapshot.accepts(self.work, task):
+                self.message("Review expired", "Check the current menu again. No change sent.")
+                return self.controls()
         if action == "Open page" and (preview or not _tree_allowed(self) or (automatic and not self.automatic_action())):
             return self.preview_tree()
         if action == "Run check" and (preview or automatic and not self.automatic_action()):
@@ -2048,7 +2083,7 @@ class Panel(RoutinePanel):
             return self.message("Follow-up expired", "Review the request again. No app was opened.")
         if not follow:
             self.work.tool_context = None
-        if action != "Open menu":
+        if action not in ("Open menu", "Review menu"):
             self.work.last_menu = None
         if action != "Locate text":
             self.work.passage = None
@@ -2068,6 +2103,23 @@ class Panel(RoutinePanel):
             self.dispatch(lambda: self.work.show_in_explorer(text, boundary=boundary, stop=self.stop),
                           lambda result: self.explorer_result(result, text))
             return
+        if action == "Review menu":
+            if snapshot is not None:
+                self.message("Verifying checkmark", "Move the mouse or press Esc to stop. No automatic retry.")
+                # Keep the result even after Stop. The provider might already
+                # have received the single change and need manual verification.
+                return self.dispatch(lambda: self.work.apply_menu(text, snapshot, boundary=boundary, stop=self.stop),
+                                     lambda result: self.message(result.title, result.detail))
+            self.message("Checking menu", "No change until you confirm. Move the mouse or press Esc to stop.")
+            def offer_menu(result):
+                self.detail.configure(height=0)
+                self.message(result.title, result.detail)
+                if result.outcome == "review":
+                    self.reviewed_menu = self.work.menu_offer
+            return self.dispatch(lambda: self.work.inspect_menu(
+                text, boundary=boundary, stop=self.stop,
+                progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
+                offer_menu, cancellable=True)
         if action == "Open menu":
             self.message("Opening menu", "Move the mouse or press Esc to stop.")
             def show_menu(result):
@@ -2353,6 +2405,7 @@ class Panel(RoutinePanel):
         self.remaining_button.pack_forget()
         self.reviewed_web_request = None
         self.reviewed_chrome = None
+        self.reviewed_menu = None
         self.reviewed_routine = None
         self.summary.configure(text=title)
         self.detail.configure(text=text)
@@ -2387,6 +2440,9 @@ class Panel(RoutinePanel):
                 label = action
             if action == "Open with AI" and chrome_intent.question(self.text.get(), "chrome.exe"):
                 label = "Check with AI"
+            if action == "Review menu":
+                undo = menu_path.edit_request(self.text.get(), self.target_image) == "undo"
+                label = "Restore setting" if undo else "Apply change" if self.reviewed_menu else "Find setting"
             if action == "Change Chrome":
                 from .chrome_appearance import OPTIONS, UNDO, plan as chrome_plan
                 tasks = chrome_plan(self.text.get().strip(), self.target_image)
@@ -2464,6 +2520,9 @@ class Panel(RoutinePanel):
             self.open_button.configure(state="disabled")
         if action == "Change VS Code" and _code_task(self)[0] == "undo" and not self.work.code_receipt:
             self.open_button.configure(state="disabled")
+        if (action == "Review menu" and menu_path.edit_request(self.text.get(), self.target_image) == "undo"
+                and not self.work.menu_receipt):
+            self.open_button.configure(state="disabled")
         if action == "Finish opening" and not can_finish(self.work):
             self.open_button.configure(state="disabled")
         if action in ("Continue opening", "Undo opening") and not self.work.rule_receipt:
@@ -2489,6 +2548,9 @@ class Panel(RoutinePanel):
         elif action in ("Switch tab", "Restore tab", "Switch or open", "Find in tab", "Locate text"):
             if not self.work.title_receipt:
                 self.undo.configure(state="disabled")
+        elif action == "Review menu":
+            if not self.work.menu_receipt:
+                self.undo.configure(state="disabled")
         elif action == "Change Chrome":
             if not self.work.chrome_receipt:
                 self.undo.configure(state="disabled")
@@ -2513,6 +2575,7 @@ class Panel(RoutinePanel):
         self.work.title_receipt = None
         self.work.passage = None
         self.work.last_menu = None
+        self.work.menu_offer = self.work.menu_receipt = None
         self.work.code_receipt = None
         self.work.rule_receipt = None
         self.work.tab_replay = ""
@@ -2536,6 +2599,7 @@ class Panel(RoutinePanel):
             self.reset()
 
     def reset(self):
+        self.reviewed_menu = None
         self.reviewed_routine = None
         self.ocr_offer = None
         if os.name == "nt" and self.app_choices.winfo_manager():
@@ -2614,7 +2678,9 @@ class Panel(RoutinePanel):
                     self.auto_toggle.configure(text="Open tabs, menus or settings pages on Enter or voice" if _tree_window(self)
                                                else "Open or explore tabs on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
-                if menu_path.request(self.text.get(), self.target_image):
+                if menu_path.edit_request(self.text.get(), self.target_image):
+                    self.preview_menu_edit()
+                elif menu_path.request(self.text.get(), self.target_image):
                     self.preview_menu_path()
                 elif tree_request(self.text.get(), self.target_image):
                     self.preview_tree()
@@ -2885,6 +2951,8 @@ class Panel(RoutinePanel):
             text = self.work.tab_replay
         if text == "replay" and self.ask_mode.get() and self.work.app_replay and not self.pid_text.get().strip():
             text = self.work.app_replay
+        if text == "undo" and self.navigation_action() == "Review menu":
+            text = "Undo menu change"
         if text == "undo" and self.navigation_action() == "Change Chrome":
             text = "Undo Chrome change"
         if text == "undo" and (_code_task(self) or
@@ -3169,6 +3237,8 @@ class Panel(RoutinePanel):
             return self.request_routine(automatic=False)
         if rule_request(text) or new_game(text):
             return self.preview_rules()
+        if _tree_window(self) and menu_path.edit_request(text, self.target_image):
+            return self.preview_menu_edit()
         if _tree_window(self) and menu_path.request(text, self.target_image):
             return self.preview_menu_path()
         if tree_request(text, self.target_image):

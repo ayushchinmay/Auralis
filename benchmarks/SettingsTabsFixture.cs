@@ -161,6 +161,11 @@ static class SettingsTabsFixture
                     if (mode.Contains("-mark-") && !mode.EndsWith("-plain")) {
                         night.IsCheckable = true;
                         night.IsChecked = true;
+                        if (mode.Contains("-mark-edit-")) {
+                            string events = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"mark-events.txt");
+                            night.Unchecked += delegate { if (isolated()) System.IO.File.AppendAllText(events,"0"); };
+                            night.Checked += delegate { if (isolated()) System.IO.File.AppendAllText(events,"1"); };
+                        }
                         var flip = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
                         bool delayFlip = mode.EndsWith("-drift");
                         flip.Tick += delegate {
@@ -256,7 +261,8 @@ static class SettingsTabsFixture
                             report();
                         };
                     }
-                    if (mode.EndsWith("-voice") || mode.EndsWith("-back") || mode.EndsWith("-renamed")) {
+                    if (mode.EndsWith("-voice") || mode.EndsWith("-back") || mode.EndsWith("-renamed") ||
+                            mode.Contains("-mark-edit-")) {
                         var dismissPath = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                         dismissPath.Tick += delegate {
                             if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(

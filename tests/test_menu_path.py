@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from dataclasses import replace
 from io import BytesIO
 from types import SimpleNamespace
 from unittest import TestCase
@@ -23,7 +24,7 @@ class MenuPathTests(TestCase):
         self.launch = Mock()
         self.pipe = BytesIO()
 
-    def navigate(self, replies=(), *, text=PATH, progress=None, ai=False):
+    def navigate(self, replies=(), *, text=PATH, progress=None, ai=False, inspect=False, change=None):
         steps = iter(replies)
         self.launch.return_value = nullcontext((
             SimpleNamespace(stdin=self.pipe), lambda **opts: None if opts.get("eof") else next(steps)))
@@ -33,7 +34,97 @@ class MenuPathTests(TestCase):
               patch.object(menu_path, "DispatchGuard", return_value=nullcontext(self.guard)),
               patch.object(menu_path, "compiled_helper", return_value=nullcontext("helper")),
               patch.object(menu_path, "helper_process", self.launch)):
-            return menu_path.navigate(self.work, text, (1, 30), Mock(), progress, ai=ai)
+            if change is not None:
+                return menu_path.apply_mark(self.work, text, change, (1, 30), Mock())
+            return menu_path.navigate(self.work, text, (1, 30), Mock(), progress, ai=ai, inspect=inspect)
+
+    def test_menu_write_requires_an_explicit_display_option_and_direction(self):
+        commands = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for option in menu_path.EDITABLE:
+            for value in ("on", "off"):
+                phrase = f"turn {value} {option.lower()} in the menu"
+                self.assertEqual(menu_path.edit_request(commands[phrase], APP),
+                                 menu_path.Edit(option.lower(), value == "on"))
+                self.assertIsNone(menu_path.request(phrase, APP))
+                for app in ("chrome.exe", "powershell.exe", "bitwarden.exe", "code.exe", None):
+                    self.assertIsNone(menu_path.edit_request(phrase, app))
+        for phrase in ("turn on word wrap", "toggle word wrap in the menu", "enable save menu option",
+                       "disable updates in the menu", "enable word wrap then send in the menu",
+                       "turn off word wrap and grid lines in the menu", "turn on full screen in the menu",
+                       "turn off word wrap in the menu\n", "undo", "turn off that option"):
+            self.assertIsNone(menu_path.edit_request(phrase, APP), phrase)
+
+    def offer(self):
+        self.command = "Turn on Word Wrap in the menu"
+        self.stamp = "c" * 64
+        self.pipe = BytesIO()
+        snap = self.navigate(["seek 1 1", "state 1", "unchecked " + self.stamp],
+                             text=self.command, inspect=True)
+        self.assertEqual(self.launch.call_args.args[-1], "inspectmark")
+        self.assertTrue(self.pipe.getvalue().endswith(b"\ngo\nread\n"))
+        self.assertNotIn(b"toggle", self.pipe.getvalue())
+        self.assertIsInstance(snap, menu_path.Snapshot)
+        self.assertNotIn("word wrap", repr(snap))
+        self.assertFalse(snap.before)
+        self.work.menu_offer = snap
+        self.work.menu_receipt = None
+        self.pipe = BytesIO()
+        return snap
+
+    def test_apply_and_undo_require_specific_one_shot_grants(self):
+        snap = self.offer()
+        self.assertEqual(self.navigate(["branch 1", "ready unchecked " + self.stamp, "verified checked"],
+                                       text=self.command, change=snap), "changed")
+        self.assertEqual(self.launch.call_args.args[-1], "setmark")
+        self.assertTrue(self.pipe.getvalue().startswith(b"setmark on "))
+        self.assertTrue(self.pipe.getvalue().endswith(b"\ngo\ntoggle\n"))
+        self.assertIsNone(self.work.menu_offer)
+        self.assertEqual(self.navigate(text=self.command, change=snap), "stale")
+        receipt = self.work.menu_receipt
+        self.assertTrue(receipt.undo and receipt.before)
+        self.pipe = BytesIO()
+        self.assertEqual(self.navigate(["branch 1", "ready checked " + self.stamp, "verified unchecked"],
+                                       text="Undo menu change", change=receipt), "undone")
+        self.assertTrue(self.pipe.getvalue().startswith(b"setmark off "))
+        self.assertIsNone(self.work.menu_receipt)
+        self.assertEqual(self.navigate(text="Undo menu change", change=receipt), "stale")
+        self.work.session.model_call.assert_not_called()
+
+    def test_changed_task_or_stale_review_cannot_grant_a_toggle(self):
+        snap = self.offer()
+        for request in ("Turn off Word Wrap in the menu", "Turn on Dark Mode in the menu", "Undo menu change",
+                        "Which menu has Word Wrap?"):
+            self.assertEqual(self.navigate(text=request, change=snap), "stale")
+        for bad in (replace(snap), replace(snap, trail=replace(snap.trail, created=0)),
+                    replace(snap, trail=replace(snap.trail, lease=object())), replace(snap, stamp="0" * 64)):
+            self.assertEqual(self.navigate(text=self.command, change=bad), "stale")
+        self.work.session.config["safety"]["max_batch"] = 1
+        self.assertEqual(self.navigate(text=self.command, change=snap), "budget")
+        self.assertFalse(self.pipe.getvalue())
+
+    def test_no_alternate_path_or_unguarded_mark_change(self):
+        for bad in (["ready unchecked " + "c"*64], ["branch 1", "ready checked " + "c"*64],
+                    ["branch 1", "ready unchecked " + "b"*64], ["branch 1", "seek 2 1"],
+                    ["branch 1", "verified checked"], ["branch 1", "branch 2"], ["branch 1", "interrupted"]):
+            snap = self.offer()
+            with self.assertRaises(ProbeError):
+                self.navigate(bad, text=self.command, change=snap)
+            self.assertNotIn(b"toggle", self.pipe.getvalue())
+            self.assertIsNone(self.work.menu_receipt)
+        for outcome in ("verified unchecked", "changed", "interrupted", "uncertain"):
+            snap = self.offer()
+            self.assertEqual(self.navigate(["branch 1", "ready unchecked " + self.stamp, outcome],
+                                           text=self.command, change=snap), "uncertain")
+            self.assertEqual(self.pipe.getvalue().count(b"toggle\n"), 1)
+            self.assertIsNone(self.work.menu_receipt)
+            self.assertIsNone(self.work.menu_offer)
+
+    def test_read_and_review_proofs_cannot_be_interchanged(self):
+        for inspect, text, reply in ((True, "Turn on grid lines in the menu", "unchecked"),
+                                     (False, "Are grid lines checked?", "unchecked " + "a"*64)):
+            with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.navigate(["seek 1 1", "state 1", reply], text=text, inspect=inspect)
+            self.assertNotIn(b"toggle", self.pipe.getvalue())
 
     def local_model(self, target):
         router = Mock()

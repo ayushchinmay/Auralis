@@ -1,5 +1,5 @@
-// One picked desktop tree. Only expand a collapsed category or select
-// the final item, each after a fresh parent approval.
+// One picked desktop tree. Reviewed menu changes require a separate
+// one-shot mode with an exact path, state and prior identity.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -397,7 +397,8 @@ static partial class TreeNav
     {
         Check();
         string line = Console.ReadLine();
-        bool containing = firstMode == "containing" || firstMode == "checkmenu";
+        if (firstMode == "setmark") return SetMark(line);
+        bool containing = firstMode == "containing" || firstMode == "checkmenu" || firstMode == "inspectmark";
         bool searchMenu = firstMode == "seek" || containing;
         // Three additional base64 labels, two commas, marker and space.
         // Keep the original budget for the search path and its opaque tags.
@@ -409,7 +410,9 @@ static partial class TreeNav
             int extra = containing && tokens[3].StartsWith("+", StringComparison.Ordinal) ? tokens[3].Length + 1 : 0;
             Require(line.Length - extra <= 1024);
             var choices = MenuLabels(tokens, 2, true, containing);
-            readCheckmark = firstMode == "checkmenu";
+            inspectMark = firstMode == "inspectmark";
+            if (inspectMark) Require(optionAliases == null && DisplayMark(choices[0]));
+            readCheckmark = firstMode == "checkmenu" || inspectMark;
             return SeekMenu(choices, int.Parse(tokens[1]), containing);
         }
         if (firstMode == "branches") {
@@ -558,13 +561,15 @@ static partial class TreeNav
                 else if (grant.StartsWith("seek ",StringComparison.Ordinal)) firstMode = "seek";
                 else if (grant.StartsWith("containing ",StringComparison.Ordinal)) firstMode = "containing";
                 else if (grant.StartsWith("checkmenu ",StringComparison.Ordinal)) firstMode = "checkmenu";
+                else if (grant.StartsWith("inspectmark ",StringComparison.Ordinal)) firstMode = "inspectmark";
                 if (firstMode != null) grant = grant.Substring(firstMode.Length + 1);
                 Require(Regex.IsMatch(grant,@"\A[1-9][0-9]{0,9} [1-9][0-9]{0,18} [a-f0-9]{32}\z"));
                 args = grant.Split(' ');
                 age.Restart();
             }
             bool menuPath = !standby && args.Length == 4 &&
-                (args[3] == "branches" || args[3] == "seek" || args[3] == "containing" || args[3] == "checkmenu");
+                (args[3] == "branches" || args[3] == "seek" || args[3] == "containing" || args[3] == "checkmenu" ||
+                 args[3] == "inspectmark" || args[3] == "setmark");
             if (menuPath) firstMode = args[3];
             kicad = args.Length == 4 && args[3] == "preferences";
             bool timing = args.Length == 4 && args[3] == "audtiming";

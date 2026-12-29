@@ -127,6 +127,7 @@ class Workspace:
         self.preference_heading = None
         self.preference_trail = None
         self.last_menu = None
+        self.menu_offer = self.menu_receipt = None
         self.menu_hints = None
         self.settings_dialog = None
         self.tree_standby = None
@@ -210,6 +211,7 @@ class Workspace:
         self.preference_heading = None
         self.preference_trail = None
         self.last_menu = None
+        self.menu_offer = self.menu_receipt = None
         self.menu_hints = None
         self.settings_dialog = None
         if self.tree_standby is not None:
@@ -280,6 +282,7 @@ class Workspace:
                 raise
 
     def discard(self):
+        self.menu_offer = None
         self._pending_phrase = None
         self.pending = self.ticket = None
         if self.flow:
@@ -1058,6 +1061,45 @@ class Workspace:
                 and record.topic in purpose.choices):
             return purpose.destination(record.topic)
         return None
+
+    def inspect_menu(self, text, *, boundary, stop, progress=None):
+        from . import menu_path
+        self.discard()
+        self.settings_dialog = None
+        self.tree_replay = ""
+        result = menu_path.navigate(self, text, boundary, stop, progress, inspect=True)
+        if not isinstance(result, menu_path.Snapshot):
+            self.session.run.emit(dict(event="menu_appearance", status="unavailable"))
+            return Review("navigation", *menu_path.OUTCOMES[result], result)
+        trail = result.trail
+        task = menu_path.edit_request(text, trail.lease.image_name())
+        if type(task) is not menu_path.Edit or task.option != trail.item or not trail.current(self):
+            raise ProbeError("tabs_stale")
+        name = menu_path.display_option(task.option)
+        value = "on" if task.desired else "off"
+        if result.before == task.desired:
+            self.session.run.emit(dict(event="menu_appearance", status="present"))
+            return Review("navigation", f"{name} is already {value}", "Checked twice. No change needed.", "present")
+        if len(trail.labels) + 1 > self.session.config["safety"]["max_batch"]:
+            return Review("navigation", "Move limit reached", "The path and change exceed the action limit.", "budget")
+        self.menu_offer = result
+        self.session.run.emit(dict(event="menu_appearance", status="preview"))
+        old = "on" if result.before else "off"
+        return Review("navigation", f"Turn {name} {value}?", menu_path.display_path(trail.labels) +
+                      f" → {name} is {old}. The app may save this setting. Apply only in a trusted window.", "review")
+
+    def apply_menu(self, text, snapshot, *, boundary, stop):
+        from . import menu_path
+        state = menu_path.apply_mark(self, text, snapshot, boundary, stop)
+        self.session.run.emit(dict(event="menu_appearance", status=state))
+        title, note = {
+            "changed": ("Checkmark changed", "Verified the new checkmark. Review undo can restore it for two minutes."),
+            "undone": ("Checkmark restored", "Verified the previous menu checkmark."),
+            "budget": ("Move limit reached", "The path and change exceed the action limit."),
+            "stale": ("Review expired", "Could not verify the same menu and checkmark. No change sent."),
+            "uncertain": ("Check the menu", "A change may have taken effect. It will not be retried."),
+        }[state]
+        return Review("navigation", title, note, state)
 
     def open_menu(self, text, *, boundary, stop, progress=None, ai=False):
         from . import menu_path

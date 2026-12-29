@@ -608,9 +608,9 @@ static partial class TreeNav
         }
     }
 
-    static string OpenBranches(string[] path)
+    static string OpenBranches(string[] path, List<BranchNode> opened = null)
     {
-        var opened = new List<BranchNode>();
+        if (opened == null) opened = new List<BranchNode>();
         bool moved = false;
         for (int i = 0; i < path.Length; ++i) {
             string expected = null;
@@ -708,9 +708,27 @@ static partial class TreeNav
         pending = false;
     }
 
-    // The requested row is never dispatched. The separate checkmenu mode
-    // permits reading its toggle state only after a fresh controller grant.
-    static bool readCheckmark;
+    // Discovery is always read-only at the leaf. Only a new setmark process
+    // can change a reviewed checkmark, without using Invoke or a click.
+    static bool readCheckmark, inspectMark;
+
+    static bool DisplayMark(string name)
+    {
+        return name == "word wrap" || name == "soft wrap" || name == "line numbers" ||
+               name == "grid lines" || name == "dark mode" || name == "status bar" ||
+               name == "minimap" || name == "ruler" || name == "guides";
+    }
+
+    static string MarkIdentity(string[] path, List<BranchNode> opened, string name, string row)
+    {
+        // Popup HWNDs and positions can change when focus returns to Ask.
+        // Bind every accessibility identity and name, even across a reopen.
+        Require(menuScope != null && opened.Count >= 1 && DisplayMark(name));
+        string key = started + "|" + window + "|" + thread + "|" + name + "|" + row;
+        for (int i = 0; i < opened.Count; ++i) key += "|" + path[i] + "|" + opened[i].key;
+        using (var mac = new HMACSHA256(menuScope))
+            return BitConverter.ToString(mac.ComputeHash(Encoding.ASCII.GetBytes(key))).Replace("-", "").ToLowerInvariant();
+    }
 
     static Tuple<string,Rectangle> OptionRow(string[] path, List<BranchNode> opened, string name,
                                               out AutomationElement row)
@@ -731,6 +749,7 @@ static partial class TreeNav
         if (!readCheckmark) return "located";
         object pattern;
         if (item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern) ||
+            (inspectMark && item.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern)) ||
             !item.TryGetCurrentPattern(TogglePattern.Pattern,out pattern)) return "unreadable";
         Check();
         var state = ((TogglePattern)pattern).Current.ToggleState;
@@ -764,7 +783,61 @@ static partial class TreeNav
         Pause(650);
         Require(reading == ReadMark(path, opened, name, row), "changed");
         Check();
-        return reading;
+        return inspectMark ? reading + " " + MarkIdentity(path, opened, name, row.Item1) : reading;
+    }
+
+    static string SetMark(string line)
+    {
+        Require(owner == IntPtr.Zero && line != null && line.Length <= 400);
+        var tokens = line.Split(' ');
+        Require(tokens.Length >= 6 && tokens.Length <= 9 && tokens[0] == "setmark" &&
+                (tokens[1] == "on" || tokens[1] == "off") &&
+                Regex.IsMatch(tokens[2], @"\A[a-f0-9]{64}\z") && tokens[4].StartsWith("@", StringComparison.Ordinal));
+        string name = Label(tokens[3]);
+        Require(DisplayMark(name));
+        var path = MenuLabels(tokens, 4, false);
+        var opened = new List<BranchNode>();
+        OpenBranches(path, opened);
+        Require(menuMoves == path.Length && !pending, "changed");
+        AutomationElement item;
+        var row = OptionRow(path, opened, name, out item);
+        Require(MarkIdentity(path, opened, name, row.Item1) == tokens[2], "changed");
+        inspectMark = readCheckmark = true;
+        bool enable = tokens[1] == "on";
+        string before = enable ? "unchecked" : "checked";
+        string after = enable ? "checked" : "unchecked";
+        Require(ReadMark(path, opened, name, row) == before, "changed");
+        Require(PointAt(new Target(row.Item2, null, false, false), enable ? "Turn on" : "Turn off"));
+        Console.WriteLine("ready " + before + " " + tokens[2]);
+        Console.Out.Flush();
+        Require(Console.ReadLine() == "toggle", "interrupted");
+        Check();
+        Require(row.Equals(OptionRow(path, opened, name, out item)), "changed");
+        object pattern;
+        Require(!item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern) &&
+                !item.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern), "changed");
+        Require(item.TryGetCurrentPattern(TogglePattern.Pattern, out pattern), "changed");
+        var toggle = (TogglePattern)pattern;
+        Require(toggle.Current.ToggleState == (enable ? ToggleState.Off : ToggleState.On), "changed");
+        Check();
+        pending = true;
+        toggle.Toggle();
+        // Never toggle a second time, including on a slow or closing popup.
+        long deadline = age.ElapsedMilliseconds + 900;
+        string state;
+        do {
+            Pause(35);
+            state = ReadMark(path, opened, name, row);
+            Require((state == before || state == after) && age.ElapsedMilliseconds < deadline);
+        } while (state != after);
+        Pause(100);
+        Require(ReadMark(path, opened, name, row) == after);
+        Require(PointAt(new Target(row.Item2, null, false, false), enable ? "Checked" : "Unchecked"));
+        Pause(360);
+        Require(ReadMark(path, opened, name, row) == after);
+        Check();
+        pending = false;
+        return "verified " + after;
     }
 
     static string SeekMenu(string[] choices, int limit, bool containing)
