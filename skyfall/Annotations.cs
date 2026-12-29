@@ -133,6 +133,12 @@ internal sealed class Annotations : ApplicationContext
     static readonly Color Blue = Color.FromArgb(30, 112, 252);
 
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    // Lab only. Simulate a busy queue which never services low priority WM_TIMER.
+    sealed class SkipTimer : IMessageFilter
+    {
+        public bool PreFilterMessage(ref Message message) { return message.Msg == 0x113; }
+    }
+
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
@@ -1131,12 +1137,18 @@ internal sealed class Annotations : ApplicationContext
                     long elapsed = clock.ElapsedMilliseconds;
                     valid = false;
                     clock.Restart();
-                    while (!layer.IsDisposed && clock.ElapsedMilliseconds < 500)
+                    var filter = i == 2 ? new SkipTimer() : null;
+                    if (filter != null) Application.AddMessageFilter(filter);
+                    try
                     {
-                        Application.DoEvents();
-                        Thread.Sleep(1);
+                        while (!layer.IsDisposed && clock.ElapsedMilliseconds < 500)
+                        {
+                            Application.DoEvents();
+                            Thread.Sleep(1);
+                        }
                     }
-                    if (!layer.IsDisposed) return 28;
+                    finally { if (filter != null) Application.RemoveMessageFilter(filter); }
+                    if (!layer.IsDisposed) return filter == null ? 28 : 38;
                     Console.WriteLine("{0} {1} {2}", initial ? 1 : 0, elapsed, clock.ElapsedMilliseconds);
                 }
             }

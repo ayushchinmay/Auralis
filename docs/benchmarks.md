@@ -5646,6 +5646,19 @@ must have no pointer pixels. These checks cover static render geometry.
 They do not establish readability across all fonts, mixed-DPI monitor
 transitions or differences with other agents.
 
+The third dismissal trial at each speed suppresses WM_TIMER on the lab
+thread after the last frame. Monitored layers must still close within
+500 ms when their validity check fails. The original implementation
+failed this case. With one outstanding refresh posted to the UI thread,
+the four suppressed trials cleared in 15 to 48 ms. This test still pumps
+posted messages and cannot guarantee dismissal on a frozen UI thread.
+
+In a separate run of `python -m benchmarks.chrome_lab --moving-stop`,
+12 simulated input or focus interruptions on a private Windows desktop
+cleared the moving layer in 2.9 to 15.8 ms. Chrome displayed a local
+fixture. The measurement starts at the simulated sample change and
+excludes hardware input latency.
+
 ## Mixer and toolbar lookup in 0.71.1
 
 On a synthetic GTK mixer, 0.71.1 recovered all five missed controls from

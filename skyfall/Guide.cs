@@ -559,7 +559,7 @@ internal class InkLayer : Form
         var bounds = DrawingBounds(ink, screen, scale);
         var layer = new InkLayer(bounds);
         var clock = Stopwatch.StartNew();
-        var tick = new Timer { Interval = 16 };
+        var tick = monitorInput ? null : new Timer { Interval = 16 };
         double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
         double duration = ink.MotionMs * speed;
         bool animated = duration > 0 && (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
@@ -568,11 +568,11 @@ internal class InkLayer : Form
         long expires = lifetime;
         Action update = delegate {
             long ms = clock.ElapsedMilliseconds;
-            if (ms >= expires || !valid()) { tick.Dispose(); layer.Close(); return; }
+            if (ms >= expires || !valid()) { layer.Close(); return; }
             if (follow != null)
             {
                 var next = follow();
-                if (next == null) { tick.Dispose(); layer.Close(); return; }
+                if (next == null) { layer.Close(); return; }
                 if (next != ink)
                 {
                     ink = next;
@@ -596,13 +596,17 @@ internal class InkLayer : Form
                 layer.Finished = true;
                 if (layer.FinishedDrawing != null) layer.FinishedDrawing();
             }
-            tick.Interval = (monitorInput || !layer.Finished || fading) ? 16 : follow != null ? 32 : 80;
+            if (tick != null) tick.Interval = (!layer.Finished || fading) ? 16 : follow != null ? 32 : 80;
         };
-        tick.Tick += delegate {
+        Action refresh = delegate {
+            if (layer.IsDisposed || layer.Disposing) return;
             try { update(); }
             catch (Exception) { layer.Close(); }
         };
-        layer.FormClosed += delegate { tick.Dispose(); };
+        if (tick != null) {
+            tick.Tick += delegate { refresh(); };
+            layer.Disposed += delegate { tick.Dispose(); };
+        }
         try
         {
             update();
@@ -610,17 +614,31 @@ internal class InkLayer : Form
             {
                 if (dismissal != null && (!valid() || !dismissal.Attach(layer)))
                 {
-                    tick.Dispose();
                     layer.Dispose();
                     return layer;
                 }
                 layer.ShowPassive();
-                tick.Start();
+                if (tick != null) tick.Start();
+                else {
+                    // WM_TIMER can starve under sustained input. Post a regular
+                    // message instead, with at most one pending frame. All UI
+                    // and validity checks stay on the layer's owning thread.
+                    int pending = 0;
+                    Action frame = delegate {
+                        try { refresh(); }
+                        finally { Threads.Interlocked.Exchange(ref pending, 0); }
+                    };
+                    var poll = new Threads.Timer(delegate {
+                        if (Threads.Interlocked.Exchange(ref pending, 1) != 0) return;
+                        try { layer.BeginInvoke(frame); }
+                        catch (InvalidOperationException) { } // Handle destroyed during shutdown.
+                    }, null, 16, 16);
+                    layer.Disposed += delegate { poll.Dispose(); };
+                }
             }
         }
         catch
         {
-            tick.Dispose();
             layer.Dispose();
             throw;
         }
