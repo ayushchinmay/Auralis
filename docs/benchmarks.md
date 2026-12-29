@@ -9351,3 +9351,21 @@ It checks window geometry, not individual underline pixels. The native
 input clock ran unchanged, with a simulated Python foreground and timestamp
 pair on the private desktop. This run does not establish the cause of the
 earlier intermittent Edge result.
+
+## Windows 0.188.0 installer checks
+
+The checksum-pinned x64 installer passed installation, helper tamper refusal,
+restart, uninstall and reinstall in disposable profiles. Upgrading 0.187.0
+kept a recoverable prior version, preferences, a saved routine and a synthetic
+note. The first upgrade check caught a stale voice badge screenshot. After
+refreshing it from the native renderer, all five installed overlay samples
+matched the documented PNGs byte for byte.
+
+The installed cursor preview passed four motion settings, Esc and replay
+without external actions. Three synthetic Sudoku image fixtures each solved
+51 cells with replay and restoration inside the app, with no browser launch.
+The settings preview exercised two selections with zero decoy actions.
+Installed Chrome and Edge tests repeated the numbered passage checks above,
+including cancellation and a missing fourth match. These tests use offline
+fixtures, simulated foreground and Python input state, and native Windows
+input timing. They do not measure live-site reliability or competitor speed.

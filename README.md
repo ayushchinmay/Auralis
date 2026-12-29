@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.187.0/Open-Computer-Use-0.187.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.188.0/Open-Computer-Use-0.188.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.187.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.188.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,9 @@ work without a language model.
 
 ## Features
 
-**New in 0.187.0** · Type **Find "shipping details" on this page in Chrome**
+**New in 0.188.0** · The mint halo responds to your voice and the cursor opens into a ring on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
+
+**Browser search** · Type **Find "shipping details" on this page in Chrome**
 or name Edge. The cursor can scroll to the first matching passage and
 underline it. During menu navigation the arrow folds into an open ring as it lands.
 If navigation keeps stopping, try **Settings → Limits & safety → Check input**.
@@ -120,8 +122,7 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 This preview uses the Windows renderer on a sample menu.
 The pointer glides to the menu row, contracts into a small open ring at the target,
 then unfolds into an arrow. The ring keeps the point of contact visible.
-A soft mint halo follows the pointer. This development preview shows the
-new floating captions. The whole phrase fades in together, and a mint dot
+A soft mint halo follows the pointer. The captions float beside the cursor. The whole phrase fades in together, and a mint dot
 pulses during longer waits. Temporary labels fade out after a handoff.
 Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
@@ -282,12 +283,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.187.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.188.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.187.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.188.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -620,7 +621,7 @@ Choose **Open** once, or enable automatic editor navigation
 for this connection. The cursor checks the result and leaves the tool
 open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 
-**Solve from an image without a browser.** On the Windows development branch,
+**Solve from an image without a browser.** In Windows 0.188.0,
 choose **Ask → Convert → Sudoku from PNG**, review the clues, then select
 **Solve here**. The solver checks for a unique solution locally. Choose
 **Start** and **Next** to follow the reasoning, **Solution** to jump ahead,
@@ -704,7 +705,7 @@ or enable automatic navigation. The cursor scrolls once if needed and
 briefly underlines the first accessible match. Moving the mouse or pressing
 Esc interrupts the search. A scroll that already happened stays in place.
 
-On the Windows development branch, try **Find the second occurrence of
+In Windows 0.188.0, try **Find the second occurrence of
 "shipping details" on this page in Edge**. You can request the first
 through fifth match. The assistant counts non-overlapping matches in
 accessible reading order, including repeats in the same paragraph.
@@ -2026,7 +2027,7 @@ to be true for CPU-only planning. A null measurement means unavailable.
 Model size on disk and reported residency can differ substantially. This is a
 screening test, with no percentile or real-action latency claim.
 
-On the Windows development branch, **Settings → Models → Find installed models**
+In Windows 0.188.0, **Settings → Models → Find installed models**
 compares local disk sizes against current memory after reserves. A model
 marked **Needs probe** still has to pass runtime checks. No model loads
 during this scan. Close memory-heavy applications and repeat the scan if

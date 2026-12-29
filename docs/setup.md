@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.187.0
+# Install Open Computer Use 0.188.0
 
 ## Install the Windows preview
 
@@ -9,8 +9,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.187.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.187.0.txt)
+1. Get **Open-Computer-Use-0.188.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.188.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -631,7 +631,7 @@ prepare one helper during a pause. It receives no target until the next
 request passes validation. It handles one request or exits after 20 seconds
 of inactivity. Immediate requests can still use the normal launch path.
 
-On the Windows development branch, previewing a recognized settings
+In Windows 0.188.0, previewing a recognized settings
 question such as “Where is the buffer size?” can start that helper while
 you review the request. For questions that require local AI, preparation
 requires AI to be enabled. This preparation starts no model, transmits no
@@ -2028,7 +2028,7 @@ Choose **Puzzle** for a draft, or type one of these requests.
    If the preview shows the wrong grid, cancel and crop the image first.
 3. Compare every clue against the preview. Type digits to correct mistakes,
    use Backspace or 0 for blanks and replace every question mark.
-4. On the development branch, choose **Solve here** for an in-app solution.
+4. In Windows 0.188.0, choose **Solve here** for an in-app solution.
    The solver fills blanks only after verifying a single solution. Use **Start**
    and **Next** to review the reasoning from the first move. **Previous**
    steps back and **Solution** jumps to the end. **Edit clues** returns to
@@ -3001,7 +3001,7 @@ It can scroll once and briefly underline a match. It skips editable fields.
 Use 3 to 64 English letters, spaces or hyphens inside the quotes. A page
 can observe scrolling. Do not include private information in commands.
 
-On the Windows development branch, try **Find the third "shipping details"
+In Windows 0.188.0, try **Find the third "shipping details"
 on this page in Chrome**. You can specify first, second, third, fourth or
 fifth. The cursor counts accessible matches from the start of the document.
 It checks the match again after scrolling and stops if the passage changed.
