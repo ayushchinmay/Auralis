@@ -1,15 +1,16 @@
-# Install Open Computer Use 0.185.0
+# Install Open Computer Use 0.186.0
 
 ## Install the Windows preview
 
-The assistant pointer has a soft mint accent.
+The assistant pointer has a soft mint accent and a dot that leads each
+caption. When a submenu opens, the cursor can glide from its last position.
 It brightens while moving and stays steady in Instant mode. Your Windows
 mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.185.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.185.0.txt)
+1. Get **Open-Computer-Use-0.186.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.186.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -2968,3 +2969,12 @@ Windows to enable **Open Colors**. The optional Linux **Apply** action requires 
 GNOME X11 session, Python Xlib, PyGObject, the GNOME desktop schemas,
 dconf and `/usr/bin/gsettings`. On other desktops use the system settings
 directly. Open Computer Use does not request administrator access for this.
+
+
+## Chrome search and font settings in Windows 0.186.0
+
+With Chrome open, ask "Where can I manage search engines in Chrome?" or
+"Where can I customize fonts in Chrome?" Review the proposed route and
+approve navigation if prompted. Chrome may display your site search
+shortcuts. The assistant opens the page and checks its address and title.
+It leaves your search provider, shortcuts and fonts unchanged.

@@ -9266,3 +9266,24 @@ Run on a Windows lab branch with disposable profiles.
 python -B -m benchmarks.editor_navigation_lab tree/menu-uia-sidebar-routing-control-neutral tree/sidebar-routing-control-neutral tree/sidebar-routing-control-neutral-tree
 python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-neutral-budget tree/sidebar-routing-control-neutral-missing
 ```
+
+## Windows 0.186.0 installer checks
+
+The [pinned installer](SHA256SUMS-0.186.0.txt) passed the Windows setup and
+upgrade labs in temporary profiles. The upgrade from 0.185.0 kept the prior
+build recoverable and retained preferences, a saved routine and a synthetic
+note through uninstall. The setup lab also checked the older 0.29.0 upgrade,
+locked updates, rejection of a changed helper and runtime, and reinstallation.
+
+The installed cursor practice ran on a non-input desktop at four speeds.
+Escape and replay passed with no external actions. The accessible menu lab
+observed five intermediate window positions while following View, Appearance
+and Minimap. The separate native Win32 menu fixture did not reliably open
+the third popup, including with the earlier renderer.
+
+In offline Chrome, both compact and wide windows reached Manage search engines
+and site search and Customize fonts. Repeat requests recognized the page and a
+subsequent request reached Site settings. These source runs used a test-only
+input clock pinned to the private desktop and browser window. The standard
+input check stopped the original attempt during continuous desktop activity.
+These checks do not establish live speech or competitor performance.

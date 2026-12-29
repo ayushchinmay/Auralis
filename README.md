@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.185.0/Open-Computer-Use-0.185.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.186.0/Open-Computer-Use-0.186.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.185.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.186.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,13 @@ work without a language model.
 
 ## Features
 
-**New in 0.185.0** · Choose **Remember page order on this PC** after
+**New in 0.186.0** · The mint cursor glides between verified menu targets.
+A dot leads each caption, then pulses while the assistant waits.
+Try **Where can I manage search engines in Chrome?** or **Where can I
+customize fonts in Chrome?** The assistant opens the page and leaves
+your settings unchanged.
+
+**Settings memory** · Choose **Remember page order on this PC** after
 finding a supported setting. The assistant can try the same tab first
 after the app restarts and checks the control again before reporting success.
 It also recognizes more application preferences menus. With Chrome and
@@ -262,12 +268,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.185.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.186.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.185.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.186.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -678,7 +684,7 @@ Chrome?" or choose **App guide > Tools > Chrome > Browsing history**.
 Chrome displays your history, which may be private. The agent checks
 the internal page address and leaves the entries unopened.
 
-On the Windows development branch, ask **“Where can I manage search engines
+In Windows 0.186.0, ask **“Where can I manage search engines
 in Chrome?”** or **“Where can I customize fonts in Chrome?”** The cursor
 opens the matching Settings subpage and verifies its address and title.
 Chrome may display site search shortcuts on screen. The agent leaves
