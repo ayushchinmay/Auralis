@@ -39,13 +39,14 @@ static partial class BrowserNav
 
     // Draw at the actual UIA target while the browser transitions. Never move
     // the physical pointer or keep a UI action waiting for an animation.
-    static void PointAt(AutomationElement node, string caption)
+    static void PointAt(AutomationElement node, string caption, Ink.BatchProgress batch = null)
     {
         var rect = node.Current.BoundingRectangle;
         Require(!rect.IsEmpty && rect.Width > 0 && rect.Height > 0 && rect.Width < 4096 && rect.Height < 1024);
         var box = new Rectangle((int)rect.Left, (int)rect.Top, (int)rect.Width, (int)rect.Height);
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
         var ink = Ink.ForControl("point", box, screen, caption);
+        ink.Batch = batch;
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
 #if CHROME_MOTION_LAB
         BeginFrame(screen);

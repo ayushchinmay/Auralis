@@ -1,5 +1,6 @@
 // A fixed 9x9 adapter. No keys, coordinates, general text insertion or submit.
 using System;
+using System.Drawing;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -34,6 +35,7 @@ static partial class BrowserNav
     sealed class Grid
     {
         public int[] tableId;
+        public Rectangle area;
         public AutomationElement[] cells = new AutomationElement[81];
         public string digits, identity;
     }
@@ -91,6 +93,9 @@ static partial class BrowserNav
             Require(!info.IsOffscreen && info.IsEnabled && info.AutomationId == "f" + x + y);
             var box = info.BoundingRectangle;
             Require(!box.IsEmpty && box.Width > 4 && box.Height > 4 && box.Width < 400 && box.Height < 400);
+            var bounds = Rectangle.FromLTRB((int)Math.Floor(box.Left), (int)Math.Floor(box.Top),
+                                           (int)Math.Ceiling(box.Right), (int)Math.Ceiling(box.Bottom));
+            grid.area = i == 0 ? bounds : Rectangle.Union(grid.area, bounds);
             if (x > 0) Require(box.Left > grid.cells[i-1].Cached.BoundingRectangle.Left);
             if (y > 0) Require(box.Top > grid.cells[i-9].Cached.BoundingRectangle.Top);
             bool given = (bool)field.GetCachedPropertyValue(ValuePattern.IsReadOnlyProperty);
@@ -235,13 +240,14 @@ static partial class BrowserNav
         return 0;
     }
 
-    static void SetDigit(AutomationElement doc, string address, Grid grid, int index, char digit, string caption, IElements entries)
+    static void SetDigit(AutomationElement doc, string address, Grid grid, int index, char digit, string caption,
+                         IElements entries, Ink.BatchProgress progress)
     {
         Check();
         var cell = grid.cells[index];
         var pattern = (ValuePattern)cell.GetCurrentPattern(ValuePattern.Pattern);
         var writer = PassiveWriter(entries, index, cell);
-        PointAt(cell, caption);
+        PointAt(cell, caption, progress);
         var c = cell.Current;
         Require(Windows(true).Count == 0 && DocumentAddress(doc) == address &&
                 c.ProcessId == pid && c.IsEnabled && !c.IsOffscreen && !c.IsPassword &&
@@ -376,7 +382,13 @@ static partial class BrowserNav
                     int index = changes[completed];
                     string caption = (undo ? "Undo" : target[index] + " · " + reasons[completed]) +
                         "   " + (completed + 1) + "/" + changes.Length;
-                    SetDigit(doc, address, current, index, target[index], caption, entries);
+                    // Count only earlier writes already confirmed by UIA. The
+                    // final board check still owns the success message.
+                    var progress = changes.Length == 1 ? null : new Ink.BatchProgress {
+                        WorkArea = current.area, Completed = completed, Total = changes.Length,
+                        Title = undo ? "Undoing moves" : correct ? "Fixing entries" : "Solving Sudoku"
+                    };
+                    SetDigit(doc, address, current, index, target[index], caption, entries, progress);
                     expected[index] = target[index];
                     ++completed;
                 }

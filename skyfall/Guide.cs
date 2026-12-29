@@ -23,6 +23,60 @@ internal sealed class Ink
     internal int CaptionSide;
     internal int ReadMs { get { return Math.Max(2200, Math.Min(4600, 900 + 60 * Caption.Length)); } }
     public Rectangle Target;
+    internal BatchProgress Batch;
+
+    // A run of edits gets one stationary label outside the working area.
+    // A small separate surface avoids repainting the space between the
+    // moving tip and the label on every frame.
+    internal sealed class BatchProgress
+    {
+        internal Rectangle WorkArea;
+        internal string Title;
+        internal int Completed, Total;
+
+        internal Rectangle Place(Rectangle screen, float scale)
+        {
+            var safe = Rectangle.Inflate(screen, -8, -8);
+            var size = new Size((int)Math.Ceiling(178 * scale), (int)Math.Ceiling(50 * scale));
+            int gap = (int)Math.Ceiling(34 * scale);
+            int x = WorkArea.Left + (WorkArea.Width - size.Width) / 2;
+            int y = WorkArea.Top + (WorkArea.Height - size.Height) / 2;
+            foreach (var p in new[] {
+                new Point(WorkArea.Right + gap, y), new Point(WorkArea.Left - gap - size.Width, y),
+                new Point(x, WorkArea.Top - gap - size.Height), new Point(x, WorkArea.Bottom + gap)
+            }) {
+                var box = new Rectangle(p, size);
+                if (safe.Contains(box)) return box;
+            }
+            return Rectangle.Empty;
+        }
+
+        internal void Paint(Graphics g, Rectangle box, float scale)
+        {
+            var saved = g.Save();
+            g.TranslateTransform(box.Left, box.Top);
+            g.ScaleTransform(scale, scale);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            using (var path = Bubble(3, 3, 172, 44, 22))
+            using (var bg = new SolidBrush(System.Drawing.Color.FromArgb(246, 20, 21, 25)))
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(58, 255, 255, 255)))
+            using (var track = new Pen(System.Drawing.Color.FromArgb(69, 78, 84), 2.5f))
+            using (var fill = new Pen(System.Drawing.Color.FromArgb(113, 240, 202), 2.5f)
+                { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var font = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var fmt = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+            {
+                g.FillPath(bg, path);
+                g.DrawPath(edge, path);
+                g.DrawEllipse(track, 18, 16, 18, 18);
+                if (Completed > 0) g.DrawArc(fill, 18, 16, 18, 18, -90, 360f * Completed / Total);
+                g.DrawString(Title, font, Brushes.White, new RectangleF(45, 2, 125, 44), fmt);
+            }
+            g.Restore(saved);
+        }
+    }
+
     public static double DurationScale(string mode)
     {
         switch (mode)
@@ -994,15 +1048,18 @@ internal sealed class NavigationPointer : IDisposable
             if (closed || cancel.WaitOne(0)) return;
             // Coalesce bursts, but retain the starting geometry for a cold
             // glide. Never queue old labels or replay an obsolete waypoint.
-            if (origin == null) origin = pending;
+            // A queued update already owns the next frame. Repeated wakeups
+            // must not turn a stream of UIA updates into a busy loop.
+            if (pending == null) wake.Set();
+            else if (origin == null) origin = pending;
             pending = next;
-            wake.Set();
         }
     }
 
     void Run()
     {
-        InkLayer layer = null;
+        InkLayer layer = null, meter = null;
+        Ink.BatchProgress shown = null;
         try {
             if (cancel.WaitOne(0)) return;
             layer = new InkLayer(new Rectangle(0, 0, 1, 1));
@@ -1010,14 +1067,25 @@ internal sealed class NavigationPointer : IDisposable
             bool first = true;
             Move move = null;
             PointF tip = PointF.Empty, start = PointF.Empty;
-            double duration = 0, lastMs = 0, frameMs = 0, fraction = 1;
+            double duration = 0, lastMs = 0, frameMs = 0, fraction = 1, leadMs = 0;
             PointF previous = PointF.Empty;
             var clock = new Stopwatch();
             bool moving = false, caption = true, firstLabel = false, pulsing = false, cold = false;
             double pulseMs = 0, pulse = 1, busy = -1;
             var signals = new Threads.WaitHandle[] { cancel, wake };
-            while (Threads.WaitHandle.WaitAny(signals, firstLabel ? 0 : moving ? 10 : pulsing ? 12 : busy >= 0 ? 24 :
-                    move != null && caption ? move.CaptionDelay(clock.Elapsed.TotalMilliseconds, speed) : 200) != 0) {
+            while (true) {
+                // Include composition time in each frame budget. Keep Stop
+                // live during the wait, even if the next target is queued.
+                int interval = moving ? 10 : pulsing ? 12 : busy >= 0 ? 24 : 0;
+                double elapsed = clock.Elapsed.TotalMilliseconds;
+                int delay = firstLabel ? 0 : interval > 0 ?
+                    (int)Math.Max(0, Math.Ceiling(interval - (elapsed - lastMs))) :
+                    move != null && caption ? move.CaptionDelay(elapsed, speed) : 200;
+                int signal = Threads.WaitHandle.WaitAny(signals, delay);
+                if (signal == 0 || closed) return;
+                // During a glide, consume the newest target at the next frame
+                // boundary. Cold starts and Instant mode still paint at once.
+                if (moving && signal == 1 && clock.Elapsed.TotalMilliseconds - lastMs < interval) continue;
                 Application.DoEvents();
                 bool repaint = pulsing;
                 lock (gate) {
@@ -1035,17 +1103,26 @@ internal sealed class NavigationPointer : IDisposable
                         if ((moving || pulsing) && move.Screen == pending.Screen)
                             pending.ContinueFrom(move, start, fraction, pulse);
                         start = tip;
+                        double age = clock.Elapsed.TotalMilliseconds;
+                        double gap = age - lastMs;
                         duration = move == null || move.Screen != pending.Screen ? 0 :
-                            pending.Duration(start, speed, moving ? clock.Elapsed.TotalMilliseconds : Double.PositiveInfinity);
-                        if (moving && clock.Elapsed.TotalMilliseconds - lastMs < 50)
+                            pending.Duration(start, speed, moving ? age : Double.PositiveInfinity);
+                        // The visible starting point belongs to the last paint,
+                        // not to the instant we receive this new destination.
+                        // Spend that frame's travel time even on consecutive
+                        // turns. Never extrapolate through a long display stall.
+                        leadMs = 0;
+                        if (moving && duration > 0 && gap < 50) {
+                            leadMs = Math.Min(16, gap);
                             pending.Redirect(previous, start, frameMs, duration, move.Tilt(fraction));
+                        }
                         repaint = false;
                         cold = move == null || move.Screen != pending.Screen;
                         pulseMs = cold || duration > 0
                             ? pending.PulseDuration(speed) : 0;
                         move = pending;
                         pending = null;
-                        lastMs = 0;
+                        lastMs = -leadMs;
                         caption = true;
                         clock.Restart();
                     } else if (!moving && !firstLabel && !pulsing) {
@@ -1053,7 +1130,7 @@ internal sealed class NavigationPointer : IDisposable
                         if (move.TemporaryCaption) {
                             if (clock.ElapsedMilliseconds >= 600) caption = false;
                             else if (move.CaptionOpacity(clock.Elapsed.TotalMilliseconds, speed, cold) >= 1) continue;
-                        } else if (move.WaitPhase(clock.Elapsed.TotalMilliseconds - duration, speed) < 0) {
+                        } else if (move.WaitPhase(clock.Elapsed.TotalMilliseconds + leadMs - duration, speed) < 0) {
                             continue;
                         }
                         repaint = true;
@@ -1063,7 +1140,7 @@ internal sealed class NavigationPointer : IDisposable
                 // Budget half a frame for composition on very short redirects.
                 // Otherwise the first paint repeats the prior position and the
                 // last one can miss the window before the menu closes.
-                double paintTime = duration <= 32 ? now + 7 : now;
+                double paintTime = now + leadMs + (duration <= 32 ? 7 : 0);
                 double t = paintTime >= duration ? 1 : paintTime / duration;
                 frameMs = now - lastMs;
                 lastMs = now;
@@ -1075,13 +1152,30 @@ internal sealed class NavigationPointer : IDisposable
                 // is pending, skip the obsolete label. Otherwise draw the text
                 // immediately after showing the first frame, without a timer tick.
                 firstLabel = first && !moving && speed > 0;
-                var frame = move.Frame(tip, t, caption && !firstLabel);
                 if (cancel.WaitOne(0)) return;
-                pulse = moving || pulseMs <= 0 ? 1 : (now - duration) / pulseMs;
+                var batch = move.Mark.Batch;
+                if (!firstLabel && batch != shown) {
+                    var box = batch == null ? Rectangle.Empty : batch.Place(move.Screen, move.Scale);
+                    if (box.IsEmpty) {
+                        if (meter != null) meter.Dispose();
+                        meter = null;
+                    } else {
+                        bool opening = meter == null;
+                        if (opening) meter = new InkLayer(box);
+                        meter.RenderAt(box, g => batch.Paint(g, box, move.Scale));
+                        if (cancel.WaitOne(0) || closed) return;
+                        if (opening) meter.ShowPassive();
+                    }
+                    shown = batch;
+                }
+                bool inline = batch == null && caption && !firstLabel;
+                var frame = move.Frame(tip, t, inline);
+                double settledMs = now + leadMs - duration;
+                pulse = moving || pulseMs <= 0 ? 1 : settledMs / pulseMs;
                 pulsing = !firstLabel && pulse < 1;
-                busy = moving || firstLabel || !caption ? -1 : move.WaitPhase(now - duration, speed);
+                busy = moving || firstLabel || !caption ? -1 : move.WaitPhase(settledMs, speed);
                 double opacity = move.CaptionOpacity(now, speed, cold);
-                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption && !firstLabel, pulse, busy, opacity));
+                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, inline, pulse, busy, opacity));
                 if (first) {
                     // Never block a UIA post on a Windows display call.
                     if (closed || cancel.WaitOne(0)) return;
@@ -1093,6 +1187,7 @@ internal sealed class NavigationPointer : IDisposable
         } catch (Exception) {
             // A lost display or cancelled request must never retry a UI action.
         } finally {
+            if (meter != null) meter.Dispose();
             if (layer != null) layer.Dispose();
         }
     }

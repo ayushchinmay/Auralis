@@ -902,6 +902,41 @@ internal sealed class Annotations : ApplicationContext
         }
     }
 
+    // Like a rapid sequence of cell writes, change the destination before
+    // every frame. The cursor must travel while updates are still arriving.
+    static bool StreamTest(Rectangle area)
+    {
+        var desktop = Rectangle.FromLTRB(area.Left - 250, area.Top, area.Right, area.Bottom);
+        using (var stop = new ManualResetEvent(false))
+        using (var arrived = new ManualResetEvent(false))
+        using (var pointer = new NavigationPointer(stop))
+        {
+            var first = Ink.ForControl("point", new Rectangle(area.Left + 24, 112, 32, 32), area, "Start");
+            var top = Ink.ForControl("point", new Rectangle(area.Right - 64, 72, 32, 32), area, "Cell A");
+            var bottom = Ink.ForControl("point", new Rectangle(area.Right - 64, 144, 32, 32), area, "Cell B");
+            first.Batch = new Ink.BatchProgress { WorkArea = area, Title = "Solving Sudoku", Total = 13 };
+            var box = first.Batch.Place(desktop, 1);
+            if (box.IsEmpty || !desktop.Contains(box) || box.IntersectsWith(area) ||
+                !first.Batch.Place(area, 1).IsEmpty) return false;
+            int updates = 0;
+            float progress = 0;
+            pointer.Painted = (h, tip, done) => {
+                if (updates < 12) {
+                    progress = Math.Max(progress, tip.X - first.Path[0].X);
+                    var next = ++updates % 2 == 0 ? bottom : top;
+                    next.Batch = new Ink.BatchProgress {
+                        WorkArea = area, Title = "Solving Sudoku", Total = 13, Completed = updates
+                    };
+                    pointer.Post(next, desktop, 1);
+                } else if (done && tip == (PointF)bottom.Path[0]) arrived.Set();
+            };
+            pointer.Post(first, desktop, 1);
+            if (!arrived.WaitOne(2500) || progress <= 8) return false;
+            stop.Set();
+            return SpinWait.SpinUntil(() => !pointer.Running, 500);
+        }
+    }
+
     static bool PointerTest(Rectangle area)
     {
         using (var stop = new ManualResetEvent(false))
@@ -1130,6 +1165,7 @@ internal sealed class Annotations : ApplicationContext
             var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);
             if (SystemInformation.VirtualScreen.IntersectsWith(area)) return 23;
             if (!BurstTest(area)) return 38;
+            if (!StreamTest(area)) return 40;
             if (!PointerTest(area)) return 37;
             foreach (int zoom in new[] { 1, 2 })
                 foreach (int side in new[] { -1, 1 }) {

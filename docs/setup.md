@@ -2130,6 +2130,12 @@ Choose **Puzzle** for a draft, or type one of these requests.
 | Next Sudoku move | Fill one cell and show why that digit fits |
 | Solve this Sudoku in Chrome | Check the visible puzzle in one running Chrome window and solve it |
 
+In the Windows development build, multi-cell edits show a stationary
+progress ring outside the grid. Each step counts a change confirmed by
+the browser. Ask reports completion after checking the whole board.
+If there is no room for the ring, follow progress in Ask. Single moves
+and hints keep their explanations beside the cell.
+
 ### Read a printed board from a screenshot
 
 In Windows 0.189.0, press **Win + Shift + S** and select

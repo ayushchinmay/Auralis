@@ -686,8 +686,9 @@ in Chrome” and choose **Open and solve**. The cursor opens an offline
 board, checks every digit and leaves the solution visible. For a different
 puzzle each time, try “Open a new Sudoku in Chrome” or “Open and solve
 a hard Sudoku in Edge”. Each generated puzzle has one verified solution.
-**Review undo**
-lets you restore the starting entries, even after stopping and resuming
+On the Windows development branch, a mint progress ring stays beside
+the board as the cursor moves between cells. **Review undo** lets you
+restore the starting entries, even after stopping and resuming
 on an unchanged board. Try “Next Sudoku move” for a single explained
 move. “Sudoku hint” points to a cell for about two seconds and shows the digit
 and reason beside the cursor (for example, **Try 5 · Only digit**). It leaves
