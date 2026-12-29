@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.197.0
+# Install Open Computer Use 0.198.0
 
 ## Install the Windows preview
 
@@ -7,16 +7,15 @@ When recognition takes longer, **Checking speech** indicates that capture
 has ended. With progress enabled, the same pointer shows the current app
 and step count. Move the mouse to interrupt automatic navigation.
 
-Two small sparkles and a soft mint glow mark the assistant pointer.
-A dot leads each caption. When a submenu opens, the cursor can glide
-from its last position.
-It brightens while moving and stays steady in Instant mode. Your Windows
-mouse pointer stays unchanged. Standard and Fast shorten the glide when
-a submenu opens while the pointer is moving. Choose Slow for a more
-deliberate glide or Instant to skip animation.
+A small mint sparkle identifies the assistant pointer. The faint glow
+stays behind the arrow. Your own Windows mouse pointer stays unchanged.
+In **Settings → Cursor & overlays**, choose **Standard** for everyday
+use, **Fast** for shorter glides or **Slow** to follow each step.
+Choose **Instant** to skip animation. Use **Preview** to try the motion
+without sending input to another app.
 
-1. Get **Open-Computer-Use-0.197.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.197.0.txt)
+1. Get **Open-Computer-Use-0.198.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.198.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Windows 0.198.0 cursor and installation
+
+The [sample menu](cursor-live.gif) uses the Windows overlay renderer and a
+synthetic menu. The [light and dark samples](mint-halo.png) show the
+pointer at rest at 100% and in motion at 200%. Offscreen checks covered
+the sparkle, halo opacity, contact, waiting, continuous redirection and
+exact final position. In Standard mode the overlay requests a new frame
+every 8.33 ms during a glide when Windows supports the high-resolution
+timer. The tests do not measure the physical display's frame rate.
+
+In an installed fixture with a stalled menu provider, the overlay hid in
+6.5–7.2 ms across six trials. With interruption enabled, cancelling the
+blocked lookup took 9.5–22.8 ms in three trials. The three control trials
+with interruption disabled took 881–1,054 ms. The fixture recorded no
+commands or opened popups. These timings start at the software request
+and exclude physical input and display latency.
+
+The [installer](SHA256SUMS-0.198.0.txt) passed clean install, upgrade from
+0.197.0, restart, recovery inspection, tamper rejection and uninstall in
+disposable profiles. The test note, preferences and saved routine survived.
+The installed tour and Settings preview passed Esc, replay and all four
+motion settings on a private desktop with zero external actions.
+
 ## Windows 0.195.0 installed checks
 
 The [Windows installer](SHA256SUMS-0.195.0.txt) passed a clean install,

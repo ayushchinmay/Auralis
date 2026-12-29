@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.197.0/Open-Computer-Use-0.197.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.198.0/Open-Computer-Use-0.198.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.197.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.198.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,12 @@ work without a language model.
 
 ## Features
 
-**New in 0.197.0** Pick a trusted Windows app in **Ask** and try
+**New in 0.198.0** A single mint sparkle marks the assistant cursor.
+It glides between menu items, carries its speed through turns and settles
+on the target. [Watch a sample menu](docs/cursor-live.gif) or try
+**Settings → Cursor & overlays → Preview**. Your own mouse stays unchanged.
+
+**In 0.197.0** Pick a trusted Windows app in **Ask** and try
 **Where is the Dark Mode option?** The assistant can follow unfamiliar
 WPF submenus and leave the option unchanged. In classic Windows apps,
 **Open app preferences** can find an application-wide command under
@@ -152,21 +157,20 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-This preview uses the Windows 0.196.0 renderer on a sample menu.
-Watch the two sparkles beside the menu button. The glow carries through
-from the waiting pulse into the first glide.
-The pointer glides to the menu row and presses down briefly. Its tip stays fixed as the arrow returns to full size.
-A soft mint halo follows the pointer. The captions float beside the cursor. The whole phrase fades in together, and a mint dot
-pulses during longer waits. Temporary labels fade out after a handoff.
+This preview uses the Windows 0.198.0 renderer on a sample menu.
+Watch the sparkle beside the menu button as the cursor leaves for
+**More tools**. The faint glow stays behind the arrow. The tip stays
+fixed as the pointer presses down and releases. A mint dot pulses beside
+the caption during longer waits.
 Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 ![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
 
-Two small sparkles and a soft mint glow mark the assistant pointer. The glow responds to your voice above
-the **Listening** label. Press **Esc** to cancel. If recognition takes a moment,
-**Checking speech** confirms that the microphone is off. The halo pulses while
+The sparkle responds to your voice above the **Listening** label.
+Press **Esc** to cancel. If recognition takes a moment,
+**Checking speech** confirms that the microphone is off. The sparkle pulses while
 the agent thinks, then a step counter shows progress. Choose **Instant**
 in Settings to turn off the motion. This preview uses simulated microphone
 levels and task states.
@@ -325,12 +329,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.197.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.198.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.197.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.198.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
