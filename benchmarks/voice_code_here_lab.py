@@ -305,7 +305,12 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto, re
                 check(len(choose.call_args.args[1]) == 2, "expected a single two-clause model request")
             if ai and not auto:
                 _observe(verify_fixture, pid, hwnd)
-                session.release_model()
+                if ready:
+                    session.release_at = monotonic() - 1
+                    wait(lambda: panel.resume_on_insert and panel.release_job is None
+                         and not session.router and not session.models.busy)
+                else:
+                    session.release_model()
                 check(session.router is None and panel.ai.get(), "release changed AI permission")
                 infer.side_effect = choose.side_effect = AssertionError("repeat inference")
                 transfers.clear()
@@ -332,8 +337,12 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto, re
                 tick += 1
                 popup, target = open_prompt()
                 tick += 1
-                popup.entry.insert(0, QUERY.split(" then ")[0] + " then output")
-                root.update()
+                for char in QUERY.split(" then ")[0] + " then output":
+                    tick += 1
+                    popup.entry.insert("end", char)
+                    root.update()
+                    check(not session.models.busy and prepare.call_count == (2 if ready else 0),
+                          "typing a reusable phrase started a synthetic reload")
                 proposal(first + repeat, "Source Control → Output")
                 enter()
                 completed()

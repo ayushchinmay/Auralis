@@ -1329,8 +1329,8 @@ stop during an unverified write, may prevent restoration.
   input timestamp after inference. New input or a focus change can stop
   the handoff. Typing alone never submits user text. With **Prepare AI
   again after idle** enabled, an eligible edit can start a synthetic local
-  probe after a completed automatic release. A prefix can start preparation
-  even if the final question has a known answer. Escape cancels an
+  probe after a completed automatic release. If this window has a verified
+  match, the bar defers any reload until an explicit AI selection. Escape cancels an
   in-progress reload. An admitted model keeps the normal idle timer.
 - One verified AI result may be reused in memory. This stores the
   process and window identifiers, app, tool IDs, and fingerprints of the

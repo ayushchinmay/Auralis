@@ -305,6 +305,10 @@ class ShortcutGrantTests(TestCase):
         p.ai.get.return_value = False
         reload()
         p.ai.get.return_value = True
+        p.verified_tools = SimpleNamespace(scope=("code", 67, 51))
+        reload()
+        self.assertTrue(p.resume_on_insert)
+        p.verified_tools = SimpleNamespace(scope=("code", 67, 99))
         p.session.prepare_model.assert_not_called()
         reload()
         reload()

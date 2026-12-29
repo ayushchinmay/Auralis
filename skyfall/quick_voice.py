@@ -275,6 +275,12 @@ class QuickVoice:
                 or self.session.models.busy or self.session.models.failed.is_set()
                 or self.preparing is not None or self.tool_preparation is not None):
             return
+        # An incomplete phrase can look unfamiliar until the last keystroke.
+        # With verified matches for this window, defer a cold load to Enter
+        # rather than storing fingerprints for every prefix of private text.
+        target = self.shortcut_target
+        if self.verified_tools and self.verified_tools.scope == (target.app, target.pid, target.handle):
+            return
         self.resume_on_insert = False
         self.start_preparation()
         self.tool_preparation = self.preparing
