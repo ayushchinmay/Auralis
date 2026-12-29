@@ -290,7 +290,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.183.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.184.0") if "--installed" in sys.argv else None
         if "--chrome-history" in sys.argv:
             for mode in ("open", "stop"):
                 os.environ["OCU_HISTORY_TRIAL"] = mode
