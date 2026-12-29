@@ -1,5 +1,43 @@
 # Open Computer Use measurements
 
+## Windows 0.216.0 preview
+
+Ask ran against a disposable WPF editor on private Windows desktops.
+The editor counted checkmark changes independently and recorded the
+number of lines in its text box. The tests used a simulated input
+boundary. Voice tests used synthesized English speech.
+
+| Request or condition | Observation |
+| --- | --- |
+| Wrap long lines | Found Soft Wrap. One line became four after approval. Undo restored one. |
+| Hide Line Numbers in this window | Speech selected Show Line Numbers for review. Repeating the request left the setting unchanged. |
+| Both Line Numbers and Show Line Numbers in one popup | No offer and no toggle. |
+| Is Word Wrap on? Then Turn it on | Reopened the same menu after dismissal. Review, change and Undo used no model. |
+| A different row took the same name between turns | Stopped before offering a change. |
+| Is the menu option to wrap long lines checked? Then Turn it off | One model call identified the matching option. The second utterance found the same Soft Wrap row through three unfamiliar menu headings with AI disabled. |
+
+In the two-utterance source run, the router selected Qwen 3.5 4B and
+reported a 5,594 ms model load, a 145 ms warm JSON probe and no VRAM
+spill. These measure model readiness only. The test released the
+model after the first answer. It verified that voice could reach the
+review but could never send the toggle. The fixture pressed **Apply
+change** separately, checked the result and exercised **Review undo**.
+
+The [installed build](SHA256SUMS-0.216.0.txt) completed the same
+two-utterance task with one Qwen 3.5 4B call, a 4,559 ms model load,
+a 148 ms warm probe and no reported spill. Updating a temporary
+0.215.0 profile, restarting and uninstalling preserved its recovery
+copy, settings, saved routine and synthetic note.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-path-option-mark-edit-follow-intent-unknown-voice
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-path-option-mark-edit-natural-wrap tree/menu-uia-path-option-mark-edit-natural-duplicate
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-path-option-mark-edit-follow-replace tree/menu-uia-path-option-mark-edit-follow-wrap
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-mark-edit-natural-voice
+python -B -m benchmarks.windows_upgrade_lab
+python -B tools/verify_windows.py
+```
+
 ## Windows 0.215.0 preview
 
 The Windows overlay checks cover a delayed frame that takes the cursor

@@ -14,7 +14,7 @@ from skyfall.maintenance import inspect_app
 def test_bundle(private=False):
     windows = os.name == "nt"
     platform = "Windows-x64" if windows else "Linux"
-    package = Path(f"artifacts/distributions/Open-Computer-Use-0.215.0-{platform}.zip")
+    package = Path(f"artifacts/distributions/Open-Computer-Use-0.216.0-{platform}.zip")
     if not branch().startswith("lab/") or sha256(package.read_bytes()).hexdigest() != sys.argv[1]:
         raise ValueError("Expected lab branch and verified release digest")
     with TemporaryDirectory(prefix="OCU test ") as temp:
@@ -49,7 +49,7 @@ def test_bundle(private=False):
             if result.returncode:
                 raise ValueError(result.stdout[-300:] + result.stderr[-500:])
             app = root / "app"
-            if inspect_app(app) != "0.215.0" or (app / "runtime").exists() != private:
+            if inspect_app(app) != "0.216.0" or (app / "runtime").exists() != private:
                 raise ValueError(result.stdout[-300:])
         print(platform, "private" if private else "existing", "Python, checksum refusal, install and rerun verified")
 

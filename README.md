@@ -23,12 +23,19 @@ work without a language model.
 
 ## Features
 
+**Windows 0.216.0 development preview** · In a trusted WPF editor,
+say **Wrap long lines**. Ask checks for Word Wrap or Soft Wrap and
+shows the exact option for approval. You can also ask **Is Word Wrap
+on?** and follow up with **Turn it on**. The assistant rechecks the
+same row, even if the menu closed. [Try the voice commands and Undo](docs/setup.md#change-a-display-option-in-a-menu).
+The download button above still installs 0.213.0.
+
 **Windows 0.215.0 development preview** · Captions fade in as the
 pointer lands after a long glide. Try **Settings → Cursor & overlays →
 Preview glide** to see the updated pacing. When a trusted WPF editor
 closes its menus after you apply Word Wrap, the assistant can now
 [reopen the same path to verify the change](docs/setup.md#change-a-display-option-in-a-menu).
-It never repeats the toggle. The download button above still installs 0.213.0.
+It never repeats the toggle.
 
 **Windows 0.214.0 development preview** · Try **Open Python docs then
 follow Tutorial then find Control flow in Chrome**. If a matching link

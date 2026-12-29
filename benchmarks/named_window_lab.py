@@ -53,6 +53,6 @@ if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
-        package = install(Path(tmp)/"private", "0.215.0")
+        package = install(Path(tmp)/"private", "0.216.0")
         for browser in ("Chrome", "Edge"):
             print(trial(browser, package, paths=5), flush=True)
