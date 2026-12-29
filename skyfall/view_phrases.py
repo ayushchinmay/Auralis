@@ -22,6 +22,7 @@ _SITE_QUESTION = re.compile(
 _BROWSER = {
     "tasks": (
         rf"(?:which|what) {_TABS} (?:(?:is|are) (?:using|consuming|hogging|taking up)|uses?|consumes?) (?:the )?most {_USAGE}",
+        rf"(?:which|what) {_TABS} (?:is|are) (?:using|consuming|hogging|eating|taking)(?: up)? all (?:the |my )?{_USAGE}",
         rf"(?:how much {_USAGE} (?:each|every|my) {_TABS} (?:uses?|(?:is|are) using)|(?:per tab|tab|process) {_USAGE} usage)",
         rf"{_USAGE} usage (?:by|for each|per) (?:tab|process)",
     ),

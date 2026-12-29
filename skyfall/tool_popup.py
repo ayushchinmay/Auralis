@@ -1,8 +1,9 @@
 """One typed choice in an already verified window. Never dispatch typed text."""
 
 import tkinter as tk
+from tkinter import font
 
-from . import theme, tool_choices
+from . import navigation, theme, tool_choices
 from .voice_popup import VoicePopup
 
 
@@ -10,10 +11,16 @@ _APPS = {"chrome": "Chrome", "msedge": "Edge", "code": "VS Code"}
 _LIMIT = 5
 _LOCKS = 0x02 | 0x10  # Caps Lock and Num Lock
 _BUTTON1 = 0x100
+_FIND = ("Find with local AI", None)
+_OPEN = ("Find and open with local AI", None)
+_OVER_BUDGET = "Too many steps. Try fewer tools."
 
 
 class ToolPopup(VoicePopup):
     """Share the non-grabbing Win32 tool window, positioning and Escape handling."""
+
+    max_batch = 8
+    direct = False
 
     def __init__(self, root, cancel, app, choose):
         super().__init__(root, cancel)
@@ -25,6 +32,9 @@ class ToolPopup(VoicePopup):
         self._items = ()
         self._selected = self._pressed = self._held = None
         self._query = ""
+        self.plan_request = self.can_plan = self.recall = None
+        self._proposal = self._reused = False
+        self._costs = {}
 
     def _build(self, scale):
         def px(n):
@@ -69,18 +79,26 @@ class ToolPopup(VoicePopup):
                                      font=face, bd=0, padx=0, pady=0, cursor="xterm")
         self._placeholder.bind("<Button-1>", lambda _: entry.focus_set())
         self._height = px(37)
-        self._list = tk.Frame(body, bg=surface, height=self._height * _LIMIT, width=px(444))
+        width = px(584 if self.plan_request and self.can_plan else 444)
+        self._list = tk.Frame(body, bg=surface, height=self._height * _LIMIT, width=width)
         self._list.pack(fill="x")
         self._list.pack_propagate(False)
-        self._empty = tk.Label(self._list, bg=surface, fg=theme.MUTED, font=("Segoe UI", -px(14)))
+        self._label_width = width - px(34)
+        self._empty = tk.Label(self._list, bg=surface, fg=theme.MUTED, font=("Segoe UI", -px(14)),
+                               wraplength=self._label_width)
+        self._row_font = font.Font(root=self.win, family="Segoe UI", size=-px(15))
         for index in range(_LIMIT):
-            row = tk.Button(self._list, anchor="w", font=("Segoe UI", -px(15)), fg=theme.TEXT,
+            row = tk.Button(self._list, anchor="w", justify="left", font=self._row_font, fg=theme.TEXT,
                             bg=surface, relief="flat", bd=0, padx=px(13), pady=0, highlightthickness=0,
                             takefocus=False, cursor="hand2", command=lambda i=index: self._submit(i))
             # The native Button class also binds the space bar and key repeats.
             # Only a complete click on the same named result can invoke this row.
             row.bindtags((str(row), str(self.win)))
             row.bind("<ButtonPress-1>", lambda e, i=index: self._press(e, i))
+            # A fast response must not turn the second half of a double-click
+            # on Find into approval of the newly displayed plan.
+            row.bind("<Double-ButtonPress-1>",
+                     lambda e, i=index: self._disarm() if self._proposal else self._press(e, i))
             row.bind("<ButtonRelease-1>", lambda e, i=index: self._release(e, i))
             row.bind("<Enter>", lambda _, i=index: self._paint(i))
             row.bind("<Leave>", lambda _: self._paint())
@@ -120,6 +138,11 @@ class ToolPopup(VoicePopup):
         if name == "release":
             self._edit("")
             self._hint.configure(text="Release the shortcut to start typing.")
+        elif name == "planning":
+            self._items, self._selected = (), None
+            self._layout("Finding tools with local AI…")
+            self._hint.configure(text="Opening automatically. Move the mouse or press Esc to stop."
+                                 if self.direct else "Review the suggestion before opening. Esc cancels.")
         elif name == "working":
             self._title.configure(text="Opening in " + _APPS[self._app] + "…")
             self._hint.configure(text="Move the mouse or press Esc to stop.")
@@ -129,39 +152,78 @@ class ToolPopup(VoicePopup):
             self._hint.configure(text="Cancelling this request.")
         self._paint()
 
+    def _eligible(self):
+        return (bool(self._query and self._query.strip()) and callable(self.plan_request)
+                and callable(self.can_plan) and self.can_plan(self._query) is True)
+
+    def _fits(self, command):
+        # All individual catalog tools fit the default budget. Cache only
+        # canonical commands for the life of this popup, never typed prefixes.
+        if self.max_batch >= 8 and " then open " not in command:
+            return True
+        if command not in self._costs:
+            steps = tool_choices.routes(self._app, command)
+            if not steps:
+                return False
+            self._costs[command] = navigation.cost(steps)
+        return self._costs[command] <= self.max_batch
+
     def _edit(self, query):
         # Validate the entire new entry, including a paste, before offering a
         # match. A rejected edit also clears any previously armed selection.
+        if self._stage not in ("release", "ready"):
+            return False
         self._disarm()
+        self._proposal = self._reused = False
         valid = len(query) <= 120 and query.isascii() and query.isprintable()
         self._query = query if valid else None
-        self._items = tool_choices.choices(self._app, query)[:_LIMIT] if valid else ()
+        matches = tool_choices.choices(self._app, query)[:_LIMIT] if valid else ()
+        self._items = tuple(item for item in matches if self._fits(item[1]))
         exact = tool_choices.resolve(self._app, query) if query and self._items else None
         self._selected = next((i for i, (_, command) in enumerate(self._items) if command == exact), None)
+        if not matches and self._eligible():
+            self._items, self._selected = (_OPEN if self.direct else _FIND,), 0
+            cached = self.recall(query) if self.recall else None
+            if cached and self._fits(cached[1]):
+                self._items = (cached,)
+                self._proposal = self._reused = True
         shown = query if valid else self.entry.get()
         if shown:
             self._placeholder.place_forget()
         else:
             self._placeholder.place(in_=self.entry, x=3, rely=.5, anchor="w")
-        self._empty.place_forget()
-        if not self._items:
-            message = "No matching tools" if valid else "Use one line of up to 120 characters."
-            self._empty.configure(text=message)
-            self._empty.place(relx=.5, rely=.45, anchor="center")
+        self._layout(_OVER_BUDGET if matches else
+                     "No matching tools" if valid else "Use one line of up to 120 characters.")
+        return valid
+
+    def _label(self, title):
+        steps = title.split(" → ")
+        if len(steps) > 2 or len(steps) == 2 and self._row_font.measure(title) > self._label_width:
+            return "\n".join(f"{n}.   {step}" for n, step in enumerate(steps, 1))
+        return title
+
+    def _layout(self, message):
         # Shrink only below the last match. The search field, Cancel button
         # and every remaining hit target stay at their original coordinates.
-        height = self._height * max(1, len(self._items))
-        self._list.configure(height=height)
-        if self._stage == "ready":
-            self.win.geometry(f"{self._width}x{self._frame_height + height}")
+        self._empty.place_forget()
+        height = 0
+        if not self._items:
+            self._empty.configure(text=message)
+            self._empty.place(relx=.5, rely=.5, anchor="center")
+            height = max(self._height, self._empty.winfo_reqheight() + self._height // 4)
         for i, row in enumerate(self.rows):
             if i < len(self._items):
-                row.configure(text=self._items[i][0])
-                row.place(x=0, y=i*self._height, relwidth=1, height=self._height)
+                text = self._label(self._items[i][0])
+                row.configure(text=text)
+                size = self._height + text.count("\n") * self._row_font.metrics("linespace")
+                row.place(x=0, y=height, relwidth=1, height=size)
+                height += size
             else:
                 row.place_forget()
+        self._list.configure(height=height)
+        if self._stage in ("ready", "planning"):
+            self.win.geometry(f"{self._width}x{self._frame_height + height}")
         self._paint()
-        return valid
 
     def _paint(self, hover=None):
         active = self._stage == "ready"
@@ -170,7 +232,11 @@ class ToolPopup(VoicePopup):
             row.configure(bg=theme.SELECTED if selected else theme.HOVER if active and hover == i else theme.SURFACE,
                           fg=theme.ACCENT if selected else theme.TEXT, cursor="hand2" if active else "")
         if active:
-            hint = ("Press Enter or click to open." if self._selected is not None else
+            hint = ("Press Enter to open matching tools in this window." if self._items == (_OPEN,) else
+                    "Press Enter to find a tool. You can review it before opening." if self._items == (_FIND,) else
+                    "Verified earlier. Press Enter or click to open again." if self._reused else
+                    "Local AI suggestion. Press Enter or click to open." if self._proposal else
+                    "Press Enter or click to open." if self._selected is not None else
                     "Use ↑ ↓ to select, then press Enter or click a result." if self._items else
                     "Try a different tool name.")
             self._hint.configure(text=hint)
@@ -215,12 +281,60 @@ class ToolPopup(VoicePopup):
         return "break"
 
     def _submit(self, index):
-        if (self._stage != "ready" or not self.visible() or index >= len(self._items)
+        if (self._stage != "ready" or not self.visible() or not 0 <= index < len(self._items)
                 or self.entry.get() != self._query or not self.rows[index].winfo_viewable()):
             return
         label, command = self._items[index]
-        if self.rows[index].cget("text") != label:
+        if self.rows[index].cget("text") != self._label(label):
             return
+        if command is not None and not self._fits(command):
+            self._items, self._selected, self._proposal = (), None, False
+            self._layout(_OVER_BUDGET)
+            return
+        if command is None or self._proposal:
+            if not self._eligible() or tool_choices.choices(self._app, self._query):
+                self._edit(self._query)
+                return
+            if self._reused and (not self.recall or self.recall(self._query) != (label, command)):
+                self._edit(self._query)
+                return
+            if command is None:
+                if self._items != (_OPEN if self.direct else _FIND,):
+                    self._edit(self._query)
+                    return
+                self.stage("planning")
+                self.plan_request(self._query)
+                return
         self._selected = index
         self.stage("working")
         self._choose(command)
+
+    def approved_question(self):
+        return self._query if self._proposal and self._stage == "working" else None
+
+    def planned(self, row, message):
+        """Only present a catalog destination. A result never invokes the tool."""
+        if self._stage != "planning" or not self.visible():
+            return
+        self._disarm()
+        self._stage = "ready"
+        self.entry.configure(state="normal")
+        self.entry.master.configure(highlightbackground=theme.PRIMARY)
+        self.entry.focus_set()
+        if self.entry.get() != self._query:
+            self._edit(self.entry.get())
+            return
+        if row is not None:
+            # Display fixed labels only, even for a malformed planner reply.
+            message = "No matching tools"
+            if type(row) is tuple and len(row) == 2 and self._eligible():
+                steps = tool_choices.routes(self._app, row[1])
+                canonical = tool_choices.row_for(self._app, steps)
+                if canonical and canonical == row:
+                    self._costs[row[1]] = navigation.cost(steps)
+                    if self._costs[row[1]] <= self.max_batch:
+                        self._items, self._selected, self._proposal = (canonical,), 0, True
+                    else:
+                        message = _OVER_BUDGET
+        self._layout(message or "No matching tools")
+        return self._items[0][1] if self._proposal and self._items else None

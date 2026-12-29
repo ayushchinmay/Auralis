@@ -131,13 +131,13 @@ def main():
             elif app == "launch":
                 from benchmarks.launch_lab import exercise_start
                 result = exercise_start(name, home, job, task)
-            elif app in ("here", "tools") and task == "code":
+            elif (app, task) in (("here", "code"), ("tools", "code"), ("tools", "code-ai"), ("tools", "code-ai-auto")):
                 from benchmarks.voice_code_here_lab import exercise as exercise_code_here
                 result = exercise_code_here(name, home, job, task, typed=app == "tools")
             elif app == "here":
                 from benchmarks.voice_here_lab import exercise as exercise_here
                 result = exercise_here(name, home, job, task)
-            elif app == "tools" and task in ("chrome", "msedge"):
+            elif app == "tools" and task in ("chrome", "msedge", "chrome-triple"):
                 from benchmarks.tool_popup_lab import exercise as exercise_tools
                 result = exercise_tools(name, home, job, task)
             elif app == "vlc":
@@ -187,7 +187,7 @@ DIALOGS = {"board": "Board Setup", "stats": "Board Statistics", "hotkeys": "Hotk
            "viewer": "3D Viewer", "simulator": "SPICE Simulator"}
 
 
-def check_code(hwnd, pid, key, *, hidden=False):
+def check_code(hwnd, pid, key, *, hidden=False, absent=()):
     # Separate observer with fixed labels on the blank, marked workbench.
     script = r"""
 $ErrorActionPreference="Stop"
@@ -208,6 +208,7 @@ foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendant
     $c=$node.Current
     if($c.ProcessId -ne PID_VALUE -or $c.IsPassword -or $c.IsOffscreen){continue}
     $type=$c.ControlType.ProgrammaticName.Split('.')[-1]
+    if($type -eq 'TabItem' -and $c.Name -match '^Source Control \('){"scm-tab"}
     if($type -eq 'Pane' -and $c.ClassName.Split(' ') -contains 'monaco-workbench' -and
        $c.ClassName.Split(' ') -contains 'nopanel'){"nopanel"}
     if($type -eq 'TabItem' -and $c.Name -ceq 'Additional Views'){$additional=$true}
@@ -280,12 +281,20 @@ if(HIDDEN_VALUE){
 """
     script = script.replace("HIDDEN_VALUE", "$true" if hidden else "$false")
     path = Path(os.environ["WINDIR"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
-    response = subprocess.run([path,"-NoProfile","-NonInteractive","-Command",
-                               script.replace("WINDOW",str(hwnd)).replace("PID_VALUE",str(pid))],
-                              capture_output=True, timeout=25, creationflags=subprocess.CREATE_NO_WINDOW)
     if hidden:
         key = "header-"+key
-    check(not response.returncode and key in response.stdout.decode("ascii").splitlines(), "observer "+key)
+    # A cold Code process may expose the activity bar only after the first UIA
+    # observer connects. Require a visible control before asserting absence.
+    for _ in range(3 if absent else 1):
+        response = subprocess.run([path,"-NoProfile","-NonInteractive","-Command",
+                                   script.replace("WINDOW",str(hwnd)).replace("PID_VALUE",str(pid))],
+                                  capture_output=True, timeout=25, creationflags=subprocess.CREATE_NO_WINDOW)
+        check(not response.returncode, "observer "+key)
+        labels = response.stdout.decode("ascii").splitlines()
+        check(set(absent).isdisjoint(labels), "unexpected active view")
+        if key in labels:
+            return
+    raise RuntimeError("observer "+key)
 
 
 def exercise(app, task, desk, name, pid, hwnd, *, audio, home):

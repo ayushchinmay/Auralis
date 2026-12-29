@@ -33,7 +33,8 @@ class Decision:
 ROLES = ("button", "radio", "checkbox", "link", "row", "tab", "field", "search", "text", "heading")
 SENSITIVE = re.compile(
     r"\b(?:pass(?:word|code|phrase)s?|pin|2fa|mfa|otp|codes?|credentials?|tokens?|secrets?|"
-    r"login|log in|sign in|security key|api key|credit card|card number)\b", re.I)
+    r"login|log in|sign in|(?:api|access|private|secret|security)[\s_-]*keys?|"
+    r"credit cards?|card numbers?)\b", re.I)
 REVIEW = (
     ("purchase", r"\b(?:buy|pay|purchase|checkout|order|subscribe|payment)\b"),
     ("delete", r"\b(?:delete|remove|erase|empty|trash|discard|destroy|wipe)\b"),

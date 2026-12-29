@@ -19,6 +19,7 @@ class QuickVoice:
     voice_shortcut = shortcut_popup = shortcut_timer = shortcut_release = None
     shortcut_target = shortcut_deadline = None
     shortcut_kind = "voice"
+    verified_tools = None
 
     def shortcut_scope(self):
         return (not self.closing and self.ask_mode.get() and not self.find_mode.get()
@@ -87,6 +88,7 @@ class QuickVoice:
             self.message("Voice shortcut off", "Ctrl+Alt+Space is available to other apps again.")
 
     def stop_voice_shortcut(self):
+        self.verified_tools = None
         if self.shortcut_timer is not None:
             self.root.after_cancel(self.shortcut_timer)
             self.shortcut_timer = None
@@ -156,10 +158,20 @@ class QuickVoice:
                     self.cancel()
                     self.message("Quick bar unavailable", "Try a regular Chrome, Edge or VS Code window.")
                     return
+                from . import tool_plans
                 from .tool_popup import ToolPopup
                 self.stop.clear()
-                popup = ToolPopup(self.root, self.cancel, self.shortcut_target.app,
+                app = self.shortcut_target.app
+                popup = ToolPopup(self.root, self.cancel, app,
                                   lambda command: self.choose_tool(popup, command))
+                popup.max_batch = self.session.config["safety"]["max_batch"]
+                if self.ai.get() is True:
+                    popup.direct = self.auto_open.get() is True
+                    popup.can_plan = lambda query: (
+                        self.ai.get() is True and bool(tool_plans.purposes(app, query, popup.max_batch)))
+                    popup.plan_request = lambda query: self.plan_tools(popup, query)
+                    popup.recall = lambda query: tool_plans.recalled(
+                        self.verified_tools, self.shortcut_target, query, popup.max_batch)
             else:
                 popup = VoicePopup(self.root, self.cancel)
                 if self.shortcut_target is not None:
@@ -246,9 +258,72 @@ class QuickVoice:
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return False
 
+    def plan_tools(self, popup, query):
+        """Plan in the foreground and honor the opening mode shown at selection."""
+        from . import tool_plans
+        if (self.shortcut_popup is not popup or self.shortcut_kind != "type"
+                or not self.voice_open or not self.busy or self.voice_focus is not None):
+            return
+        target = self.shortcut_target
+        direct = popup.direct is True
+
+        def current():
+            return (self.shortcut_popup is popup and self.shortcut_target is target
+                    and self.shortcut_kind == "type" and self.here_review_current()
+                    and self.ai.get() is True and not self.work.sudoku_target
+                    and (not direct or self.auto_open.get() is True)
+                    and popup.entry.get() == query)
+
+        try:
+            if not current() or not ready_for_voice() or not popup.can_plan(query):
+                return self.cancel()
+            origin = input_boundary()
+            if origin[1] != popup.hwnd():
+                return self.cancel()
+        except (OSError, ProbeError, RuntimeError, tk.TclError):
+            return self.cancel()
+
+        def suggest():
+            try:
+                row = tool_plans.suggest(self.session, target, query, origin, self.stop)
+            except ProbeError as error:
+                if self.stop.is_set() or str(error) in ("named_changed", "tabs_cancelled", "tabs_input_unavailable"):
+                    self.stop.set()
+                    return None, ""
+                if str(error) == "sequence_limit":
+                    return None, "Too many steps. Try fewer tools."
+                return None, "Local AI unavailable. Try a tool name."
+            return row, "No clear match. Try a tool name."
+
+        def present(result):
+            try:
+                if not current() or input_boundary() != origin:
+                    self.finish_shortcut()
+                    return
+                command = popup.planned(*result)
+                if direct and command:
+                    # Only the explicitly labelled Find and open action can
+                    # dispatch on the original Enter/click. Never refresh
+                    # the input clock or trust a model-authored command.
+                    hint = tool_plans.candidate(target, query, command, popup.max_batch)
+                    if not hint or not current() or input_boundary() != origin:
+                        self.finish_shortcut()
+                        return
+                    self.verified_tools = self.shortcut_deadline = None
+                    return self.run_here(command, origin, typed=True, hint=hint)
+                # Manual review or a retry keeps the original deadline.
+                self.busy = self.voice_open = True
+            except (OSError, ProbeError, RuntimeError, tk.TclError):
+                self.finish_shortcut()
+
+        # During inference cancel() must signal the worker. The deadline
+        # keeps the prompt focused and the lease live until dispatch ends.
+        self.voice_open = self.busy = False
+        self.dispatch(suggest, present, cancellable=True)
+
     def choose_tool(self, popup, command):
         """One deliberate selection. No raw typing, microphone or Ask draft is used."""
-        from . import tool_choices
+        from . import tool_choices, tool_plans
         if (self.shortcut_popup is not popup or self.shortcut_kind != "type"
                 or self.shortcut_deadline is None):
             return
@@ -260,11 +335,21 @@ class QuickVoice:
             if (origin[1] != popup.hwnd() or not tool_choices.routes(self.shortcut_target.app, command)
                     or self.work.sudoku_target or not ready_for_voice()):
                 return self.cancel()
+            hint = None
+            if query := popup.approved_question():
+                if self.ai.get() is not True:
+                    return self.cancel()
+                hint = tool_plans.candidate(self.shortcut_target, query, command,
+                                            self.session.config["safety"]["max_batch"])
+                if not hint:
+                    return self.cancel()
+                # Reuse once. Only a verified result can renew the hint.
+                self.verified_tools = None
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return self.cancel()
         self.shortcut_deadline = None
         self.busy = self.voice_open = False
-        self.run_here(command, origin, typed=True)
+        self.run_here(command, origin, typed=True, hint=hint)
 
     def open_here(self, text, origin):
         """Resolve 'here' only during the shortcut turn that captured it."""
@@ -304,7 +389,7 @@ class QuickVoice:
         self.busy = self.voice_open = False
         self.run_here(text, origin)
 
-    def run_here(self, text, origin, *, typed=False):
+    def run_here(self, text, origin, *, typed=False, hint=None):
         self.shortcut_popup.stage("working")
         self.message("Opening in the same window", "Move the mouse or press Esc to stop.")
         # The popup retires on focus handoff. Give sole ownership of the
@@ -315,4 +400,11 @@ class QuickVoice:
             with closing(target):
                 return self.work.navigate_here(text, target, boundary=origin, stop=self.stop, typed=typed)
 
-        self.dispatch(navigate, lambda result: self.message(result.title, result.detail), cancellable=True)
+        def finished(result):
+            if (hint and result.outcome in ("opened", "present") and not self.stop.is_set()
+                    and self.ai.get() is True and self.shortcut_kind == "type"
+                    and self.voice_shortcut is not None and self.voice_shortcut.active):
+                self.verified_tools = hint
+            self.message(result.title, result.detail)
+
+        self.dispatch(navigate, finished, cancellable=True)

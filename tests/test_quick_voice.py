@@ -23,6 +23,11 @@ class ShortcutGrantTests(TestCase):
         self.capture = self.enterContext(patch("skyfall.quick_voice.voice_target.capture", return_value=None))
         p.root.grab_current.return_value = None
         p.voice_shortcut = Mock(active=True)
+        p.ai = Mock()
+        p.ai.get.return_value = False
+        p.auto_open = Mock()
+        p.auto_open.get.return_value = False
+        p.session = Mock(config={"safety": {"max_batch": 8}})
         p.ask_mode, p.find_mode, p.view_mode = Mock(), Mock(), Mock()
         p.ask_mode.get.return_value = True
         p.find_mode.get.return_value = p.view_mode.get.return_value = False
@@ -205,14 +210,15 @@ class ShortcutGrantTests(TestCase):
         self.front.assert_not_called()
         p.start_voice.assert_not_called()
 
-    def _show_tools(self):
+    def _show_tools(self, app="chrome"):
         p = self.p
         p.shortcut_kind = "type"
         p.stop, p.message, p.dispatch = Event(), Mock(), Mock()
         p.stop.set()  # A completed turn can have left Stop latched.
-        target = self.capture.return_value = Mock(app="chrome")
+        target = self.capture.return_value = Mock(app=app, pid=67, handle=51)
         ui = self.enterContext(patch("skyfall.tool_popup.ToolPopup"))
         popup = ui.return_value
+        popup.approved_question.return_value = None
         popup.hwnd.return_value, popup.visible.return_value = 72, True
         self.sample.side_effect = [(4, 51)] * 3 + [(4, 72)] * 2
         p.shortcut_pressed(51)
@@ -220,10 +226,127 @@ class ShortcutGrantTests(TestCase):
         self.sample.return_value = (12, 72)
         self.assertTrue(p.here_review_current())
         popup.activate.assert_called_once()
-        self.assertEqual(ui.call_args.args[2], "chrome")
+        self.assertEqual(ui.call_args.args[2], app)
         self.assertFalse(p.stop.is_set())
         p.start_voice.assert_not_called()
         return ui.call_args.args[3], target
+
+    question = "Show me which files I changed then show me the files that have errors"
+    answer = ("Source Control → Problems", "Open Source Control then open Problems")
+
+    def _plan(self):
+        p = self.p
+        p.ai.get.return_value = True
+        choose, target = self._show_tools("code")
+        popup = p.shortcut_popup
+        popup.entry.get.return_value = self.question
+        self.assertTrue(popup.can_plan(self.question))
+        self.assertFalse(popup.can_plan("Show me my passwords"))
+        popup.plan_request(self.question)
+        p.dispatch.assert_called_once()
+        job, finish = p.dispatch.call_args.args
+        with patch("skyfall.tool_plans.suggest", return_value=self.answer) as local:
+            result = job()
+        local.assert_called_once_with(p.session, target, self.question, (12, 72), p.stop)
+        p.work.navigate_here.assert_not_called()
+        popup.planned.assert_not_called()
+        self.assertIsNone(p.verified_tools)
+        return popup, choose, lambda: finish(result)
+
+    def test_only_a_verified_action_can_teach_the_same_bar(self):
+        p = self.p
+        popup, choose, present = self._plan()
+        present()
+        popup.planned.assert_called_once()
+        self.assertIsNone(p.verified_tools)
+        p.dispatch.reset_mock()
+        self.sample.return_value = (26, 72)
+        popup.approved_question.return_value = self.question
+        choose(self.answer[1])
+        job, finish = p.dispatch.call_args.args
+        p.work.navigate_here.return_value = Mock(outcome="opened")
+        finish(job())
+        self.assertEqual(p.work.navigate_here.call_args.kwargs["boundary"], (26, 72))
+        self.assertIsNotNone(p.verified_tools)
+        p.finish_shortcut()
+        p.busy = False
+        choose, target = self._show_tools("code")
+        popup = p.shortcut_popup
+        self.assertEqual(popup.recall(self.question), self.answer)
+        target.handle += 1
+        self.assertIsNone(popup.recall(self.question))
+        target.handle -= 1
+        popup.approved_question.return_value = self.question
+        choose(self.answer[1])
+        self.assertIsNone(p.verified_tools)
+        p.dispatch.call_args.args[1](Mock(outcome="uncertain"))
+        self.assertIsNone(p.verified_tools)
+
+    def test_explicit_find_and_open_keeps_original_input_grant(self):
+        p = self.p
+        p.auto_open.get.return_value = True
+        popup, _, present = self._plan()
+        self.assertIs(popup.direct, True)
+        popup.planned.return_value = self.answer[1]
+        present()
+        self.assertEqual(p.dispatch.call_count, 2)
+        job, finish = p.dispatch.call_args.args
+        p.work.navigate_here.return_value = Mock(outcome="opened")
+        finish(job())
+        self.assertEqual(p.work.navigate_here.call_args.kwargs["boundary"], (12, 72))
+        self.assertIsNotNone(p.verified_tools)
+        self.assertIsNone(p.shortcut_deadline)
+
+    def test_find_and_open_cannot_outlive_revocation_or_swap_in_another_tool(self):
+        p = self.p
+        for mode in ("automatic", "other", "late"):
+            p.auto_open.get.return_value = True
+            popup, _, present = self._plan()
+            popup.planned.return_value = self.answer[1]
+            if mode == "automatic":
+                p.auto_open.get.return_value = False
+            elif mode == "other":
+                popup.planned.return_value = "Open Output"
+            else:
+                self.sample.side_effect = [(12, 72), (12, 72), (12, 72), (13, 72)]
+            present()
+            p.dispatch.assert_called_once()
+            p.work.navigate_here.assert_not_called()
+            popup.close.assert_called_once()
+
+    def test_manual_find_cannot_upgrade_to_automatic_after_submission(self):
+        p = self.p
+        popup, _, present = self._plan()
+        self.assertIs(popup.direct, False)
+        popup.planned.return_value = self.answer[1]
+        p.auto_open.get.return_value = True
+        present()
+        p.dispatch.assert_called_once()
+        self.assertTrue(p.busy and p.voice_open)
+        p.work.navigate_here.assert_not_called()
+
+    def test_late_model_result_cannot_reactivate_a_cancelled_or_changed_turn(self):
+        p = self.p
+        for revocation in ("change", "ai", "stop", "time", "input", "blur"):
+            popup, _, present = self._plan()
+            if revocation == "change":
+                popup.entry.get.return_value = "git"
+            elif revocation == "ai":
+                p.ai.get.return_value = False
+            elif revocation == "stop":
+                p.stop.set()
+            elif revocation == "time":
+                p.shortcut_deadline = time.monotonic() - 1
+            elif revocation == "input":
+                self.sample.return_value = (13, 72)
+            else:
+                self.sample.return_value = (12, 89)
+            present()
+            popup.planned.assert_not_called()
+            popup.close.assert_called_once()
+            self.assertIsNone(p.shortcut_popup)
+            self.assertIsNone(p.verified_tools)
+            p.work.navigate_here.assert_not_called()
 
     def test_typed_choice_uses_only_the_final_approval_clock_and_cannot_repeat(self):
         p = self.p
@@ -250,7 +373,7 @@ class ShortcutGrantTests(TestCase):
         self.ready.return_value = False
         choose("Open Downloads")
         self.ready.return_value = True
-        choose("Open Downloads then open History")
+        choose("Open Task Manager then open History")
         choose("Open Downloads in Edge")
         p.stop.set()
         choose("Open Downloads")

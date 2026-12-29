@@ -10,26 +10,48 @@ from benchmarks import chrome_lab as lab
 from benchmarks.linux_lab import check
 from benchmarks.voice_here_lab import CASES, browser_pair, private_run
 from benchmarks.voice_shortcut_lab import Shortcut
-from skyfall import interruption, launch, named_window, panel as ui, quick_voice, tool_choices, voice, voice_popup
+from skyfall import interruption, launch, named_window, navigation, panel as ui, quick_voice, tool_choices, voice, voice_popup
 from skyfall.config import load_config
 from skyfall.session import Session
 
 
 def exercise(name, home, job, task):
-    desk, run = private_run(name, home, task)
-    with browser_pair(desk, name, home, job, task) as pair:
-        return _turns(desk, name, task, run, *pair)
+    app = "chrome" if task == "chrome-triple" else task
+    desk, run = private_run(name, home, app)
+    if task == "chrome-triple":
+        pages = (("history", "History"), ("downloads", "Download history"), ("extensions", "Extensions"))
+    else:
+        pages = (CASES[app][1:],)
+    with browser_pair(desk, name, home, job, app) as pair:
+        return _turns(desk, name, app, run, *pair, pages=pages)
 
 
-def _turns(desk, name, task, run, first, sibling, original, windows, close):
-    _, query, expected = CASES[task]
+def _turns(desk, name, task, run, first, sibling, original, windows, close, *, pages):
+    keys = [key for key, _ in pages]
+    query = " then ".join(keys)
     config = load_config(Path("config.yaml"))
+    cost = navigation.cost(tuple((task, key) for key in keys))
+    check(cost <= min(8, config["safety"]["max_batch"]), "unexpected navigation budget")
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     config["overlay"]["task_badge"] = False
     desktop = named_window.Desktop()
     key = Shortcut()
     tick, foreground = 70, first
     activations, errors = [], []
+    observed = []
+    emit = run.emit
+
+    def observe(event):
+        # Sample both marked windows synchronously after each native result,
+        # before another action can replace the intermediate page.
+        if event["event"] == "browser_navigation":
+            now = windows()
+            index = len(observed)
+            observed.append(index < len(pages) and event.get("browser") == task
+                            and event.get("action") == pages[index][0] and foreground == first
+                            and set(now) == set(original) and now[sibling] == original[sibling]
+                            and now[first][0] == original[first][0] and now[first][1].startswith(pages[index][1]))
+        emit(event)
 
     def activate(hwnd):
         nonlocal foreground
@@ -67,6 +89,8 @@ def _turns(desk, name, task, run, first, sibling, original, windows, close):
     # focus, key press/release bindings, process leases and UIA routes are real.
     desktop.activate = activate
     with (closing(Session(config, run)) as session,
+          patch.object(run, "emit", observe),
+          patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")) as infer,
           patch.object(named_window, "Desktop", return_value=desktop),
           patch.object(interruption, "input_reader", return_value=lambda: (tick, foreground)),
           patch.object(quick_voice, "VoiceShortcut", return_value=key),
@@ -105,6 +129,11 @@ def _turns(desk, name, task, run, first, sibling, original, windows, close):
                 popup.entry.insert(0, query)
                 tick += 1
                 pump()
+                if len(keys) > 1:
+                    preview = popup.rows[0]
+                    lines = [line.split() for line in preview.cget("text").splitlines()]
+                    check(preview.winfo_viewable() and lines == [[f"{i}.", step.title()]
+                          for i, step in enumerate(keys, 1)], "missing three-step preview")
                 if previous is not None:
                     # A late result from a closed prompt must not act on a new one.
                     panel.choose_tool(previous, tool_choices.resolve(task, query))
@@ -128,6 +157,7 @@ def _turns(desk, name, task, run, first, sibling, original, windows, close):
                 pump(lambda: not panel.busy)
                 start.assert_not_called()
                 spawn.assert_not_called()
+                infer.assert_not_called()
                 device.assert_not_called()
                 listen.assert_not_called()
                 check(not panel.shortcut_popup and not panel.shortcut_target and not panel.work.pid
@@ -136,19 +166,21 @@ def _turns(desk, name, task, run, first, sibling, original, windows, close):
                 if mode == "cancel":
                     check(not activations and not actions() and now == original, "Escape changed the windows")
                     continue
-                check(activations == [first] and actions() == [(query, "opened")],
+                check(activations == [first] and actions() == [(step, "opened") for step in keys],
                       mode + str(actions()) + " " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
+                check(observed == [True] * len(keys), "wrong intermediate window or page " + str(observed))
                 if mode == "last":
                     check(not now, "replacement browser launched")
                 elif mode == "stale":
                     check(now == {sibling: original[sibling]}, "stale request touched sibling")
                 else:
                     check(set(now) == set(original) and now[sibling] == original[sibling]
-                          and now[first][0] == original[first][0] and now[first][1].startswith(expected)
+                          and now[first][0] == original[first][0] and now[first][1].startswith(pages[-1][1])
                           and root.state() == "iconic", "wrong destination")
         finally:
             panel.close()
         check(not key.active, "shortcut survived close")
     run.finish(False)
-    return dict(verified=[query], same_process=True, sibling_unchanged=True, escape=True,
+    return dict(verified=keys, same_process=True, sibling_unchanged=True, escape=True,
+                cost=cost, same_window=True, inference=False,
                 enter_release=True, stale_prompt=True, stale_rejected=True, no_relaunch=True, microphone=False)

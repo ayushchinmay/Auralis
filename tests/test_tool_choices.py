@@ -1,8 +1,9 @@
+from itertools import permutations
 import unittest
 from unittest.mock import patch
 
 from skyfall import navigation
-from skyfall.tool_choices import choices, resolve, routes
+from skyfall.tool_choices import _TOOLS, choices, resolve, routes, row_for
 
 
 APPS = ("chrome", "msedge", "code")
@@ -13,11 +14,14 @@ class ToolChoiceTests(unittest.TestCase):
         rows = choices(app, query)
         self.assertEqual(len(rows), 1, (app, query, rows))
         label, command = rows[0]
-        self.assertTrue(label and len(label) <= 48)
+        self.assertTrue(label and len(label) <= 60)
+        self.assertEqual(len(label.split(" → ")), len(keys))
+        self.assertLessEqual(len(command), 120)
         self.assertEqual(resolve(app, query), command)
         self.assertEqual(resolve(app, command), command)
         self.assertEqual(routes(app, command), tuple((app, key) for key in keys))
         self.assertEqual(routes(app, command), navigation.plan(command, app + ".exe"))
+        self.assertEqual(row_for(app, routes(app, command)), rows[0])
 
     def assertRejected(self, app, query):
         self.assertEqual(choices(app, query), (), (app, query))
@@ -93,22 +97,77 @@ class ToolChoiceTests(unittest.TestCase):
         }.items():
             self.assertDestination("code", text, key)
 
-    def test_only_whole_allowlisted_pairs(self):
+    def test_whole_terms_compose_in_order_with_explicit_then(self):
         for app in APPS[:2]:
             self.assertDestination(app, "Downloads then Extensions", "downloads", "extensions")
             self.assertDestination(app, "Open extensions, then open Task Manager here", "extensions", "tasks")
+            self.assertDestination(app, "open extensions then open settings", "extensions", "settings")
+            self.assertDestination(app, "Downloads then extensions then task manager", "downloads", "extensions", "tasks")
+        self.assertDestination("msedge", "Download settings then default browser then system and performance",
+                               "downloadprefs", "defaultbrowser", "system")
         self.assertDestination("code", "Open Source Control then open Problems", "scm", "problems")
         self.assertDestination("code", "Git and then errors in this window", "scm", "problems")
         self.assertDestination("code", "Problems then Output", "problems", "output")
         self.assertDestination("code", "Search then Problems", "find", "problems")
         self.assertDestination("code", "Source Control then Output", "scm", "output")
+        self.assertDestination("code", "Errors then git", "problems", "scm")
+        self.assertDestination("code", "Git then errors then Output", "scm", "problems", "output")
+        self.assertDestination("code", "Open Source Control then open Settings", "scm", "codeprefs")
+        self.assertDestination("code", "open git, then open errors and then the command palette here",
+                               "scm", "problems", "palette")
+
+    def test_no_partial_ambiguous_duplicate_or_unsafe_chains(self):
         for app in APPS:
             for query in ("open downloads then open", "downloads then ext", "downloads and extensions",
-                          "downloads then delete history", "open extensions then open settings",
-                          "open git then open pro", "git then errors then output", "errors then git",
-                          "downloads then extensions then task manager", "settings or extensions",
+                          "downloads then delete history", "git then errors then out", "git then not errors",
+                          "open git then open pro", "git then errors then output then search", "git then git",
+                          "git then errors then source control", "settings then preferences", "git then find",
+                          "download then extensions", "downloads then extensions then", "settings or extensions",
+                          "downloads then Chrome extensions", "git then open extensions in Chrome",
+                          "open downloads then task manager then extensions", "find on page then downloads",
+                          "downloads then find on page", "open settings then privacy", "settings then appearance",
+                          "settings then source control", "command palette then problems", "quick open then errors",
+                          "git then keyboard shortcuts then output", "git then terminal", "git then format on save",
                           "open settings then execute a command", "open extensions here then settings"):
                 self.assertRejected(app, query)
+
+    def test_row_for_only_accepts_exact_catalog_tuples(self):
+        valid = (("code", "scm"), ("code", "problems"), ("code", "output"))
+        self.assertEqual(row_for("code", valid), ("Source Control → Problems → Output",
+                                                 "Open Source Control then open Problems then open Output"))
+        for bad in (None, [], list(valid), (), "git", ("code", "scm"), (["code", "scm"],),
+                    (None,), (([], "scm"),), (("code", []),), (("code", "scm", "extra"),),
+                    valid + (("code", "find"),), valid[:2] + valid[:1], (("code", "git"),),
+                    (("code", "terminal"),), (("code", "codefontsize"),), (("code", "codeautosave"),),
+                    (("code", "scm"), ("chrome", "extensions")), (("code", "palette"), ("code", "output"))):
+            self.assertIsNone(row_for("code", bad))
+        for bad in ("chrome", "msedge", None, [], "code.exe"):
+            self.assertIsNone(row_for(bad, valid))
+        for keys in (("settings", "performance"), ("tasks", "downloads"), ("findpage", "history"),
+                     ("downloads", "siteprefs"), ("cameraprefs",), ("website",), ("tabtitle",)):
+            self.assertIsNone(row_for("chrome", tuple(("chrome", key) for key in keys)))
+
+    def test_all_routes_counted_before_caller_budget(self):
+        # These count parser-approved tuples, not windows visited or app availability.
+        counts = {"chrome": (19, 277, 3980), "msedge": (15, 161, 1688), "code": (19, 126, 714)}
+        for app, expected in counts.items():
+            steps = tuple((app, key) for key in _TOOLS[app])
+            for length, count in enumerate(expected, 1):
+                rows = [row for plan in permutations(steps, length) if (row := row_for(app, plan))]
+                self.assertEqual(len(rows), count, (app, length))
+                self.assertEqual(len(set(rows)), count)
+
+    def test_only_canonical_sequences_reach_navigation(self):
+        steps = (("code", "scm"), ("code", "problems"), ("code", "output"))
+        command = "Open Source Control then open Problems then open Output"
+        choices("code", "")
+        with patch.object(navigation, "plan", wraps=navigation.plan) as parser:
+            self.assertEqual(resolve("code", "Please open git then errors then output here"), command)
+            parser.assert_called_once_with(command, "code.exe")
+        for wrong in (steps[:-1], tuple(reversed(steps)), (("chrome", "tasks"),), ()):
+            with patch.object(navigation, "plan", return_value=wrong):
+                self.assertIsNone(row_for("code", steps))
+                self.assertRejected("code", command)
 
     def test_wrong_window_untrusted_and_sensitive_requests_never_suggest(self):
         for app, query in (("msedge", "Open Task Manager in Chrome"), ("chrome", "open Edge downloads"),
@@ -135,7 +194,8 @@ class ToolChoiceTests(unittest.TestCase):
         command = resolve("code", "Git")
         self.assertEqual(command, "Open Source Control")
         for text in ("git", "Open git", "open source control", command + " ", command + " here",
-                     "Open Source Control then open Settings", "Open Source Control in VS Code"):
+                     "Open Source Control then open settings", "Open Source Control in VS Code",
+                     "Open Source Control then Problems", "Open git then open Problems", "Open " + "x" * 116):
             self.assertFalse(routes("code", text))
         self.assertFalse(routes("chrome", command))
         with patch.object(navigation, "plan", return_value=(("code", "output"),)):

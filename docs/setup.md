@@ -3546,7 +3546,52 @@ You can minimize Ask. The Quick bar works with Chrome, Edge and VS Code.
    A partial search needs **↑** or **↓** to choose a result before Enter.
    You can browse the first five tools with the field empty.
 
-![Two tools in the current VS Code window](quick-bar-pair.png)
+### Combine tools in one window
+
+Join up to three tools with **then**. In Chrome, try **history then
+downloads then extensions**. In VS Code, try **git then errors then
+output**. Check the whole list before opening. An unsupported step,
+duplicate tool or over-budget request stops the whole plan before it
+starts. Task Manager must be last. Find on page needs its own request.
+
+![Three steps in the VS Code Quick bar](quick-bar-three.png)
+
+### Describe a tool with local AI
+
+In Ask, select **Use local AI for unfamiliar phrases**, then bring
+up Quick bar in VS Code. Try this request.
+
+> Show me which files I changed then show me the files that have errors
+
+By default, select **Find with local AI** with **Enter**. Keep the
+prompt focused and your hands off the mouse and keyboard while it
+works. The first request can take several seconds to load the model.
+Review the proposed tools, then press **Enter** again to open them.
+To change the request, just edit the text.
+
+![Quick bar showing the two proposed VS Code views](quick-bar-plan.png)
+
+For one-press navigation, also check **Open tools, tabs, folders or
+Settings on Enter or voice** in Ask. Look for **Find and open with
+local AI** in the bar. Selecting it lets the assistant open the matched
+tools immediately, without a second review. Moving the mouse or pressing
+a key during planning cancels the request. If you prefer to review new
+suggestions, leave automatic opening off.
+
+One local call can resolve several descriptions. The bar sends the
+descriptions and a list of possible tools to the local model only
+when you select one of these AI actions. It uses no window titles,
+document content or images for this step. Common requests such as
+**Which tab is taking all the memory?** in Chrome open the tool
+without a model. The assistant opens the relevant views for inspection.
+It does not edit your files or terminate processes.
+
+After every step succeeds, the same request in the same window can
+show **Verified earlier** without calling the model again. You still
+choose whether to open the tools. Only the latest successful AI plan
+is remembered. Turn off local AI or Quick bar to clear it.
+
+### Stop a request
 
 The selection itself approves the displayed navigation, even with
 automatic opening in Ask off. The assistant checks each destination
@@ -3556,7 +3601,7 @@ navigation once it starts. If the original window closes, ask again in
 the window you want to use. The bar never starts a replacement app.
 
 The bar searches built-in English tool names and phrases locally.
-It keeps your Ask draft separate and needs no microphone or model.
+It keeps your Ask draft separate. Typing never starts the microphone.
 Enter tool requests only. Never enter passwords or private data here.
 Select **Quick bar · On** to release the shortcut. It also turns off
 when you pick a window, leave Ask or quit. If AltGr+Space stops working

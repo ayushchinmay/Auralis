@@ -346,6 +346,7 @@ class Panel(RoutinePanel, QuickVoice):
         if not self.reported_release_failure and not self.busy and self.session.models.failed.is_set():
             self.reported_release_failure = True
             self.ai.set(False)
+            self.verified_tools = None
             self.reset()
             self.message("Check Ollama", ERRORS["eviction_failed"])
         if self.release_job is not None and self.release_job.done():
@@ -354,6 +355,7 @@ class Panel(RoutinePanel, QuickVoice):
             if self.release_job.cancelled() or self.release_job.exception() is not None:
                 self.resume_on_insert = False
                 self.ai.set(False)
+                self.verified_tools = None
                 self.reset()
                 self.message("Check Ollama", ERRORS["eviction_failed"])
             self.release_job = None
@@ -3065,6 +3067,7 @@ class Panel(RoutinePanel, QuickVoice):
         self.prepare_after_release = None
         self.resume_on_insert = False
         if not self.ai.get():
+            self.verified_tools = None
             self.work.clear_tab_hints()
             self.work.suggestions = None
             self.work.page_meanings.clear()
@@ -3322,6 +3325,7 @@ class Panel(RoutinePanel, QuickVoice):
                       lambda _: self.message("Hint remembered", "This phrase will reuse the meaning until you disconnect."))
 
     def forget_hints(self):
+        self.verified_tools = None
         self.work.clear_tab_hints()
         self.work.page_meanings.clear()
         self.work.windows_meanings.clear()

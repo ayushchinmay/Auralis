@@ -3,7 +3,7 @@ from functools import cache
 import re
 from typing import NamedTuple
 
-from . import navigation
+from . import editors, navigation
 
 
 # Keep destinations explicit. Adding a voice phrase, model route, permission
@@ -64,12 +64,6 @@ _TOOLS = {
         "codewindow": ("Window Settings", "window preferences"),
     },
 }
-_BROWSER_PAIRS = (("downloads", "extensions"), ("extensions", "tasks"))
-_PAIRS = {
-    "chrome": _BROWSER_PAIRS,
-    "msedge": _BROWSER_PAIRS,
-    "code": (("scm", "problems"), ("problems", "output"), ("find", "problems"), ("scm", "output")),
-}
 _NAMES = {
     "chrome": ("google chrome", "chrome"),
     "msedge": ("microsoft edge", "edge"),
@@ -84,25 +78,56 @@ _THEN = re.compile(r",? (?:and )?then (?:open )?(?:the )?")
 
 
 class _Tool(NamedTuple):
-    label: str
-    command: str
-    steps: tuple
-    terms: tuple
+    row: tuple[str, str]
+    terms: tuple[str, ...]
 
 
 @cache
 def _catalog(app):
-    # Cache only the three fixed catalogs. Typed queries are never retained.
-    tools = _TOOLS[app]
-    rows = []
-    for keys in (*((key,) for key in tools), *_PAIRS[app]):
-        labels = [tools[key][0] for key in keys]
-        command = "Open " + " then open ".join(labels)
-        steps = tuple((app, key) for key in keys)
-        if navigation.plan(command, app + ".exe") == steps:
-            terms = tuple(tuple(term.lower() for term in tools[key]) for key in keys)
-            rows.append(_Tool(" → ".join(labels), command, steps, terms))
-    return tuple(rows)
+    # Cache only the three fixed catalogs, never user input or permutations.
+    catalog = {}
+    for key, names in _TOOLS[app].items():
+        command = "Open " + names[0]
+        if navigation.plan(command, app + ".exe") == ((app, key),):
+            catalog[key] = _Tool((names[0], command), tuple(name.lower() for name in names))
+    return catalog
+
+
+def row_for(app, steps):
+    """Render only a complete, independently verified plan for one window."""
+    if type(app) is not str or app not in _TOOLS or type(steps) is not tuple or not 1 <= len(steps) <= 3:
+        return None
+    catalog = _catalog(app)
+    keys = []
+    for step in steps:
+        if (type(step) is not tuple or len(step) != 2 or type(step[0]) is not str or step[0] != app
+                or type(step[1]) is not str or step[1] not in catalog or step[1] in keys):
+            return None
+        keys.append(step[1])
+    # A browser find bar needs its own turn. Task Manager takes focus.
+    # In VS Code only sidebar and panel views allow a verified next step.
+    if (len(keys) > 1 and "findpage" in keys or "tasks" in keys[:-1]
+            or app == "code" and any(k not in editors.SIDEBAR and k not in editors.PANELS for k in keys[:-1])):
+        return None
+    labels = [catalog[key].row[0] for key in keys]
+    command = "Open " + " then open ".join(labels)
+    # The parser can collapse redundant settings steps. Never silently
+    # substitute that shorter route or a different target for the request.
+    if len(command) <= 120 and navigation.plan(command, app + ".exe") == steps:
+        return " → ".join(labels), command
+    return None
+
+
+def _steps(app, parts):
+    if not 1 <= len(parts) <= 3:
+        return ()
+    steps = []
+    for part in parts:
+        keys = [key for key, tool in _catalog(app).items() if part in tool.terms]
+        if len(keys) != 1:
+            return ()
+        steps.append((app, keys[0]))
+    return tuple(steps)
 
 
 def _parts(app, text):
@@ -123,45 +148,76 @@ def _parts(app, text):
     return tuple(_THEN.split(text))
 
 
+def _described(app, text):
+    """Reuse Ask's whole-phrase rules without broadening the bar's tool list."""
+    if " " not in text:
+        return None
+    from .view_phrases import destination
+
+    clauses = re.split(r",? (?:and )?then ", text)
+    if len(clauses) > 3:
+        return None
+    steps = []
+    translated = False
+    for clause in clauses:
+        # The bar deliberately excludes permission pages, including Edge's
+        # broader Privacy route for site permissions.
+        if re.search(r"\b(?:permissions?|camera|microphone|mic|webcam|notifications?)\b", clause):
+            return None
+        plain = clause[:-1] if clause.endswith(("?", ".", "!")) else clause
+        if plain.startswith(("which ", "what ")):
+            plain = "show me " + plain
+        key = destination(app, plain)
+        if key:
+            steps.append((app, key))
+            translated = True
+        else:
+            steps.extend(_steps(app, _parts(app, clause)))
+    if translated and len(steps) == len(clauses):
+        return row_for(app, tuple(steps))
+    return None
+
+
 def _matches(app, query, *, exact):
     if (type(app) is not str or app not in _TOOLS or type(query) is not str
             or len(query) > 120 or not query.isascii() or not query.isprintable()):
         return ()
     text = " ".join(query.lower().split())
-    rows = _catalog(app)
+    tools = _catalog(app).values()
     if not text:
-        return () if exact else rows[:5]
+        return () if exact else tuple(tool.row for tool in tools)[:5]
     parts = _parts(app, text)
-    if not parts or len(parts) > 2 or not all(parts):
+    if not parts or not all(parts):
         return ()
-    matches = tuple(row for row in rows if len(parts) == len(row.terms)
-                    and all(part in terms for part, terms in zip(parts, row.terms)))
-    if matches or exact or len(parts) != 1:
-        return matches
+    if exact or len(parts) != 1:
+        row = row_for(app, _steps(app, parts)) or _described(app, text)
+        return (row,) if row else ()
     # Only a prefix of a whole known phrase can produce a suggestion.
     # Never recover a single step from an unfinished or invalid batch.
-    return tuple(row for row in rows if len(row.terms) == 1
-                 and any(term.startswith(parts[0]) for term in row.terms[0]))
+    matches = tuple(tool.row for tool in tools if parts[0] in tool.terms)
+    if matches:
+        return matches
+    if row := _described(app, text):
+        return (row,)
+    return tuple(tool.row for tool in tools if any(term.startswith(parts[0]) for term in tool.terms))
 
 
 def choices(app, query):
     """Return up to five (display label, canonical command) suggestions."""
-    return tuple((row.label, row.command) for row in _matches(app, query, exact=False)[:5])
+    return _matches(app, query, exact=False)[:5]
 
 
 def resolve(app, query):
     """Unselected Enter requires one complete match, even when only one row is visible."""
     rows = _matches(app, query, exact=True)
-    if len(rows) == 1 and routes(app, rows[0].command):
-        return rows[0].command
-    return None
+    return rows[0][1] if len(rows) == 1 else None
 
 
 def routes(app, command):
     """Recheck the exact selected command against the current navigation parser."""
-    if type(app) is not str or app not in _TOOLS or type(command) is not str or len(command) > 80:
+    if (type(app) is not str or app not in _TOOLS or type(command) is not str
+            or len(command) > 120 or not command.startswith("Open ")):
         return ()
-    for row in _catalog(app):
-        if row.command == command and navigation.plan(command, app + ".exe") == row.steps:
-            return row.steps
-    return ()
+    steps = _steps(app, command[5:].lower().split(" then open "))
+    row = row_for(app, steps)
+    return steps if row and row[1] == command else ()

@@ -840,7 +840,6 @@ class Workspace:
             raise ProbeError("tabs_cancelled")
         if typed:
             # Only a selected canonical command can reach the native worker.
-            # The query and any partial search matches stay in the popup.
             from . import tool_choices
             routes = tool_choices.routes(window.app, text)
         else:

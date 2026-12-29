@@ -1296,7 +1296,8 @@ stop during an unverified write, may prevent restoration.
 - Quick bar searches a fixed list for the original Chrome, Edge or VS Code
   window. Prefixes can show suggestions. Only a complete unambiguous match
   is preselected. The entry accepts up to 120 printable ASCII characters.
-  Query text stays in the popup and is never submitted as an instruction.
+  Normal searches stay in the popup. Query text is never passed to a
+  native tool as an instruction.
   The popup closes after 60 seconds or on observed loss of foreground.
 - Clicking a visible row or releasing Enter on a selected row approves
   that row once, even if automatic navigation in Ask is disabled. The
@@ -1305,6 +1306,27 @@ stop during an unverified write, may prevent restoration.
   window identity, signature, input and batch checks. It cannot change a
   setting, run a terminal command, start an app or grant microphone access.
   Opening a tool such as History may reveal private information on screen.
+- For up to three destinations, a complete match must round-trip through
+  the navigation parser in order and fit the current action budget. The
+  assistant checks every result before proceeding. It does not undo a
+  navigation already completed if a later step fails.
+- With local AI enabled, selecting either of the two AI actions
+  submits only eligible descriptions plus fixed app and tool information
+  to the local router. Tool IDs are restricted per step. Screen text,
+  frames and audio are excluded. Unknown or ambiguous answers may be
+  rejected. A valid suggestion can still be wrong.
+- **Find with local AI** waits for you to review the destinations and
+  approve them with another Enter or click. If you also enable automatic
+  opening in Ask, **Find and open with local AI** approves one plan on
+  selection. The assistant rechecks the permissions, window and original
+  input timestamp after inference. New input or a focus change can stop
+  the handoff. Typing alone never requests inference.
+- One verified AI result may be reused in memory. This stores the
+  process and window identifiers, app, tool IDs, and fingerprints of the
+  normalized question and candidate menus. There is no saved permission.
+  Matching a fingerprint still requires checking the grammar, cost,
+  window identity and a fresh selection. Turning off Quick bar or local
+  AI clears it. A failed replay does not renew it.
 
 ## Voice assumptions and permissions
 
