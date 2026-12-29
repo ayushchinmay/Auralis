@@ -23,6 +23,12 @@ work without a language model.
 
 ## Features
 
+**Windows 0.214.0 development preview** · Try **Open Python docs then
+follow Tutorial then find Control flow in Chrome**. If a matching link
+is below the fold, the assistant can scroll to it and verify its position
+before continuing. [See the limits](docs/setup.md#follow-documentation-links).
+The download button above still installs 0.213.0.
+
 **Windows 0.213.0 preview** · Two small sparkles and a soft mint light
 mark the assistant pointer. If the target changes during the first glide,
 the pointer carries its speed into the turn. Try **Settings → Cursor &
@@ -770,8 +776,8 @@ See [web permissions and verification](docs/setup.md#open-a-website-or-search).
 **Follow documentation links.** Try “Open Python docs then follow
 Tutorial in Chrome” and choose **Open guide**. To keep going from that
 tab, try “In the Python docs, follow Control Flow Tools in Chrome”.
-The cursor opens each matching link in a new tab and checks the address
-before continuing. On Windows, try “Open Python docs
+The cursor checks the link and its page before opening a new tab. It
+verifies the destination address before continuing. On Windows, try “Open Python docs
 and find Control flow in Chrome” and click **Find page**. The cursor
 can choose up to three links and verify the final title. It also works
 within supported documentation sections outside the catalog.

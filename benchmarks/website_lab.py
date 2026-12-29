@@ -546,13 +546,23 @@ def exercise_sites(name, home, job, app):
 
                 if reveal:
                     scrolls = []
+                    stop_at_reveal = False
                     original = web_guides.observe
-                    def record(guide, send, *args, **kwargs):
+
+                    def record(guide, send, receive, *args, **kwargs):
                         def write(message):
                             if message == "scroll":
                                 scrolls.append(len(submitted))
                             send(message)
-                        return original(guide, write, *args, **kwargs)
+
+                        def read():
+                            reply = receive()
+                            if stop_at_reveal and reply.startswith("reveal "):
+                                panel.stop.set()
+                            return reply
+
+                        return original(guide, write, read, *args, **kwargs)
+
                     stack.enter_context(patch.object(web_guides, "observe", record))
                     find("Open Python docs then follow Tutorial then find Control flow", "Topic found", 4)
                     active("Control flow")
@@ -564,6 +574,13 @@ def exercise_sites(name, home, job, app):
                           and scrolls == [1, 2, 5], "visible partial beat exact link")
                     find("In the Python docs, find Playback latency", "Several links match", 3)
                     check(scrolls == [1, 2, 5], "scrolled to ambiguous section")
+                    with patch.dict(session.config["safety"], max_batch=3):
+                        find("In the Python docs, find Functions", "Batch limit", 3)
+                    check(scrolls == [1, 2, 5] and len(submitted) == 6, "scroll exceeded budget")
+                    stop_at_reveal = True
+                    find("In the Python docs, find Functions", None, 3)
+                    check(panel.stop.is_set() and scrolls == [1, 2, 5] and len(submitted) == 6, "scroll after stop")
+                    stop_at_reveal = False
                     find("In the Python docs, find Functions", "Stopped at the guide", 3)
                     active("Keyboard shortcuts other.html")
                     check(len(seen) == len(submitted) == 6 and scrolls == [1, 2, 5, 6], "changed target opened")
@@ -572,7 +589,7 @@ def exercise_sites(name, home, job, app):
                     check(len(seen) == len(submitted) == 6 and scrolls == [1, 2, 5, 6, 6], "replacement opened")
                     check(not session.router and not any(word in str(run.events).lower() for word in
                           ("keyboard", "customization", "control flow", authority, "docs.python.org")), "private topic")
-                    return dict(browser=browser, pages=6, reveals=len(scrolls), exact_preferred=True,
+                    return dict(browser=browser, pages=6, reveals=len(scrolls), exact_preferred=True, limit=True, stop=True,
                                 ambiguous_stopped=True, changed_stopped=True, replacement_stopped=True, model_calls=0)
                 if inferred:
                     from skyfall.router import ViewerRouter

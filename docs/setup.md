@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.213.0
+# Install Open Computer Use 0.214.0
 
 ## Install the Windows preview
 
@@ -20,8 +20,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.213.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.213.0.txt)
+1. Get **Open-Computer-Use-0.214.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.214.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -2766,7 +2766,7 @@ PowerShell, PowerToys, KiCad, Photoshop and FL Studio. Use “docs”,
 order with “then follow”. Each title phrase must identify one eligible
 destination by its accessible link label.
 
-**Windows source preview** · The assistant can bring a matching link
+**Windows 0.214.0 preview** · The assistant can bring a matching link
 into view, even when it starts below the fold. It stops on guide pages
 with more than 512 eligible hyperlink controls. It can scroll once per page and
 checks the tab, page address, window title, link identity and visible

@@ -1,5 +1,43 @@
 # Open Computer Use measurements
 
+## Windows 0.214.0 preview
+
+Chrome and Edge ran on private Windows desktops with blank profiles and
+a loopback server. These synthetic documentation pages exercised the
+Windows accessibility provider and the Ask panel with a simulated input
+boundary. The server recorded visits independently of the assistant.
+
+| Request or page condition | Observation |
+| --- | --- |
+| Python index with 180 unrelated links before Tutorial | Found Tutorial below the fold, then scrolled to Control flow on the next page. Skipped a competing exact label in an editable region. |
+| Find Keyboard shortcuts | Followed Customization and Keyboard. Preferred the exact link below the fold to a visible partial match. |
+| Audio and Sound in different parts of one page | Reported an ambiguous route without scrolling. |
+| Three reserved tabs and a three-action limit | Stopped before the scroll. |
+| Cancellation as the helper requested permission to scroll | Sent neither the scroll instruction nor a new address. |
+| Link address and window title change during scrolling | Stopped before requesting a seventh page. |
+| Replacement element with a different address and unchanged window title | Stopped again without opening another tab. |
+
+An early Chrome trial showed why the title check matters. When the test
+page edited a link, the accessibility provider continued to report its
+previous address. The current helper independently checks the window
+title and keeps the original destination fixed across the scroll. If
+the provider misses an address-only change and the title stays the same,
+the original address can still be opened. Public websites, arbitrary
+page scripts and physical interruption latency were outside this test.
+
+In each browser the [installed preview](SHA256SUMS-0.214.0.txt) issued
+five scroll instructions across the positive and negative cases, opened
+six pages and made zero model calls. Updating a temporary 0.213.0
+profile, restarting and uninstalling preserved the recovery copy,
+settings, saved routine and test note.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed web/reveal-chrome web/reveal-msedge
+python -B -m benchmarks.editor_navigation_lab web/guide-chrome web/discover-msedge
+python -B -m benchmarks.windows_upgrade_lab
+python -B tools/verify_windows.py
+```
+
 ## Windows 0.213.0 preview
 
 The [close-up](cursor-detail.gif) and [drawing demo](guide-travel.gif)
