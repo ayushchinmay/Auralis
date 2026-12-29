@@ -1,4 +1,5 @@
 """Interruptible waits for one-shot Windows navigation helpers."""
+import re
 import subprocess
 from threading import Event, Thread
 from time import monotonic
@@ -6,14 +7,14 @@ from time import monotonic
 from .ollama import ProbeError
 
 
-def _handshake(child, stop, deadline, timeout, on_ready):
+def _handshake(child, stop, deadline, timeout, on_ready, on_task):
     """A private pipe gates the read on classification and a fresh focus check."""
     ready = Event()
     line = []
 
     def receive():
         try:
-            line.append(child.stdout.readline(16))
+            line.append(child.stdout.readline(32))
         finally:
             ready.set()
 
@@ -27,11 +28,18 @@ def _handshake(child, stop, deadline, timeout, on_ready):
                 raise subprocess.TimeoutExpired(child.args, timeout)
         if stop.is_set():
             raise ProbeError("tabs_cancelled")
-        if line != [b"ready\r\n"] or child.poll() is not None:
+        if len(line) != 1 or child.poll() is not None:
             raise ProbeError("named_changed")
         if monotonic() >= deadline:
             raise subprocess.TimeoutExpired(child.args, timeout)
-        on_ready()
+        if on_task is not None:
+            if not re.fullmatch(rb"(?:(?:opened|manager) [1-9][0-9]{0,18}|present)\r\n", line[0]):
+                raise ProbeError("named_changed")
+            on_task(line[0][:-2].decode("ascii"))
+        elif line == [b"ready\r\n"]:
+            on_ready()
+        else:
+            raise ProbeError("named_changed")
         if stop.is_set():
             raise ProbeError("tabs_cancelled")
         if monotonic() >= deadline:
@@ -48,17 +56,20 @@ def _handshake(child, stop, deadline, timeout, on_ready):
         reader.join()
 
 
-def run(args, *, stop, timeout, stream=None, env=None, on_ready=None):
+def run(args, *, stop, timeout, stream=None, env=None, on_ready=None, on_task=None):
     """The guard signals the helper immediately. Bound cleanup if UIA stalls."""
     if stop.is_set():
         raise ProbeError("tabs_cancelled")
-    with subprocess.Popen(args, stdin=subprocess.PIPE if on_ready else subprocess.DEVNULL, stdout=subprocess.PIPE,
+    if on_ready is not None and on_task is not None:
+        raise ProbeError("tabs_invalid_request")
+    gate = on_ready is not None or on_task is not None
+    with subprocess.Popen(args, stdin=subprocess.PIPE if gate else subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=stream if stream is not None else subprocess.DEVNULL,
                           env=env, creationflags=subprocess.CREATE_NO_WINDOW) as child:
         deadline = monotonic() + timeout
         try:
-            if on_ready:
-                _handshake(child, stop, deadline, timeout, on_ready)
+            if gate:
+                _handshake(child, stop, deadline, timeout, on_ready, on_task)
             while True:
                 if stop.is_set():
                     # Give the native helper a short chance to close its overlay.

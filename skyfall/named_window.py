@@ -233,7 +233,7 @@ class PendingTabRead(NamedTuple):
 
 
 @contextmanager
-def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None, manager=()):
+def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None, manager=(), defer_read=False):
     """An existing native Task Manager can look like a second browser root."""
     import subprocess
     from . import nav_process
@@ -266,10 +266,12 @@ def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None,
             if signal is not None and snapshot(signal) != pair:
                 raise ProbeError("named_changed")
 
-        if manager:
-            if tuple(routes) != ((app, "tasks"),) or manager not in ((pid, first), (pid, second)):
+        if manager or defer_read:
+            if tuple(routes) != ((app, "tasks"),) or (manager and manager not in ((pid, first), (pid, second))):
                 raise ProbeError("named_changed")
-            yield PendingTabRead(pid, manager[1], verify, second if first == manager[1] else first)
+            # For a new question neither handle is trusted as the manager yet.
+            candidate = manager[1] if manager else first
+            yield PendingTabRead(pid, candidate, verify, second if first == candidate else first)
             return
 
         with DispatchGuard(boundary, stop) as guard, compiled_helper(run, "BrowserNav") as program:

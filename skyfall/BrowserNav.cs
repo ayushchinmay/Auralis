@@ -354,27 +354,59 @@ static partial class BrowserNav
         if (cpu && samples.All(s => s.Contains(",-,"))) return "";
         return String.Join(" ", samples);
     }
-    static string TabUsage(IntPtr foreground, string mode)
+    static string TabUsage(IntPtr manager, string column)
     {
-        bool cpu = mode != "tabmemory" && mode != "existingmemory";
+        bool cpu = column != "memory";
         timeLimit = cpu ? 4600 : 3200;
         Check();
         var h = Windows(false).Concat(new[]{root}).Single(TaskWindow);
-        if (mode.StartsWith("existing", StringComparison.Ordinal))
-            Require(h == root && foreground == root);
-        else Require(foreground == root || foreground == h);
+        Require(h == manager && BrowserWindow(h) && IsWindowEnabled(h) && GetWindow(h, 4) == IntPtr.Zero);
         string previous = "";
+        int delay = 100;
         while (true) {
             Check();
-            Require(BrowserWindow(h));
+            Require(BrowserWindow(h) && IsWindowEnabled(h) && GetWindow(h, 4) == IntPtr.Zero);
             var view = TaskView(h);
             Require(view != null);
-            string sample = MeasureTabs(view, cpu, mode == "tabboth" || mode == "existingboth");
+            string sample = MeasureTabs(view, cpu, column == "both");
             Check();
-            if (sample.Length > 0 && sample == previous && TaskWindow(h)) return sample;
+            if (sample.Length > 0 && sample == previous && TaskWindow(h)) {
+                Check();
+                return sample;
+            }
             previous = sample;
-            Require(!cancel.WaitOne(100));
+            // A new Chromium manager can show dashes for several seconds.
+            // Back off only while no CPU sample is available. Keep the
+            // confirmation interval short and every wait interruptible.
+            delay = cpu && sample.Length == 0 && timer.ElapsedMilliseconds < 3500
+                ? Math.Min(250, delay + 50) : 100;
+            Require(!cancel.WaitOne(delay));
         }
+    }
+
+    static void ReportTabs(string result, string column)
+    {
+        // Navigation alone never grants a read. Send only the verified receipt
+        // and wait for the controller to recheck focus, input and the lease.
+        stage = "verify";
+        Require(taskDispatch != null);
+        IntPtr manager;
+        if (result == "present") {
+            Require(TaskWindow(root));
+            manager = root;
+        } else {
+            Require(Regex.IsMatch(result, @"\Aopened [1-9][0-9]{0,18}\z"));
+            manager = new IntPtr(long.Parse(result.Substring(7)));
+            Require(manager != root);
+        }
+        pointer.Dispose();
+        Check();
+        Console.WriteLine(result);
+        Console.Out.Flush();
+        Require(Console.OpenStandardInput().ReadByte() == '1');
+        Check();
+        timer.Restart();
+        Console.WriteLine(TabUsage(manager, column));
     }
     // Only classify a normal browser plus its native Task Manager. A web
     // page title, a second profile or two ordinary browsers are insufficient.
@@ -618,26 +650,29 @@ static partial class BrowserNav
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
             using (pointer = new NavigationPointer(cancel, args[4])) {
                 if (args.Length == 6 && (args[3] == "pairedmemory" || args[3] == "pairedcpu" ||
-                                         args[3] == "pairedboth")) {
+                                         args[3] == "pairedboth" || args[3] == "locatememory" ||
+                                         args[3] == "locatecpu" || args[3] == "locateboth")) {
                     // Private request pipes. The controller verifies both leases
                     // and foreground identity before sending the single read grant.
                     timeLimit = 4000;
                     var other = new IntPtr(long.Parse(args[5]));
-                    Require(TaskPair(other) == "first");
+                    bool locate = args[3].StartsWith("locate", StringComparison.Ordinal);
+                    string which = TaskPair(other);
+                    var manager = which == "first" ? root : other;
+                    Require(locate || manager == root);
                     Check();
-                    Console.WriteLine("ready");
+                    Console.WriteLine(locate ? "manager " + manager.ToInt64() : "ready");
                     Console.Out.Flush();
                     Require(Console.OpenStandardInput().ReadByte() == '1');
                     Check();
-                    Require(BrowserWindow(other) && IsWindowEnabled(other) && !IsIconic(other) &&
-                            GetWindow(other, 4) == IntPtr.Zero);
+                    Require(TaskPair(other) == which);
                     timer.Restart();
-                    Console.WriteLine(TabUsage(root, "existing" + args[3].Substring(6)));
+                    Console.WriteLine(TabUsage(manager, args[3].Substring(6)));
                     return 0;
                 }
-                if (args.Length == 6 && (args[3] == "tabmemory" || args[3] == "tabcpu" || args[3] == "tabboth" ||
-                    args[3] == "existingmemory" || args[3] == "existingcpu" || args[3] == "existingboth")) {
-                    Console.WriteLine(TabUsage(new IntPtr(long.Parse(args[5])), args[3]));
+                if (args.Length == 6 && (args[3] == "existingmemory" || args[3] == "existingcpu" || args[3] == "existingboth")) {
+                    Require(new IntPtr(long.Parse(args[5])) == root);
+                    Console.WriteLine(TabUsage(root, args[3].Substring(8)));
                     return 0;
                 }
                 if (args[3] == "taskpair" && args.Length == 6) {
@@ -687,8 +722,10 @@ static partial class BrowserNav
                     timeLimit = 55000;
                     return Sudoku(int.Parse(args[5]), args[3]);
                 }
-                if (args[3] == "tasks") {
+                bool report = args[3] == "opentabmemory" || args[3] == "opentabcpu" || args[3] == "opentabboth";
+                if (args[3] == "tasks" || report) {
                     taskDispatch = Environment.GetEnvironmentVariable("OCU_TASK_DISPATCH");
+                    Require(!report || taskDispatch != null);
                     Require(taskDispatch == null || (taskDispatch != args[4] &&
                         Regex.IsMatch(taskDispatch, @"\A[a-f0-9]{32}\z")));
                 }
@@ -701,7 +738,11 @@ static partial class BrowserNav
                 // Also catch input between watcher polls during this menu traversal.
                 menuTick = InputTick();
                 pointer.Prepare();
-                var result = Navigate(args[3], args.Length == 6 ? args[5] : null);
+                var result = Navigate(report ? "tasks" : args[3], args.Length == 6 ? args[5] : null);
+                if (report) {
+                    ReportTabs(result, args[3].Substring(7));
+                    return 0;
+                }
                 var switches = Environment.GetEnvironmentVariable("OCU_CHROME_READ");
                 if (!edge && switches != null && (result == "opened" || result == "present")) {
                     stage = "verify";

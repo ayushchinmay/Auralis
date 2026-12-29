@@ -1401,6 +1401,9 @@ def exercise_start(name, home, job, task):
         flags[apps[-1]].extend("data:text/html,<title>Sample"+label+"</title>" for label in "ABC")
     if task in ("sequence-memory", "sequence-edge-memory", "sequence-tabs-ai", "sequence-review"):
         flags[apps[-1]].extend(["data:text/html,<title>SampleA</title>", "data:text/html,<title>SampleB</title>"])
+    if task in ("sequence-memory", "sequence-edge-memory"):
+        # Keep the Settings document exposed on the inactive test desktop.
+        flags[apps[-1]].insert(0, "--disable-backgrounding-occluded-windows")
     if task in ("sequence-cpu", "sequence-edge-cpu"):
         # Isolated tab with a bounded CPU pulse. No page resources or network access.
         from base64 import b64encode
@@ -1618,12 +1621,45 @@ def exercise_start(name, home, job, task):
             if task == "sequence-routines":
                 return routine_trial(panel, children, requested, run, desk, wait, home/"routine-data")
             if task in SEQUENCES:
-                if task == "sequence-cpu-stop":
-                    with patch("skyfall.navigation.tab_usage", side_effect=AssertionError("read after stop")) as read:
+                if task in ("sequence-cpu", "sequence-edge-cpu", "sequence-cpu-stop"):
+                    from inspect import signature
+                    from skyfall import nav_process
+                    from skyfall.windows import bundled_helpers
+                    original_run = nav_process.run
+                    legacy = bundled_helpers() and "on_task" not in signature(original_run).parameters
+                    reports, grants, timings = [], [], []
+
+                    def observe_open(args, **kwargs):
+                        reports.append(args[4])
+                        if legacy:
+                            return original_run(args, **kwargs)
+                        started = time.perf_counter()
+                        authorize = kwargs["on_task"]
+                        def grant(receipt):
+                            authorize(receipt)
+                            grants.append(time.perf_counter())
+                        kwargs["on_task"] = grant
+                        reply = original_run(args, **kwargs)
+                        if grants:
+                            timings.append((round(1000 * (grants[0] - started)),
+                                            round(1000 * (time.perf_counter() - grants[0]))))
+                        return reply
+
+                    with patch.object(nav_process, "run", observe_open):
                         result = sequence(panel, task, children, requested, run, desk, wait)
-                    check(task_focus and not read.called, "input did not interrupt before measurement")
-                    return result
-                result = sequence(panel, task, children, requested, run, desk, wait)
+                    if task == "sequence-cpu-stop":
+                        check(task_focus and not grants and reports == (["tasks"] if legacy else ["opentabcpu"]),
+                              "input did not interrupt before measurement")
+                        return dict(result, grants=len(grants))
+                    if legacy:
+                        check(reports == ["tasks", "tabcpu"], "unexpected installed helpers " + str(reports))
+                    else:
+                        check(len(grants) == len(timings) == 1 and reports == ["opentabcpu"],
+                              "expected a single gated task report " + str(reports))
+                        result.update(open_ms=timings[0][0], after_grant_ms=timings[0][1])
+                    result["open_and_read_helpers"] = len(reports)
+                else:
+                    result = sequence(panel, task, children, requested, run, desk, wait)
                 if task in ("sequence-cpu", "sequence-edge-cpu"):
                     check(task_focus and task_focus[0] != requested[-1], "missing Task Manager focus transfer")
                     result["task_focus"] = True
@@ -1634,8 +1670,6 @@ def exercise_start(name, home, job, task):
                     panel.replay.invoke()
                     check(panel.text.get() == f"Which {browser} tab uses the most CPU?" and not panel.busy
                           and not requested, "metric replay")
-                    from skyfall import nav_process
-                    original_run = nav_process.run
                     timers = []
                     def timed_read(args, **kwargs):
                         before = time.perf_counter()
@@ -1648,7 +1682,7 @@ def exercise_start(name, home, job, task):
                         panel.voice_draft(follow_draft)
                         wait()
                     check([mode for mode, _ in timers] == ["pairedmemory"], "duplicate follow-up helper")
-                    result["read_helpers_ms"] = timers
+                    result["read_helpers_ms"] = timers.copy()
                     result["memory_ms"] = round(1000 * (time.perf_counter() - started))
                     check(len(children) == 1 and requested == task_focus and
                           "MiB" in panel.detail.cget("text") and "PID" in panel.detail.cget("text"),
@@ -1677,11 +1711,16 @@ def exercise_start(name, home, job, task):
                     # Exercise the hands-free running-window path with it off.
                     check(panel.allow_start.get(), "missing startup permission")
                     panel.launch_toggle.invoke()
-                    with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
+                    timers.clear()
+                    expected = ["taskpair", "existingboth"] if legacy else ["locateboth"]
+                    with (patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")),
+                          patch.object(nav_process, "run", timed_read)):
                         started = time.perf_counter()
                         panel.voice_draft(combined_draft)
                         wait()
                         result["combined_ms"] = round(1000 * (time.perf_counter() - started))
+                    check([mode for mode, _ in timers] == expected, "combined helpers " + str(timers))
+                    result["combined_helpers"] = len(timers)
                     detail = panel.detail.cget("text")
                     check(len(children) == 1 and requested == task_focus and detail.count("PID") == 2
                           and "% CPU" in detail and "MiB" in detail, "combined lookup failed " + detail[-160:])
@@ -1708,7 +1747,8 @@ def exercise_start(name, home, job, task):
                     class InterruptRead(subprocess.Popen):
                         def __init__(self, args, *extra, **options):
                             super().__init__(args, *extra, **options)
-                            if isinstance(args, list) and args[4:5] in (["taskpair"], ["tasks"], ["existingboth"], ["pairedboth"]):
+                            if isinstance(args, list) and args[4:5] in (["taskpair"], ["tasks"], ["existingboth"],
+                                                                      ["pairedboth"], ["locateboth"]):
                                 commands.append(args[4])
                                 # Simulate a physical input after the read process
                                 # starts. No real input is sent to either desktop.
@@ -1729,11 +1769,18 @@ def exercise_start(name, home, job, task):
                     commands.clear()
                     interrupted_read.clear()
                     panel.text.set(phrase)
-                    with patch.object(subprocess, "Popen", InterruptRead):
+                    original_focus = named_window.focus_window
+                    def interrupt_focus(*args, **kwargs):
+                        original_focus(*args, **kwargs)
+                        if not legacy:
+                            check(requested == task_focus, "unclassified handoff")
+                            interrupted_read.set()
+                    with (patch.object(subprocess, "Popen", InterruptRead),
+                          patch.object(named_window, "focus_window", interrupt_focus)):
                         panel.open_button.invoke()
                         wait()
                     detail = panel.detail.cget("text")
-                    check(interrupted_read.is_set() and commands == ["taskpair", "existingboth"]
+                    check(interrupted_read.is_set() and commands == expected
                           and len(children) == 1 and requested == task_focus and "% CPU" not in detail
                           and "MiB" not in detail and "PID" not in detail, "read interruption " + str(commands))
                     result["reuse_interrupted"] = True

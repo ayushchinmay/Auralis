@@ -1,5 +1,31 @@
 # Open Computer Use measurements
 
+## Windows tab reports after 0.201.0 (source)
+
+An isolated Chrome run took 1.85 seconds to answer a new CPU and memory
+question with Task Manager already open. Edge took 1.60 seconds. Earlier
+two-helper runs took 3.30 and 2.82 seconds respectively. These are single
+observations from the Ask panel, including source helper setup. They do
+not predict installed performance.
+
+The new path used one native helper per question. It identified the
+manager, waited for the controller to recheck the windows and input,
+then sampled the table. For the first CPU request the helper spent
+3.59 seconds opening and identifying the manager in Chrome and 4.06
+seconds in Edge. After authorization it spent another 4.16 and 4.14
+seconds respectively waiting for two matching numeric samples. A
+separate Chrome trace showed dashes until about four seconds.
+
+The lab used offline profiles and real browser accessibility trees on
+an inactive desktop. It simulated speech, foreground changes and input.
+Interruptions before and after focus transfer suppressed both reports.
+Interrupting Chrome as Task Manager opened produced zero read grants.
+There were no model calls or competitor runs.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-cpu-stop launch/sequence-cpu launch/sequence-edge-cpu
+```
+
 ## Windows 0.201.0 installer
 
 The upgrade lab installed 0.200.0 in a temporary home, updated it using the

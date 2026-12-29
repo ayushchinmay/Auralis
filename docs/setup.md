@@ -1663,6 +1663,12 @@ a momentary reading. A dash counts as unavailable. If no numeric
 reading can be verified, the window stays open for inspection.
 The assistant never ends a process or closes a tab during this check.
 
+In the Windows source build, the cursor can show **Reading tab CPU**
+or **Reading tab RAM** during the check. A newly opened Task Manager can
+show dashes for several seconds. The assistant waits for two matching
+readings. Move the mouse or use Stop to cancel. For a faster second
+question, leave Task Manager and one browser window open.
+
 ### Rank visible browser tabs (Windows source build)
 
 With Chrome or Edge already open, ask **Which three Chrome tabs use the

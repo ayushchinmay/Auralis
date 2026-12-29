@@ -233,6 +233,16 @@ class TaskBadge:
                 return
         self._queue(f"task {tick} {index} {total} {state} {app}")
 
+    def sampling(self, tick, total, metric):
+        """Only the terminal browser step can show a measurement in progress."""
+        labels = {"memory": "Reading tab RAM", "cpu": "Reading tab CPU", "both": "CPU and RAM",
+                  "topmemory": "Reading tab RAM", "topcpu": "Reading tab CPU"}
+        if (type(tick) is not int or not 0 <= tick < 2**32 or type(total) is not int
+                or not 1 <= total <= 16 or type(metric) is not str or metric not in labels):
+            return
+        # Fast replies replace the delayed update before it can flash.
+        self._queue(f"task {tick} {total} {total} running {labels[metric]}", delay=.30)
+
     def capacity(self, origin, sample):
         """Send only a local measurement, rounded to tenths of a GiB."""
         from .system_status import Capacity

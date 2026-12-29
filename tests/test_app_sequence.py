@@ -162,8 +162,13 @@ class AppSequenceTests(TestCase):
             stack.enter_context(patch.object(app_sequence, "DispatchGuard", self.guard))
             stack.enter_context(patch("skyfall.goal_views.DispatchGuard", self.guard))
             stack.enter_context(patch("skyfall.interruption.DispatchGuard", self.guard))
-            self.read_memory = stack.enter_context(patch.object(app_sequence.navigation, "tab_usage",
-                                                                return_value=reading))
+            def read(run, pid, hwnd, app, boundary, stop, verify, *, metric, focus, open_routes=(), **options):
+                if open_routes:
+                    self.assertEqual(open_routes[-1], (app, "tasks"))
+                    self.navigate((open_routes, False), pid, hwnd, verify, boundary, stop, focus,
+                                  spare=0, confirm=False)
+                return reading
+            self.read_memory = stack.enter_context(patch.object(app_sequence.navigation, "tab_usage", side_effect=read))
             stack.enter_context(patch.object(self.work, "_navigate", self.navigate))
             stack.callback(lambda: self.assertFalse(self.leases))
             if observe is not None:
@@ -235,7 +240,8 @@ class AppSequenceTests(TestCase):
         self.assertEqual(self.send(command).outcome, "opened")
         self.assertEqual(self.signed, ["chrome"])
         self.assertEqual(self.tools, [(("chrome", "performance"),), (("chrome", "tasks"),)])
-        self.assertIn("topmemory", str(self.read_memory.call_args))
+        self.assertEqual(self.read_memory.call_args.kwargs["metric"], "topmemory")
+        self.assertEqual(self.read_memory.call_args.kwargs["open_routes"], (("chrome", "tasks"),))
         self.assertIsNone(self.work.tab_context)
         self.assertIn("then if off", self.work.app_replay)
         self.focused = self.initial
@@ -635,6 +641,23 @@ class AppSequenceTests(TestCase):
         badge.ink.close.assert_called_once()
         self.assertFalse(badge.thread.is_alive())
 
+    def test_sampling_notice_only_names_the_counter_and_late_results_supersede_it(self):
+        badge = TaskBadge(None)
+        with patch.object(badge, "_queue") as queue:
+            for tick, total, metric in ((False, 1, "cpu"), (11, 0, "cpu"), (11, 17, "memory"),
+                                        (11, 2, "private tab"), (11, 2, None)):
+                badge.sampling(tick, total, metric)
+            queue.assert_not_called()
+            for metric, label in (("cpu", "Reading tab CPU"), ("topcpu", "Reading tab CPU"),
+                                  ("memory", "Reading tab RAM"), ("topmemory", "Reading tab RAM"),
+                                  ("both", "CPU and RAM")):
+                badge.sampling(11, 2, metric)
+                queue.assert_called_with("task 11 2 2 running " + label, delay=.30)
+        with patch.object(badge, "_start"):
+            badge.sampling(11, 2, "cpu")
+            badge.post(11, 2, 2, "Chrome", "stopped")
+            self.assertEqual(badge.pending[1], "task 11 2 2 stopped Chrome")
+
     def test_file_scope_is_terminal_and_not_a_browser_setting_or_saved_routine(self):
         text = "Open Chrome then open Downloads then open my Downloads folder"
         steps = app_sequence.parse(text, ai=True)
@@ -866,11 +889,25 @@ class AppSequenceTests(TestCase):
             with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
                 self.send("Which Chrome tab uses the most CPU?", workspace=True, startup=True)
             pair.assert_called_once_with("chrome", self.initial, self.stop, self.work.session.run,
-                                         (("chrome", "tasks"),), expected_path=Path("chrome.exe"), manager=())
+                                         (("chrome", "tasks"),), expected_path=Path("chrome.exe"), manager=(),
+                                         defer_read=True)
             pair.reset_mock()
             with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
                 self.send("Open Chrome to investigate high memory usage", workspace=True, startup=True)
             pair.assert_not_called()
+        self.assertFalse(self.focus or self.opened or self.tools)
+
+    def test_new_question_records_the_proven_manager_instead_of_the_first_window(self):
+        self.errors["chrome"] = "named_ambiguous"
+        pair = named_window.PendingTabRead(100, 15, Mock(), 22)
+        reading = app_sequence.navigation.TabReading(2, 200, 1234, 1, False, "cpu", manager=22)
+        with patch.object(named_window, "select_browser_pair", return_value=nullcontext(pair)):
+            answer = self.send("Which Chrome tab uses the most CPU?", workspace=True, reading=reading)
+        self.assertEqual(answer.outcome, "opened")
+        options = self.read_memory.call_args.kwargs
+        self.assertIsNone(options["focus"])
+        self.assertEqual((options["other"], options["discover"], options["open_routes"]), (22, True, ()))
+        self.assertEqual(self.work.tab_context.handle, 22)
         self.assertFalse(self.focus or self.opened or self.tools)
 
     def test_classified_task_manager_reads_without_a_second_menu_request(self):

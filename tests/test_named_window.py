@@ -533,9 +533,15 @@ class NamedWindowTests(TestCase):
     def test_pinned_tab_read_has_no_focus_until_classified(self):
         from skyfall.named_window import PendingTabRead, select_browser_pair
         with self.pair() as (probe, navigate, _):
-            def pair(manager, key="tasks"):
+            def pair(manager, key="tasks", defer=False):
                 return select_browser_pair("chrome", (77, 900), self.signal, self.work.session.run,
-                                           (("chrome", key),), manager=manager)
+                                           (("chrome", key),), manager=manager, defer_read=defer)
+            with self.assertRaisesRegex(ProbeError, "named_changed"), pair((), "extensions", True):
+                self.fail("deferred a non-task route")
+            with pair((), defer=True) as candidate:
+                self.assertIsInstance(candidate, PendingTabRead)
+                self.assertEqual((candidate.handle, candidate.other), (501, 502))
+                candidate.verify(self.signal)
             for manager, key in (((99, 503), "tasks"), ((98, 502), "tasks"), ((99, 502), "extensions")):
                 with self.assertRaisesRegex(ProbeError, "named_changed"), pair(manager, key):
                     self.fail("accepted an unrelated window")

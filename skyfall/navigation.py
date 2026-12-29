@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 from time import monotonic
+from typing import Callable
 
 from .interruption import DispatchGuard, DispatchNotice
 from .windows import compiled_helper
@@ -663,32 +664,66 @@ def usage_summary(data, metric="memory"):
                       ranking=tuple(rows[1:3]) if ranked else None)
 
 
-def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=None, other=None):
-    from .interruption import input_boundary
+@dataclass
+class _TabReport:
+    metric: str
+    on_read: Callable[[], None] | None = field(default=None, repr=False)
+    answer: TabReading | TabComparison | None = field(default=None, repr=False)
+
+
+def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=None, other=None, open_routes=(),
+              on_read=None, discover=False):
     column = RANKED_METRICS.get(metric, metric)
     if stop.is_set() or app not in ("chrome", "msedge") or column not in ("cpu", "memory", "both"):
         return None
+    if type(discover) is not bool or (discover and other is None):
+        return None
+    if open_routes:
+        if (other is not None or focus is None or open_routes[-1] != (app, "tasks")
+                or any(owner != app for owner, _ in open_routes)):
+            return None
+        report = _TabReport(metric, on_read)
+        states = navigate_many(run, pid, handle, open_routes, boundary, stop, verify,
+                               focus=focus, tab_report=report)
+        if (stop.is_set() or len(states) != len(open_routes)
+                or any(state not in ("opened", "present") for state in states)):
+            return None
+        return report.answer
     paired = other is not None
     if paired and (focus is not None or type(other) is not int or not other or other == handle):
         return None
-    existing = paired or focus is not None
-    current = boundary if existing else input_boundary()
-    if current[0] != boundary[0]:
+    if not paired and focus is None:
         return None
-    with (DispatchGuard(current, stop, target_focus=handle if focus else None) as guard,
+    with (DispatchGuard(boundary, stop, target_focus=handle if focus else None) as guard,
           compiled_helper(run, "BrowserNav") as program):
-        def classified():
+        manager = None
+
+        def classified(receipt=None):
+            nonlocal manager
             from .named_window import Desktop, focus_window
+            from .ollama import ProbeError
+            if manager is not None:
+                raise ProbeError("named_changed")
+            if discover:
+                # No focus capability until the native helper identifies one
+                # of the two leased windows as the unique TaskManagerView.
+                if receipt not in (f"manager {handle}", f"manager {other}"):
+                    raise ProbeError("named_changed")
+                manager = handle if receipt == f"manager {handle}" else other
+            else:
+                manager = handle
             verify(stop)
             guard.check()
             with guard.lock:
-                guard.target_focus = handle
-            focus_window(Desktop(), handle, stop, guard)
+                guard.target_focus = manager
+            focus_window(Desktop(), manager, stop, guard)
             verify(stop)
             guard.check()
-            if guard.boundary[1] != handle:
-                from .ollama import ProbeError
+            if guard.boundary[1] != manager:
                 raise ProbeError("named_focus")
+            if on_read:
+                on_read()
+                guard.check()
 
         if focus is not None:
             verify(stop)
@@ -697,24 +732,27 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=No
             guard.check()
             if guard.boundary[1] != handle:
                 return None
-        verify(stop if existing else None)
+            manager = handle
+        verify(stop)
         guard.check()
-        mode = ("paired" if paired else "existing" if existing else "tab") + column
+        mode = ("locate" if discover else "paired" if paired else "existing") + column
+        gate = {"on_task" if discover else "on_ready": classified} if paired else {}
+        if not paired and on_read:
+            on_read()
+            guard.check()
         try:
             result = nav_process.run([program, str(pid), str(handle), app, mode,
                                       guard.signal.key, str(other if paired else guard.boundary[1])],
                                      stop=stop, timeout=(4 if column == "memory" else 6) + (4 if paired else 0),
-                                     **({"on_ready": classified} if paired else {}))
+                                     **gate)
         except subprocess.TimeoutExpired:
             return None
-        verify(stop if existing else None)
+        verify(stop)
         guard.check()
-        answer = usage_summary(result.stdout.rstrip(b"\r\n"), metric) if result.returncode == 0 else None
-        # The native read proves foreground is either the browser or its
-        # Task Manager. Only retain the latter for a follow-up.
-        if answer and (existing or guard.boundary[1] != handle):
-            return replace(answer, manager=guard.boundary[1])
-        return answer
+        if not manager or guard.boundary[1] != manager or result.returncode != 0:
+            return None
+        answer = usage_summary(result.stdout.removesuffix(b"\r\n"), metric)
+        return replace(answer, manager=manager) if answer else None
 
 
 class _HubGuard(DispatchGuard):
@@ -805,6 +843,42 @@ class _TaskGuard(_PopupReceipt, _HubGuard):
         self.origin = handle
         self.dispatched = dispatched
         self.popup = self.confirmed = None
+        self.read_state = None
+
+    def authorize_read(self, receipt, verify, on_read=None):
+        """Keep the same input watcher from navigation through the last sample."""
+        from .ollama import ProbeError
+        if self.read_state is not None:
+            raise ProbeError("named_changed")
+        state = self.result(receipt)
+        if state not in ("opened", "present"):
+            raise ProbeError("named_changed")
+        verify(self.stop if state == "present" else None)
+        if state == "opened" and not self._candidate(self.confirmed):
+            raise ProbeError("named_changed")
+        self.check()
+        with self.lock:
+            if not self.boundary[1] or self.boundary[1] not in (self.origin, self.confirmed):
+                raise ProbeError("named_focus")
+            self.read_state = state
+        if on_read:
+            on_read()
+        self.check()
+
+    def finish_read(self, raw, report, verify):
+        """Publish only complete numeric samples for the window that earned the grant."""
+        if self.read_state is None or not raw.endswith(b"\r\n"):
+            return "verify"
+        self.check()
+        answer = usage_summary(raw.removesuffix(b"\r\n"), report.metric)
+        if not answer or (self.confirmed is not None and not self._candidate(self.confirmed)):
+            return "verify"
+        verify(self.stop if self.read_state == "present" else None)
+        self.check()
+        if self.boundary[1] == self.confirmed or self.read_state == "present":
+            answer = replace(answer, manager=self.boundary[1])
+        report.answer = answer
+        return self.read_state
 
     def _candidate(self, hwnd):
         from .named_window import Desktop, CHROMIUM
@@ -816,6 +890,8 @@ class _TaskGuard(_PopupReceipt, _HubGuard):
                 and roots[0][1] == roots[1][1] and desktop.ready(hwnd))
 
     def _allows_focus(self, hwnd):
+        if self.read_state is not None:
+            return False
         if super()._allows_focus(hwnd):
             return True
         if (not hwnd or hwnd == self.boundary[1] or self.boundary[1] != self.browser
@@ -893,9 +969,16 @@ class _VlcVideoGuard(DispatchGuard):
 
 
 def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0, defaults=None,
-                  timing=None, switches=None):
+                  timing=None, switches=None, tab_report=None):
     """One input boundary across the batch, one new observation per destination."""
     from .ollama import ProbeError
+    if tab_report is not None and (
+            type(tab_report) is not _TabReport or tab_report.answer is not None
+            or tab_report.metric not in ("memory", "cpu", "both", *RANKED_METRICS)
+            or not routes or routes[-1] not in (("chrome", "tasks"), ("msedge", "tasks"))
+            or any(owner != routes[-1][0] for owner, _ in routes) or focus is None
+            or defaults is not None or switches is not None or timing is not None):
+        raise ProbeError("tabs_invalid_request")
     if switches is not None and (type(switches) is not dict or not switches or
             any(value is not None for value in switches.values()) or chrome_status.routes(tuple(switches)) != routes
             or defaults is not None or timing is not None):
@@ -980,12 +1063,21 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 env["OCU_KICAD_DISPATCH"] = dispatched.key
             if stream is not None:
                 env["OCU_POINTER_STREAM"] = guard.signal.key
+            reporting = tab_report is not None and index == len(routes) - 1
+            options = {}
+            if reporting:
+                args[4] = "opentab" + RANKED_METRICS.get(tab_report.metric, tab_report.metric)
+                options["on_task"] = lambda receipt: guard.authorize_read(receipt, verify, tab_report.on_read)
             try:
-                result = nav_process.run(args, stop=stop, env=env, stream=stream, timeout=10)
+                result = nav_process.run(args, stop=stop, env=env, stream=stream,
+                                         timeout=16 if reporting else 10, **options)
             except subprocess.TimeoutExpired:
                 state = "timeout"
             else:
-                state = result.stdout.strip().decode("ascii", "replace")
+                if reporting:
+                    state = guard.finish_read(result.stdout, tab_report, verify) if result.returncode == 0 else "verify"
+                else:
+                    state = result.stdout.strip().decode("ascii", "replace")
                 if switches is not None and result.returncode == 0:
                     sample = chrome_status.parse(state, keys)
                     if sample:
@@ -1001,7 +1093,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                         state = "verify"
                 if (app, action) in hubs and result.returncode == 0:
                     state = guard.hub_result(state)
-                if (task or kicad) and index == len(routes) - 1 and result.returncode == 0:
+                if not reporting and (task or kicad) and index == len(routes) - 1 and result.returncode == 0:
                     state = guard.result(state)
                 if overflow and result.returncode == 0 and state == "opened-overflow":
                     spare -= overflow_cost

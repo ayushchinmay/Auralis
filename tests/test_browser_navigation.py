@@ -6,15 +6,153 @@ from unittest.mock import Mock, patch
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
 from skyfall.interruption import ApprovalStop, DispatchGuard
-from skyfall.navigation import _TaskGuard, cost, intent, navigate, navigate_many, plan, select_section, settings_question
+from skyfall.navigation import (_TabReport, _TaskGuard, cost, intent, navigate, navigate_many, plan,
+                                select_section, settings_question, tab_usage)
 from skyfall.ollama import ProbeError
 from skyfall.preferences import installed_tags, prefer_tag
 from skyfall.voice import grammar_frame, guide_vocabulary, vocabulary
 
 
 class BrowserNavigation(unittest.TestCase):
+    def report_guard(self, *, dispatched=True, focus=9):
+        notice = Mock()
+        notice.is_set.return_value = dispatched
+        guard = _TaskGuard((100, 5), ApprovalStop(), 5, 13, notice)
+        guard.signal = Mock(key="guard")
+        guard._candidate = Mock(return_value=True)
+        guard.sample = Mock(return_value=(100, focus))
+        return guard
+
+    def test_only_a_matching_task_window_can_authorize_a_new_read(self):
+        for receipt, focus, sent in (("opened 9", 5, False), ("opened 5", 5, True),
+                                     ("present", 9, True), ("opened 8", 9, True), ("opened", 5, True),
+                                     ("manager 9", 5, False)):
+            guard = self.report_guard(dispatched=sent, focus=focus)
+            with self.subTest(receipt=receipt), self.assertRaisesRegex(ProbeError, "named_changed"):
+                guard.authorize_read(receipt, Mock())
+            self.assertIsNone(guard.read_state)
+        guard = self.report_guard(focus=5)
+        guard._candidate.return_value = False
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            guard.authorize_read("opened 9", Mock())
+
+    def test_verified_task_grant_requires_stable_focus_and_lease_through_both_samples(self):
+        for change in ("input", "focus", "window", "lease", "malformed", "truncated", "no grant"):
+            guard, verify, report = self.report_guard(), Mock(), _TabReport("memory")
+            if change != "no grant":
+                guard.authorize_read("opened 9", verify)
+            if change == "window":
+                guard._candidate.return_value = False
+            if change == "lease":
+                verify.side_effect = ProbeError("named_changed")
+            if change in ("input", "focus"):
+                guard.sample.return_value = (101, 9) if change == "input" else (100, 5)
+            data = b"1,2048,40\r\n" if change != "malformed" else b"1,2048,40\r\nprivate\r\n"
+            if change == "truncated":
+                data = data[:-2]
+            if change in ("input", "focus", "lease"):
+                with self.assertRaises(ProbeError):
+                    guard.finish_read(data, report, verify)
+            else:
+                self.assertEqual(guard.finish_read(data, report, verify), "verify")
+            self.assertIsNone(report.answer)
+
+    def test_task_sampling_notice_follows_identification_and_cannot_override_stop(self):
+        guard = self.report_guard()
+        on_read = Mock()
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            guard.authorize_read("opened 15", Mock(), on_read)
+        on_read.assert_not_called()
+        guard = self.report_guard()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            guard.authorize_read("opened 9", Mock(), guard.stop.set)
+        self.assertTrue(guard.stop.is_set())
+
+    def test_already_open_manager_keeps_the_original_window_and_cannot_grant_twice(self):
+        guard = self.report_guard(dispatched=False, focus=5)
+        verify, report = Mock(), _TabReport("topmemory")
+        guard.authorize_read("present", verify)
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            guard.authorize_read("present", verify)
+        self.assertEqual(guard.finish_read(b"1,1024,4 3,4096,45\r\n", report, verify), "present")
+        self.assertEqual((report.answer.manager, report.answer.row), (5, 3))
+        self.assertTrue(all(call.args == (guard.stop,) for call in verify.call_args_list))
+
+    def test_combined_report_only_sends_the_grant_on_the_last_task_step(self):
+        guard, verify, run = self.report_guard(focus=5), Mock(), Mock()
+        notice = Mock(key="notice")
+        guard.dispatched = notice
+        notice.is_set.return_value = False
+        def helper(args, **kwargs):
+            if args[4] == "performance":
+                self.assertNotIn("on_task", kwargs)
+                self.assertNotIn("OCU_TASK_DISPATCH", kwargs["env"])
+                return SimpleNamespace(returncode=0, stdout=b"opened\r\n")
+            self.assertEqual(args[4:], ["opentabboth", "guard", "performance"])
+            self.assertEqual(kwargs["env"]["OCU_TASK_DISPATCH"], "notice")
+            notice.is_set.return_value = True
+            guard.sample.return_value = (100, 9)
+            kwargs["on_task"]("opened 9")
+            return SimpleNamespace(returncode=0, stdout=b"1,60,8192,42 2,20,32768,43\r\n")
+        with (patch("skyfall.navigation.DispatchNotice", return_value=notice),
+              patch("skyfall.navigation._TaskGuard", return_value=nullcontext(guard)),
+              patch("skyfall.navigation.compiled_helper", return_value=nullcontext("program")),
+              patch("skyfall.navigation.nav_process.run", side_effect=helper) as native):
+            result = tab_usage(run, 13, 5, "chrome", (100, 5), guard.stop, verify, metric="both",
+                               focus=Mock(), open_routes=(("chrome", "performance"), ("chrome", "tasks")))
+        self.assertEqual((result.manager, result.cpu.value, result.memory.value), (9, 60, 32768))
+        self.assertEqual(native.call_count, 2)
+        self.assertNotIn("32768", str(run.emit.call_args_list))
+        self.assertEqual([c.args[0]["action"] for c in run.emit.call_args_list], ["performance", "tasks"])
+
+    def test_report_is_never_attached_to_unrelated_routes(self):
+        for routes in ((("chrome", "settings"),), (("code", "tasks"),),
+                       (("msedge", "downloads"), ("chrome", "tasks"))):
+            with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+                navigate_many(Mock(), 13, 5, routes, (100, 5), ApprovalStop(), Mock(),
+                              focus=Mock(), tab_report=_TabReport("memory"))
+        with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            navigate_many(Mock(), 13, 5, (("chrome", "tasks"),), (100, 5), ApprovalStop(), Mock(),
+                          focus=Mock(), tab_report=_TabReport("names"))
+
+    def test_discovery_must_bind_the_report_and_focus_to_a_leased_manager(self):
+        for receipt, expected in (("manager 6", 6), ("manager 7", 7), ("opened 7", None),
+                                  ("present", None), ("manager 8", None), (None, None)):
+            stop, verify, sampling = ApprovalStop(), Mock(), Mock()
+            guard = SimpleNamespace(boundary=(12, 2), signal=Mock(key="key"), check=Mock(), lock=nullcontext())
+            def activate(desktop, hwnd, signal, active):
+                self.assertEqual(active.target_focus, hwnd)
+                active.boundary = (12, hwnd)
+            def helper(args, **kwargs):
+                self.assertEqual(args[4:], ["locatecpu", "key", "7"])
+                self.assertEqual(guard.boundary, (12, 2))
+                if receipt:
+                    kwargs["on_task"](receipt)
+                return SimpleNamespace(returncode=0, stdout=b"1,60,42\r\n")
+            with (self.subTest(receipt=receipt),
+                  patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
+                  patch("skyfall.navigation.compiled_helper", return_value=nullcontext("program")),
+                  patch("skyfall.named_window.Desktop"),
+                  patch("skyfall.named_window.focus_window", side_effect=activate) as focus,
+                  patch("skyfall.navigation.nav_process.run", side_effect=helper) as native):
+                def read():
+                    return tab_usage(None, 42, 6, "chrome", (12, 2), stop, verify, metric="cpu",
+                                     other=7, discover=True, on_read=sampling)
+                if expected:
+                    self.assertEqual(read().manager, expected)
+                    self.assertEqual(focus.call_args.args[1], expected)
+                    sampling.assert_called_once_with()
+                else:
+                    if receipt:
+                        with self.assertRaisesRegex(ProbeError, "named_changed"):
+                            read()
+                    else:
+                        self.assertIsNone(read())
+                    focus.assert_not_called()
+                    sampling.assert_not_called()
+                self.assertEqual(native.call_count, 1)
+
     def test_reused_task_window_must_retain_focus_and_identity_through_read(self):
-        from skyfall.navigation import tab_usage
         stop, verify = ApprovalStop(), Mock()
         guard = SimpleNamespace(boundary=(12, 2), check=Mock(), signal=SimpleNamespace(key="key"))
 

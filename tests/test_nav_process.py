@@ -72,6 +72,42 @@ class NavigationProcessTests(TestCase):
         self.assertEqual(calls, ["focus"])
         self.assertEqual((reply.returncode, reply.stdout.strip()), (0, b"2,123,45"))
 
+    def test_task_manager_grant_requires_a_separate_verified_receipt(self):
+        for line in (b"opened 123\r\n", b"present\r\n", b"manager 456\r\n"):
+            calls = []
+            args = self.start + [f"import sys;sys.stdout.buffer.write({line!r});sys.stdout.flush();"
+                                 "assert sys.stdin.buffer.read(1)==b'1';print('2,123,45')"]
+            reply = nav_process.run(args, stop=self.stop, timeout=4, on_task=calls.append)
+            self.assertEqual(calls, [line[:-2].decode()])
+            self.assertEqual((reply.returncode, reply.stdout.strip()), (0, b"2,123,45"))
+        for line in (b"ready\r\n", b"opened\r\n", b"opened 0\r\n", b"opened -1\r\n",
+                     b"present title\r\n", b"opened 42\n", b"opened 42 43\r\n", b"manager 0\r\n",
+                     b"manager 12345678901234567890\r\n", b"manager 4 extra\r\n"):
+            with self.subTest(line=line), self.assertRaisesRegex(ProbeError, "named_changed"):
+                nav_process.run(self.start + [f"import sys;sys.stdout.buffer.write({line!r});"
+                                              "sys.stdout.flush();sys.stdin.buffer.read(1)"],
+                                stop=self.stop, timeout=4, on_task=self.fail)
+
+    def test_task_read_withholds_permission_on_cancel_or_stale_receipt(self):
+        with TemporaryDirectory() as tmp:
+            marker = Path(tmp)/"read"
+            args = self.start + ["import sys;print('opened 23',flush=True);"
+                                 "assert sys.stdin.buffer.read(1)==b'1';open(sys.argv[1],'xb').close()", str(marker)]
+            for cancel in (False, True):
+                def authorize(receipt):
+                    self.assertEqual(receipt, "opened 23")
+                    if not cancel:
+                        raise ProbeError("named_changed")
+                    self.stop.set()
+                with self.assertRaisesRegex(ProbeError, "tabs_cancelled" if cancel else "named_changed"):
+                    nav_process.run(args, stop=self.stop, timeout=4, on_task=authorize)
+                self.assertFalse(marker.exists())
+
+    def test_task_and_pair_handshakes_cannot_be_combined(self):
+        with patch.object(subprocess, "Popen") as start, self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            nav_process.run(["unused"], stop=self.stop, timeout=1, on_ready=self.fail, on_task=self.fail)
+        start.assert_not_called()
+
     def test_failed_classification_never_changes_focus(self):
         for line in (b"first", b"ready", b"ready extra\r\n", b"x"*80):
             with self.subTest(line=line), self.assertRaisesRegex(ProbeError, "named_changed"):

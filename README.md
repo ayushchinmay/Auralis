@@ -556,6 +556,10 @@ or "Which Edge tab uses the most CPU?" The cursor compares numeric
 readings for visible tabs and flags unavailable counters. CPU usage
 can change between refreshes.
 
+In the Windows source build, **Reading tab CPU** appears beside the
+cursor while the browser fills in its counters. Leave Task Manager
+open for a faster follow-up, such as **What about memory?**
+
 ![CPU readings beside the cursor, including a missing counter](docs/task-cpu.png)
 
 In Windows 0.166.0, ask **Which Chrome tabs

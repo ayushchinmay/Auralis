@@ -521,7 +521,8 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                         # Reuse only a verified Task Manager for a read. Two browser
                         # windows or profiles never authorize choosing one by title.
                         window = leases.enter_context(named_window.select_browser_pair(
-                            app, boundary, stop, run, routes, expected_path=path, manager=step.manager))
+                            app, boundary, stop, run, routes, expected_path=path, manager=step.manager,
+                            defer_read=len(steps) == 1 and not step.manager))
                     elif (str(error) == "named_missing" and not step.manager
                           and (startup is True or (explicit is True and step.explicit))):
                         if app == "explorer":
@@ -711,12 +712,14 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             existing = ((pending or isinstance(window, named_window.TaskManagerWindow))
                         and step.tab_metric in _METRIC_NAMES and step.app in ("chrome", "msedge")
                         and tuple(option[0]) == ((step.app, "tasks"),))
-            if pending and (not existing or not step.manager or previous):
+            if pending and (not existing or len(steps) != 1 or previous):
                 raise ProbeError("named_changed")
-            if existing:
-                # A pinned follow-up classifies both windows inside the read.
-                # Neither path issues a menu command.
-                title += " → " + navigation.LABELS["tasks"]
+            measuring = (step.tab_metric in _METRIC_NAMES and option[0]
+                         and option[0][-1] == (step.app, "tasks"))
+            if measuring:
+                # The final helper both identifies Task Manager and samples it
+                # after an independent read grant. Never retry a menu command.
+                title += " → " + " → ".join(navigation.LABELS[key] for _, key in option[0])
             elif option[0]:
                 # Spend spare View menu actions at most once, even if VS Code is revisited.
                 reply = work._navigate(option, pid, handle, verify, current, stop, activate,
@@ -764,17 +767,21 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                     if guard.boundary[1] != handle:
                         raise ProbeError("named_focus")
                 work.session.run.emit(dict(event="application", status="opened" if launched else "present"))
-            if step.tab_metric and option[0] and option[0][-1] == (step.app, "tasks"):
+            if measuring:
+                from .annotations import TaskBadge
+                badge = getattr(work.session, "task_badge", None)
+                sampling = (partial(badge.sampling, boundary[0], len(steps), step.tab_metric)
+                            if isinstance(badge, TaskBadge) and len(complete)+1 == len(steps) else None)
                 answer = navigation.tab_usage(work.session.run, pid, handle, step.app, current, stop, verify,
-                                              metric=step.tab_metric, focus=activate if existing else None,
-                                              **({"other": window.other} if pending else {}))
+                                              metric=step.tab_metric, focus=activate, on_read=sampling,
+                                              open_routes=() if existing else option[0],
+                                              **({"other": window.other, "discover": not step.manager} if pending else {}))
                 if existing:
                     work.session.run.emit(dict(event="browser_navigation", browser=step.app, action="tasks",
                                                status="present" if answer else "verify"))
                 if not answer:
                     metric = _METRIC_NAMES[step.tab_metric]
-                    prefix = "" if existing else "Task Manager opened. "
-                    return Review("navigation", title, f"{prefix}Could not verify visible tab {metric}.",
+                    return Review("navigation", title, f"Could not verify visible tab {metric} in Task Manager.",
                                   "uncertain")
                 title += "\n" + str(answer)
                 if len(complete) + 1 == len(steps) and isinstance(answer, (navigation.TabReading, navigation.TabComparison)):
