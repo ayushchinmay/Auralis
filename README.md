@@ -135,9 +135,11 @@ same pointer drawing a ring. [Compare the resting and moving pointer on light an
 
 ![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
 
-The mint glow expands
-with your voice and pulses slowly while the agent thinks. The step counter appears during execution. This preview uses simulated
-microphone levels and task states.
+While you speak, a mint and blue halo turns around the pointer above
+the **Listening** label. Press **Esc** to cancel. The halo pulses while
+the agent thinks, then a step counter shows progress. Choose **Instant**
+in Settings to turn off the motion. This preview uses simulated microphone
+levels and task states.
 
 Say **If free RAM exceeds eight gigabytes, run
 routine Morning setup** after [saving a routine](docs/setup.md#save-and-run-a-routine).

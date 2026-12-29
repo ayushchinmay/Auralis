@@ -101,6 +101,37 @@ internal sealed class Ink
         new PointF(10.5f, 20.6f), new PointF(6, 21), new PointF(4.6f, 17),
         new PointF(3.2f, 13), new PointF(1.6f, 8), new PointF(.2f, 4)
     };
+    // A six-lobed light turns by one petal per loop. Keep the pointer stationary.
+    static void Bloom(Graphics g, float energy, double phase, float opacity)
+    {
+        var points = new PointF[48];
+        double turn = phase * Math.PI / 3;
+        for (int i = 0; i < points.Length; ++i) {
+            double a = Math.PI * 2 * i / points.Length;
+            double wave = Math.Cos(6 * (a - turn));
+            double radius = (18 + 3 * energy) * (1 + .078 * wave - .014 * wave * wave);
+            points[i] = new PointF(8 + (float)(radius * Math.Cos(a)), 8 + (float)(radius * Math.Sin(a)));
+        }
+        using (var flower = new GraphicsPath()) {
+            flower.AddClosedCurve(points);
+            using (var light = new PathGradientBrush(flower)) {
+                light.CenterPoint = new PointF(8, 8);
+                int alpha = (int)(255 * opacity);
+                light.InterpolationColors = new ColorBlend {
+                    Positions = new[] { 0f, .08f, .21f, .53f, 1f },
+                    Colors = new[] {
+                        System.Drawing.Color.FromArgb(0, 169, 255, 238),
+                        System.Drawing.Color.FromArgb(alpha / 2, 149, 255, 230),
+                        System.Drawing.Color.FromArgb(alpha, 63, 241, 195),
+                        System.Drawing.Color.FromArgb(alpha, 34, 190, 230),
+                        System.Drawing.Color.FromArgb(alpha, 78, 123, 255)
+                    }
+                };
+                g.FillPath(light, flower);
+            }
+        }
+    }
+
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
                                bool left = false, bool up = false, double glow = 0,
                                double activity = 0, float press = 0, double phase = 0)
@@ -114,12 +145,12 @@ internal sealed class Ink
         // Keep the tip anchored. Only the diffuse light moves while listening.
         float breath = (float)Math.Max(0, Math.Min(1, activity));
         float radius = 18 + 4 * flight + 4 * breath - 2 * press;
-        float drift = 2 * breath * (float)Math.Sin(2 * Math.PI * phase);
+        float bloom = Math.Min(1, breath / .65f);
         using (var disk = new GraphicsPath()) {
             disk.AddEllipse(8 - radius, 8 - radius, 2 * radius, 2 * radius);
             using (var light = new PathGradientBrush(disk)) {
-                light.CenterPoint = new PointF(8 + drift, 8 - drift);
-                int strength = (int)(84 + 64 * flight + 100 * breath + 35 * press);
+                light.CenterPoint = new PointF(8, 8);
+                int strength = (int)(58 + 62 * flight + 28 * breath + 20 * press);
                 light.InterpolationColors = new ColorBlend {
                     Positions = new[] { 0f, .28f, .65f, 1f },
                     Colors = new[] {
@@ -132,6 +163,7 @@ internal sealed class Ink
                 g.FillPath(light, disk);
             }
         }
+        if (bloom > 0) Bloom(g, breath, phase, bloom);
         float bodyScale = 1 - .08f * press;
         g.ScaleTransform(bodyScale, bodyScale);
         using (var p = new GraphicsPath())
@@ -142,9 +174,9 @@ internal sealed class Ink
             using (var shadow = new Pen(System.Drawing.Color.FromArgb(31, 4, 15, 22), 3))
                 g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1);
-            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 8, 10, 13)))
+            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 15, 19, 38)))
                 g.FillPath(body, p);
-            using (var edge = new Pen(System.Drawing.Color.FromArgb(245, 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(245 * (1 - bloom)), 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);

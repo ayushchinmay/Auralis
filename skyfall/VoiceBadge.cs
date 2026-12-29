@@ -36,7 +36,7 @@ internal sealed class VoiceBadge
                         badge.Show(wake, scale, allowed, delegate {
                             Point position;
                             if (!GetCursorPos(out position)) return Rectangle.Empty;
-                            return Place(Screen.FromPoint(position).WorkingArea, position, scale, folder);
+                            return Place(Screen.FromPoint(position).WorkingArea, position, scale, folder, wake);
                         }, pulse: mode == "meter" && !wake);
                 } catch (Exception) { /* Optional drawing must not affect capture. */ }
             })) { IsBackground = true };
@@ -56,8 +56,9 @@ internal sealed class VoiceBadge
         level = peak < 160 ? 0 : peak < 512 ? 1 : peak < 1600 ? 2 : peak < 5000 ? 3 : 4;
     }
 
-    internal static Rectangle Place(Rectangle area, Point cursor, float scale, bool folder = false)
+    internal static Rectangle Place(Rectangle area, Point cursor, float scale, bool folder = false, bool wake = false)
     {
+        if (!folder && !wake) return Place(area, cursor, scale, 132, 92);
         return Place(area, cursor, scale, folder ? 236 : 218, folder ? 76 : 56);
     }
 
@@ -65,8 +66,8 @@ internal sealed class VoiceBadge
     {
         int w = (int)Math.Ceiling(width * scale);
         int h = (int)Math.Ceiling(height * scale);
-        int gap = (int)(19 * scale);
-        if (!area.Contains(cursor) || area.Width < w || area.Height < 2*(h + gap)) return Rectangle.Empty;
+        int gap = Math.Min((int)(19 * scale), area.Height / 2 - h);
+        if (!area.Contains(cursor) || area.Width < w || gap < 1) return Rectangle.Empty;
         int x = Math.Max(area.Left, Math.Min(area.Right-w, cursor.X+gap));
         int y = cursor.Y+gap+h <= area.Bottom ? cursor.Y+gap : cursor.Y-gap-h;
         return new Rectangle(x, y, w, h);
@@ -90,6 +91,24 @@ internal sealed class VoiceBadge
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        if (!wake && !folder) {
+            double cycle = phase < 0 ? 0 : phase / 48.0;
+            double breath = .5 - .5 * Math.Cos(cycle * 2 * Math.PI);
+            using (var pill = Round(3, 55, 126, 34, 17))
+            using (var bg = new SolidBrush(Color.FromArgb(242, 21, 25, 37)))
+            using (var rim = new Pen(Color.FromArgb(75, 223, 244, 255)))
+            using (var text = new Font("Segoe UI", 14, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var shortcut = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel)) {
+                g.FillPath(bg, pill);
+                g.DrawPath(rim, pill);
+                g.DrawString("Listening", text, Brushes.White, 14, 62);
+                g.DrawLine(rim, 87, 65, 87, 79);
+                g.DrawString("Esc", shortcut, Brushes.Gainsboro, 94, 64);
+            }
+            Ink.Pointer(g, new PointF(55, 20), 1.36f, 0, phase: cycle,
+                        activity: .66 + .055 * strength + .12 * breath);
+            return;
+        }
         var accent = wake ? Color.FromArgb(112, 223, 204) : Color.FromArgb(255, 157, 138);
         int mid = folder ? 37 : 27;
         int keyX = folder ? 183 : 165;
@@ -110,7 +129,7 @@ internal sealed class VoiceBadge
                     g.DrawLine(bars, 17 + 6*i, mid-dy, 17 + 6*i, mid+dy);
                 }
             } else {
-                double cycle = phase < 0 ? 0 : phase / 24.0;
+                double cycle = phase < 0 ? 0 : phase / 48.0;
                 double breath = .5 - .5 * Math.Cos(cycle * 2 * Math.PI);
                 float size = .81f + .025f * strength + (float)(.045 * breath);
                 Ink.Pointer(g, new PointF(29 - 8*size, mid - 8*size), size, 0,
@@ -145,8 +164,8 @@ internal sealed class VoiceBadge
                     if (!SetWindowPos(layer.Handle, IntPtr.Zero, next.X, next.Y, 0, 0, 0x15)) return;
                     bounds = next;
                 }
-                int strength = level;
-                int phase = pulse ? (int)(clock.ElapsedMilliseconds / 80 % 24) : -1;
+                int strength = pulse || inspect != null ? level : 0;
+                int phase = pulse ? (int)(clock.ElapsedMilliseconds / 40 % 48) : -1;
                 if (strength != previous || phase != previousPhase) {
                     previousPhase = phase;
                     layer.Render(g => Paint(g, bounds, scale, wake, strength, folder, phase));

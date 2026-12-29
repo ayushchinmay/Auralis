@@ -823,7 +823,7 @@ internal sealed class Annotations : ApplicationContext
             g.Clear(Color.FromArgb(32, 42, 60));
             VoiceBadge.Paint(g, new Rectangle(24, 48, 436, 112), 2, true, 0);
             g.ResetTransform();
-            VoiceBadge.Paint(g, new Rectangle(484, 48, 436, 112), 2, false, 4);
+            VoiceBadge.Paint(g, new Rectangle(570, 10, 264, 184), 2, false, 4);
             g.ResetTransform();
             VoiceBadge.Paint(g, new Rectangle(944, 28, 472, 152), 2, false, 2, true);
             using (var output = System.IO.File.Open("voice-badge.png", System.IO.FileMode.CreateNew))

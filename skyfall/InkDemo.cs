@@ -221,16 +221,16 @@ internal static class InkDemo
         }
         using (var file = File.Open("activity.gif", FileMode.CreateNew))
         using (var frame = new Bitmap(Bounds.Width, Bounds.Height)) {
-            for (int n = 0; n < 24; n++) {
+            for (int n = 0; n < 48; n++) {
                 using (var g = Graphics.FromImage(frame)) {
-                    g.Clear(Color.FromArgb(33, 37, 46));
-                    VoiceBadge.Paint(g, new Rectangle(52, 82, 436, 112), 2, false, n % 5, false, n);
+                    g.Clear(Color.FromArgb(16, 21, 29));
+                    VoiceBadge.Paint(g, new Rectangle(133, 18, 264, 184), 2, false, (int)(2 - 2 * Math.Cos(n * Math.PI / 8)), false, n);
                     g.ResetTransform();
-                    Annotations.PaintTask(g, new Rectangle(52, 234, 544, 134), 2, 1, 1, "thinking", "", Annotations.TaskFrame("thinking", n * 80, 1));
+                    Annotations.PaintTask(g, new Rectangle(52, 234, 544, 134), 2, 1, 1, "thinking", "", Annotations.TaskFrame("thinking", n * 40, 1));
                     g.ResetTransform();
-                    Annotations.PaintTask(g, new Rectangle(512, 87, 408, 101), 1.5f, 1, 2, "running", "Chrome", Annotations.TaskFrame("running", n * 80, 1));
+                    Annotations.PaintTask(g, new Rectangle(512, 87, 408, 101), 1.5f, 1, 2, "running", "Chrome", Annotations.TaskFrame("running", n * 40, 1));
                 }
-                AddFrame(file, frame, 8);
+                AddFrame(file, frame, 4, menu: true);
             }
             file.WriteByte(59);
         }
