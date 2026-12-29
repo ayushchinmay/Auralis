@@ -444,7 +444,7 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                         # Reuse only a verified Task Manager for a read. Two browser
                         # windows or profiles never authorize choosing one by title.
                         window = leases.enter_context(named_window.select_browser_pair(
-                            app, boundary, stop, run, routes, expected_path=path))
+                            app, boundary, stop, run, routes, expected_path=path, manager=step.manager))
                     elif (str(error) == "named_missing" and not step.manager
                           and (startup is True or (explicit is True and step.explicit))):
                         if app == "explorer":
@@ -452,9 +452,10 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                         window = None
                     else:
                         raise
-                if step.manager and (not isinstance(window, named_window.TaskManagerWindow)
-                                     or window[:2] != step.manager):
-                    raise ProbeError("named_changed")
+                if step.manager:
+                    accepted = (named_window.TaskManagerWindow, named_window.PendingTabRead)
+                    if len(steps) != 1 or not isinstance(window, accepted) or window[:2] != step.manager:
+                        raise ProbeError("named_changed")
                 budget += max(1, navigation.cost(routes) + int(window is None) + int(app == article_app))
                 if budget > limit:
                     raise ProbeError("sequence_limit")
@@ -628,13 +629,16 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 exc.remaining = remaining_command(steps, prepared, len(complete))
                 raise
             pid, handle, verify, focus = window
-            activate = partial(focus, previous=previous)
-            existing = (isinstance(window, named_window.TaskManagerWindow)
+            pending = isinstance(window, named_window.PendingTabRead)
+            activate = None if pending else partial(focus, previous=previous)
+            existing = ((pending or isinstance(window, named_window.TaskManagerWindow))
                         and step.tab_metric in _METRIC_NAMES and step.app in ("chrome", "msedge")
                         and tuple(option[0]) == ((step.app, "tasks"),))
+            if pending and (not existing or not step.manager or previous):
+                raise ProbeError("named_changed")
             if existing:
-                # Already classified while both windows were pinned. Focus
-                # and revalidate inside the read, with no menu action.
+                # A pinned follow-up classifies both windows inside the read.
+                # Neither path issues a menu command.
                 title += " → " + navigation.LABELS["tasks"]
             elif option[0]:
                 # Spend spare View menu actions at most once, even if VS Code is revisited.
@@ -670,7 +674,8 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 work.session.run.emit(dict(event="application", status="opened" if launched else "present"))
             if step.tab_metric and option[0] and option[0][-1] == (step.app, "tasks"):
                 answer = navigation.tab_usage(work.session.run, pid, handle, step.app, current, stop, verify,
-                                              metric=step.tab_metric, focus=activate if existing else None)
+                                              metric=step.tab_metric, focus=activate if existing else None,
+                                              **({"other": window.other} if pending else {}))
                 if existing:
                     work.session.run.emit(dict(event="browser_navigation", browser=step.app, action="tasks",
                                                status="present" if answer else "verify"))

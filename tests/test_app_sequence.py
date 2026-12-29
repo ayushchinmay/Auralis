@@ -703,7 +703,7 @@ class AppSequenceTests(TestCase):
             with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
                 self.send("Which Chrome tab uses the most CPU?", workspace=True, startup=True)
             pair.assert_called_once_with("chrome", self.initial, self.stop, self.work.session.run,
-                                         (("chrome", "tasks"),), expected_path=Path("chrome.exe"))
+                                         (("chrome", "tasks"),), expected_path=Path("chrome.exe"), manager=())
             pair.reset_mock()
             with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
                 self.send("Open Chrome to investigate high memory usage", workspace=True, startup=True)

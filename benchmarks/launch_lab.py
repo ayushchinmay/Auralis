@@ -1463,6 +1463,8 @@ def exercise_start(name, home, job, task):
         interrupted_read = Event()
 
         def sample_input():
+            if interrupted_read.is_set() and not requested:
+                return 71, origin
             # No physical activation on an inactive desktop. Simulate Windows
             # moving focus to the real new native Task Manager as soon as it appears.
             if task in ("sequence-cpu", "sequence-edge-cpu", "sequence-cpu-stop", "sequence-tabs-ai") and requested and children:
@@ -1521,9 +1523,21 @@ def exercise_start(name, home, job, task):
                     panel.replay.invoke()
                     check(panel.text.get() == f"Which {browser} tab uses the most CPU?" and not panel.busy
                           and not requested, "metric replay")
+                    from skyfall import nav_process
+                    original_run = nav_process.run
+                    timers = []
+                    def timed_read(args, **kwargs):
+                        before = time.perf_counter()
+                        try:
+                            return original_run(args, **kwargs)
+                        finally:
+                            timers.append((args[4], round(1000 * (time.perf_counter() - before))))
                     started = time.perf_counter()
-                    panel.voice_draft(follow_draft)
-                    wait()
+                    with patch.object(nav_process, "run", timed_read):
+                        panel.voice_draft(follow_draft)
+                        wait()
+                    check([mode for mode, _ in timers] == ["pairedmemory"], "duplicate follow-up helper")
+                    result["read_helpers_ms"] = timers
                     result["memory_ms"] = round(1000 * (time.perf_counter() - started))
                     check(len(children) == 1 and requested == task_focus and
                           "MiB" in panel.detail.cget("text") and "PID" in panel.detail.cget("text"),
@@ -1583,11 +1597,11 @@ def exercise_start(name, home, job, task):
                     class InterruptRead(subprocess.Popen):
                         def __init__(self, args, *extra, **options):
                             super().__init__(args, *extra, **options)
-                            if isinstance(args, list) and args[4:5] in (["taskpair"], ["tasks"], ["existingboth"]):
+                            if isinstance(args, list) and args[4:5] in (["taskpair"], ["tasks"], ["existingboth"], ["pairedboth"]):
                                 commands.append(args[4])
                                 # Simulate a physical input after the read process
                                 # starts. No real input is sent to either desktop.
-                                if args[4] == "existingboth":
+                                if args[4] in ("pairedboth", "existingboth"):
                                     interrupted_read.set()
 
                     panel.text.set("Check both again")
@@ -1595,9 +1609,22 @@ def exercise_start(name, home, job, task):
                         panel.open_button.invoke()
                         wait()
                     detail = panel.detail.cget("text")
+                    check(interrupted_read.is_set() and commands == ["pairedboth"]
+                          and len(children) == 1 and not requested and "% CPU" not in detail
+                          and "MiB" not in detail and "PID" not in detail, "reuse interruption " + str(commands))
+                    result["before_focus_interrupted"] = True
+                    # A new named question has no pinned manager. Preserve the
+                    # separate interruption test after its focus handoff.
+                    commands.clear()
+                    interrupted_read.clear()
+                    panel.text.set(phrase)
+                    with patch.object(subprocess, "Popen", InterruptRead):
+                        panel.open_button.invoke()
+                        wait()
+                    detail = panel.detail.cget("text")
                     check(interrupted_read.is_set() and commands == ["taskpair", "existingboth"]
                           and len(children) == 1 and requested == task_focus and "% CPU" not in detail
-                          and "MiB" not in detail and "PID" not in detail, "reuse interruption " + str(commands))
+                          and "MiB" not in detail and "PID" not in detail, "read interruption " + str(commands))
                     result["reuse_interrupted"] = True
                 if task == "sequence-stop":
                     check(len(renderers) == 1 and senders == ["chrome"] and len(surfaces) == 1,

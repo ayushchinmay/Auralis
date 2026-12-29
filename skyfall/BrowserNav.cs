@@ -548,6 +548,24 @@ static partial class BrowserNav
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
             using (pointer = new NavigationPointer(cancel, args[4])) {
+                if (args.Length == 6 && (args[3] == "pairedmemory" || args[3] == "pairedcpu" ||
+                                         args[3] == "pairedboth")) {
+                    // Private request pipes. The controller verifies both leases
+                    // and foreground identity before sending the single read grant.
+                    timeLimit = 4000;
+                    var other = new IntPtr(long.Parse(args[5]));
+                    Require(TaskPair(other) == "first");
+                    Check();
+                    Console.WriteLine("ready");
+                    Console.Out.Flush();
+                    Require(Console.OpenStandardInput().ReadByte() == '1');
+                    Check();
+                    Require(BrowserWindow(other) && IsWindowEnabled(other) && !IsIconic(other) &&
+                            GetWindow(other, 4) == IntPtr.Zero);
+                    timer.Restart();
+                    Console.WriteLine(TabUsage(root, "existing" + args[3].Substring(6)));
+                    return 0;
+                }
                 if (args.Length == 6 && (args[3] == "tabmemory" || args[3] == "tabcpu" || args[3] == "tabboth" ||
                     args[3] == "existingmemory" || args[3] == "existingcpu" || args[3] == "existingboth")) {
                     Console.WriteLine(TabUsage(new IntPtr(long.Parse(args[5])), args[3]));

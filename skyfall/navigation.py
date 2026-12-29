@@ -573,18 +573,34 @@ def usage_summary(data, metric="memory"):
                       ranking=tuple(rows[1:3]) if ranked else None)
 
 
-def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=None):
+def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=None, other=None):
     from .interruption import input_boundary
     column = RANKED_METRICS.get(metric, metric)
     if stop.is_set() or app not in ("chrome", "msedge") or column not in ("cpu", "memory", "both"):
         return None
-    existing = focus is not None
+    paired = other is not None
+    if paired and (focus is not None or type(other) is not int or not other or other == handle):
+        return None
+    existing = paired or focus is not None
     current = boundary if existing else input_boundary()
     if current[0] != boundary[0]:
         return None
-    with (DispatchGuard(current, stop, target_focus=handle if existing else None) as guard,
+    with (DispatchGuard(current, stop, target_focus=handle if focus else None) as guard,
           compiled_helper(run, "BrowserNav") as program):
-        if existing:
+        def classified():
+            from .named_window import Desktop, focus_window
+            verify(stop)
+            guard.check()
+            with guard.lock:
+                guard.target_focus = handle
+            focus_window(Desktop(), handle, stop, guard)
+            verify(stop)
+            guard.check()
+            if guard.boundary[1] != handle:
+                from .ollama import ProbeError
+                raise ProbeError("named_focus")
+
+        if focus is not None:
             verify(stop)
             guard.check()
             focus(guard)
@@ -593,11 +609,12 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=No
                 return None
         verify(stop if existing else None)
         guard.check()
-        mode = ("existing" if existing else "tab") + column
+        mode = ("paired" if paired else "existing" if existing else "tab") + column
         try:
             result = nav_process.run([program, str(pid), str(handle), app, mode,
-                                      guard.signal.key, str(guard.boundary[1])],
-                                     stop=stop, timeout=4 if column == "memory" else 6)
+                                      guard.signal.key, str(other if paired else guard.boundary[1])],
+                                     stop=stop, timeout=(4 if column == "memory" else 6) + (4 if paired else 0),
+                                     **({"on_ready": classified} if paired else {}))
         except subprocess.TimeoutExpired:
             return None
         verify(stop if existing else None)

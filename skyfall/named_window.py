@@ -2,7 +2,8 @@
 
 Discovery uses window class, ownership and executable identity. Reusing
 Preferences also checks the owned dialog caption. The optional browser
-pair check returns only the position of a verified native Task Manager.
+pair check classifies the native Task Manager before any focus transfer.
+A pinned follow-up defers that check to the measurement helper.
 """
 from contextlib import contextmanager
 from functools import partial
@@ -220,8 +221,16 @@ class TaskManagerWindow(NamedTuple):
     focus: Callable
 
 
+class PendingTabRead(NamedTuple):
+    """Pinned handles only. No focus capability before native classification."""
+    pid: int
+    handle: int
+    verify: Callable
+    other: int
+
+
 @contextmanager
-def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None):
+def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None, manager=()):
     """An existing native Task Manager can look like a second browser root."""
     import subprocess
     from . import nav_process
@@ -253,6 +262,12 @@ def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None)
             right()
             if signal is not None and snapshot(signal) != pair:
                 raise ProbeError("named_changed")
+
+        if manager:
+            if tuple(routes) != ((app, "tasks"),) or manager not in ((pid, first), (pid, second)):
+                raise ProbeError("named_changed")
+            yield PendingTabRead(pid, manager[1], verify, second if first == manager[1] else first)
+            return
 
         with DispatchGuard(boundary, stop) as guard, compiled_helper(run, "BrowserNav") as program:
             verify(stop)

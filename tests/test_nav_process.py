@@ -64,6 +64,31 @@ class NavigationProcessTests(TestCase):
                 self.assertIsNotNone(children[0].poll())
                 self.assertTrue(children[0].stdout.closed)
 
+    def test_classification_gate_precedes_read_and_consumes_only_ready(self):
+        calls = []
+        args = self.start + ["import sys;sys.stdout.buffer.write(b'ready\\r\\n');sys.stdout.flush();"
+                             "assert sys.stdin.buffer.read(1)==b'1';print('2,123,45')"]
+        reply = nav_process.run(args, stop=self.stop, timeout=4, on_ready=lambda: calls.append("focus"))
+        self.assertEqual(calls, ["focus"])
+        self.assertEqual((reply.returncode, reply.stdout.strip()), (0, b"2,123,45"))
+
+    def test_failed_classification_never_changes_focus(self):
+        for line in (b"first", b"ready", b"ready extra\r\n", b"x"*80):
+            with self.subTest(line=line), self.assertRaisesRegex(ProbeError, "named_changed"):
+                nav_process.run(self.start + [f"import sys;sys.stdout.buffer.write({line!r})"],
+                                stop=self.stop, timeout=4, on_ready=self.fail)
+
+    def test_stalled_classification_times_out_without_focus(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            nav_process.run(self.start + ["import time;time.sleep(6)"], stop=self.stop,
+                            timeout=.15, on_ready=self.fail)
+
+    def test_stop_during_focus_withholds_read_grant(self):
+        args = self.start + ["import sys;sys.stdout.buffer.write(b'ready\\r\\n');sys.stdout.flush();"
+                             "sys.stdin.buffer.read(1)"]
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            nav_process.run(args, stop=self.stop, timeout=4, on_ready=self.stop.set)
+
     def test_stop_wins_over_late_success(self):
         def late_reply(timeout):
             self.stop.set()

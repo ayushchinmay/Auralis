@@ -455,6 +455,26 @@ class NamedWindowTests(TestCase):
             with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
                 self.browser("extensions")
 
+    def test_pinned_tab_read_has_no_focus_until_classified(self):
+        from skyfall.named_window import PendingTabRead, select_browser_pair
+        with self.pair() as (probe, navigate, _):
+            def pair(manager, key="tasks"):
+                return select_browser_pair("chrome", (77, 900), self.signal, self.work.session.run,
+                                           (("chrome", key),), manager=manager)
+            for manager, key in (((99, 503), "tasks"), ((98, 502), "tasks"), ((99, 502), "extensions")):
+                with self.assertRaisesRegex(ProbeError, "named_changed"), pair(manager, key):
+                    self.fail("accepted an unrelated window")
+            with pair((99, 502)) as candidate:
+                self.assertIsInstance(candidate, PendingTabRead)
+                self.assertEqual((candidate.handle, candidate.other), (502, 501))
+                candidate.verify(self.signal)
+                self.desktop.roots.return_value.append((99, 503, 12))
+                with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
+                    candidate.verify(self.signal)
+            probe.assert_not_called()
+            navigate.assert_not_called()
+            self.desktop.activate.assert_not_called()
+
     def test_pair_rejects_multiple_profiles_untrusted_results_and_input(self):
         with self.pair() as (probe, navigate, guard):
             for extra in ([(100, 502, 12)], [(99, 502, 13)], [(99,502,12), (99,503,12)]):

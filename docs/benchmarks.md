@@ -1,5 +1,30 @@
 # Open Computer Use measurements
 
+## Windows source build · Task Manager follow-up latency
+
+In one Chrome trial before the change, asking "What about memory?" after
+a CPU check took 2,784 ms. The two helper calls took 1,286 and 1,400 ms.
+In the first single-helper trial the same follow-up took 1,529 ms in
+Chrome and 1,567 ms in Edge. A second run took 1,490 and 1,665 ms
+respectively. Both browsers stopped before focus on simulated input
+and suppressed results during an interrupted separate read after focus.
+These are elapsed times from delivering an
+already transcribed command to panel completion on private desktops
+with synthetic tabs and simulated focus. They exclude speech recognition.
+These individual trials do not establish a typical speed or compare
+different products.
+
+The helper identifies the browser and its native Task Manager before
+the panel attempts focus. The panel rechecks the pinned windows and
+input boundary, confirms the handoff and sends one byte through a
+private pipe. Only then does the helper obtain fresh table samples.
+New requests without a pinned manager retain separate classification.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-cpu launch/sequence-edge-cpu
+python -B -m unittest tests.test_nav_process tests.test_named_window tests.test_app_sequence
+```
+
 ## Windows source build · Ranked tab readings
 
 On private desktops with blank profiles and synthetic pages, Chrome and
