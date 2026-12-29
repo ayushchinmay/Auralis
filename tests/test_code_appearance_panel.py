@@ -23,7 +23,7 @@ class CodeAppearancePanelTests(TestCase):
         self.enterContext(patch.object(panel, "os", SimpleNamespace(name="nt")))
         self.boundary = self.enterContext(patch.object(panel, "input_boundary", return_value=(17, 33)))
         p = self.p = panel.Panel.__new__(panel.Panel)
-        p.approved_routines, p.routine_button = {}, Mock()
+        p.approved_routines, p.routine_button, p.tool_toggle = {}, Mock(), Mock()
         p.work = Mock(pid=18, handle=24, writable=True, tab_replay="", app_replay=None, menu_hints=None,
                       can_undo=False, can_replay=False, code_receipt=None)
         p.session = Mock()
@@ -73,6 +73,8 @@ class CodeAppearancePanelTests(TestCase):
         p = self.p
         p.text.set("Turn off sticky scroll in VS Code")
         p.controls()
+        p.tool_toggle.pack_forget.assert_called()
+        p.tool_toggle.pack.assert_not_called()
         p.open_button.configure.assert_any_call(text="Change VS Code")
         p.undo.configure.assert_called_with(state="disabled")
         p.open_destination()

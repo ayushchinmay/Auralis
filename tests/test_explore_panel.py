@@ -35,6 +35,8 @@ class ExplorePanelTests(TestCase):
         self.assertEqual(p.navigation_action(), "Open with OCR")
         self.assertFalse(p.automatic_action())
         p.controls()
+        p.tool_toggle.pack_forget.assert_called()
+        p.tool_toggle.pack.assert_not_called()
         self.assertTrue(any(c.kwargs.get("text") == "Open with OCR" for c in p.open_button.configure.call_args_list))
         p.open_destination(automatic=True)
         p.work.explore_tabs.assert_called_once()
@@ -196,7 +198,7 @@ class ExplorePanelTests(TestCase):
         self.boundary = self.enterContext(patch.object(panel, "input_boundary", return_value=(17, 33)))
         p = self.p = panel.Panel.__new__(panel.Panel)
         p.menu_data = None
-        p.approved_routines, p.routine_button = {}, Mock()
+        p.approved_routines, p.routine_button, p.tool_toggle = {}, Mock(), Mock()
         p.work = Mock(pid=18, handle=24, writable=True, tab_replay="", app_replay=None, menu_hints=None,
                       can_undo=False, can_replay=False, hint_result="")
         p.session = Mock(config={"safety": {"max_batch": 5}}, guiding=False)
