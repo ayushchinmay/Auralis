@@ -18,7 +18,9 @@ def pages(home):
     for index, title in enumerate(("Project Atlas - GitHub", "Project Alpine", "Workshop Notes", "Studio 2026")):
         path = home/("page%d.html" % index)
         with path.open("x", encoding="utf-8") as f:
-            f.write(PAGE.replace("OCU test ready", title).replace("<script>", DECOY+"<script>"))
+            passage = ('<div style="height:1900px"></div><p>Travel budget and lodging costs</p>'
+                       if title == "Workshop Notes" else "")
+            f.write(PAGE.replace("OCU test ready", title).replace("<script>", DECOY+passage+"<script>"))
         yield path.as_uri()
 
 
@@ -143,7 +145,23 @@ def exercise(desk, name, pid, hwnd, app, compact):
             with patch("skyfall.interruption.input_reader", return_value=lambda: (100, hwnd)):
                 panel.voice_draft(picked_voice)
                 check(not panel.busy and not panel.work.title_receipt, "voice permission survived reconnect")
-                from skyfall import tab_titles
+                from skyfall import tab_titles, page_text
+                if hasattr(page_text, "tab_request"):
+                    for query, status, title in (
+                        ('Find "lodging costs" in the Project tab', "Several tabs match", "OCU test ready"),
+                        ('Find "lodging costs" in the Decoy tab', "No matching tab", "OCU test ready"),
+                        ('Find "lodging costs" after "Travel budget" in the Workshop Notes tab',
+                         "Text found", "Workshop Notes"),
+                        ('Find "lodging costs" in the Workshop Notes tab', "Text found", "Workshop Notes"),
+                    ):
+                        panel.text.set(query)
+                        check(panel.navigation_action() == "Find in tab", "missing combined action")
+                        panel.open_button.invoke()
+                        expect(status, title)
+                    check(panel.work.title_receipt and panel.undo.cget("state") == "normal", "missing undo")
+                    panel.undo.invoke()
+                    panel.open_button.invoke()
+                    expect("Tab restored", "OCU test ready")
                 # The 0.144.0 installer predates ordered matching.
                 ordered = () if bundled_helpers() and not hasattr(tab_titles, "OrderedTitle") else (
                     ("Switch to the third Project tab", "No matching tab", "OCU test ready"),
@@ -189,7 +207,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 expect("Tabs changed", "Extensions")
                 check(panel.work.title_receipt is None, "stale return")
             check(not session.router and not any(x in str(run.events).lower() for x in
-                  ("github", "workshop", "project atlas", "studio 2026")), "private metadata")
+                  ("github", "workshop", "project atlas", "studio 2026", "lodging", "travel budget")), "private metadata")
         finally:
             panel.close()
     run.finish(False)

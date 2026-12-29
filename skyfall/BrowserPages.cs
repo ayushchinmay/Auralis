@@ -201,7 +201,7 @@ static partial class BrowserNav
         return phrase;
     }
 
-    static string LocateText()
+    static string LocateText(TabView selected)
     {
         var line = Console.ReadLine();
         Require(line != null && line.Length >= 6 && line.Length <= 179 && line[1] == ' ' &&
@@ -216,8 +216,26 @@ static partial class BrowserNav
         Require(title.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(title,
                 "InPrivate|Incognito|Guest", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Require(Windows(true).Count == 0);
-        var doc = VisibleDocument();
+        AutomationElement doc = null;
+        if (selected == null) doc = VisibleDocument();
+        else {
+            // The native strip can settle before Chromium mounts the new document.
+            // Poll only the page, never repeat selection.
+            if (!DestinationWait.Confirm(cancel, 1800, Check, () => {
+                doc = VisibleDocument();
+                return doc != null && doc.Current.Name == selected.labels[selected.selected] &&
+                       !String.IsNullOrEmpty(DocumentAddress(doc));
+            })) return "unavailable";
+        }
         Require(doc != null);
+        Action verifyTab = () => {
+            if (selected == null) return;
+            var live = ReadStrip();
+            int index = selected.selected;
+            Require(live.order == selected.order && live.selected == index &&
+                    live.labels[index] == selected.labels[index] && doc.Current.Name == selected.labels[index]);
+        };
+        verifyTab();
         string address = DocumentAddress(doc);
         Uri uri;
         Require(Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.UserInfo == "" &&
@@ -235,6 +253,7 @@ static partial class BrowserNav
         verify();
         if (item == null) return "missing";
         Action verifyOrder = () => {
+            verifyTab();
             if (ordinal == 1 && after == null) return;
             int currentIndex;
             AutomationElement fresh;

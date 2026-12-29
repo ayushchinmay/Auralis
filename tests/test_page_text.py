@@ -68,9 +68,45 @@ class PageText(TestCase):
                     panel.auto_open.get.return_value = enabled
                     self.assertEqual(Panel.automatic_action(panel), enabled)
 
-    def exchange(self, replies, interrupt=False, query=QUERY):
-        work = Mock(pid=10, handle=20, writable=True)
-        work.session.config = {"safety": {"max_batch": 1}}
+    def test_tab_and_passage_both_require_safe_scope(self):
+        text = 'Find the second "shipping details" after "rates" in the Orders tab'
+        self.assertIsNone(page_text.tab_request(text))
+        self.assertIsNone(page_text.tab_request(text + " in Chrome", "msedge.exe"))
+        task, query = page_text.tab_request(text + " in Edge")
+        self.assertEqual(task, ("msedge", "shipping details", 2, "rates"))
+        self.assertEqual(query, "orders")
+        for bad in ("password", "send invoice", "orders then pay", "new", "private key"):
+            self.assertIsNone(page_text.tab_request(text.replace("Orders", bad), "chrome.exe"))
+        for bad in ("password", "secret", "credentials"):
+            self.assertIsNone(page_text.tab_request(text.replace("rates", bad), "chrome.exe"))
+
+    def test_ordered_tab_keeps_its_own_match_index(self):
+        text = 'Find the third "shipping details" in the second Orders tab'
+        self.assertEqual(self.exchange(["ready", "present", "present"], query=text, budget=2), "present")
+        self.assertEqual(self.pipe.getvalue(), b"ordered second " + b64encode(b"orders") +
+                         b"\nselect\n3 " + b64encode(b"shipping details") + b"\n")
+        self.assertIsNone(self.work.title_receipt)
+
+    def test_tab_handoff_budget_approval_cancellation_and_undo(self):
+        text = 'Find "shipping details" in the Orders tab'
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.exchange([], query=text)
+        command = b"match " + b64encode(b"orders") + b"\n"
+        for state in ("missing", "ambiguous", "unavailable"):
+            self.assertEqual(self.exchange([state], query=text, budget=2), "tab_" + state)
+            self.assertEqual(self.pipe.getvalue(), command)
+        selected = "opened 0 2 " + "a"*64
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange(["ready", selected], query=text, budget=2, interrupt=selected)
+        self.assertEqual(self.pipe.getvalue(), command + b"select\n")
+        self.assertEqual(self.work.title_receipt.after, 2)
+        self.assertEqual(self.exchange(["ready", selected, "ready", "opened"], query=text, budget=2), "opened")
+        self.assertEqual(self.pipe.getvalue(), command + b"select\n1 " + b64encode(b"shipping details") + b"\nscroll\n")
+        self.assertEqual(self.work.title_receipt.before, 0)
+
+    def exchange(self, replies, interrupt=False, query=QUERY, budget=1):
+        work = self.work = Mock(pid=10, handle=20, writable=True, title_receipt=None)
+        work.session.config = {"safety": {"max_batch": budget}}
         self.run_log = work.session.run.emit
         path = Path("chrome.exe")
         work.check.image_name.return_value = work.check.image_path.return_value = str(path)
@@ -82,7 +118,7 @@ class PageText(TestCase):
             if options.get("eof"):
                 return
             state = next(messages)
-            if interrupt and state == "ready":
+            if (interrupt is True and state == "ready") or interrupt == state:
                 stop.set()
             return state
 
@@ -94,7 +130,7 @@ class PageText(TestCase):
                 patch.object(page_text, "compiled_helper", return_value=nullcontext("helper")), \
                 patch.object(page_text, "helper_process", return_value=nullcontext(channel)) as helper:
             result = page_text.locate(work, query, (1, 20), stop)
-            for word in ("shipping", "international"):
+            for word in ("shipping", "international", "orders"):
                 self.assertNotIn(word, str(helper.call_args.args))
                 self.assertNotIn(word, str(self.run_log.call_args))
             return result

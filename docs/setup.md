@@ -3049,6 +3049,16 @@ reading order. The search can continue into later sections. The cursor
 scrolls only to the requested match and checks both phrases again. A missing
 reference stops the search. Neither phrase goes to the language model.
 
+On the Windows development branch, type **Find "lodging costs" after
+"travel budget" in the Workshop Notes tab in Edge**. Choose **Find in tab**
+or enable automatic navigation. If you picked the browser window in Ask,
+you can omit the browser name. This requires a two-step allowance. The app
+checks the native tab strip and the selected document before searching.
+Try **Find the third "price" in the second Orders tab in Chrome** to choose
+both matches explicitly. An ambiguous title stops before selection. A
+missing passage leaves the selected tab open. **Review undo** restores the
+prior tab if the strip still matches. It does not undo scrolling.
+
 To open the browser's own search box, ask **Open the find bar in Chrome**.
 The assistant leaves the box untouched.
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import NamedTuple
 import re
 
-from . import launch, named_window
+from . import launch, named_window, tab_titles
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 from .tab_titles import BROWSERS
@@ -47,6 +47,22 @@ def request(text, image=None):
     return PageSearch(app, match[2], ordinal, match[3]) if app else None
 
 
+def tab_request(text, image=None):
+    """Parse both clauses before allowing either action."""
+    if type(text) is not str or len(text) > 290 or not text.isprintable():
+        return None
+    text = text.strip().replace(chr(8220), '"').replace(chr(8221), '"')
+    match = re.fullmatch(r'(.+") in (?:the )?([^"]{2,90}) tab( in (?:google chrome|chrome|microsoft edge|edge))?[.!?]?',
+                         text, re.I | re.ASCII)
+    if not match or _PRIVATE.search(match[2]):
+        return None
+    suffix = match[3] or ""
+    search = request(match[1] + " on this page" + suffix, image)
+    switch = tab_titles.request("Switch to the " + match[2] + " tab" + suffix, image)
+    if search and switch and switch[0] == search.app and switch[1]:
+        return search, switch[1]
+
+
 def locate(work, text, boundary, stop):
     if os.name != "nt" or stop is None or not boundary or stop.is_set():
         raise ProbeError("tabs_cancelled")
@@ -55,8 +71,10 @@ def locate(work, text, boundary, stop):
         work._verify(stop)
         if not work.handle or not work.writable:
             raise ProbeError("tabs_window")
-    task = request(text, (work.check.image_name() or "") if picked else None)
-    if not task or work.session.config["safety"]["max_batch"] < 1:
+    image = (work.check.image_name() or "") if picked else None
+    combined = tab_request(text, image)
+    task = combined[0] if combined else request(text, image)
+    if not task or work.session.config["safety"]["max_batch"] < (2 if combined else 1):
         raise ProbeError("tabs_window")
     app = task.app
     run = work.session.run
@@ -76,8 +94,30 @@ def locate(work, text, boundary, stop):
             focus(guard)
         verify(stop)
         guard.check()
-        with helper_process(program, str(pid), str(handle), app, "pagetext", guard.signal.key, run=run) as channel:
+        mode = "tabtext" if combined else "pagetext"
+        with helper_process(program, str(pid), str(handle), app, mode, guard.signal.key, run=run) as channel:
             child, receive = channel
+            if combined:
+                def authorize():
+                    verify(stop)
+                    guard.check()
+                    if stop.is_set():
+                        raise ProbeError("tabs_cancelled")
+                    work.title_receipt = None
+
+                state, receipt = tab_titles.exchange(channel, tab_titles.match_command(combined[1]),
+                                                     authorize, stop, (app, pid, handle), work.title_receipt, False)
+                run.emit(dict(event="browser_navigation", action="tabtitle", status=state))
+                if state not in ("opened", "present"):
+                    receive(cancelled=stop, eof=True)
+                    verify(None)
+                    guard.check()
+                    return "tab_" + state
+                work.title_receipt = receipt
+                verify(stop)
+                guard.check()
+                if stop.is_set():
+                    raise ProbeError("tabs_cancelled")
             fields = [str(task.ordinal).encode("ascii"), b64encode(task.phrase.encode("ascii"))]
             if task.after:
                 fields.append(b64encode(task.after.encode("ascii")))

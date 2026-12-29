@@ -705,6 +705,11 @@ verifies the native Find bar. Your browser may show a previous search
 or selected text. The assistant leaves the search field untouched.
 Use this as a standalone request.
 
+On the Windows development branch, type **Find "shipping details" in the
+Orders tab in Chrome**. Choose **Find in tab** to switch to an existing tab
+and jump to the passage. If two titles match, specify **the second Orders
+tab**. **Review undo** can restore your prior tab selection.
+
 To jump directly to a passage in Windows 0.187.0, type
 **Find "shipping details" on this page in Chrome**. You can also name Edge
 or omit the browser if you already picked its window. Choose **Locate text**

@@ -482,6 +482,11 @@ class Workspace:
         self.discard()
         state = locate(self, text, boundary, stop)
         title, detail = {
+            "tab_missing": ("No matching tab", "Check the title of the open tab. No page was searched."),
+            "tab_ambiguous": ("Several tabs match", "Use more title words or specify the first or second tab."),
+            "tab_stale": ("Tabs changed", "Check the browser and try again."),
+            "tab_uncertain": ("Check the browser", "Could not verify the tab selection. Search stopped."),
+            "tab_unavailable": ("Tabs unavailable", "Use a regular window with visible horizontal tabs."),
             "opened": ("Text found", "Scrolled to the requested match and underlined it."),
             "present": ("Text found", "Underlined the matching passage in view."),
             "missing": ("No match in checked text", "Try fewer words. Forms and some page content are skipped."),

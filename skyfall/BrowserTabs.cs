@@ -139,9 +139,10 @@ static partial class BrowserNav
             matches.All(i => prior.labels[i] == current.labels[i]);
     }
 
-    static string SwitchTab(string[] supplied = null)
+    static string SwitchTab(string[] supplied = null, Action<TabView> selected = null)
     {
         string[] args = supplied ?? Console.ReadLine().Split(' ');
+        if (selected != null) Require(args[0] == "match" || args[0] == "ordered");
         bool undo = args[0] == "undo";
         bool ordered = args[0] == "ordered" && supplied == null;
         int[] matches = null;
@@ -181,7 +182,10 @@ static partial class BrowserNav
         if (live.order != prior.order || live.selected != from || live.labels[from] != prior.labels[from] ||
             live.labels[destination] != prior.labels[destination] || (!undo && !StableMatches(prior, live, term, matches)))
             return "stale";
-        if (from == destination) return "present";
+        if (from == destination) {
+            if (selected != null) selected(live);
+            return "present";
+        }
         var pattern = (SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern);
         Require(!pattern.Current.IsSelected && item.Current.ProcessId == pid && !item.Current.IsPassword &&
                 item.Current.IsEnabled && !item.Current.IsOffscreen && TabLabel(item.Current.Name) == prior.labels[destination] &&
@@ -205,6 +209,7 @@ static partial class BrowserNav
                         return "uncertain";
                     if (after.selected == destination && Windows(true).Count == 0) {
                         Check();
+                        if (selected != null) selected(after);
                         return undo ? "undone" : "opened " + from + " " + destination + " " + after.Stamp(from, destination);
                     }
                     if (after.selected != from && after.selected != destination) return "uncertain";

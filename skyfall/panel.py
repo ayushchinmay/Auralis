@@ -1016,7 +1016,7 @@ class Panel(RoutinePanel):
         if action == "Change Chrome":
             self.preview_chrome()
             return
-        if action in ("Switch tab", "Restore tab", "Locate text"):
+        if action in ("Switch tab", "Restore tab", "Locate text", "Find in tab"):
             self.preview_tab_switch()
             return
         if action == "Reuse views" or (action == "Open with AI" and continuing(draft.text)):
@@ -1099,7 +1099,7 @@ class Panel(RoutinePanel):
             goal = _desktop_goal(self)
             return (goal is not None and self.auto_open.get() is True
                     and (not goal.inferred or self.ai.get() is True))
-        return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab", "Locate text"))
+        return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab", "Locate text", "Find in tab"))
                 or (action in ("Open site", "Find topic") and self.auto_sites.get() is True)
                 or (action in ("Open both", "Switch or open") and self.auto_sites.get() is True and self.auto_open.get() is True)
                 or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
@@ -1260,7 +1260,9 @@ class Panel(RoutinePanel):
                 return board.action
             if picked and (goal := _desktop_goal(self)):
                 return "Open tab" if goal.role == "tab" else "Find in tabs"
-            from .page_text import request as page_phrase
+            from .page_text import request as page_phrase, tab_request
+            if (named or picked) and tab_request(self.text.get(), self.target_image):
+                return "Find in tab"
             if (named or picked) and page_phrase(self.text.get(), self.target_image):
                 return "Locate text"
             if (named or picked) and (tab := by_title(self.text.get(), self.target_image)):
@@ -1490,6 +1492,10 @@ class Panel(RoutinePanel):
         self.message(title, plan + " No buttons will be pressed.")
 
     def preview_tab_switch(self):
+        if self.navigation_action() == "Find in tab":
+            self.message("Find in tab", "Select the requested open tab and search its static text locally. "
+                         "May scroll once. Undo restores the tab selection only.")
+            return
         if self.navigation_action() == "Locate text":
             from .page_text import request
             task = request(self.text.get(), self.target_image)
@@ -1826,7 +1832,7 @@ class Panel(RoutinePanel):
             from .websites import request
             if self.reviewed_web_request != request(self.text.get(), self.target_image):
                 return self.preview_visit()
-        if preview and action in ("Switch tab", "Restore tab", "Locate text"):
+        if preview and action in ("Switch tab", "Restore tab", "Locate text", "Find in tab"):
             return self.preview_tab_switch()
         if action == "Run plan" and ((automatic and not self.automatic_action())
                                      or (not self.ai.get() and self.needs_plan_model())):
@@ -1909,7 +1915,7 @@ class Panel(RoutinePanel):
                                                    progress=progress),
                           lambda result: self.message(result.title, result.detail), cancellable=True)
             return
-        if action == "Locate text":
+        if action in ("Locate text", "Find in tab"):
             self.message("Finding text", "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.locate_text(text, boundary=boundary, stop=self.stop),
                           lambda result: self.message(result.title, result.detail), cancellable=True)
@@ -2233,7 +2239,7 @@ class Panel(RoutinePanel):
         elif action in PUZZLE_ACTIONS:
             if not self.work.sudoku_receipt:
                 self.undo.configure(state="disabled")
-        elif action in ("Switch tab", "Restore tab", "Switch or open"):
+        elif action in ("Switch tab", "Restore tab", "Switch or open", "Find in tab"):
             if not self.work.title_receipt:
                 self.undo.configure(state="disabled")
         elif action == "Change Chrome":
@@ -2326,7 +2332,7 @@ class Panel(RoutinePanel):
                     self.describe_puzzle()
                 elif action in WEB_ACTIONS:
                     self.preview_visit()
-                elif action in ("Switch tab", "Restore tab", "Locate text"):
+                elif action in ("Switch tab", "Restore tab", "Locate text", "Find in tab"):
                     self.preview_tab_switch()
                 elif action in SEQUENCE_ACTIONS:
                     self.preview_sequence()
@@ -2375,7 +2381,7 @@ class Panel(RoutinePanel):
                 self.describe_puzzle()
             elif self.navigation_action() in WEB_ACTIONS:
                 self.preview_visit()
-            elif self.navigation_action() in ("Switch tab", "Restore tab", "Locate text"):
+            elif self.navigation_action() in ("Switch tab", "Restore tab", "Locate text", "Find in tab"):
                 self.preview_tab_switch()
             elif self.navigation_action() == "Change Chrome":
                 self.preview_chrome()
@@ -2629,7 +2635,7 @@ class Panel(RoutinePanel):
         if text == "undo" and (_code_task(self) or
                                 (_picked_code(self) and self.work.code_receipt and not self.work.can_undo)):
             text = "Undo VS Code change"
-        if text == "undo" and self.navigation_action() in ("Switch tab", "Restore tab", "Switch or open") and self.work.title_receipt:
+        if text == "undo" and self.navigation_action() in ("Switch tab", "Restore tab", "Switch or open", "Find in tab") and self.work.title_receipt:
             text = "Undo tab switch in " + ("Chrome" if self.work.title_receipt.app == "chrome" else "Edge")
         self.text.set(text)
         self.preview()
@@ -2919,7 +2925,7 @@ class Panel(RoutinePanel):
             return self.open_destination(preview=True)
         if action in WEB_ACTIONS:
             return self.preview_visit()
-        if action in ("Switch tab", "Restore tab", "Locate text"):
+        if action in ("Switch tab", "Restore tab", "Locate text", "Find in tab"):
             return self.preview_tab_switch()
         if action in SEQUENCE_ACTIONS:
             return self.preview_sequence()

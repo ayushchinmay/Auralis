@@ -393,7 +393,7 @@ def trial(app, installed=None, compact=False, spoken=False, address_voice=False,
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app,
                     str(int(compact) + mode)]
             with lab.launch(desk, name, args, Path.cwd()) as reader:
-                check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice or paths in (3, 4, 6) else 70000) == 0,
+                check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice or paths in (3, 4, 6, 7) else 70000) == 0,
                       "observer timeout")
                 if (home/"error").exists():
                     raise RuntimeError((home/"error").read_text())

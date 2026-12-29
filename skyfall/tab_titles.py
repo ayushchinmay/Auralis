@@ -111,6 +111,12 @@ def unique_window(group, inspect):
     return ("found", match) if match else ("missing", None)
 
 
+def match_command(query):
+    if isinstance(query, OrderedTitle):
+        return b"ordered " + query.position.encode("ascii") + b" " + b64encode(query.words.encode("utf8"))
+    return b"match " + b64encode(query.encode("utf8"))
+
+
 def exchange(channel, command, authorize, stop, window, previous, undo):
     child, receive = channel
     child.stdin.write(command + b"\n")
@@ -218,10 +224,8 @@ def switch(work, text, boundary, stop):
             if (pid, handle) != (previous.pid, previous.handle):
                 return "stale"
             command = f"undo {previous.before} {previous.after} {previous.stamp}".encode("ascii")
-        elif isinstance(query, OrderedTitle):
-            command = b"ordered " + query.position.encode("ascii") + b" " + b64encode(query.words.encode("utf8"))
         else:
-            command = b"match " + b64encode(query.encode("utf8"))
+            command = match_command(query)
         if not grouped:
             guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=handle))
             program = stack.enter_context(compiled_helper(run, "BrowserNav"))
