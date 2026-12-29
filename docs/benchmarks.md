@@ -182,6 +182,13 @@ no model calls. Run with
 `python -B -m benchmarks.editor_navigation_lab launch/sequence-routines`.
 Unit tests cover a different default on replay and a missing reading.
 
+In a separate offline speech check with twelve synthetic routine names,
+the 3,166-command grammar occupied 70,953 bytes before framing. Windows
+David and Zira each produced the expected drafts for all six combinations
+of JavaScript, images or popups and allowed or blocked, followed by Search
+in VS Code. The drafts were compared without executing them. This does
+not measure recognition from a live microphone.
+
 ## VS Code preferences with single or hidden tabs
 
 In separate VS Code profiles on a private Windows desktop, the source

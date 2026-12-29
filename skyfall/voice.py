@@ -599,6 +599,7 @@ def grammar_frame(phrases):
                                    ("open ", "!"),
                                    ("where are ", "@"), ("switch to ", "+"),
                                    ("now open ", ">"), ("now show ", "<"),
+                                   ("if free ram exceeds eight gigabytes run ", "="),
                                    ("if free ram exceeds ", "#")):
                 if word.startswith(prefix):
                     return marker + word[len(prefix):]

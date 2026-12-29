@@ -93,6 +93,7 @@ static class SpeechBridge
                         case '+': expanded.Add("switch to " + suffix); break;
                         case '>': expanded.Add("now open " + suffix); break;
                         case '<': expanded.Add("now show " + suffix); break;
+                        case '=': expanded.Add("if free ram exceeds eight gigabytes run " + suffix); break;
                         case '#': expanded.Add("if free ram exceeds " + suffix); break;
                         default: expanded.Add(entry); break;
                     }
