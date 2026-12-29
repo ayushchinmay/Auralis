@@ -192,7 +192,9 @@ pointer presses down and releases. Live commands can finish before you see every
 
 The pointer turns only when its body would cross the screen edge.
 If a submenu opens early, the [mid-flight turn](docs/menu-redirect.gif)
-continues from the current position, angle and brightness. Instant mode
+continues from the current position, angle and brightness. Standard and
+Fast shorten the glide when another menu item arrives mid-flight.
+Slow keeps the longer glide for following along. Instant mode
 keeps a steady halo without motion. Menu commands never wait for the animation.
 
 In Windows 0.166.0, the app prepares a hidden overlay

@@ -656,12 +656,16 @@ internal sealed class NavigationPointer : IDisposable
         internal bool TemporaryCaption;
         internal PointF End { get { return Mark.Path[0]; } }
 
-        internal double Duration(PointF start, double speed)
+        internal double Duration(PointF start, double speed, double redirectedAfterMs = Double.PositiveInfinity)
         {
             double dx = End.X - start.X, dy = End.Y - start.Y;
             double distance = Math.Sqrt(dx * dx + dy * dy) / Scale;
-            return distance < 4 || !Screen.Contains(Point.Round(start)) ? 0 :
-                speed * Math.Min(188, 94 + .25 * distance);
+            if (distance < 4 || !Screen.Contains(Point.Round(start))) return 0;
+            double normal = speed * Math.Min(188, 94 + .25 * distance);
+            // A submenu can be invoked and verified in less than two frames.
+            // Match that cadence on redirects, keeping deliberate slow motion.
+            if (speed > 1 || redirectedAfterMs >= normal) return normal;
+            return Math.Min(normal, Math.Max(16, redirectedAfterMs * .65));
         }
 
         PointF tangent;
@@ -912,7 +916,8 @@ internal sealed class NavigationPointer : IDisposable
                         if ((moving || pulsing) && move.Screen == pending.Screen)
                             pending.ContinueFrom(move, start, fraction, pulse);
                         start = tip;
-                        duration = move == null || move.Screen != pending.Screen ? 0 : pending.Duration(start, speed);
+                        duration = move == null || move.Screen != pending.Screen ? 0 :
+                            pending.Duration(start, speed, moving ? clock.Elapsed.TotalMilliseconds : Double.PositiveInfinity);
                         if (moving && clock.Elapsed.TotalMilliseconds - lastMs < 50)
                             pending.Redirect(previous, start, frameMs, duration, move.Tilt(fraction));
                         repaint = false;
@@ -935,7 +940,11 @@ internal sealed class NavigationPointer : IDisposable
                     }
                 }
                 double now = first ? 0 : clock.Elapsed.TotalMilliseconds;
-                double t = duration == 0 ? 1 : Math.Min(1, now / duration);
+                // Budget half a frame for composition on very short redirects.
+                // Otherwise the first paint repeats the prior position and the
+                // last one can miss the window before the menu closes.
+                double paintTime = duration <= 32 ? now + 7 : now;
+                double t = paintTime >= duration ? 1 : paintTime / duration;
                 frameMs = now - lastMs;
                 lastMs = now;
                 fraction = t;

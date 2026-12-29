@@ -1075,6 +1075,26 @@ random regular grid. An independent reader checked all clues, rows,
 columns and boxes, then checked that undo restored each original board.
 Neither trial used a model. These results cover the offline sheet only.
 
+## Chrome menu motion at execution speed
+
+Run `python -B -m benchmarks.editor_navigation_lab launch/chrome-trace`
+on a Windows lab branch. This uses the same disposable Chrome desktop and
+synthesized voice request as the recording below. The trace starts after
+the browser has settled. It omits the recording pauses, collects only
+target and painted coordinates with helper timestamps, and writes
+`motion.txt` in the private run folder after verifying the new window.
+Each row has milliseconds, event (0 target, 1 moving, 2 arrived, 3 verified),
+x and y. The test requires the final rendered tip to match the last UIA
+target before verification. It does not require every intermediate caption.
+
+Before the change, verification ended 40 ms after the final target update
+while the tip was still near the toolbar. With adaptive redirects, two
+runs posted the last target 24 and 19 ms after More tools. The renderer
+reached it in 16 and 17 ms, respectively, before verification at 37 and
+36 ms. These intervals start at the final post. They exclude speech,
+startup and opening the first menu. They measure layered window updates
+on an inactive desktop and cannot establish physical display timing.
+
 ## Windows Chrome cursor recording
 
 On the Windows development branch, the pointer places labels beside

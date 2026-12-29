@@ -34,6 +34,38 @@ static partial class BrowserNav
         Require(GetUserObjectInformationW(desktop, 2, name, 200, out used) && name.ToString() == LabDesktop &&
             GetUserObjectInformationW(desktop, 6, out active, 4, out used) && active == 0);
     }
+#if CHROME_TRACE_LAB
+    // Collect only lab coordinates. Keep disk I/O out of the measured interval.
+    static readonly System.Collections.Generic.List<Tuple<long, int, Point>> trace =
+        new System.Collections.Generic.List<Tuple<long, int, Point>>(256);
+    static void RecordTarget(Point point)
+    {
+        if (pointer.Painted == null) {
+            Require(pid == LabPid && !edge);
+            pointer.Painted = (handle, tip, arrived) => {
+                lock (sync) if (trace.Count < 512)
+                    trace.Add(Tuple.Create(timer.ElapsedMilliseconds, arrived ? 2 : 1, Point.Round(tip)));
+            };
+        }
+        lock (sync) trace.Add(Tuple.Create(timer.ElapsedMilliseconds, 0, point));
+    }
+    static void WriteTrace()
+    {
+        Tuple<long, int, Point>[] rows;
+        long end;
+        lock (sync) {
+            end = timer.ElapsedMilliseconds;
+            rows = trace.ToArray();
+        }
+        Pin(root);
+        using (var file = File.Open(Output("motion.txt"), FileMode.CreateNew))
+        using (var writer = new StreamWriter(file)) {
+            foreach (var row in rows)
+                writer.WriteLine("{0} {1} {2} {3}", row.Item1, row.Item2, row.Item3.X, row.Item3.Y);
+            writer.WriteLine("{0} 3 0 0", end);
+        }
+    }
+#else
     static void Save(Bitmap image, string name)
     {
         using (var file = File.Open(Output(name + ".png"), FileMode.CreateNew))
@@ -86,4 +118,5 @@ static partial class BrowserNav
         Require(scene == 3 && sample >= 3);
         Capture(new[] {root, task});
     }
+#endif
 }

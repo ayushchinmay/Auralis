@@ -14,18 +14,18 @@ from skyfall import navigation
 from skyfall.audit import branch
 
 
-def build(program, sources):
+def build(program, sources, trace=False):
     framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
     libs = ("UIAutomationClient", "UIAutomationTypes", "WindowsBase", "PresentationCore")
     args = [framework/"csc.exe", "/nologo", "/target:exe", "/out:"+str(program),
-            "/define:CHROME_MOTION_LAB", "/r:System.Xaml.dll", "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll",
+            "/define:" + ("CHROME_TRACE_LAB" if trace else "CHROME_MOTION_LAB"), "/r:System.Xaml.dll", "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll",
             *("/r:"+str(framework/"WPF"/(lib+".dll")) for lib in libs), *sources]
     result = subprocess.run(args, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True)
     check(result.returncode == 0, result.stdout.decode("ascii", "replace")[:440])
 
 
 @contextmanager
-def recorder(run, desk, name, children):
+def recorder(run, desk, name, children, trace=False):
     lab.isolated(desk, name)
     check(branch().startswith("lab/") and run.directory.resolve().parent == Path("artifacts/runs").resolve()
           and not children, "fresh lab only")
@@ -42,12 +42,28 @@ def recorder(run, desk, name, children):
             pin.write_text('static partial class BrowserNav { const int LabPid = '+str(pid)+
                            '; const string LabDesktop = "'+name+'"; }', encoding="ascii")
             build(program, [*(Path("skyfall", s+".cs") for s in BROWSER_SOURCES),
-                            pin, Path("benchmarks/ChromeMotion.cs")])
+                            pin, Path("benchmarks/ChromeMotion.cs")], trace)
             lab.isolated(desk, name)
             yield str(program)
 
     with patch.object(navigation, "compiled_helper", compile_private):
         yield
+
+
+def summarize_trace(directory):
+    rows = [tuple(map(int, line.split())) for line in
+            (directory / "motion.txt").read_text(encoding="utf-8-sig").splitlines()]
+    check(all(len(row) == 4 and row[1] in range(4) for row in rows), "invalid trace")
+    check(rows and rows[-1][1] == 3 and all(a[0] <= b[0] for a, b in zip(rows, rows[1:])), "trace order")
+    posts = [i for i, row in enumerate(rows) if row[1] == 0]
+    check(len(posts) == 3, "missing menu target")
+    final = posts[-1]
+    start, _, x, y = rows[final]
+    frames = rows[final+1:-1]
+    arrival = next((ms for ms, state, px, py in frames if state == 2 and (px, py) == (x, y)), None)
+    check(arrival is not None, "cursor missed Task Manager before verification")
+    return dict(redirect_ms=start - rows[posts[-2]][0], arrival_ms=arrival - start,
+                verification_ms=rows[-1][0] - start, frames=len(frames))
 
 
 def encode(name):

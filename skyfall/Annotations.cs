@@ -903,6 +903,10 @@ internal sealed class Annotations : ApplicationContext
             // The glow may clip at a toolbar edge without spinning the pointer.
             if (glide.RestAngle(new PointF(area.Right - 24, 100)) != 0 ||
                 glide.RestAngle(new PointF(area.Right - 8, 100)) != 90) return false;
+            // Only an interrupted glide is shortened. Preserve instant and slow modes.
+            if (glide.Duration(corner, 1, 22) != 16 || glide.Duration(corner, .5, 22) != 16 ||
+                glide.Duration(corner, 0, 22) != 0 || glide.Duration(corner, 1.5, 22) != glide.Duration(corner, 1.5) ||
+                glide.Duration(corner, 1, 250) != glide.Duration(corner, 1)) return false;
             glide.Bounds = InkLayer.DrawingBounds(last, area, 1);
             if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 160) return false;
             if (glide.WaitPhase(399, 1) >= 0 || glide.WaitPhase(900, 0) >= 0 ||

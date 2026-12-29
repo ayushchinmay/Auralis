@@ -49,6 +49,8 @@ static partial class BrowserNav
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
 #if CHROME_MOTION_LAB
         BeginFrame(screen);
+#elif CHROME_TRACE_LAB
+        RecordTarget(ink.Path[0]);
 #endif
         pointer.Post(ink, screen, scale);
 #if CHROME_MOTION_LAB
@@ -527,6 +529,8 @@ static partial class BrowserNav
 #if CHROME_MOTION_LAB
         Require(!cancel.WaitOne(300) && TaskWindow(destination));
         FinishFrames(destination);
+#elif CHROME_TRACE_LAB
+        WriteTrace();
 #endif
         return taskDispatch == null ? "opened" : "opened " + destination.ToInt64();
     }
