@@ -1,4 +1,4 @@
-"""Read a printed Sudoku in a user-selected PNG without a model."""
+"""Read a printed Sudoku from a selected PNG or explicitly pasted bitmap."""
 from dataclasses import dataclass, replace
 from pathlib import Path
 import ctypes
@@ -149,10 +149,71 @@ def read(path, run, stop):
         return None
 
 
+def pasted_board(reply, stop):
+    """Build a minimal grayscale preview from a validated grid crop."""
+    if stop.is_set() or not 5 <= len(reply) <= 4 + 243 + 1800*1801:
+        return None
+    w, h = struct.unpack_from("<HH", reply)
+    if not 225 <= min(w, h) <= max(w, h) <= 1800 or min(w, h) < .75 * max(w, h):
+        return None
+    clues, sep, pixels = reply[4:].partition(b"\n")
+    if not sep or len(pixels) != (w+1)*h or any(pixels[::w+1]):
+        return None
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    header = struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)
+    png = PNG + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels, 1)) + chunk(b"IEND", b"")
+    return resolve(png, clues, stop)
+
+
+def read_paste(run, sequence, stop):
+    if os.name != "nt" or type(sequence) is not int or not 0 < sequence <= 0xffffffff or stop.is_set():
+        return None
+    try:
+        with compiled_helper(run, "SudokuImage") as exe:
+            if stop.is_set():
+                return None
+            result = subprocess.run([exe, "paste", str(sequence)], stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
+        if result.returncode == 0:
+            return pasted_board(result.stdout, stop)
+    except (OSError, subprocess.TimeoutExpired, ProbeError):
+        return None
+
+
 def ready(panel):
     return (not (panel.busy or panel.closing or panel.applying or panel.drawing or panel.target_image)
             and panel.countdown is None and panel.ask_mode.get() and panel.work.pid is None
             and not panel.pid_text.get().strip())
+
+
+def paste(panel):
+    if os.name != "nt" or not ready(panel):
+        return panel.message("Start in Ask", "Disconnect the selected window before pasting a Sudoku.")
+    # Pin the clipboard version on the UI thread, before queuing any work.
+    try:
+        sequence = ctypes.WinDLL("user32", winmode=0x800).GetClipboardSequenceNumber() & 0xffffffff
+    except OSError:
+        sequence = 0
+    if not sequence:
+        return panel.message("No image available", "Copy a Sudoku snip and try again.")
+    panel.reset()
+    panel.stop.clear()
+    panel.message("Reading pasted Sudoku locally", "Press Esc to cancel.")
+
+    def show(board):
+        if not ready(panel) or panel.stop.is_set():
+            return
+        if not board:
+            return panel.message("No readable board", "Copy one square Sudoku snip and try again, or import a PNG.")
+        review = Review(panel, board)
+        if not board.inferred and "?" not in board.grid:
+            review.solve_here()
+
+    panel.dispatch(lambda: read_paste(panel.session.run, sequence, panel.stop), show, cancellable=True)
 
 
 def choose(panel):

@@ -533,6 +533,7 @@ class Panel(RoutinePanel):
         menu.add_command(label="Find a video frame", command=self.open_video)
         if os.name == "nt":
             from . import sudoku_image
+            menu.add_command(label="Paste and solve Sudoku", command=lambda: sudoku_image.paste(self))
             menu.add_command(label="Sudoku from PNG...", command=lambda: sudoku_image.choose(self))
         convert.configure(menu=menu)
         convert.pack(side="right")

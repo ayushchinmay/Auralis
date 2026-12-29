@@ -2028,6 +2028,21 @@ Choose **Puzzle** for a draft, or type one of these requests.
 
 ### Read a printed board from a screenshot
 
+On the Windows development branch, press **Win + Shift + S** and select
+just the board. In Ask, disconnect any picked window and choose **Convert >
+Paste and solve Sudoku**. This requests one clipboard bitmap. It does not
+monitor the clipboard, request text, save a screenshot or launch a browser.
+The original image remains on your clipboard. Windows and your snipping
+tool may have their own screenshot history or automatic saving enabled.
+
+The app displays a grayscale crop and attempts a unique local solution.
+Check it against the image. Use **Edit clues** to correct any misread digit.
+Question marks and inferred digits require review before solving. If the
+clipboard changes or the format is unsupported, copy a fresh snip or use
+the PNG workflow below. Paste accepts uncompressed 24-bit and 32-bit
+Windows bitmaps up to 2560 pixels per side and 3.84 million pixels total.
+The detected board must be 225 to 1800 pixels per side.
+
 1. In Ask, disconnect any selected window. Choose **Convert > Sudoku from PNG**.
 2. Choose a local PNG with one straight, nearly square board, nine rows
    and columns, and visible dividers. Use 8-bit grayscale or RGB, optionally

@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 import zlib
 
-from skyfall import sudoku
+from skyfall import sudoku, sudoku_image
 from skyfall.sudoku_image import PNG, located, resolve, unpack
 
 
@@ -58,6 +58,29 @@ class ClueReview(unittest.TestCase):
         stop = Event()
         stop.set()
         self.assertIsNone(read(header, stop=stop))
+
+    def test_paste_keeps_only_bounded_grayscale_grid(self):
+        clues = " ".join(self.puzzle).encode()
+        rows = (b"\0" + b"\x81"*225)*225
+        reply = struct.pack("<HH", 225, 225) + clues + b"\n" + rows
+        board = sudoku_image.pasted_board(reply, Event())
+        self.assertEqual(board.grid, self.puzzle)
+        self.assertEqual(unpack(board.png)[1], struct.pack("<HHB", 225, 225, 1) + rows)
+        for bad in (b"unreadable", reply[:-1], reply + b"extra", reply.replace(rows, b"\1" + rows[1:]),
+                    struct.pack("<HH", 224, 225) + reply[4:], reply.replace(clues, b"invalid")):
+            self.assertIsNone(sudoku_image.pasted_board(bad, Event()))
+        stop = Event()
+        stop.set()
+        self.assertIsNone(sudoku_image.pasted_board(reply, stop))
+
+    def test_invalid_or_cancelled_paste_never_launches_reader(self):
+        with patch.object(sudoku_image, "compiled_helper") as helper:
+            for version in (None, True, 0, -1, 2**32, "123"):
+                self.assertIsNone(sudoku_image.read_paste(None, version, Event()))
+            stop = Event()
+            stop.set()
+            self.assertIsNone(sudoku_image.read_paste(None, 123, stop))
+            helper.assert_not_called()
 
     def test_cancelled_or_invalid_recognition(self):
         for token in ("00", "0?", "10", "22", "234", "x", "", "8 3"):

@@ -1,10 +1,11 @@
-// Offline digit reader. Receives a bounded PNG raster on stdin. No file or desktop access.
+// Offline reader. Only an explicit paste grant permits one Windows bitmap read.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Text;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 static class SudokuImage
 {
@@ -218,10 +219,68 @@ static class SudokuImage
         return first + ranks[1].ToString();
     }
 
-    static void Main()
+    [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
+    [DllImport("user32.dll")] static extern bool CloseClipboard();
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint format);
+    [DllImport("kernel32.dll")] static extern UIntPtr GlobalSize(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr handle);
+
+    // Copy before decoding. Never hold the shared clipboard during analysis.
+    static byte[] Paste(uint sequence)
+    {
+        if (sequence == 0 || !OpenClipboard(IntPtr.Zero)) throw new InvalidDataException();
+        try {
+            if (sequence != GetClipboardSequenceNumber()) throw new InvalidDataException();
+            IntPtr block = GetClipboardData(8); // CF_DIB only
+            if (block == IntPtr.Zero || sequence != GetClipboardSequenceNumber()) throw new InvalidDataException();
+            ulong size = GlobalSize(block).ToUInt64();
+            if (size < 40 || size > 16 * 1024 * 1024) throw new InvalidDataException();
+            IntPtr pointer = GlobalLock(block);
+            if (pointer == IntPtr.Zero) throw new InvalidDataException();
+            try {
+                var bytes = new byte[(int)size];
+                Marshal.Copy(pointer, bytes, 0, bytes.Length);
+                return bytes;
+            } finally { GlobalUnlock(block); }
+        } finally { CloseClipboard(); }
+    }
+
+    // Accept only uncompressed BGR/BGRX. No codecs, profiles or palettes.
+    static int[,] BitmapPixels(BinaryReader input)
+    {
+        if (input.ReadInt32() != 40) throw new InvalidDataException();
+        int w = input.ReadInt32(), signed = input.ReadInt32();
+        int h = Math.Abs(signed);
+        if (w < 225 || h < 225 || w > 2560 || h > 2560 || w*h > 3840000 ||
+            input.ReadUInt16() != 1) throw new InvalidDataException();
+        int bits = input.ReadUInt16();
+        if ((bits != 24 && bits != 32) || input.ReadInt32() != 0) throw new InvalidDataException();
+        int stride = (w*(bits/8)+3) & ~3;
+        int length = input.ReadInt32();
+        input.ReadInt64(); // pixels per metre
+        if ((length != 0 && length != stride*h) || input.ReadInt64() != 0) throw new InvalidDataException();
+        var image = new int[h,w];
+        for (int row = 0; row < h; ++row) {
+            int y = signed < 0 ? row : h-1-row;
+            var pixels = input.ReadBytes(stride);
+            if (pixels.Length != stride) throw new InvalidDataException();
+            for (int x = 0, i = 0; x < w; ++x, i += bits/8)
+                image[y,x] = (pixels[i]+6*pixels[i+1]+3*pixels[i+2])/10;
+        }
+        return image;
+    }
+
+    static void Main(string[] args)
     {
         try {
-            var data = Read(new BinaryReader(Console.OpenStandardInput()));
+            var input = new BinaryReader(Console.OpenStandardInput());
+            uint sequence;
+            if (args.Length == 2 && args[0] == "paste" && uint.TryParse(args[1], out sequence))
+                input = new BinaryReader(new MemoryStream(Paste(sequence)));
+            else if (args.Length != 0 && !(args.Length == 1 && args[0] == "dib")) return;
+            var data = args.Length == 0 ? Read(input) : BitmapPixels(input);
             int h = data.GetLength(0), w = data.GetLength(1);
             int[] cols, rows;
             try {
@@ -248,6 +307,21 @@ static class SudokuImage
                     for (int x = cell.Left; x < cell.Right; x += 2) pixels.Add(data[y,x]);
                 pixels.Sort();
                 reply[i] = Recognize(Glyph(data,cell,pixels[pixels.Count/2]));
+            }
+            if (args.Length != 0) {
+                // Only return the detected board, never the surrounding image.
+                using (var output = new BinaryWriter(Console.OpenStandardOutput())) {
+                    output.Write((ushort)(cols[9]-cols[0]));
+                    output.Write((ushort)(rows[9]-rows[0]));
+                    output.Write(String.Join(" ",reply).Select(c => (byte)c).ToArray());
+                    output.Write((byte)10);
+                    var row = new byte[1+cols[9]-cols[0]];
+                    for (int y = rows[0]; y < rows[9]; ++y) {
+                        for (int x = cols[0]; x < cols[9]; ++x) row[1+x-cols[0]] = (byte)data[y,x];
+                        output.Write(row);
+                    }
+                }
+                return;
             }
             Console.WriteLine("{0} {1} {2} {3}",cols[0],rows[0],cols[9],rows[9]);
             Console.WriteLine(String.Join(" ",reply));

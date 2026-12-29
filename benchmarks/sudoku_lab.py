@@ -182,12 +182,14 @@ if ($env:SCREEN_GRID -eq '1') {
     $desktop.DrawString('Practice board',$f,[Drawing.Brushes]::White,340,120)
     $desktop.DrawImageUnscaled($b,339,186)
     $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawing.Imaging.ImageFormat]::Png)
+    $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.bmp'),[Drawing.Imaging.ImageFormat]::Bmp)
     $desktop.DrawImageUnscaled($b,1050,186)
     $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'two.png'),[Drawing.Imaging.ImageFormat]::Png)
     $desktop.FillRectangle([Drawing.Brushes]::Gray,0,300,1920,220)
     $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'obscured.png'),[Drawing.Imaging.ImageFormat]::Png)
 } else {
     $b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawing.Imaging.ImageFormat]::Png)
+    $b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.bmp'),[Drawing.Imaging.ImageFormat]::Bmp)
 }
 """
     powershell = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -205,6 +207,56 @@ if ($env:SCREEN_GRID -eq '1') {
     def capture(*args):
         reviews.append(original(*args))
 
+    if os.environ.get("OCU_PASTE_GRID_LAB") == "1":
+        # Never open or replace the system clipboard, even on a private desktop.
+        from types import SimpleNamespace
+        dib = (home / "fixture.bmp").read_bytes()[14:]
+        if screen and app == "chrome":
+            with sudoku_image.compiled_helper(panel.session.run, "SudokuImage") as exe:
+                for invalid in (dib[:64], dib[:4] + bytes(4) + dib[8:],
+                                dib[:16] + bytes([1]) + dib[17:], dib[:14] + bytes(2) + dib[16:]):
+                    reply = subprocess.run([exe, "dib"], input=invalid, capture_output=True,
+                                           timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+                    check(reply.stdout.strip() == b"unreadable", "malformed bitmap accepted")
+
+        def bitmap(args, **options):
+            exe, mode, sequence = args
+            check(mode == "paste" and sequence == "12345", "clipboard version")
+            options.pop("stdin")
+            return subprocess.run([exe, "dib"], input=dib, **options)
+
+        def capture_paste(*args):
+            review = original(*args)
+            reviews.append(review)
+            return review
+
+        api = SimpleNamespace(GetClipboardSequenceNumber=lambda: 12345)
+        with patch.object(sudoku_image, "ctypes", SimpleNamespace(WinDLL=lambda *a, **kw: api)), \
+                patch.object(sudoku_image, "subprocess", SimpleNamespace(
+                    run=bitmap, PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL,
+                    CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW, TimeoutExpired=subprocess.TimeoutExpired)), \
+                patch.object(sudoku_image, "Review", capture_paste):
+            sudoku_image.paste(panel)
+            wait()
+        check(len(reviews) == 1, "paste failed "+panel.summary.cget("text"))
+        review = reviews[0]
+        check(240 <= review.preview.width() <= 245 and 240 <= review.preview.height() <= 245, "uncropped")
+        if mixed:
+            check(not review.pending and not review.steps and "inferred" in review.note.cget("text"),
+                  "uncertain clues solved without review")
+            review.actions[0].invoke()
+        deadline = time.monotonic() + 8
+        while review.pending:
+            check(time.monotonic() < deadline, "paste solve timeout")
+            wait()
+            time.sleep(.01)
+        check("".join(c.get() for c in review.cells) == SOLUTION.translate(SHUFFLE), "paste answer")
+        review.restore()
+        check("".join(c.get() or "0" for c in review.cells) == SECOND, "lost original clues")
+        review.close()
+        wait()
+        check(not children and not requested and not panel.session.router, "external action")
+        return dict(paste=True, manual_review=mixed, solved=SECOND.count("0"), browser_launches=0)
     with patch.object(sudoku_image.filedialog, "askopenfilename", return_value=str(path)), \
             patch.object(sudoku_image, "Review", capture):
         for attempt in range(2):

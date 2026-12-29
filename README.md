@@ -621,6 +621,12 @@ Choose **Open** once, or enable automatic editor navigation
 for this connection. The cursor checks the result and leaves the tool
 open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 
+**Paste and solve a Sudoku.** On the Windows development branch, use
+**Win + Shift + S** to snip one printed puzzle. With no window picked in Ask,
+choose **Convert > Paste and solve Sudoku**. Clear clues go straight to a
+local solution with move replay. Uncertain clues pause for your review.
+Check the result against the snip. No browser or model is needed.
+
 **Solve from an image without a browser.** In Windows 0.188.0,
 choose **Ask → Convert → Sudoku from PNG**, review the clues, then select
 **Solve here**. The solver checks for a unique solution locally. Choose
