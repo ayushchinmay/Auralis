@@ -1,6 +1,11 @@
-# Install Open Computer Use 0.191.0
+# Install Open Computer Use 0.192.0
 
 ## Install the Windows preview
+
+The voice cursor shows **Listening** while the microphone is active.
+When recognition takes longer, **Checking speech** indicates that capture
+has ended. With progress enabled, the same pointer shows the current app
+and step count. Move the mouse to interrupt automatic navigation.
 
 The assistant pointer has a soft mint accent and a dot that leads each
 caption. When a submenu opens, the cursor can glide from its last position.
@@ -9,8 +14,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.191.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.191.0.txt)
+1. Get **Open-Computer-Use-0.192.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.192.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

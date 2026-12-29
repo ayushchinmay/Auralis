@@ -1,5 +1,19 @@
 # Open Computer Use measurements
 
+## Windows 0.192.0 installed checks
+
+The [Windows installer](SHA256SUMS-0.192.0.txt) passed clean installation,
+upgrade from 0.191.0, recovery inspection, restart, tamper rejection and
+uninstall in disposable profiles. Preferences, a routine and a test note
+survived. Five installed overlay samples matched the documented PNG files.
+
+The packaged renderer compared the pointer pixels above the caption at
+matching phase and energy for listening, checking speech, thinking and
+running at 100%, 125%, 150%, 175% and 200% scaling. The separate source
+speech fixture used a simulated microphone and the Windows recognizer.
+These checks do not measure live microphone latency or guarantee that
+there is no gap between helper windows.
+
 ## Windows 0.191.0 installed checks
 
 The [installer](SHA256SUMS-0.191.0.txt) passed clean install, update from
