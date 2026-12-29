@@ -1,5 +1,25 @@
 # Open Computer Use measurements
 
+## Windows 0.191.0 installed checks
+
+The [installer](SHA256SUMS-0.191.0.txt) passed clean install, update from
+0.190.0, recovery inspection, restart, tamper refusal and uninstall in
+temporary profiles. Settings, a saved routine and a test note survived.
+With a deliberately stalled menu reader, three simulated cancellations
+took 21.7, 25.4 and 25.5 ms with polling enabled. These timings cover
+that reader only.
+
+The packaged VS Code trial used Qwen 3.5 4B, then disabled AI and blocked
+model calls during two repeats. Windows speech recognition decoded a
+synthetic request for Source Control and Output. The next request named
+VS Code and opened Problems and Search. With AI re-enabled, only one new
+description required inference. The expired button blocked dispatch.
+
+The Explorer lab checked 17 synthetic speech requests, including a
+two-folder FL Studio project search. It checked the intended file and
+prepared native shell items but intercepted the final Explorer handoff.
+The test files stayed unchanged and their names stayed out of the audit.
+
 ## Windows 0.190.0 installed checks
 
 The [Windows installer](SHA256SUMS-0.190.0.txt) passed clean installation,
@@ -520,6 +540,12 @@ loads used Qwen 3.5 4B with a 2,048-token context and at least
 2,404,724,736 free GPU bytes at the recorded residency checks. This
 verifies selection order and clean shutdown. A single forced failure
 cannot establish the frequency of natural failures or a typical time saving.
+
+The installed browser workflow passed 24 steps in Chrome and 24 in Edge
+using offline HTML, including a spoken search for action items in the
+meeting notes tab, tab restoration, ambiguity and cancellation. The
+desktop tests used simulated foreground and input state. Microphone
+accuracy and live personal profiles were outside this run.
 
 ## Hands-free repeat on the Windows development branch
 

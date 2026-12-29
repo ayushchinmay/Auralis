@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.190.0/Open-Computer-Use-0.190.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.191.0/Open-Computer-Use-0.191.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.190.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.191.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,9 @@ work without a language model.
 
 ## Features
 
-**New in 0.190.0** Try **Find "shipping details" in the Orders tab in Chrome** or name Edge. The Windows pointer now keeps its shape through each press, with a soft mint glow.
+**New in 0.191.0** Say **Find action items in the meeting notes tab in Chrome** or **Find my latest FL Studio project across Documents and Downloads**. With automatic navigation enabled, you can repeat verified view requests in the same window for two minutes without another model call.
+
+**In 0.190.0** Try **Find "shipping details" in the Orders tab in Chrome** or name Edge. The Windows pointer now keeps its shape through each press, with a soft mint glow.
 
 **In 0.189.0** · Try **Find "delivery time" after "international shipping" on this page in Chrome** or name Edge. For a Sudoku snip, choose **Convert > Paste and solve Sudoku** in Ask. Related settings searches reuse verified categories, and the app checks recent model memory use before reloading.
 
@@ -177,8 +179,8 @@ when navigation is still in progress.
 Open Search in VS Code, then say
 **Now show me compiler warnings** to open Problems. For less familiar
 requests, review the local AI suggestion in Ask. You can reuse verified
-views in the same window with AI turned off. On the Windows development
-branch, you can repeat the app name too. Try **In VS Code, show me files
+views in the same window with AI turned off. In Windows 0.191.0,
+you can repeat the app name too. Try **In VS Code, show me files
 with pending edits**, then repeat it with **then open Output** and choose
 **Reuse views**. With automatic navigation enabled, a verified repeat
 can run on Enter or voice in the same window for two minutes. [Try a
@@ -291,12 +293,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.190.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.191.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.190.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.191.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -326,7 +328,7 @@ selected tab. It leaves timing unchanged. In the Windows preview,
 say “Open video effects in VLC” to open the Video Effects tab in that
 same dialog. See [VLC tools](docs/setup.md#open-a-vlc-tool).
 
-On the Windows development branch, say **Find my latest FL Studio project
+In Windows 0.191.0, say **Find my latest FL Studio project
 across Documents and Downloads**. If you leave out the folders, choose
 **Documents and Downloads** to compare both in one search.
 
@@ -716,7 +718,7 @@ verifies the native Find bar. Your browser may show a previous search
 or selected text. The assistant leaves the search field untouched.
 Use this as a standalone request.
 
-On the Windows development branch, try saying **Find action items in the
+In Windows 0.191.0, try saying **Find action items in the
 meeting notes tab in Chrome** or **Find shipping details on this page in
 Edge**. The optional offline English speech pack can draft other passage
 searches for review.

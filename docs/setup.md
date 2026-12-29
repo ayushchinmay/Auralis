@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.190.0
+# Install Open Computer Use 0.191.0
 
 ## Install the Windows preview
 
@@ -9,8 +9,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.190.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.190.0.txt)
+1. Get **Open-Computer-Use-0.191.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.191.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -82,7 +82,7 @@ folder. Explorer may display thumbnails, previews and other filenames.
 | Select Report.pdf in Documents | Type a single filename |
 | Select the oldest project on my Desktop | Type a category and order |
 
-**Two-folder searches on the Windows development branch**
+**Two-folder searches in Windows 0.191.0**
 
 Say **Find my latest FL Studio project across Documents and Downloads**
 or **Find the newest PDF across Downloads and Documents**. If you leave
@@ -1539,7 +1539,7 @@ Search** and open that view. Then type or say **Now show me the files changed
 with Git then open Output**. Preview shows Source Control followed by
 Output. Choose **Reuse views** to open both.
 
-On the Windows development branch, enable automatic navigation in Ask
+In Windows 0.191.0, enable automatic navigation in Ask
 to use Enter or voice for a verified repeat. Try saying **Now show me
 the files changed with Git then open Output**. The assistant checks
 the previous window and step limit again. It can combine a remembered
@@ -1555,7 +1555,7 @@ views are verified, switch off AI and enter **Now show me files with
 pending edits then open Output**. Choose **Reuse views**. If you change
 the window or wait more than two minutes, name the app again.
 
-On the Windows development branch, you can name the same app again.
+In Windows 0.191.0, you can name the same app again.
 After the two VS Code views above are verified, enter **In VS Code,
 show me unresolved compiler warnings then open Search** and choose
 **Reuse views**. The agent checks the same window, opens Problems and
@@ -3094,7 +3094,7 @@ both matches explicitly. An ambiguous title stops before selection. A
 missing passage leaves the selected tab open. **Review undo** restores the
 prior tab if the strip still matches. It does not undo scrolling.
 
-On the Windows development branch, open Ask and try saying **Find action
+In Windows 0.191.0, open Ask and try saying **Find action
 items in the meeting notes tab in Chrome** or **Find shipping details on
 this page in Edge**. With a browser picked, leave off the browser name.
 The built-in speech grammar uses fixed examples and never loads your
