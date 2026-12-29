@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.194.0/Open-Computer-Use-0.194.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.195.0/Open-Computer-Use-0.195.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.194.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.195.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -18,7 +18,7 @@ Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
 Task Manager and check that the window appeared. Built-in tasks like this work
 without a language model.
 
-**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.194.0/docs/setup.md)** ·
+**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.195.0/docs/setup.md)** ·
 [Features](#features) · [Screenshots](#screenshots) · [Settings](#settings)
 
 The desktop app shown here lives on the [Windows development branch](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy).
@@ -26,7 +26,18 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.194.0** The assistant can find a menu without a complete path
+**New in 0.195.0** Pick a trusted Windows app with a standard WPF menu
+bar and ask **Which menu has Dark Mode?** Choose **Open menu**. The
+assistant opens the menu and points to the option without changing
+your theme. [See the menu guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.195.0/docs/setup.md#open-a-menu-in-a-picked-windows-app)
+for voice commands and other labels.
+
+Try **Open and solve Sudoku in Chrome** or name Edge. During rapid
+moves the cursor glides between cells while a mint progress ring
+stays beside the board. Use **Next Sudoku move** for one explanation
+at a time.
+
+**In 0.194.0** The assistant can find a menu without a complete path
 and open more tools in the standalone KiCad 10 editors. Try these requests
 in **Ask**. Choose **Open** or enable automatic navigation for this connection.
 
@@ -36,7 +47,7 @@ in **Ask**. Choose **Open** or enable automatic navigation for this connection.
 | Open the symbol browser in KiCad Schematic Editor | The Symbol Library Browser |
 | Where is the Color Themes menu? | The matching submenu in a picked Windows app with a standard WPF menu bar |
 
-The [KiCad commands](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.194.0/docs/setup.md#open-a-kicad-tool)
+The [KiCad commands](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.195.0/docs/setup.md#open-a-kicad-tool)
 stop at the requested tool and leave your library tables alone.
 Menu search checks common headings, closes dead ends and verifies the
 open submenu. Say **Open that menu again** within two minutes to retrace
@@ -169,7 +180,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.194.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.195.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -239,7 +250,7 @@ review the choices and choose **Open with AI**. Once the assistant
 verifies the view, **Reuse views** can open it again in that window
 with AI turned off. Enable automatic navigation to repeat the request
 by voice or Enter for two minutes. Try **Now show me the files changed
-with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.194.0/docs/setup.md#describe-the-next-view-in-the-same-app).
+with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.195.0/docs/setup.md#describe-the-next-view-in-the-same-app).
 
 **More offline commands** - Start in **Ask** without a picked window. Say
 **Open Search in VS Code**, then **Now open Extensions**. Or ask
