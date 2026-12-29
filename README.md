@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.182.0/Open-Computer-Use-0.182.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.183.0/Open-Computer-Use-0.183.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.182.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.183.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,13 @@ work without a language model.
 
 ## Features
 
-**New in 0.182.0** · Try **Open Chrome and show the top three tabs by memory**.
+**New in 0.183.0** · The mint cursor responds to your voice and changes
+shape while thinking. Try **Where can I change my refresh rate?** If
+Windows opens Display, the assistant can follow the Advanced display link.
+You can also import a screenshot containing a Sudoku grid and review
+the detected clues before solving.
+
+**App inspections** · Try **Open Chrome and show the top three tabs by memory**.
 For a cross-app request, type **Open Chrome and show me where my downloaded
 items land then start VS Code and inspect files with pending Git edits**.
 Choose **Run plan** with local AI enabled. After both views are verified,
@@ -99,7 +105,7 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-This development preview uses the Windows renderer on a sample menu.
+This preview uses the Windows renderer on a sample menu.
 The compact dark pointer glides to the menu row and presses briefly in place.
 Its mint glow expands in motion. During longer waits, the dot beside the caption
 pulses gently while the text stays still. Try **Tour → Preview example → Start sample** to practice
@@ -255,12 +261,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.182.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.183.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.182.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.183.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -596,8 +602,7 @@ open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 **Import a printed Sudoku.** In Ask
 with no window selected, choose **Convert > Sudoku from PNG**. Select a
 local PNG of one square 9 by 9 board with visible grid lines. The Windows
-development build can find the grid inside a screenshot. With the
-0.182.0 installer, crop to the board first.
+installer can find the grid inside a screenshot.
 [Image requirements](docs/setup.md#read-a-printed-board-from-a-screenshot)
 apply. The CPU reader can miss or misread clues. Compare
 all cells with the preview, correct any question marks, then choose **Solve
@@ -1665,14 +1670,14 @@ Inspect the picture and label before pressing **Check label**. Esc, **Discard**
 or 30 seconds of inactivity closes the review. Windows OCR runs first. To allow
 one additional lookup if OCR misses or is unavailable, check the separate
 Ollama option **in that preview**. A duplicate OCR result stops the search.
-The Windows development build also recognizes painted toolbars whose rows
+The Windows app also recognizes painted toolbars whose rows
 have different numbers of buttons. It matches whole labels, so **Print**
 and **Print Preview** can sit on separate rows. When the detector finds
 these button boundaries, an approved vision model transcribes labels and
 the Windows helper supplies the target position.
 For small lettering in a button grid, Windows OCR reads a doubled copy in
 memory. The preview and the pixels sent to an approved model stay the same.
-In the Windows development build, checking the Ollama option also allows
+In the Windows app, checking the Ollama option also allows
 reuse of one button grid reading for 30 seconds. Review each crop again.
 If OCR still misses and the image and layout match exactly, another label
 can be located without reloading the model. **Forget hints** clears this

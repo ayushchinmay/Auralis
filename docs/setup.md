@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.182.0
+# Install Open Computer Use 0.183.0
 
 ## Install the Windows preview
 
@@ -8,8 +8,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.182.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.182.0.txt)
+1. Get **Open-Computer-Use-0.183.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.183.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -303,10 +303,7 @@ the window again. Turning off local AI clears these session hints.
 Settings window. **Check Windows Settings** means the destination remains
 unconfirmed. Windows version, hardware, language or policy can affect
 availability. [Microsoft documents a Windows 11 exception](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings#system)
-for refresh rate. In release 0.182.0, if Windows stops at Display, choose
-**Advanced display**.
-
-In the development build, direct requests for **Advanced display** or
+for refresh rate. Direct requests for **Advanced display** or
 **Graphics** can follow one matching link from Display. **Volume mixer**
 and **All sound devices** can do the same from Sound. This requires a
 batch limit of at least two and one visible, unambiguous navigation link.
@@ -677,7 +674,7 @@ You can type “Where can I adjust the playback offset setting?”
 A slider caption can include a colon and a unit such as (ms), (Hz),
 (dB), (px) or (%). For an unnamed slider, the app also checks a
 separate caption directly above or to its left when the accessibility
-group contains only that text and slider. The Windows development build
+group contains only that text and slider. Windows 0.183.0
 also recognizes up to eight stacked rows in one group. Each row must
 have one static label followed by one supported selector. Rows must
 stay in order without overlapping. A password field, editable dropdown
@@ -688,8 +685,7 @@ unnamed checkboxes, radio buttons and closed, non-editable dropdowns.
 For example, pick a supported settings window and ask **Where is the
 buffer size?** The cursor can find a dropdown below a static **Audio
 buffer length (samples)** label and mark it without opening it. The
-label and selector must share a group. The 0.182.0 installer requires
-a separate group for each row. A conflicting accessible name or label
+label and selector must share a group. A conflicting accessible name or label
 association blocks this match.
 The assistant leaves the selected value alone. **Read sample rate and
 buffer size** still requires two numeric sliders with explicit units.
@@ -1812,7 +1808,7 @@ You can also ask for **Formatting Settings**, **Minimap Settings**,
 with the settings contents list visible. A filtered list or hidden category
 can stop navigation. The assistant leaves the setting values unchanged.
 
-In Windows 0.182.0, a question such as **Where can I
+Since Windows 0.182.0, a question such as **Where can I
 change the editor font size in VS Code?** takes the pointer to the exact
 control. You can also type **Open Format On Save in VS Code** or **Open
 Auto Save Delay in VS Code**. The agent leaves the values alone.
@@ -1994,9 +1990,7 @@ Choose **Puzzle** for a draft, or type one of these requests.
 1. In Ask, disconnect any selected window. Choose **Convert > Sudoku from PNG**.
 2. Choose a local PNG with one straight, nearly square board, nine rows
    and columns, and visible dividers. Use 8-bit grayscale or RGB, optionally
-   with alpha, without interlacing (up to 8 MiB). For Windows 0.182.0,
-   first crop to the grid, 225 to 1800 pixels per side.
-   The Windows development build can also locate a board inside a screenshot
+   with alpha, without interlacing (up to 8 MiB). Windows 0.183.0 can locate a board inside a screenshot
    up to 2560 pixels per side and 3,840,000 pixels total. The reader runs
    locally on the CPU. Only the detected region appears in the preview.
    If the preview shows the wrong grid, cancel and crop the image first.
