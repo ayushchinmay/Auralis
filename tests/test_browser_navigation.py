@@ -426,6 +426,20 @@ class BrowserNavigation(unittest.TestCase):
         self.assertNotIn("open download settings", vocabulary(False, ask=True))
         self.assertIsNone(intent("open search engine settings in Chrome", "msedge.exe"))
 
+    def test_find_preview_requires_a_specific_writable_window(self):
+        session = Mock(config={"safety": {"max_batch": 6}})
+        from contextlib import closing
+        with closing(Workspace(session)) as work:
+            work.pid, work.handle, work.writable = 42, 123, True
+            work.check = Mock()
+            work.check.image_name.return_value = "chrome.exe"
+            with patch("skyfall.ask.os", SimpleNamespace(name="nt")):
+                result = work.preview("Where is Find on page?")
+            self.assertEqual((result.kind, result.outcome), ("navigation", "preview"))
+            self.assertIn("Find and edit", result.detail)
+            self.assertIn("previous search", result.detail)
+            session.model_call.assert_not_called()
+
     def test_find_on_page_opens_only_the_native_bar(self):
         from skyfall.navigation import named_app, preview_path
         from skyfall.voice import named_commands
