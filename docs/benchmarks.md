@@ -9305,3 +9305,17 @@ clock. They verified cancellation before scrolling, skipping a password
 field and editable draft, scrolling to a match and finding it again in view.
 The native clock interrupted Chrome before the scroll handoff. This does
 not establish an uninterrupted live run or a speed advantage.
+
+## Preparing for a Windows settings question
+
+Run `python -B -m benchmarks.editor_navigation_lab tree/standalone tree/standalone-preview tree/menu-uia-stop`
+on a Windows lab branch. Both standalone cases ask where the buffer size is
+in the same kind of synthetic settings window. The preview case waits for
+the helper, checks that no window state changed, and verifies that dispatch
+consumed that process. The immediate case skips the pause.
+
+One source run took 2,653 ms from confirmation to result in the immediate
+case and 936 ms after 2,080 ms of preparation in the preview case. Preparation
+can overlap reading the preview. Waiting deliberately for preparation took
+longer overall. These numbers include source helper compilation and do not
+measure the installer or a competitor. The stop fixture selected nothing.

@@ -1529,8 +1529,12 @@ class Panel(RoutinePanel):
             self.message("Continue in preferences", f"Find {target} in the same dialog. No menus will open.")
             return
         explicit = menu_body(self.text.get(), self.target_image)
-        if (explicit and not self.busy and not self.closing
-                and (not isinstance(goal, PagePurpose) or self.ai.get() is True)):
+        # Only warm the target-free process. The owner, focus and permission
+        # checks still run at dispatch, including for a question typed in Ask.
+        prepare_search = (self.ai.get() is True if isinstance(goal, PagePurpose)
+                          else explicit or (type(goal) is Search and goal.can_locate))
+        if (prepare_search and not self.busy and not self.closing
+                and self.target_image.lower() not in ("audacity.exe", "pcbnew.exe", "eeschema.exe")):
             from .tree_standby import prepare
             prepare(self.work)
         if explicit == "dialog":

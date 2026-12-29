@@ -29,17 +29,28 @@ class TreeStandby:
         self.retire = Event()
         self.lock = Lock()
         self.slot = None
+        self.preparing = False
         self.worker = Thread(target=self._prepare, args=(run,), name="settings-standby")
 
     def start(self):
         self.worker.start()
         return self
 
+    def cancel_if_deferred(self):
+        """Avoid starting a second build while immediate dispatch compiles its own."""
+        with self.lock:
+            if not self.preparing:
+                self.retire.set()
+
     def _prepare(self, run):
         try:
             # Rapid back-to-back requests use the normal launch path.
             if self.retire.wait(self.delay_seconds):
                 return
+            with self.lock:
+                if self.retire.is_set():
+                    return
+                self.preparing = True
             with ExitStack() as resources:
                 program = resources.enter_context(compiled_helper(run, "TreeNav"))
                 if self.retire.is_set():

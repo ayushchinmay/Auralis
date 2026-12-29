@@ -631,6 +631,13 @@ prepare one helper during a pause. It receives no target until the next
 request passes validation. It handles one request or exits after 20 seconds
 of inactivity. Immediate requests can still use the normal launch path.
 
+On the Windows development branch, previewing a recognized settings
+question such as “Where is the buffer size?” can start that helper while
+you review the request. For questions that require local AI, preparation
+requires AI to be enabled. This preparation starts no model, transmits no
+question and receives no window handle. Confirmation still checks the
+live target. Immediate requests do not wait for preparation.
+
 Windows 0.178.0 also prepares a helper after a successful settings
 search in the main window. The next search checks the window, menu and
 live controls again. The helper cannot reuse a prior selection or click

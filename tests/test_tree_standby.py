@@ -64,6 +64,37 @@ class TreeStandbyTests(TestCase):
             self.assertTrue(second.ready.wait(3))
             self.process.stdin.write.assert_not_called()
 
+    def test_preview_prepares_only_eligible_settings_requests(self):
+        from skyfall.panel import Panel
+        panel = Mock(busy=False, closing=False, target_image="studio.exe")
+        panel.ask_mode.get.return_value = True
+        panel.work = Mock(pid=12, handle=45, writable=True)
+        panel.pid_text.get.return_value = "12"
+        panel.work.known_page.return_value = None
+        with patch("skyfall.panel.os", SimpleNamespace(name="nt")), patch.object(tree_standby, "prepare") as prepare:
+            for text, ai, expected in (
+                ("Where is the buffer size?", False, True),
+                ("Find the Units page in settings", False, False),
+                ("Find the buffer size setting in preferences", True, False),
+                ("Where can I adjust audio volume?", False, False),
+                ("Where can I adjust audio volume?", True, True),
+                ("Open preferences", False, True),
+            ):
+                panel.ai.get.return_value = ai
+                panel.text.get.return_value = text
+                Panel.preview_tree(panel)
+                if expected:
+                    prepare.assert_called_once_with(panel.work)
+                else:
+                    prepare.assert_not_called()
+                prepare.reset_mock()
+            panel.text.get.return_value = "Where is the buffer size?"
+            for busy, closing, writable in ((True, False, True), (False, True, True), (False, False, False)):
+                panel.busy, panel.closing, panel.work.writable = busy, closing, writable
+                Panel.preview_tree(panel)
+                prepare.assert_not_called()
+        panel.work.navigate_tree.assert_not_called()
+
     def test_preparation_failure_leaves_normal_launch_available(self):
         work = SimpleNamespace(session=SimpleNamespace(run=self.run), tree_standby=None)
         with patch.object(tree_standby.TreeStandby, "start", side_effect=RuntimeError):
@@ -78,6 +109,22 @@ class TreeStandbyTests(TestCase):
         self.assertFalse(self.closed.is_set())
         self.owner.close()
         self.assertTrue(self.closed.is_set())
+
+    def test_immediate_dispatch_cancels_delay_before_foreground_compilation(self):
+        idle = tree_standby.TreeStandby(self.run)
+        idle.delay_seconds = 10
+        idle.start()
+        self.addCleanup(idle.close)
+        idle.cancel_if_deferred()
+        self.assertTrue(idle.ready.wait(1))
+        self.digest.assert_not_called()
+        self.receive.assert_not_called()
+        self.assertIsNone(idle.take(self.owner, "verified", self.run, self.stop))
+
+    def test_dispatch_keeps_already_prepared_channel(self):
+        idle = self.prepare()
+        idle.cancel_if_deferred()
+        self.assertIs(idle.take(self.owner, "verified", self.run, self.stop), self.channel)
 
     def test_rapid_request_cancels_idle_launch_without_waiting(self):
         idle = tree_standby.TreeStandby(self.run)

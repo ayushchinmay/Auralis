@@ -102,7 +102,7 @@ def exercise_tree(name, home, job, task):
     if natural_pair:
         task = task.removesuffix("-question") + ("" if task.startswith("menu-") else "-aliases")
     check(os.name == "nt" and branch().startswith("lab/") and
-          task in ("navigation", "discover", "stalled", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
+          task in ("navigation", "discover", "stalled", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone", "standalone-preview",
                    "menu-nested-deep", "menu-nested-deep-disabled", "menu-nested-deep-duplicate",
                    "menu-nested-deep-stale", "menu-nested-deep-stop", "menu-nested-deep-repeat",
                    "menu-nested", "menu-nested-disabled", "menu-nested-duplicate", "menu-nested-stale",
@@ -169,7 +169,7 @@ def exercise_tree(name, home, job, task):
             "sidebar-routing-topic-voice": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-ai": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-duplicate": "sidebar-routing-control-pair-aliases-duplicate",
-            "menu-sidebar-ai": "menu-uia-sidebar", "handoff": "standalone"}.get(task, task)
+            "menu-sidebar-ai": "menu-uia-sidebar", "handoff": "standalone", "standalone-preview": "standalone"}.get(task, task)
     if natural_pair and menu:
         mode += "-aliases-read"
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False,
@@ -222,7 +222,7 @@ def exercise_tree(name, home, job, task):
           fixture(desk, name, home, job, mode=mode) as ((pid, hwnd, state), restart_fixture),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
         root = panel.root
-        if task in ("ring", "standalone") or menu or task.startswith("sidebar"):
+        if task in ("ring", "standalone", "standalone-preview") or menu or task.startswith("sidebar"):
             root.geometry("+740+12")
         root.update()
         origin = root.winfo_id()
@@ -1475,10 +1475,23 @@ def exercise_tree(name, home, job, task):
                 check(state() == (6,5,4,1,0,1,0), "ambiguous page not restored")
                 navigate("Where are the MIDI settings?", "returned_missing")
                 check(state() == (6,7,6,1,0,1,0), "missing setting not restored")
-            elif task == "standalone":
+            elif task in ("standalone", "standalone-preview"):
                 check(not desktop.owner(hwnd, 4), "fixture is owned")
+                question = "Where is the buffer size?"
+                if task == "standalone-preview":
+                    before = state()
+                    began = time.perf_counter()
+                    panel.text.set(question)
+                    panel.preview()
+                    idle = panel.work.tree_standby
+                    check(idle and idle.ready.wait(6) and idle.slot, "missing question preparation")
+                    stop_metrics["prepare_ms"] = round(1000 * (time.perf_counter() - began))
+                    child = idle.slot[1][0]
+                    check(state() == before and not focus and not calls.called, "preview acted")
                 with patch.dict(config["safety"], max_batch=2):
-                    navigate("Where is the buffer size?", "opened")
+                    navigate(question, "opened")
+                if task == "standalone-preview":
+                    check(child.poll() == 0 and not traces[-1], "started a second helper")
                 check(state() == (32,2,1,1,0,1,0) and panel.work.preference_heading is None, "left settings window")
                 navigate(panel.work.tree_replay, "present")
                 check(state() == (32,2,1,1,0,1,0), "replayed a selection")

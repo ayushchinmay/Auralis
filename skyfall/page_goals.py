@@ -146,6 +146,11 @@ class Search:
             raise ValueError("Invalid settings page search")
 
     @property
+    def can_locate(self):
+        """Catalog searches that can enter settings from a picked app window."""
+        return self.locate_controls or (not self.control and len(self.labels) > 1)
+
+    @property
     def pair(self):
         return self.control and len(self.labels) == 2
 

@@ -297,6 +297,8 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False, continuing
     # Retire an unused helper even if dispatch fails or takes a different path.
     pending = work.tree_standby
     try:
+        if pending is not None:
+            pending.cancel_if_deferred()
         return _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, None if dialog else goal,
                          limit, boundary, stop, verify_workspace, None, progress, via_menu=via_menu,
                          workspace=work, previous=previous)
@@ -323,10 +325,6 @@ def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, foc
                          timing=timing)
 
 
-def _can_locate(goal):
-    return type(goal) is page_goals.Search and (goal.locate_controls or (not goal.control and len(goal.labels) > 1))
-
-
 def _take_standby(workspace, helpers, program, run, stop):
     standby, workspace.tree_standby = workspace.tree_standby, None
     return standby.take(helpers, program, run, stop) if standby is not None else None
@@ -339,8 +337,8 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
     audacity = app == "audacity"
     # Only a catalog topic in a picked app can imply entry through an app
     # menu. Literal tree paths, single page names and owned windows stay local.
-    locate = (previous is None and not via_menu and not kicad and not audacity and _can_locate(goal)
-              and not desktop.owner(handle, 4))
+    locate = (previous is None and not via_menu and not kicad and not audacity
+              and type(goal) is page_goals.Search and goal.can_locate and not desktop.owner(handle, 4))
     menu = via_menu or audacity or locate or previous is not None
     explicit_dialog = via_menu is True and workspace is not None and previous is None and not (kicad or audacity)
     if goal is None and not (explicit_dialog or (audacity and limit == 2)):
