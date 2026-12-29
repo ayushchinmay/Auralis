@@ -1,6 +1,41 @@
 # Open Computer Use measurements
 
-## Windows menu discovery on the development branch
+## Windows 0.194.0 installed checks
+
+Clean installation, upgrade from 0.193.0, recovery inspection, restart,
+tamper rejection and uninstall passed in disposable Windows profiles.
+Preferences, a saved routine and a test note survived. The packaged WPF
+search passed the dead-end, repeat, spoken search, reopen and cancellation
+cases described below, without selecting a command or calling a model.
+
+The source speech encoder also preserved the exact order of the named
+command list in 32 configurations with 12 saved routines each, using
+routine names from one to 32 letters long. Each fit the 72 KB frame.
+
+## Windows 0.194.0 KiCad tools
+
+In disposable profiles, the [installed Windows build](SHA256SUMS-0.194.0.txt)
+opened the Footprint Libraries and Symbol Libraries dialogs from synthesized
+speech. It opened both library browsers from typed requests. The lab
+compared all three library table files before and after each request.
+The contents matched. These requests made no language model calls.
+
+The source build verified 13 new editor and tool combinations in the
+standalone English KiCad 10 editors. Both editors opened their respective
+library managers and browsers, Configure Paths and Design Block Libraries.
+PCB Editor also opened Zone Manager, Interactive Router Settings and Design
+Rule Editor. Schematic Editor opened Schematic Setup and Hotkey List.
+Board Statistics, Electrical Rules Checker, 3D Viewer and Simulator passed
+regression checks.
+
+These were real editor windows with empty library tables and no user
+projects. The lab used private non-input Windows desktops. For picked
+editor requests it simulated the foreground transition using the real
+popup handle. For named requests it simulated activating the editor.
+The checks do not measure real microphone accuracy, setup prompts or
+performance on large projects.
+
+## Windows menu discovery
 
 In a separate WPF test app, **Where is the Color Themes menu?** opened
 View → Appearance → Color Themes. With a different layout the same

@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.193.0
+# Install Open Computer Use 0.194.0
 
 ## Install the Windows preview
 
@@ -15,8 +15,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.193.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.193.0.txt)
+1. Get **Open-Computer-Use-0.194.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.194.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1052,7 +1052,7 @@ then **Open the Color Themes submenu**. If the menus close, say
 window and retraces the last verified path. Type paths outside the voice
 vocabulary. The path can include up to four levels within your action limit.
 
-**Find a menu without knowing the path** on the Windows development branch.
+**Find a menu without knowing the path** in Windows 0.194.0.
 Choose **Open menu** after typing **Where is the Color Themes menu?** or
 **Open the Color Themes menu**. With automatic navigation enabled, you
 can also say either phrase. For other names, try typing **Find the Wave
