@@ -671,6 +671,12 @@ or "Open downloads in Edge". The cursor uses the full-page button in
 the flyout header, verifies the internal page and leaves saved links
 and files unopened. To visit both, try "Open favorites in Edge then
 downloads".
+On the Windows development branch, try **Where is Find on page in Chrome?**
+or **Open the find bar in Edge**. The cursor opens the browser menu and
+verifies the native Find bar. Your browser may show a previous search
+or selected text. The assistant leaves the search field untouched.
+Use this as a standalone request.
+
 Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
 Saved links stay unopened.
 

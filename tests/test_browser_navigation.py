@@ -426,6 +426,32 @@ class BrowserNavigation(unittest.TestCase):
         self.assertNotIn("open download settings", vocabulary(False, ask=True))
         self.assertIsNone(intent("open search engine settings in Chrome", "msedge.exe"))
 
+    def test_find_on_page_opens_only_the_native_bar(self):
+        from skyfall.navigation import named_app, preview_path
+        from skyfall.voice import named_commands
+        from skyfall.guide_tools import catalog
+        for app, title, steps in (("chrome", "Chrome", 3), ("msedge", "Edge", 2)):
+            image = app + ".exe"
+            route = ((app, "findpage"),)
+            named = named_commands()["open find on page in " + title.lower()]
+            picked = vocabulary(False, ask=True, browser=image)["open find bar"]
+            question = vocabulary(False, ask=True, browser="named")["where is find on page in " + title.lower()]
+            self.assertEqual(named_app(question), app)
+            self.assertEqual(plan(question, image), route)
+            for text in (named, picked, "Where is Find on page?", "Open Find in page", "Open the find bar"):
+                self.assertEqual(plan(text, image), route)
+            self.assertEqual(named_app(named), app)
+            self.assertEqual(cost(route), steps)
+            self.assertIn("Find", preview_path(*route[0]))
+            self.assertTrue(any(tool.key == "findpage" and tool.command.lower() == named.lower()
+                                for _, tools in catalog() for tool in tools))
+            for text in ("Open find bar then downloads", "Open settings then find bar", "Open find bar and type",
+                         "Find my password", "Find on page secret", "Open Find in page for example"):
+                self.assertFalse(plan(text, image))
+        with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            navigate_many(None, 1, 2, (("chrome", "findpage"), ("chrome", "settings")),
+                          (0, 2), ApprovalStop(), Mock())
+
     def test_chrome_subpages_are_navigation_only_and_scoped(self):
         from skyfall.navigation import preview_path
         from skyfall.voice import CHROME_SUBPAGES, purpose_commands

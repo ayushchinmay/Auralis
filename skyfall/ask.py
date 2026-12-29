@@ -1381,6 +1381,10 @@ class Workspace:
                 if not routes and ai is True and navigation_question(text, program):
                     self._verify(stop)
                     return Review("navigation", "Editor tools", "Choose Open with AI to open one editor view.", "preview")
+            if routes and routes[0][1] == "findpage":
+                self._verify(stop)
+                return Review("navigation", "Find on page", preview_path(*routes[0]) +
+                              ". The browser may show a previous search. Choose Open to show the bar.", "preview")
             if routes and (len(routes) > 1 or routes[0][1] in SECTIONS):
                 self._verify(stop)
                 steps = " → ".join(LABELS[key] for _, key in routes)

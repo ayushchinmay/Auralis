@@ -24,6 +24,61 @@ from skyfall.voice import DEFAULTS, guide_vocabulary, transcribe
 from skyfall.windows import compiled_helper
 
 
+def find_trial(desk, name, pid, hwnd, window, app):
+    from skyfall.ask import Workspace
+    from skyfall.interruption import ApprovalStop
+    run = Run()
+    boundary = (100, hwnd)
+
+    def verify():
+        lab.isolated(desk, name)
+        check(window() == [(hwnd, pid)], "lost fixture page")
+
+    if os.environ.get("OCU_FIND_TRIAL") == "stop":
+        from skyfall import navigation
+        from skyfall.ollama import ProbeError
+        stop = ApprovalStop()
+        original = set(dict(lab.windows(desk, pid)))
+        popup = set()
+
+        def sample():
+            popup.update(set(dict(lab.windows(desk, pid))) - original)
+            return (101, hwnd) if popup else boundary
+
+        with patch("skyfall.interruption.input_reader", return_value=sample):
+            try:
+                route = ("chrome" if app == "Chrome" else "msedge", "findpage")
+                navigation.navigate(run, pid, hwnd, route, boundary, stop, lambda _: verify())
+            except ProbeError as exc:
+                check(str(exc) == "tabs_cancelled" and stop.is_set() and len(popup) == 1,
+                      "missed menu interruption")
+                verify()
+                check(set(dict(lab.windows(desk, pid))) == original | popup, "menu closed after stop")
+                check(not any(row.get("status") in ("opened", "present") for row in run.events),
+                      "reported success after stop")
+                run.finish(False)
+                return dict(interrupted=True, menu_still_open=True)
+            raise RuntimeError("Find continued after input")
+
+    with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
+        states = []
+        with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
+            work.connect(pid, hwnd, writable=True)
+            query = "Where is Find on page in " + app + "?"
+            check(work.preview(query).kind == "navigation", "missing preview")
+            verify()
+            for text, expected in ((query, "opened"), ("Open the find bar", "present")):
+                result = work.navigate(text, boundary=boundary, stop=ApprovalStop())
+                check(result.outcome == expected, f"{app} find {result.outcome}")
+                verify()
+                states.append(result.outcome)
+            check(not session.router and not session.pending, "unexpected work")
+            check([row["action"] for row in run.events if row["event"] == "browser_navigation"]
+                  == ["findpage", "findpage"], "unexpected commands")
+        run.finish(False)
+        return states
+
+
 def history_trial(desk, name, pid, hwnd, window):
     from skyfall import navigation
     from skyfall.interruption import ApprovalStop
@@ -142,6 +197,8 @@ def edge_hubs(desk, name, pid, hwnd, window, mode):
 
 
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, speech_home=None):
+    if os.environ.get("OCU_FIND_TRIAL") in ("open", "stop"):
+        return find_trial(desk, name, pid, hwnd, window, app)
     if app == "Chrome" and os.environ.get("OCU_HISTORY_TRIAL") in ("open", "stop"):
         return history_trial(desk, name, pid, hwnd, window)
     if app == "Edge" and (mode := os.environ.get("OCU_EDGE_DOWNLOADS")) in ("open", "stop", "favorites", "favorites-stop", "history", "history-stop"):
@@ -291,7 +348,12 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.186.0") if "--installed" in sys.argv else None
-        if "--chrome-history" in sys.argv:
+        if "--find" in sys.argv:
+            for mode in ("open", "stop"):
+                os.environ["OCU_FIND_TRIAL"] = mode
+                for app in ("Chrome", "Edge"):
+                    print(json.dumps(trial(app, package, paths=2)), flush=True)
+        elif "--chrome-history" in sys.argv:
             for mode in ("open", "stop"):
                 os.environ["OCU_HISTORY_TRIAL"] = mode
                 print(json.dumps(trial("Chrome", package, paths=2)), flush=True)

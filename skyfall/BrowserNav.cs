@@ -190,6 +190,10 @@ static partial class BrowserNav
     {
         // Both submenus contain user-controlled labels. Check the complete
         // native command including the accelerator within its fixed group.
+        if (label == "Find")
+            return !edge && Regex.IsMatch(command, @"\AFind(?:\.\.\.|\u2026)?\s+Ctrl\+F\z");
+        if (label == "Find on page")
+            return edge && command == label;
         if (label == HistoryCommand)
             return !edge && Regex.IsMatch(command, @"\AOpen history page\s+Ctrl\+H\z");
         if (label == BookmarkManager)
@@ -213,7 +217,7 @@ static partial class BrowserNav
             Require(state == ExpandCollapseState.Collapsed || (edge && state == ExpandCollapseState.LeafNode));
         }
         PointAt(node, label ?? (edge ? "Edge menu" : "Chrome menu"));
-        if (label == BookmarkManager || label == HistoryCommand) {
+        if (label == BookmarkManager || label == HistoryCommand || label == "Find" || label == "Find on page") {
             var fresh = Find(h, label);
             Require(fresh != null && Automation.Compare(node, fresh));
         }
@@ -441,17 +445,69 @@ static partial class BrowserNav
         return key == "cameraprefs" || key == "micprefs" || key == "locationprefs" || key == "notificationprefs";
     }
 
+    // Follow only the native frame. Page content can imitate a Find bar.
+    // No search value, selection, match count or edit name is requested.
+    static bool FindBarVisible()
+    {
+        var owned = Windows(true);
+        if (owned.Count != (edge ? 1 : 0)) return false;
+        IntPtr host = edge ? owned[0] : root;
+        var node = AutomationElement.FromHandle(host);
+        var path = edge ? new[] { "RootView", "NonClientView", "FrameView", "ClientView",
+                                  "FindBarView", "FindBarCoreView" }
+                        : new[] { "BrowserRootView", "RootView", "View", "FindBarView", "BoxLayoutView" };
+        foreach (var part in path) {
+            Check();
+            node = Children(node).SingleOrDefault(n => n.Cached.ProcessId == pid && !n.Cached.IsPassword &&
+                !n.Cached.IsOffscreen && n.Cached.ControlType == ControlType.Pane && n.Cached.ClassName == part);
+            if (node == null) return false;
+        }
+        var items = Children(node).Where(n => n.Cached.ProcessId == pid && !n.Cached.IsPassword &&
+            !n.Cached.IsOffscreen).ToArray();
+        return items.Count(n => n.Cached.ControlType == ControlType.Edit && n.Cached.IsEnabled &&
+                                n.Cached.ClassName == "Textfield") == 1 &&
+               items.Count(n => n.Cached.ControlType == ControlType.StatusBar &&
+                                n.Cached.ClassName == "FindBarMatchCountLabel") == 1 &&
+               BrowserWindow(host) && new HashSet<IntPtr>(Windows(true)).SetEquals(owned);
+    }
+
+    static string OpenFindBar()
+    {
+        stage = "toolbar";
+        Act(root, null, true);
+        stage = "menu";
+        var first = Popup(IntPtr.Zero);
+        if (edge) Act(first, "Find on page", false, first);
+        else {
+            Act(first, "Find and edit", true, first);
+            stage = "submenu";
+            var second = Popup(first);
+            Act(second, "Find", false, first, second);
+        }
+        stage = "verify";
+        return DestinationWait.Confirm(cancel, 1800, Check, FindBarVisible) ? "opened" : "verify";
+    }
+
     static string Navigate(string action, string expected)
     {
         bool section = Sections().ContainsKey(action);
+        bool findPage = action == "findpage";
         bool history = !edge && action == "history";
         bool bookmarks = !edge && action == "bookmarks";
-        Require(section || action == "tasks" || action == "settings" || action == "extensions" ||
+        Require(findPage || section || action == "tasks" || action == "settings" || action == "extensions" ||
                 action == "downloads" || (edge && (action == "favorites" || action == "history")) || bookmarks || history);
         Check();
         if (action == "tasks" && expected == null && TaskWindow(root)) {
             Check();
             return "present";
+        }
+        if (findPage) {
+            Require(expected == null);
+            string title = Title(root);
+            Require(title.Length > 0 && !Regex.IsMatch(title, "InPrivate|Incognito|Guest", RegexOptions.IgnoreCase));
+            if (FindBarVisible()) { Check(); return "present"; }
+            Require(Windows(true).Count == 0);
+            return OpenFindBar();
         }
         // A transient owned window can outlast a settings transition.
         // Wait for it to close, never for a different document to match.

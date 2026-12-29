@@ -138,6 +138,10 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                 "Task manager", "Manage extensions", "Settings", "Find on page", "Print page", "Favorites",
                 "Open history page Ctrl+H",
                 "More options", "Open downloads page", "Bookmarks and lists", "Open bookmarks manager Ctrl+Shift+O"))
+            if paths == 2 and os.environ.get("OCU_FIND_TRIAL") in ("open", "stop"):
+                decoys += ('<div role="search" class="FindBarView"><input aria-label="Find on page">'
+                           '<span role="status" class="FindBarMatchCountLabel">1</span>'
+                           '<button role="menuitem">Find... Ctrl+F</button></div>')
             if paths == 3:
                 decoys += '<div role="menu"><button role="menuitem">Appearance</button></div>'
             if paths == 6:

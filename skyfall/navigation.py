@@ -43,7 +43,7 @@ SECTIONS = {
 }
 LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings", "tabtitle": "Browser tab",
           "apptab": "Application tab", "favorites": "Favorites", "bookmarks": "Bookmark Manager",
-          "downloads": "Downloads", "history": "Browsing history", "website": "Website", **{key: value[0] for key, value in SECTIONS.items()},
+          "findpage": "Find on page", "downloads": "Downloads", "history": "Browsing history", "website": "Website", **{key: value[0] for key, value in SECTIONS.items()},
           "videoresult": "Video page", "questionresult": "Question", "webguide": "Documentation",
           **{key: item.title for group in editors.DESTINATIONS.values() for key, item in group.items()}}
 ALIASES = {alias: key for key, (_, *terms) in SECTIONS.items() if key not in PERMISSIONS for alias in terms}
@@ -80,6 +80,8 @@ def intent(text, image):
     topic = match["topic"]
     if browser == "msedge" and topic in ("favorites", "favourites", "favorites manager"):
         return browser, "favorites"
+    if topic in ("find on page", "find in page", "find bar", "find on this page", "find in this page"):
+        return browser, "findpage"
     if topic in ("history", "browsing history"):
         return browser, "history"
     if browser == "chrome" and topic in ("bookmarks", "bookmark manager", "bookmarks manager"):
@@ -212,6 +214,8 @@ def fixed_plan(text, image):
         if (item and item[1] == "downloads" and routes and routes[-1][1] == "settings"
                 and part.casefold() in ("downloads", "go to downloads")):
             item = item[0], "downloadprefs"
+        if item and item[1] == "findpage" and len(parts) != 1:
+            return ()
         if not item or item in routes or (routes and routes[-1][1] == "tasks"):
             return ()
         if routes and routes[-1][1] == "settings" and item[1] in SECTIONS:
@@ -437,10 +441,11 @@ def preview_path(app, key):
         return f"Settings → {parent} → {LABELS[key]}"
     if key in SECTIONS:
         return "Settings → " + LABELS[key]
-    if key in ("tasks", "extensions"):
+    if key in ("tasks", "extensions", "findpage"):
         from .app_guide import WINDOWS_BROWSER_PATHS
         title = "Google Chrome" if app == "chrome" else "Microsoft Edge"
-        command = "Browser task manager" if key == "tasks" else "Manage extensions"
+        command = {"tasks": "Browser task manager", "extensions": "Manage extensions",
+                   "findpage": "Find on page"}[key]
         return next(path for name, path, *_ in WINDOWS_BROWSER_PATHS[title] if name == command)
     return LABELS[key]
 
@@ -492,6 +497,7 @@ def cost(routes):
                    for i, (_, key) in enumerate(routes))
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
                else 3 if app == "msedge" and key in ("downloads", "favorites")
+               else 3 if (app, key) == ("chrome", "findpage")
                else 7 if key in ("jsprefs", "imageprefs", "popupprefs")
                else 6 if key == "fonts" else 5 if key in ("siteprefs", "engines") else 6 if key in PERMISSIONS
                else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions", "bookmarks", "history") else 2
@@ -821,7 +827,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                (routes[0][1] in editors.VLC_EFFECT_PAGES or routes[0][1] in ("vlcvideo", "vlceffects", "vlcsync")))
     task = routes[-1] in (("chrome", "tasks"), ("msedge", "tasks"))
     hubs = {("msedge", "downloads"), ("msedge", "favorites"), ("msedge", "history")}.intersection(routes)
-    if any(key == "tasks" for _, key in routes[:-1]):
+    if (any(key == "tasks" for _, key in routes[:-1]) or
+            (len(routes) > 1 and any(key == "findpage" for _, key in routes))):
         from .ollama import ProbeError
         raise ProbeError("tabs_invalid_request")
     from .annotations import pointer_batch, pointer_stream

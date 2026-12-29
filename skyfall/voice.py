@@ -131,7 +131,7 @@ def named_commands():
             topic = entry.title.lower().replace("3d", "three d")
             words[f"open {topic} in {speech}"] = f"Open {entry.title} in {NAMES[app]}"
     for app, label in (("chrome", "Chrome"), ("msedge", "Edge")):
-        for topic in ("task manager", "settings", "downloads", "extensions", "favorites", "bookmark manager", "bookmarks", "history", "browsing history",
+        for topic in ("task manager", "find on page", "find bar", "settings", "downloads", "extensions", "favorites", "bookmark manager", "bookmarks", "history", "browsing history",
                       "privacy settings", "appearance settings", "download settings", "site settings",
                       "camera settings", "microphone settings", "location settings", "notification settings",
                       "javascript settings", "image settings", "pop up settings"):
@@ -392,6 +392,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                                                f"otherwise run routine {other}")
                 tools = named_commands()
                 phrases.update(tools)
+                for name in ("Chrome", "Edge"):
+                    phrases["where is find on page in " + name.lower()] = "Where is Find on page in " + name + "?"
                 for spoken, command in tools.items():
                     phrase = spoken.rsplit(" in ", 1)[0]
                     phrases["now " + phrase] = "Now " + command.rsplit(" in ", 1)[0].replace("Open ", "open ", 1)
@@ -567,13 +569,14 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                                 "fix and solve sudoku": "Fix and solve Sudoku", "fix sudoku mistakes": "Fix Sudoku mistakes",
                                 "next sudoku move": "Next Sudoku move", "resume sudoku": "Resume Sudoku", "undo sudoku": "Undo Sudoku"})
                 app = "chrome" if browser == "chrome.exe" else "edge"
+                phrases["where is find on page"] = "Where is Find on page?"
                 topics = [entry[0].lower().replace("-", " ").removesuffix(" settings") + " settings" for entry in SECTIONS.values()]
                 for topic in topics:
                     if intent("Open " + topic, browser):
                         phrases["open " + topic] = "Open " + topic
                         question = f"where are the {topic} in {app}"
                         phrases[question] = question.capitalize() + "?"
-                for topic in ("task manager", "extensions", "browser settings", "downloads", "favorites", "bookmark manager", "bookmarks", "history", "browsing history"):
+                for topic in ("task manager", "find on page", "find bar", "extensions", "browser settings", "downloads", "favorites", "bookmark manager", "bookmarks", "history", "browsing history"):
                     if intent("Open " + topic, browser):
                         phrases["open " + topic] = "Open " + topic
     return phrases
