@@ -19,6 +19,7 @@ def pages(home):
         path = home/("page%d.html" % index)
         with path.open("x", encoding="utf-8") as f:
             passage = ('<p>Earlier action items</p><div style="height:1900px"></div><p>Travel budget and lodging costs</p><p>Action items</p>'
+                       '<div style="height:1900px"></div><h2>Conference schedule</h2>'
                        if title.startswith("Workshop Notes") else "")
             f.write(PAGE.replace("OCU test ready", title).replace("<script>", DECOY+passage+"<script>"))
         yield path.as_uri()
@@ -184,12 +185,21 @@ def exercise(desk, name, pid, hwnd, app, compact):
                         ('Find "lodging costs" after "Travel budget" in the Workshop Notes tab',
                          "Text found", "Workshop Notes"),
                         ('Find "lodging costs" in the Workshop Notes tab', "Text found", "Workshop Notes"),
+                        ('Go to the Conference schedule section in the Workshop Notes tab',
+                         "Section found", "Workshop Notes"),
                     ):
                         panel.text.set(query)
                         check(panel.navigation_action() == "Find in tab", "missing combined action")
                         panel.open_button.invoke()
                         expect(status, title)
                     check(panel.work.title_receipt and panel.undo.cget("state") == "normal", "missing undo")
+                    panel.undo.invoke()
+                    panel.open_button.invoke()
+                    expect("Tab restored", "OCU test ready")
+                    panel.text.set("Go to the conference schedule section in the Workshop Notes tab")
+                    panel.open_button.invoke()
+                    expect("Section in view", "Workshop Notes")
+                    check(panel.work.title_receipt and not panel.work.passage, "wrong section receipt")
                     panel.undo.invoke()
                     panel.open_button.invoke()
                     expect("Tab restored", "OCU test ready")
@@ -238,7 +248,8 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 expect("Tabs changed", "Extensions")
                 check(panel.work.title_receipt is None, "stale return")
             check(not session.router and not any(x in str(run.events).lower() for x in
-                  ("github", "workshop", "project atlas", "studio 2026", "lodging", "travel budget")), "private metadata")
+                  ("github", "workshop", "project atlas", "studio 2026", "lodging", "travel budget",
+                   "conference schedule")), "private metadata")
         finally:
             panel.close()
     run.finish(False)

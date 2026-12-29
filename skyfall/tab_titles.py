@@ -44,6 +44,10 @@ def request(text, image=None):
     if type(text) is not str or not text.isprintable() or len(text) > 140:
         return None
     text = " ".join(text.lower().split()).removesuffix(".")
+    # A malformed two-part section request must never select a tab by
+    # treating the heading and the tab title as one long title.
+    if re.search(r"\b(?:heading|section) in (?:the )?.+ tab\b", text):
+        return None
     group = ACROSS.search(text)
     if group and image is not None:
         return None

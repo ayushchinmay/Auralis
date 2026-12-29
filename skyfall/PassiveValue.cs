@@ -24,7 +24,11 @@ static partial class BrowserNav
         IElement ElementFromHandle(IntPtr window);
         void _VtblGap2_16();
         ICondition CreatePropertyCondition(int propertyId, [MarshalAs(UnmanagedType.Struct)] object value);
-        void _VtblGap3_34();
+        ICondition CreatePropertyConditionEx(int propertyId, [MarshalAs(UnmanagedType.Struct)] object value, int flags);
+        ICondition CreateAndCondition(ICondition a, ICondition b);
+        void _VtblGap3_2();
+        ICondition CreateOrCondition(ICondition a, ICondition b);
+        void _VtblGap4_29();
         int GetAutoSetFocus();
         void PutAutoSetFocus(int enable);
     }

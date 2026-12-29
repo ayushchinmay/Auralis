@@ -149,7 +149,21 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                 decoys += ('<div role="search" class="FindBarView"><input aria-label="Find on page">'
                            '<span role="status" class="FindBarMatchCountLabel">1</span>'
                            '<button role="menuitem">Find... Ctrl+F</button></div>')
-            if paths == 2 and os.environ.get("OCU_TEXT_TRIAL") == "1":
+            if paths == 2 and os.environ.get("OCU_SECTION_TRIAL") == "1":
+                page_html = PAGE.replace('<div style=', '<h1>Handbook</h1><a href="#target">Installation</a>'
+                                         '<p>Installation</p><div style=').replace("</div>", '</div>'
+                    '<h3>Installation notes</h3><input type="password" value="Installation">'
+                    '<div contenteditable="true"><h2>Draft only</h2></div>'
+                    '<h2 hidden>Installation</h2><h2>Frequently asked questions</h2>'
+                    '<div style="height:1900px"></div><main><h2 id="target">Installation</h2>'
+                    '<h4 id="confirmed" hidden>Reached destination</h4>'
+                    '<h3>Frequently asked questions</h3><p>Plain example</p>'
+                    '<div style="height:1900px"></div><h2 id="moving">Troubleshooting</h2></main>'
+                    '<script>addEventListener("scroll",()=>{const target=document.getElementById("moving");'
+                    'const r=document.getElementById("target").getBoundingClientRect();'
+                    'if(r.top>=0 && r.bottom<=innerHeight)document.getElementById("confirmed").hidden=false;'
+                    'if(target.getBoundingClientRect().top<innerHeight)target.replaceWith("Troubleshooting");})</script>', 1)
+            elif paths == 2 and os.environ.get("OCU_TEXT_TRIAL") == "1":
                 page_html = PAGE.replace("</div>", '</div><div role="group"><input value="Marzipan example">'
                                          '<input type="password" value="Hidden biscuit">'
                                          '<div contenteditable="true">Draft biscuit</div></div>'
@@ -208,7 +222,7 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
         args[-2] = "--window-size=1300,940"
     # Native browser menus and the page decoy must both render on the
     # inactive desktop, even when the window is completely occluded.
-    if paths in (2, 3):
+    if paths in (2, 3, 7):
         args.insert(1, "--disable-backgrounding-occluded-windows")
     if paths == 7:
         from benchmarks.tab_title_lab import pages

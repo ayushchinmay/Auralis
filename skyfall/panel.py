@@ -1574,6 +1574,13 @@ class Panel(RoutinePanel):
         self.message(title, plan + " No buttons will be pressed.")
 
     def preview_tab_switch(self):
+        from .page_text import is_heading
+        if self.navigation_action() in ("Find in tab", "Locate text") and is_heading(self.text.get()):
+            tab = self.navigation_action() == "Find in tab"
+            self.message("Go to section", ("Select the requested tab. " if tab else "") +
+                         "Find a unique read-only heading and scroll once if needed. No links will be opened." +
+                         (" Undo restores the tab selection only." if tab else ""))
+            return
         if self.navigation_action() == "Find in tab":
             self.message("Find in tab", "Select the requested open tab and search its static text locally. "
                          "May scroll once. Undo restores the tab selection only.")
@@ -2123,7 +2130,8 @@ class Panel(RoutinePanel):
                           lambda result: self.message(result.title, result.detail), cancellable=True)
             return
         if action in ("Locate text", "Find in tab"):
-            self.message("Finding text", "Move the mouse or press Esc to stop.")
+            from .page_text import is_heading
+            self.message("Finding section" if is_heading(text) else "Finding text", "Move the mouse or press Esc to stop.")
             def show_passage(result):
                 self.message(result.title, result.detail)
                 saved = getattr(self.work.passage, "expires", None)

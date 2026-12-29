@@ -98,7 +98,7 @@ static partial class BrowserNav
                         detached = node;
                         continue;
                     }
-                    if (found != null) return null;
+                if (found != null) return null;
                     found = node;
                 } else if (type == ControlType.Pane || type == ControlType.Custom ||
                            type == ControlType.Group || type == ControlType.Window) queue.Enqueue(node);
@@ -154,6 +154,71 @@ static partial class BrowserNav
     }
 
     sealed class SearchLimit : Exception { }
+    sealed class DuplicateHeading : Exception { }
+
+    // Chromium headings can be Text controls without their own TextPattern.
+    // Scope the document range to this child and exclude rich edit content.
+    static TextPatternRange HeadingHit(AutomationElement doc, AutomationElement node, string phrase)
+    {
+        var c = node.Current;
+        if (c.ProcessId != pid || c.IsPassword || !c.IsEnabled ||
+            (c.ControlType != ControlType.Text && c.ControlType != ControlType.Group)) return null;
+        var range = ((TextPattern)doc.GetCurrentPattern(TextPattern.Pattern)).RangeFromChild(node);
+        if (range == null || !Object.Equals(range.GetAttributeValue(TextPattern.IsReadOnlyAttribute), true) ||
+            !String.Equals(node.Current.Name, phrase, StringComparison.OrdinalIgnoreCase)) return null;
+        return range.FindText(phrase, false, true);
+    }
+
+    static bool StaticHeading(AutomationElement doc, AutomationElement node)
+    {
+        for (int depth = 0; depth < 48; ++depth) {
+            Check();
+            node = TreeWalker.ControlViewWalker.GetParent(node);
+            if (node == null) return false;
+            if (Automation.Compare(node, doc)) return true;
+            var c = node.Current;
+            if (c.ProcessId != pid || c.IsPassword || !c.IsEnabled) return false;
+            var t = c.ControlType;
+            if (t != ControlType.Group && t != ControlType.Pane &&
+                t != ControlType.List && t != ControlType.ListItem) return false;
+        }
+        return false;
+    }
+
+    // Match the heading level and complete accessible name in the provider.
+    // Resolve only the resulting identities in the same mounted document.
+    static AutomationElement FindHeading(AutomationElement doc, string phrase)
+    {
+        const int headingLevel = 30173, first = 80051, last = 80059, ignoreCase = 1;
+        var api = PassiveClient();
+        var id = api.CreatePropertyCondition(AutomationElement.RuntimeIdProperty.Id, doc.GetRuntimeId());
+        var matches = api.ElementFromHandle(root).FindAll((int)TreeScope.Descendants, id);
+        Require(matches.Length() == 1);
+        var mounted = matches.GetElement(0);
+        Require(mounted.GetRuntimeId().SequenceEqual(doc.GetRuntimeId()));
+        var levels = api.CreatePropertyCondition(headingLevel, first);
+        for (int level = first + 1; level <= last; ++level)
+            levels = api.CreateOrCondition(levels, api.CreatePropertyCondition(headingLevel, level));
+        var label = api.CreatePropertyConditionEx(AutomationElement.NameProperty.Id, phrase, ignoreCase);
+        var safe = api.CreatePropertyCondition(AutomationElement.IsPasswordProperty.Id, false);
+        Check();
+        var list = mounted.FindAll((int)TreeScope.Descendants,
+            api.CreateAndCondition(levels, api.CreateAndCondition(safe, label)));
+        int count = list.Length();
+        if (count > 16) throw new SearchLimit();
+        AutomationElement match = null;
+        for (int i = 0; i < count; ++i) {
+            Check();
+            var key = list.GetElement(i).GetRuntimeId();
+            var filter = new PropertyCondition(AutomationElement.RuntimeIdProperty, key);
+            var node = doc.FindFirst(TreeScope.Descendants, filter);
+            Require(node != null && node.GetRuntimeId().SequenceEqual(key));
+            if (!StaticHeading(doc, node) || HeadingHit(doc, node, phrase) == null) continue;
+            if (match != null) throw new DuplicateHeading();
+            match = node;
+        }
+        return match;
+    }
 
     static AutomationElement FindOccurrence(AutomationElement doc, string phrase, int remaining,
                                             string after, out AutomationElement anchor, out int local, out int position)
@@ -224,6 +289,7 @@ static partial class BrowserNav
         var line = Console.ReadLine();
         Require(line != null && line.Length >= 6 && line.Length <= 247 && line[1] == ' ');
         bool follow = line[0] == 'N' || line[0] == 'P';
+        bool heading = line[0] == 'H';
         var fields = line.Substring(2).Split(' ');
         int offset = follow ? 2 : 0;
         Require(fields.Length == offset + 1 || fields.Length == offset + 2);
@@ -233,6 +299,9 @@ static partial class BrowserNav
                     System.Text.RegularExpressions.Regex.IsMatch(fields[1], @"\A[a-f0-9]{64}\z"));
             ordinal = prior + (line[0] == 'N' ? 1 : -1);
             Require(ordinal >= 1 && ordinal <= 64);
+        } else if (heading) {
+            Require(fields.Length == 1);
+            ordinal = 1;
         } else {
             Require(line[0] == 'L' || (line[0] >= '1' && line[0] <= '5'));
             ordinal = line[0] == 'L' ? -1 : line[0] - '0';
@@ -245,17 +314,13 @@ static partial class BrowserNav
                 "InPrivate|Incognito|Guest", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Require(Windows(true).Count == 0);
         AutomationElement doc = null;
-        if (selected == null) doc = VisibleDocument();
-        else {
-            // The native strip can settle before Chromium mounts the new document.
-            // Poll only the page, never repeat selection.
-            if (!DestinationWait.Confirm(cancel, 1800, Check, () => {
-                doc = VisibleDocument();
-                return doc != null && doc.Current.Name == selected.labels[selected.selected] &&
-                       !String.IsNullOrEmpty(DocumentAddress(doc));
-            })) return "unavailable";
-        }
-        Require(doc != null);
+        // A newly selected page can have an empty placeholder document.
+        // Wait for a mounted document without ever repeating a tab switch.
+        if (!DestinationWait.Confirm(cancel, 1800, Check, () => {
+            doc = VisibleDocument();
+            return doc != null && (selected == null || doc.Current.Name == selected.labels[selected.selected]) &&
+                   !String.IsNullOrEmpty(DocumentAddress(doc));
+        })) return "unavailable";
         Action verifyTab = () => {
             if (selected == null) return;
             var live = ReadStrip();
@@ -283,9 +348,13 @@ static partial class BrowserNav
             return previous != null && stamp(previous, reference, index, number) == fields[1];
         };
         if (!samePrior()) return "stale";
-        int local, position;
-        AutomationElement anchor;
-        var item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local, out position);
+        int local = 1, position = 1;
+        AutomationElement anchor = null;
+        AutomationElement item;
+        if (heading) {
+            try { item = FindHeading(doc, phrase); }
+            catch (DuplicateHeading) { return "ambiguous"; }
+        } else item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local, out position);
         string prefix = anchor != null && anchor == item ? after : null;
         Action verify = () => {
             Check();
@@ -297,6 +366,12 @@ static partial class BrowserNav
         if (item == null) return "missing";
         Action verifyOrder = () => {
             verifyTab();
+            if (heading) {
+                var label = FindHeading(doc, phrase);
+                Require(label != null && Automation.Compare(label, item));
+                verify();
+                return;
+            }
             Require(samePrior());
             if (!follow && ordinal == 1 && after == null) return;
             int currentIndex, currentPosition;
@@ -306,6 +381,10 @@ static partial class BrowserNav
             if (after != null) Require(fresh != null && Automation.Compare(fresh, anchor));
             Require(current != null && Automation.Compare(item, current) && currentIndex == local);
         };
+        Func<TextPatternRange> currentHit = () => {
+            int index = local;
+            return heading ? HeadingHit(doc, item, phrase) : TextHit(item, phrase, ref index, prefix);
+        };
         bool scroll = item.Current.IsOffscreen;
         if (scroll) {
             var move = (ScrollItemPattern)item.GetCurrentPattern(ScrollItemPattern.Pattern);
@@ -314,15 +393,13 @@ static partial class BrowserNav
             Require(Console.ReadLine() == "scroll");
             verify();
             verifyOrder();
-            int index = local;
-            Require(TextHit(item, phrase, ref index, prefix) != null && item.Current.IsOffscreen);
+            Require(currentHit() != null && item.Current.IsOffscreen);
             Check();
             stage = "scroll";
             move.ScrollIntoView();
         }
         Func<System.Windows.Rect> bounds = () => {
-            int index = local;
-            var hit = TextHit(item, phrase, ref index, prefix);
+            var hit = currentHit();
             if (hit != null && !item.Current.IsOffscreen)
                 foreach (var r in hit.GetBoundingRectangles())
                     if (r.Width >= 2 && r.Width <= 3000 && r.Height >= 5 && r.Height <= 180 &&
@@ -347,11 +424,13 @@ static partial class BrowserNav
             (float)match.X, (float)match.Y, (float)match.Width, (float)match.Height));
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
         Require(screen.Contains(box));
-        var mark = Ink.ForControl("pen", box, screen, ordinal == -1 ? "Last match" : ordinal == 1 ? "Text found" : "Match " + ordinal);
+        var mark = Ink.ForControl("pen", box, screen, heading ? "Section" :
+            ordinal == -1 ? "Last match" : ordinal == 1 ? "Text found" : "Match " + ordinal);
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
         // Keep the underline only while the same range is in the same place.
         var frame = InkLayer.DrawingBounds(mark, screen, scale);
         double duration = mark.MotionMs * Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
+        using (var surface = new InkLayer.CursorSurface())
         using (var layer = new InkLayer(frame)) {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             long next = 0;
@@ -365,7 +444,7 @@ static partial class BrowserNav
                 }
                 if (!complete) {
                     var progress = duration == 0 ? 1 : Math.Min(1, clock.ElapsedMilliseconds / duration);
-                    layer.Render(g => mark.Paint(g, frame, scale, progress));
+                    surface.Render(layer, frame, g => mark.Paint(g, frame, scale, progress));
                     if (!shown) layer.ShowPassive();
                     shown = true;
                     complete = progress >= 1;
@@ -376,6 +455,7 @@ static partial class BrowserNav
         verify();
         verifyOrder();
         Require(bounds() == match);
+        if (heading) return scroll ? "opened" : "present";
         return (scroll ? "opened " : "present ") + position + " " + stamp(item, anchor, local, position);
     }
 

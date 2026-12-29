@@ -49,6 +49,36 @@ def text_trial(desk, name, pid, hwnd, window, app):
                     yield child, intercept
 
             lab.isolated(desk, name)
+            if os.environ.get("OCU_SECTION_TRIAL") == "1":
+                request = "Go to the Installation section on this page"
+                with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                    audio = synthesize(sample, request.lower() + " in " + app.lower(), "Zira")
+                    draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="named")
+                    check(draft.text.lower() == request.lower() + " in " + app.lower(), "section speech mismatch")
+                with patch.object(page_text, "helper_process", interrupt):
+                    try:
+                        attempt = work.locate_text(request, boundary=boundary, stop=stop)
+                    except ProbeError as error:
+                        check(stop.is_set() and str(error) == "tabs_cancelled", f"unexpected stop {error}")
+                        states.append("cancelled")
+                    else:
+                        raise AssertionError(f"{app} scroll handoff missed ({attempt.outcome})")
+                for phrase, expected in (("Handbook", "present"), ("Draft only", "missing"),
+                                         ("Plain example", "missing"), ("Installation note", "missing"),
+                                         ("Frequently asked questions", "ambiguous"), ("Installation", "opened"),
+                                         ("installation", "present"), ("Reached destination", "present"),
+                                         ("Troubleshooting", "changed")):
+                    lab.isolated(desk, name)
+                    command = draft.text if phrase == "Installation" else request.replace("Installation", phrase) + " in " + app
+                    result = work.locate_text(command, boundary=boundary, stop=ApprovalStop())
+                    check(result.outcome == expected, f"{app} {phrase} expected {expected} got {result.outcome}")
+                    check(window() == [(hwnd, pid)] and work.passage is None, "unexpected interaction")
+                    states.append(result.outcome)
+                check(not session.router and not any(word in str(run.events).lower()
+                      for word in ("handbook", "installation", "troubleshooting")), "inference or text retained")
+                run.finish(False)
+                return states
             with patch.object(page_text, "helper_process", interrupt):
                 try:
                     attempt = work.locate_text('Find "Marzipan example" on this page', boundary=boundary, stop=stop)
@@ -477,7 +507,9 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.209.0") if "--installed" in sys.argv else None
-        if any(flag in sys.argv for flag in ("--text", "--occurrences", "--context")):
+        if any(flag in sys.argv for flag in ("--text", "--occurrences", "--context", "--sections")):
+            if "--sections" in sys.argv:
+                os.environ["OCU_SECTION_TRIAL"] = "1"
             if "--context" in sys.argv:
                 os.environ["OCU_CONTEXT_SEARCH"] = "1"
             if "--occurrences" in sys.argv or "--context" in sys.argv:

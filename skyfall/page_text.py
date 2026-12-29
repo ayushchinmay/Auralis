@@ -20,6 +20,16 @@ _COMMAND = re.compile(
     r'"([a-z][a-z -]{1,62}[a-z])"(?: after "([a-z][a-z -]{1,62}[a-z])")? '
     r'on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _PRIVATE = re.compile(r"\b(?:passwords?|passcodes?|credentials?|secrets?|tokens?|pin|login|api key|private key)\b", re.I)
+_HEADING = re.compile(
+    r'(?:please )?(?:go to|jump to|take me to|find|locate) (?:the )?'
+    r'(?:(?:"([^"]{3,64})"|([a-z][a-z -]{1,62}[a-z])) (?:section|heading)|(?:section|heading) "([^"]{3,64})") '
+    r'on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
+_IN_TAB = re.compile(
+    r'(.+(?:"| heading| section)) in (?:the )?([^"]{2,90}) tab'
+    r'( in (?:google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
+_UNSAFE_HEADING = re.compile(
+    r"\b(?:then|also|instead|except|not|never|before|after|tab|tabs|open|switch|click|submit|"
+    r"delete|remove|close|send|pay|chrome|edge|or)\b|\bon (?:this|the) page\b", re.I | re.ASCII)
 
 
 class PageSearch(NamedTuple):
@@ -53,8 +63,10 @@ def direction(text):
 def request(text, image=None):
     if type(text) is not str or len(text) > 210 or not text.isprintable():
         return None
-    match = _COMMAND.fullmatch(text.strip().replace(chr(8220), '"').replace(chr(8221), '"'))
-    if not match or _PRIVATE.search(match[2]) or _PRIVATE.search(match[3] or ""):
+    text = text.strip().replace(chr(8220), '"').replace(chr(8221), '"')
+    heading = _HEADING.fullmatch(text)
+    match = heading or _COMMAND.fullmatch(text)
+    if not match:
         return None
     app = BROWSERS.get((match[4] or "").lower())
     if image is not None:
@@ -62,6 +74,14 @@ def request(text, image=None):
         if not picked or (app and app != picked):
             return None
         app = picked
+    if heading:
+        phrase = match[1] or match[2] or match[3]
+        if (not app or not re.fullmatch(r"[a-z][a-z -]{1,62}[a-z]", phrase, re.I | re.ASCII)
+                or _PRIVATE.search(phrase) or _UNSAFE_HEADING.search(phrase)):
+            return None
+        return PageSearch(app, phrase, "heading", None)
+    if _PRIVATE.search(match[2]) or _PRIVATE.search(match[3] or ""):
+        return None
     position = (match[1] or "first").lower()
     ordinal = "last" if position == "last" else _ORDINALS.index(position) + 1
     return PageSearch(app, match[2], ordinal, match[3]) if app else None
@@ -72,8 +92,7 @@ def tab_request(text, image=None):
     if type(text) is not str or len(text) > 290 or not text.isprintable():
         return None
     text = text.strip().replace(chr(8220), '"').replace(chr(8221), '"')
-    match = re.fullmatch(r'(.+") in (?:the )?([^"]{2,90}) tab( in (?:google chrome|chrome|microsoft edge|edge))?[.!?]?',
-                         text, re.I | re.ASCII)
+    match = _IN_TAB.fullmatch(text)
     if not match or _PRIVATE.search(match[2]):
         return None
     suffix = match[3] or ""
@@ -83,11 +102,20 @@ def tab_request(text, image=None):
         return search, switch[1]
 
 
+def is_heading(text):
+    """Use only to label a parsed browser search, never to authorize one."""
+    text = text.strip().replace(chr(8220), '"').replace(chr(8221), '"')
+    tab = _IN_TAB.fullmatch(text)
+    return bool(_HEADING.fullmatch(tab[1] + " on this page" if tab else text))
+
+
 def spoken_request(text, image=None):
     """Quote a lowercase ASR transcript for review. Never infer a live target."""
     # Vosk can hear the final "in Chrome" as "and Chrome". Only this
     # review-only path may repair it, after a complete page or tab scope.
     text = re.sub(r"\b(page|tab) and (chrome|edge)$", r"\1 in \2", text)
+    if re.search(r"\b(?:heading|section) (?:on|in) ", text):
+        return text.capitalize() if request(text, image) or tab_request(text, image) else None
     match = re.fullmatch(
         r'find (?:the (first|second|third|fourth|fifth|last) occurrence of )?'
         r'([a-z ]+?) (on this page|in the [a-z ]+? tab)( in (?:google chrome|chrome|microsoft edge|edge))?',
@@ -179,7 +207,7 @@ def locate(work, text, boundary, stop):
                 guard.check()
                 if stop.is_set():
                     raise ProbeError("tabs_cancelled")
-            position = b"L" if task.ordinal == "last" else str(task.ordinal).encode("ascii")
+            position = {"last": b"L", "heading": b"H"}.get(task.ordinal, str(task.ordinal).encode("ascii"))
             fields = [position, b64encode(task.phrase.encode("ascii"))]
             if step:
                 if monotonic() >= previous.expires:
@@ -211,8 +239,10 @@ def locate(work, text, boundary, stop):
         if state == "cancelled":
             raise ProbeError("tabs_cancelled")
         allowed = ("opened", "changed", "unavailable") if scrolling else ("missing", "present", "changed", "unavailable")
-        if not scrolling and task.ordinal == "last" and state == "limit":
+        if not scrolling and task.ordinal in ("last", "heading") and state == "limit":
             allowed += ("limit",)
+        if not scrolling and task.ordinal == "heading":
+            allowed += ("ambiguous",)
         if not scrolling and step:
             allowed += ("stale",)
         if state not in allowed:

@@ -16,6 +16,58 @@ QUERY = 'Find "shipping details" on this page'
 
 
 class PageText(TestCase):
+    def test_heading_is_explicit_scoped_and_private(self):
+        from skyfall import tab_titles
+        request = "Go to the Installation section on this page"
+        self.assertIsNone(page_text.request(request))
+        self.assertIsNone(page_text.request(request + " in Chrome", "msedge.exe"))
+        for command in (request, 'Find the "Installation" heading on the page',
+                        'Jump to section “Installation” on this page'):
+            task = page_text.request(command, "chrome.exe")
+            self.assertEqual(task, ("chrome", "Installation", "heading", None))
+            self.assertNotIn("Installation", repr(task))
+            self.assertTrue(page_text.is_heading(command))
+        self.assertFalse(page_text.is_heading('Find "a heading in this book" on this page'))
+        for label in ("the password", "my key then copy", "open downloads", "pin", "access token",
+                      "abc\nxyz", "a" * 65, "xyz123", "a@example.com", "new tab", "A or B"):
+            self.assertIsNone(page_text.request(request.replace("Installation", label), "chrome.exe"), label)
+        invalid = "Go to the PIN section in the Help tab in Chrome"
+        self.assertIsNone(page_text.tab_request(invalid))
+        self.assertIsNone(tab_titles.request(invalid))
+
+    def test_heading_does_not_become_a_generic_text_search(self):
+        request = "Go to the shipping details section on this page"
+        wire = b"H " + b64encode(b"shipping details") + b"\n"
+        self.assertEqual(self.exchange(["ready", "opened"], query=request), "opened")
+        self.assertEqual(self.pipe.getvalue(), wire + b"scroll\n")
+        self.assertIsNone(self.work.passage)
+        for state in ("present", "missing", "ambiguous", "limit"):
+            self.assertEqual(self.exchange([state], query=request), state)
+            self.assertEqual(self.pipe.getvalue(), wire)
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange(["ready"], interrupt=True, query=request)
+        self.assertEqual(self.pipe.getvalue(), wire)
+        for replies in (["present 1 " + "a"*64], ["ready", "ambiguous"], ["opened"]):
+            with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.exchange(replies, query=request)
+        with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+            self.exchange(["ambiguous"])
+
+    def test_heading_in_named_tab_requires_both_actions(self):
+        request = "Jump to the shipping details heading in the Orders tab"
+        self.assertEqual(page_text.tab_request(request + " in Edge"),
+                         (("msedge", "shipping details", "heading", None), "orders"))
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.exchange([], query=request)
+        switch = b"match " + b64encode(b"orders") + b"\n"
+        self.assertEqual(self.exchange(["ambiguous"], query=request, budget=2), "tab_ambiguous")
+        self.assertEqual(self.pipe.getvalue(), switch)
+        selected = "opened 0 2 " + "a"*64
+        self.assertEqual(self.exchange(["ready", selected, "ambiguous"], query=request, budget=2), "ambiguous")
+        self.assertEqual(self.pipe.getvalue(), switch + b"select\nH " + b64encode(b"shipping details") + b"\n")
+        self.assertEqual(self.work.title_receipt.before, 0)
+        self.assertIsNone(self.work.passage)
+
     def test_spoken_search_uses_existing_scope_and_review_rules(self):
         from skyfall.voice import decode_natural, passage_commands, vocabulary
         for browser in ("named", "chrome.exe", "msedge.exe"):
@@ -107,6 +159,8 @@ class PageText(TestCase):
         panel.navigation_action.side_effect = lambda: Panel.navigation_action(panel)
         with patch("skyfall.panel.os", SimpleNamespace(name="nt")):
             for pid, image, text in ((None, None, QUERY + " in Chrome"),
+                                      (None, None, "Go to the Installation section on this page in Chrome"),
+                                      (10, "chrome.exe", "Find the Installation heading on this page"),
                                       (10, "chrome.exe", QUERY.replace(" on ", ' after "delivery" on ')), (10, "msedge.exe", QUERY),
                                       (10, "chrome.exe", QUERY.replace("Find ", "Find the second "))):
                 panel.work.pid = pid

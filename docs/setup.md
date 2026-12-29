@@ -2521,6 +2521,31 @@ The adapter expects a visible 9×9 grid with ordinary digits. Frames, pencil
 marks and layout changes can prevent recognition. The website can see
 edits on its own page. Live site editing has not been tested.
 
+## Go to a section in Chrome or Edge
+
+In **Ask**, type or say **Go to the installation section on this page in
+Chrome**. To use a different open tab, try **Go to the installation
+section in the documentation tab in Edge**. If you picked a browser
+window, leave off the browser name. Choose **Locate text** or **Find in
+tab** to run the request, or use automatic navigation if already enabled.
+
+The assistant looks for one read-only heading with that full name,
+ignoring capitalization. It can scroll once, check the heading is in
+view and underline it. A matching link or paragraph does not qualify.
+If several headings match, the assistant stops. For partial text, use
+**Find "installation" on this page in Chrome** instead.
+
+For other titles, type **Jump to the Conference schedule heading in the
+Workshop Notes tab in Chrome**. The browser must expose the heading to
+Windows accessibility. Use 3–64 English letters, spaces or hyphens,
+starting and ending with a letter. Page sections that load only after
+scrolling, editable content and embedded documents may be inaccessible.
+No local language model or screenshot is needed.
+
+Moving the mouse or pressing Esc stops further actions. If a tab switch
+has already happened, **Review undo** can return to the previous tab
+when its identity still matches. The scroll position stays changed.
+
 ## Switch to an open browser tab
 
 In **Ask**, name a running browser and some words from a title. Try

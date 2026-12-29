@@ -487,9 +487,20 @@ class Workspace:
         return Review("navigation", title, detail, state)
 
     def locate_text(self, text, *, boundary, stop):
-        from .page_text import locate
+        from .page_text import is_heading, locate
         self.discard()
         state = locate(self, text, boundary, stop)
+        if is_heading(text):
+            section = {
+                "opened": ("Section found", "Scrolled to the heading and verified it stayed in view."),
+                "present": ("Section in view", "The matching heading is already visible."),
+                "missing": ("Heading not found", "Check the full heading. Only accessible, read-only labels are searched."),
+                "ambiguous": ("Several sections match", "No scrolling. Try finding a phrase unique to that section."),
+                "limit": ("Page too large", "Could not verify a unique heading within the search limit."),
+                "changed": ("Section changed", "The heading could not be verified after scrolling. Check the page."),
+            }.get(state)
+            if section:
+                return Review("navigation", *section, state)
         title, detail = {
             "tab_missing": ("No matching tab", "Check the title of the open tab. No page was searched."),
             "tab_ambiguous": ("Several tabs match", "Use more title words or specify the first or second tab."),
