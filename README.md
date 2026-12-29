@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.199.0/Open-Computer-Use-0.199.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.200.0/Open-Computer-Use-0.200.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.199.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.200.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,14 +23,17 @@ work without a language model.
 
 ## Features
 
-**Windows development preview** · With PowerToys running in the tray, ask
+**New in Windows 0.200.0** · With PowerToys running in the tray, ask
 “Where can I remap a key in PowerToys?” to open Keyboard Manager.
 The cursor keeps its position as the check mark appears, then fades out.
 [Setup and limits](docs/setup.md#open-a-powertoys-page) ·
 [Watch the native overlay on a simulated task](docs/task-motion.gif).
-These changes are on the development branch, ahead of the installer above.
 
-**New in Windows 0.199.0** · Ask “Open the Playback tab” in a picked
+Try **Is Memory Saver on in Chrome?** followed by **What about Energy Saver?**
+The assistant opens the page and checks the switches without changing them.
+[Read one or two Chrome settings](docs/setup.md#read-chrome-switches).
+
+**In Windows 0.199.0** · Ask “Open the Playback tab” in a picked
 app. If the app draws its own tab labels, **Open with OCR** can read
 unnamed headers locally and select the matching Windows tab.
 [Supported controls and permissions](docs/setup.md#find-a-tab-by-its-controls)
@@ -349,12 +352,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.199.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.200.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.199.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.200.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -523,7 +526,7 @@ badge beside the cursor shows the app and step number. Move the mouse or
 press a key to interrupt. If you see **Check the result**, look in **Ask**
 before trying again. Toggle this under **Settings → Cursor & overlays**.
 
-![Development preview of four native cursor messages showing progress, verified completion, an uncertain result and a stopped sequence](docs/task-progress.png)
+![Four native cursor messages showing progress, verified completion, an uncertain result and a stopped sequence](docs/task-progress.png)
 
 Finish with “Which Chrome tab uses the most
 memory?” and the badge shows the row and memory use. Check **Ask** for

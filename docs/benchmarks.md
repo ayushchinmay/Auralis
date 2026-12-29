@@ -4,7 +4,7 @@
 
 The Windows lab used real Chrome windows with fresh offline profiles on
 an inactive desktop. The browser displayed a local page with a misleading
-Settings title before the first request. The source build verified all
+Settings title before the first request. The installed build verified all
 13 supported switches in the wide layout. On both layouts, it checked
 two switches across pages, read two on the same page, and identified a
 download prompt set to **On** in one profile and **Off** in the other.
@@ -14,8 +14,15 @@ The wide run also passed two synthesized voice requests, “Is Memory Saver
 on in Chrome” and “What about Energy Saver”. The lab simulated foreground
 transfer and the input timestamp. The native menus, accessible controls
 and recognition engine were real. These fixed checks used no model.
+Run `python -B -m benchmarks.browser_settings_lab --installed --switches`
+from a Windows lab branch with the checked release file available.
 
-## PowerToys and cursor feedback on the Windows development branch
+Upgrading a temporary 0.199.0 installation preserved its settings, saved
+routine and recovery copy. Uninstall kept the sample note and routine.
+The installed pointer preview passed all four speeds, Escape and replay
+on a private desktop without sending any external actions.
+
+## PowerToys and cursor feedback in Windows 0.200.0
 
 The `settings/powertoys` case in `benchmarks.editor_navigation_lab` used
 the actual Windows panel on a private desktop. All 21 direct commands

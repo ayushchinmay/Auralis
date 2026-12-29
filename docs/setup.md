@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.199.0
+# Install Open Computer Use 0.200.0
 
 ## Install the Windows preview
 
@@ -14,8 +14,8 @@ use, **Fast** for shorter glides or **Slow** to follow each step.
 Choose **Instant** to skip animation. Use **Preview** to try the motion
 without sending input to another app.
 
-1. Get **Open-Computer-Use-0.199.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.199.0.txt)
+1. Get **Open-Computer-Use-0.200.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.200.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -257,8 +257,7 @@ have?" or "Open Windows storage settings".
 
 ## Open a PowerToys page
 
-This feature is on the Windows development branch. The 0.199.0 installer
-doesn't include it yet. Start the standard machine-wide Microsoft
+In Windows 0.200.0, start the standard machine-wide Microsoft
 PowerToys installation as a regular user and leave it in the tray.
 
 1. In **Ask**, leave the window selection empty.
@@ -281,7 +280,7 @@ The assistant checks the signed runner and Settings app before using
 It requires one running tray instance and an English page heading for
 confirmation. Per-user installs, elevated processes and older versions
 with a different installation layout may be unavailable. Navigation
-has been tested with [isolated fixtures](benchmarks.md#powertoys-and-cursor-feedback-on-the-windows-development-branch).
+has been tested with [isolated fixtures](benchmarks.md#powertoys-and-cursor-feedback-in-windows-02000).
 
 ## Open a Windows Settings page
 
