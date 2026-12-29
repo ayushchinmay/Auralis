@@ -1,7 +1,6 @@
 // Per-pixel alpha drawing shared by UIA hints and the desktop annotation tool.
 // The DIB contains Open Computer Use's own ink only. No background image is acquired.
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -416,6 +415,13 @@ internal sealed class Ink
     {
         if (curve.PointCount == 0) return PointF.Empty;
         if (fraction >= 1) return curve.GetLastPoint();
+        // Flattening a Bezier can round its first pixel on negative-coordinate
+        // monitors. Keep the exact arrival point until there is ink to draw.
+        if (fraction <= 0) {
+            var first = curve.PathPoints[0];
+            curve.Reset();
+            return first;
+        }
         curve.Flatten(null, .33f);
         var points = curve.PathPoints;
         double total = 0;
@@ -440,6 +446,36 @@ internal sealed class Ink
         return tip;
     }
 
+    PointF RingPoint(int i, float scale)
+    {
+        var first = Path[0];
+        var last = Path[Path.Length - 1];
+        float rx = Math.Max(20 * scale, Math.Abs(last.X - first.X) / 2f);
+        float ry = Math.Max(13 * scale, Math.Abs(last.Y - first.Y) / 2f);
+        double a = (Follow ? .47 : -1.12) + 6.67 * i / 96;
+        float x = (float)(rx * Math.Cos(a) + scale * 1.7 * Math.Sin(3 * a));
+        float y = (float)(ry * Math.Sin(a) + scale * 1.2 * Math.Cos(4 * a) - x * .045);
+        return new PointF((first.X + last.X) / 2f + x,
+            (first.Y + last.Y) / 2f + y + (float)(i / 96.0 - .5) * scale * 3);
+    }
+
+    static PointF Constrain(PointF tip, Rectangle screen, float scale)
+    {
+        float inset = 3 * scale;
+        return new PointF(Math.Max(screen.Left + inset, Math.Min(tip.X, screen.Right - inset)),
+                          Math.Max(screen.Top + inset, Math.Min(tip.Y, screen.Bottom - inset)));
+    }
+
+    internal PointF PenDown(Rectangle screen, float scale)
+    {
+        return Constrain(Tool == "ring" ? RingPoint(0, scale) : (PointF)Path[0], screen, scale);
+    }
+
+    internal double StrokeShine(double progress)
+    {
+        return Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0;
+    }
+
     public PointF Paint(Graphics g, Rectangle screen, float scale, double progress, bool pointer = true,
                         PointF? approach = null, double busy = -1, float press = 0,
                         double captionOpacity = 1, float? facing = null)
@@ -457,15 +493,9 @@ internal sealed class Ink
                 float cx = (first.X + last.X) / 2f, cy = (first.Y + last.Y) / 2f;
                 float rx = Math.Max(20 * scale, Math.Abs(last.X - first.X) / 2f);
                 float ry = Math.Max(13 * scale, Math.Abs(last.Y - first.Y) / 2f);
-                var points = new List<PointF>();
-                for (int i = 0; i <= 96; i++)
-                {
-                    double a = (Follow ? .47 : -1.12) + 6.67 * i / 96;
-                    float x = (float)(rx * Math.Cos(a) + scale * 1.7 * Math.Sin(3 * a));
-                    float y = (float)(ry * Math.Sin(a) + scale * 1.2 * Math.Cos(4 * a) - x * .045);
-                    points.Add(new PointF(cx + x, cy + y + (float)(i / 96.0 - .5) * scale * 3));
-                }
-                p.AddLines(points.ToArray());
+                var points = new PointF[97];
+                for (int i = 0; i < points.Length; ++i) points[i] = RingPoint(i, scale);
+                p.AddLines(points);
                 PointF edge = Trace(p, trace);
                 tip = Follow ? edge : new PointF(cx + rx * .64f, cy + ry * .73f);
             }
@@ -507,12 +537,10 @@ internal sealed class Ink
             tip.X += (float)((origin.X - tip.X) * t);
             tip.Y += (float)((origin.Y - tip.Y) * t - scale * 9 * Math.Sin(t * Math.PI));
             // Keep the tip near the stroke even when the stroke extends beyond the display.
-            float inset = 3 * scale;
-            tip.X = Math.Max(screen.Left + inset, Math.Min(tip.X, screen.Right - inset));
-            tip.Y = Math.Max(screen.Top + inset, Math.Min(tip.Y, screen.Bottom - inset));
+            tip = Constrain(tip, screen, scale);
             double wave = WaitWave(busy);
             Pointer(g, tip, scale, facing ?? (StrokeAngle(screen, scale) - (float)(3 * t)),
-                    shine: busy < 0 && Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
+                    shine: busy < 0 ? StrokeShine(progress) : 0,
                     press: press, phase: Math.Max(0, busy), activity: WaitActivity * wave);
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
@@ -521,7 +549,10 @@ internal sealed class Ink
                  Ease((progress - .48) / .52));
         else if (pointer) {
             double reveal = Follow ? Ease((progress - .82) / .18) : Ease((progress - .67) / .33);
-            Pill(g, Caption, tip, screen, Color, scale, Target, reveal * captionOpacity, busy: busy, side: CaptionSide);
+            // The cursor may still be rounding a corner during the fade.
+            // Lay out the caption from the final tip so it cannot swap sides.
+            var anchor = Follow ? Constrain(Tool == "ring" ? RingPoint(96, scale) : (PointF)last, screen, scale) : tip;
+            Pill(g, Caption, anchor, screen, Color, scale, Target, reveal * captionOpacity, busy: busy, side: CaptionSide);
         }
         return tip;
     }
@@ -676,11 +707,11 @@ internal class InkLayer : Form
             return view;
         }
 
-        internal void Render(InkLayer layer, Rectangle frame, Action<Graphics> paint)
+        internal void Render(InkLayer layer, Rectangle frame, Action<Graphics> paint, byte opacity = 255)
         {
             var bitmap = Draw(frame, paint);
-            if (bitmap == null) layer.RenderAt(frame, paint);
-            else layer.PresentPixels(frame, dc, bitmap, 255);
+            if (bitmap == null) layer.RenderAt(frame, paint, opacity);
+            else layer.PresentPixels(frame, dc, bitmap, opacity);
         }
 
         public void Dispose()
@@ -757,30 +788,136 @@ internal class InkLayer : Form
         return bounds;
     }
 
+    // A drawing and its approach share one tip. While in transit the layer
+    // only covers the pointer, even on a diagonal across a large monitor.
+    internal sealed class GuideMotion
+    {
+        readonly Rectangle screen;
+        readonly float scale;
+        readonly double speed;
+        Ink ink;
+        NavigationPointer.Move hop;
+        PointF start;
+        double began, lastPaint, duration, travel, fraction, progress;
+        float facing;
+        internal PointF Tip { get; private set; }
+        internal Rectangle Bounds { get; private set; }
+        internal bool Finished { get { return progress >= 1; } }
+        internal bool InFlight { get { return hop != null && fraction < 1; } }
+
+        public GuideMotion(Ink first, Rectangle area, float zoom, double rate)
+        {
+            screen = area;
+            scale = zoom;
+            speed = rate;
+            ink = first;
+            Bounds = DrawingBounds(ink, screen, scale);
+            facing = ink.StrokeAngle(screen, scale);
+            if (CanAnimate && (ink.Follow || ink.Tool == "ring" || ink.Tool == "point"))
+                duration = ink.MotionMs * speed;
+        }
+
+        bool CanAnimate { get { return speed > 0 && (long)Bounds.Width * Bounds.Height < 900000; } }
+
+        internal void Redirect(Ink next, double ms)
+        {
+            var prior = hop;
+            var priorStart = start;
+            double priorTravel = travel;
+            double shine = ink.StrokeShine(progress);
+            ink = next;
+            Bounds = DrawingBounds(ink, screen, scale);
+            began = ms;
+            start = Tip;
+            hop = null;
+            duration = travel = 0;
+            if (CanAnimate && (ink.Tool == "point" || ink.Follow)) {
+                hop = NavigationPointer.Move.ForGuide(ink, screen, Bounds, scale, facing, shine);
+                travel = hop.Duration(start, speed);
+                // The approach replaces the first 28% of a drawing. Preserve
+                // the stroke's own pace and its exact first pixel.
+                duration = travel + (ink.Follow ? .72 * ink.MotionMs * speed : 0);
+                if (prior != null && fraction < 1 && ms - lastPaint < 50) {
+                    hop.ContinueFrom(prior, priorStart, fraction);
+                    hop.RedirectFrom(prior, priorStart, fraction, priorTravel, travel);
+                    began -= Math.Min(16, ms - lastPaint);
+                }
+            }
+        }
+
+        internal Rectangle Advance(double ms)
+        {
+            lastPaint = ms;
+            double elapsed = ms - began;
+            fraction = elapsed >= travel ? 1 : elapsed / travel;
+            if (InFlight) {
+                progress = 0;
+                Tip = hop.Position(start, fraction);
+                facing = hop.Facing(start, fraction) + hop.Tilt(start, fraction);
+                return hop.Frame(Tip, fraction, !ink.Follow);
+            }
+            progress = elapsed >= duration ? 1 : hop == null ? elapsed / duration :
+                .28 + .72 * (elapsed - travel) / (duration - travel);
+            facing = ink.StrokeAngle(screen, scale);
+            return Bounds;
+        }
+
+        internal void Draw(Graphics g)
+        {
+            if (InFlight) hop.Draw(g, start, Tip, fraction, caption: !ink.Follow);
+            else Tip = ink.Paint(g, Bounds, scale, progress, facing: facing);
+        }
+    }
+
+    // A one-shot wake also works when input starves WM_TIMER. Idle
+    // validity checks use a regular timer, never a busy or polling loop.
+    sealed class GuideTimer
+    {
+        readonly NavigationPointer.FrameTimer timer;
+        readonly Threads.RegisteredWaitHandle registration;
+        readonly Threads.Timer ordinary;
+        internal Action Frame;
+
+        internal GuideTimer(InkLayer layer, bool animate)
+        {
+            Action post = delegate {
+                try { layer.BeginInvoke(Frame); }
+                catch (InvalidOperationException) { } // Handle destroyed during shutdown.
+            };
+            ordinary = new Threads.Timer(delegate { post(); }, null, -1, -1);
+            timer = new NavigationPointer.FrameTimer(animate);
+            layer.Disposed += delegate {
+                if (registration != null) registration.Unregister(null);
+                timer.Dispose();
+                ordinary.Dispose();
+            };
+            if (timer.Available)
+                registration = Threads.ThreadPool.RegisterWaitForSingleObject(
+                    timer, delegate { post(); }, null, Threads.Timeout.Infinite, false);
+        }
+
+        internal void Arm(double ms, bool moving)
+        {
+            if (!moving || !timer.Arm(ms)) ordinary.Change((int)Math.Ceiling(ms), -1);
+        }
+    }
+
     public static InkLayer Present(Ink ink, Rectangle screen, float scale, int lifetime, Func<bool> valid,
                                    bool monitorInput = false, HintDismissal dismissal = null,
                                    Func<Ink> follow = null)
     {
-        var bounds = DrawingBounds(ink, screen, scale);
-        var layer = new InkLayer(bounds);
-        var clock = Stopwatch.StartNew();
-        var tick = monitorInput ? null : new Timer { Interval = 16 };
         double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
-        double duration = ink.MotionMs * speed;
-        long began = 0;
-        PointF? tip = null, approach = null;
-        long lastPaint = 0;
-        double lastProgress = 1;
-        float destinationAngle = ink.StrokeAngle(screen, scale);
-        float facing = destinationAngle, startAngle = facing;
-        Rectangle travel = bounds;
-        NavigationPointer.Move hop = null;
-        bool animated = duration > 0 && (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
-            bounds.Width * bounds.Height < 900000;
+        var motion = new GuideMotion(ink, screen, scale, speed);
+        var layer = new InkLayer(motion.Bounds);
+        var surface = new CursorSurface();
+        layer.Disposed += delegate { surface.Dispose(); };
+        var clock = Stopwatch.StartNew();
+        bool animating = false;
+        double lastFrame = 0;
         // Count reading time from the first complete frame, independent of motion speed.
         long expires = lifetime;
         Action update = delegate {
-            long ms = clock.ElapsedMilliseconds;
+            double ms = clock.Elapsed.TotalMilliseconds;
             if (ms >= expires || !valid()) { layer.Close(); return; }
             if (follow != null)
             {
@@ -789,82 +926,25 @@ internal class InkLayer : Form
                 if (next != ink)
                 {
                     ink = next;
-                    bounds = DrawingBounds(ink, screen, scale);
-                    // A verified submenu can arrive halfway through the last
-                    // stroke. Start at its displayed tip and drop the old label.
-                    var prior = hop;
-                    var priorStart = approach;
-                    double priorDuration = duration;
-                    began = ms;
-                    approach = tip;
-                    startAngle = facing;
-                    destinationAngle = ink.StrokeAngle(screen, scale);
-                    travel = bounds;
-                    hop = null;
-                    duration = ink.MotionMs * speed;
-                    if (approach.HasValue && speed > 0) {
-                        if (ink.Tool == "point") {
-                            hop = new NavigationPointer.Move {
-                                Mark = ink, Screen = screen, Bounds = bounds, Scale = scale
-                            };
-                            duration = hop.Duration(approach.Value, speed);
-                            if (prior != null && lastProgress < 1 && ms - lastPaint < 50) {
-                                hop.ContinueFrom(prior, priorStart.Value, lastProgress);
-                                hop.RedirectFrom(prior, priorStart.Value, lastProgress, priorDuration, duration);
-                                began -= Math.Min(16, ms - lastPaint);
-                            }
-                        } else if (ink.Follow) {
-                            int pad = (int)Math.Ceiling(48 * scale);
-                            var from = Rectangle.Inflate(new Rectangle(Point.Round(approach.Value), Size.Empty), pad, pad);
-                            travel = Rectangle.Intersect(screen, Rectangle.Union(bounds, from));
-                        }
-                    }
-                    animated = approach.HasValue && (hop != null || ink.Follow) &&
-                        duration > 0 && (long)travel.Width * travel.Height < 900000;
+                    motion.Redirect(next, ms);
                     layer.Finished = false;
                 }
             }
-            double progress = animated ? Math.Min(1, (ms - began) / duration) : 1;
             bool fading = speed > 0 && ms > expires - 220;
+            animating = fading;
             if (layer.Finished && !fading) return;
+            lastFrame = ms;
             byte opacity = fading ? (byte)(255 * (expires - ms) / 220) : (byte)255;
-            lastPaint = ms;
-            lastProgress = progress;
-            // UpdateLayeredWindow moves and paints atomically. Never flash the
-            // previous caption in the new popup or extend the validity deadline.
-            if (hop != null && progress < 1) {
-                var start = approach.Value;
-                var position = hop.Position(start, progress);
-                facing = hop.Facing(start, progress) + hop.Tilt(start, progress);
-                tip = position;
-                layer.RenderAt(hop.Frame(position, progress, true),
-                    g => hop.Draw(g, start, position, progress), opacity);
-            } else {
-                var frame = progress < .28 ? travel : bounds;
-                // Finish turning before the pen touches down. Carry the
-                // displayed angle into a new stroke even on a rapid redirect.
-                double arrival = ink.Follow ? progress / .28 : progress;
-                facing = Ink.Turn(startAngle, destinationAngle, arrival);
-                layer.RenderAt(frame, g => tip = ink.Paint(g, frame, scale, progress, approach: approach,
-                                                           facing: facing), opacity);
-            }
-            if (!layer.Finished && progress >= 1)
+            var frame = motion.Advance(ms);
+            surface.Render(layer, frame, motion.Draw, opacity);
+            if (!layer.Finished && motion.Finished)
             {
                 if (ink.Verified) expires = clock.ElapsedMilliseconds + ink.ReadMs + (speed > 0 ? 220 : 0);
                 layer.Finished = true;
                 if (layer.FinishedDrawing != null) layer.FinishedDrawing();
             }
-            if (tick != null) tick.Interval = (!layer.Finished || fading) ? 16 : follow != null ? 32 : 80;
+            animating = !layer.Finished || fading;
         };
-        Action refresh = delegate {
-            if (layer.IsDisposed || layer.Disposing) return;
-            try { update(); }
-            catch (Exception) { layer.Close(); }
-        };
-        if (tick != null) {
-            tick.Tick += delegate { refresh(); };
-            layer.Disposed += delegate { tick.Dispose(); };
-        }
         try
         {
             update();
@@ -876,23 +956,26 @@ internal class InkLayer : Form
                     return layer;
                 }
                 layer.ShowPassive();
-                if (tick != null) tick.Start();
-                else {
-                    // WM_TIMER can starve under sustained input. Post a regular
-                    // message instead, with at most one pending frame. All UI
-                    // and validity checks stay on the layer's owning thread.
-                    int pending = 0;
-                    Action frame = delegate {
-                        try { refresh(); }
-                        finally { Threads.Interlocked.Exchange(ref pending, 0); }
-                    };
-                    var poll = new Threads.Timer(delegate {
-                        if (Threads.Interlocked.Exchange(ref pending, 1) != 0) return;
-                        try { layer.BeginInvoke(frame); }
-                        catch (InvalidOperationException) { } // Handle destroyed during shutdown.
-                    }, null, 16, 16);
-                    layer.Disposed += delegate { poll.Dispose(); };
-                }
+                // Arm only after each paint. One wake-up can post at most one
+                // frame, and only the window thread can validate or draw it.
+                var ticker = new GuideTimer(layer, speed > 0);
+                Action schedule = delegate {
+                    double interval = 1000.0 / 120;
+                    double now = clock.Elapsed.TotalMilliseconds;
+                    double due = NavigationPointer.NextFrame(lastFrame, interval);
+                    double idle = monitorInput ? 16 : follow != null ? 32 : 80;
+                    if (speed > 0 && expires - now > 220)
+                        idle = Math.Min(idle, expires - now - 220);
+                    ticker.Arm(animating ? Math.Max(1, due - now) : Math.Max(1, Math.Min(idle, expires - now)), animating);
+                };
+                ticker.Frame = delegate {
+                    if (layer.IsDisposed || layer.Disposing) return;
+                    try {
+                        update();
+                        if (!layer.IsDisposed && !layer.Disposing) schedule();
+                    } catch (Exception) { layer.Close(); }
+                };
+                schedule();
             }
         }
         catch
@@ -910,7 +993,7 @@ internal sealed class NavigationPointer : IDisposable
 {
     // A private one-shot timer keeps a short glide off the coarse Windows
     // sleep tick. Do not change system timer resolution or spin between paints.
-    sealed class FrameTimer : Threads.WaitHandle
+    internal sealed class FrameTimer : Threads.WaitHandle
     {
         [DllImport("kernel32.dll", ExactSpelling = true)]
         static extern SafeWaitHandle CreateWaitableTimerExW(IntPtr attributes, IntPtr name, uint flags, uint access);
@@ -919,23 +1002,33 @@ internal sealed class NavigationPointer : IDisposable
                                              IntPtr callback, IntPtr state, bool resume);
         readonly Threads.WaitHandle[] ordinary, precise;
 
-        internal FrameTimer(Threads.WaitHandle cancel, Threads.WaitHandle wake, bool animate)
+        internal bool Available { get; private set; }
+
+        internal FrameTimer(bool animate)
         {
-            ordinary = new[] { cancel, wake };
             if (!animate) return;
             // HIGH_RESOLUTION, SYNCHRONIZE | TIMER_MODIFY_STATE. Older
             // Windows versions can reject this flag. Keep the normal wait.
             SafeWaitHandle = CreateWaitableTimerExW(IntPtr.Zero, IntPtr.Zero, 2, 0x100002);
-            if (!SafeWaitHandle.IsInvalid) precise = new Threads.WaitHandle[] { cancel, wake, this };
+            Available = !SafeWaitHandle.IsInvalid;
+        }
+
+        internal FrameTimer(Threads.WaitHandle cancel, Threads.WaitHandle wake, bool animate) : this(animate)
+        {
+            ordinary = new[] { cancel, wake };
+            if (Available) precise = new Threads.WaitHandle[] { cancel, wake, this };
+        }
+
+        internal bool Arm(double ms)
+        {
+            if (!Available || ms <= 0) return false;
+            long due = -(long)Math.Ceiling(ms * 10000);
+            return SetWaitableTimer(SafeWaitHandle, ref due, 0, IntPtr.Zero, IntPtr.Zero, false);
         }
 
         internal int Wait(double ms, bool active)
         {
-            if (active && precise != null && ms > 0) {
-                long due = -(long)Math.Ceiling(ms * 10000);
-                if (SetWaitableTimer(SafeWaitHandle, ref due, 0, IntPtr.Zero, IntPtr.Zero, false))
-                    return WaitAny(precise);
-            }
+            if (active && Arm(ms)) return WaitAny(precise);
             return WaitAny(ordinary, (int)Math.Ceiling(ms));
         }
     }
@@ -956,7 +1049,21 @@ internal sealed class NavigationPointer : IDisposable
         internal Rectangle Screen, Bounds;
         internal float Scale;
         internal bool TemporaryCaption;
-        internal PointF End { get { return Mark.Path[0]; } }
+        PointF? penDown;
+        float? strokeAngle;
+        internal PointF End { get { return penDown ?? Mark.Path[0]; } }
+
+        internal static Move ForGuide(Ink ink, Rectangle area, Rectangle bounds, float scale,
+                                      float facing, double shine)
+        {
+            var move = new Move { Mark = ink, Screen = area, Bounds = bounds, Scale = scale,
+                                  initialFacing = facing, initialShine = shine };
+            if (ink.Follow) {
+                move.penDown = ink.PenDown(bounds, scale);
+                move.strokeAngle = ink.StrokeAngle(area, scale);
+            }
+            return move;
+        }
 
         internal double Duration(PointF start, double speed, double redirectedAfterMs = Double.PositiveInfinity)
         {
@@ -992,13 +1099,13 @@ internal sealed class NavigationPointer : IDisposable
 
         internal float Facing(PointF start, double fraction)
         {
-            return Ink.Turn(initialFacing ?? RestAngle(start), RestAngle(End), fraction);
+            return Ink.Turn(initialFacing ?? RestAngle(start), strokeAngle ?? RestAngle(End), fraction);
         }
 
         internal double Shine(double fraction)
         {
             return initialShine + (1 - initialShine) * Ink.Ease(fraction / .36)
-                   - Ink.Ease((fraction - .46) / .54);
+                   - (penDown.HasValue ? 0 : Ink.Ease((fraction - .46) / .54));
         }
 
         internal double Activity(double fraction)

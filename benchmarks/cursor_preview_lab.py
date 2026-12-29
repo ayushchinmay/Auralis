@@ -120,14 +120,30 @@ def exercise(home):
             read.assert_not_called()
         page = settings.pages["Cursor & overlays"]
         canvas, = [w for w in children(page) if isinstance(w, tk.Canvas)]
+        home_x = cursor(canvas)
+        for mode, scale in (("Slow", 1.5), ("Standard", 1), ("Fast", .5), ("Instant", 0)):
+            press(page, mode)
+            press(page, "Preview glide")
+            pump(.50 * scale)
+            check((cursor(canvas) == home_x) == (mode == "Instant"), "glide " + mode)
+            if scale:
+                pump(1.6 * scale)
+                check(cursor(canvas) == home_x, "return " + mode)
+        press(page, "Preview drawing")
         end = cursor(canvas)
+        check(end > home_x, "drawing preview missing")
         for mode in ("Slow", "Standard", "Fast", "Instant"):
             press(page, mode)
-            press(page, "Preview")
+            press(page, "Preview drawing")
             check((cursor(canvas) == end) == (mode == "Instant"), "bad starting frame " + mode)
             pump(.9)
             check(cursor(canvas) == end, "missed end " + mode)
         press(page, "Slow")
+        press(page, "Preview glide")
+        pump(.11)
+        press(page, "Preview drawing")
+        pump(.95)
+        check(cursor(canvas) == end, "late frame from interrupted glide")
         settings.select("Limits & safety")
         pump()
         press(limits, "Check input")
@@ -135,6 +151,7 @@ def exercise(home):
         settings.win.destroy()
         pump(.5)
         check(not path.exists(), "preview wrote preferences")
-        return dict(input_check=result, model_sizes=True, escape=True, replay=True, modes=4, external_actions=0)
+        return dict(input_check=result, model_sizes=True, escape=True, replay=True, modes=4,
+                    glide=True, drawing=True, external_actions=0)
     finally:
         root.destroy()

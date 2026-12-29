@@ -45,6 +45,32 @@ class CursorPreviewTests(TestCase):
         self.assertEqual([call.kwargs["image"] for call in preview.canvas.itemconfigure.call_args_list], [10, 14, 10, 0])
         self.assertEqual({call.args[1:] for call in preview.canvas.coords.call_args_list}, {(66, 41)})
 
+    def test_toolbar_two_hops_return_and_late_frame(self):
+        sample = object.__new__(Preview)
+        sample.canvas = Mock()
+        sample.scale = 1
+        sample.canvas.winfo_width.return_value = 480
+        sample.canvas.winfo_height.return_value = 154
+        sample.draw = Mock()
+        sample.play = Mock()
+        sample.toolbar("standard", "Segoe UI")
+        duration, paint = sample.play.call_args.args
+        for ms in (0, 285, 400, 970, 1240):
+            paint(ms / (duration*1000))
+        paint(1)
+        start, flight, middle, right, back, end = [call.args for call in sample.draw.call_args_list]
+        self.assertEqual(start[:3], end[:3])
+        self.assertLess(start[0], flight[0])
+        self.assertLess(flight[0], middle[0])
+        self.assertLess(flight[1], start[1])
+        self.assertGreater(flight[2], 0)
+        self.assertLess(middle[0], right[0])
+        self.assertEqual(right[0], back[0])
+        self.assertLess(0, middle[3])
+        self.assertLess(middle[3], 1)
+        sample.toolbar("instant", "Segoe UI")
+        self.assertEqual(sample.play.call_args.args[0], 0)
+
     def test_late_frame_preserves_cadence_and_stop_cancels_repaint(self):
         preview = object.__new__(Preview)
         preview.canvas, preview.timer = Mock(), None

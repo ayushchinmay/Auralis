@@ -470,13 +470,19 @@ class SettingsDialog:
         row.pack(fill="x")
         canvas = tk.Canvas(box, bg=theme.BASE, highlightthickness=0, height=int(154*self.scale), width=1)
         canvas.pack(fill="x", pady=(18, 12))
-        from .cursor_preview import Preview, ease, glide
+        from .cursor_preview import Preview, blend, ease, glide
         pointer = None
+        toolbar = True
 
-        def preview(animate=True):
-            nonlocal pointer
+        def preview(animate=True, travel_sample=None):
+            nonlocal pointer, toolbar
             if pointer is None:
                 pointer = Preview(canvas, self.scale)
+            if travel_sample is not None:
+                toolbar = travel_sample
+            if toolbar:
+                pointer.toolbar(motion.get() if animate else "instant", (FONT, 10, "bold"))
+                return
             trace = guide_seconds("ring")
             duration = (trace + .26) * MOTION[motion.get()] if animate else 0
             w, h = canvas.winfo_width(), canvas.winfo_height()
@@ -510,13 +516,15 @@ class SettingsDialog:
                     for color, width in (("#ffffff", 5.6), ("#1e70fc", 3.6)):
                         canvas.create_line(*path[:i], (x, y), fill=color, width=width*scale,
                                            capstyle="round", joinstyle="round", tags="ink")
-                if t > .92:
-                    top = cy-54*scale
+                if t > .82:
+                    reveal = ease((t-.82)/.18)
+                    top = cy + (-54 + 4*(1-reveal))*scale
                     canvas.create_line(cx-32*scale, top, cx+32*scale, top, width=29*scale,
-                                       capstyle="round", fill="#1a1b1e", tags="ink")
+                                       capstyle="round", fill=blend(theme.BASE, "#1a1b1e", reveal), tags="ink")
                     canvas.create_oval(cx-34*scale, top-3*scale, cx-28*scale, top+3*scale,
-                                       fill="#69eeca", outline="", tags="ink")
-                    canvas.create_text(cx+6*scale, top, text="Button", font=(FONT, 9), fill=theme.TEXT, tags="ink")
+                                       fill=blend(theme.BASE, "#69eeca", reveal), outline="", tags="ink")
+                    canvas.create_text(cx+6*scale, top, text="Button", font=(FONT, 9),
+                                       fill=blend(theme.BASE, theme.TEXT, reveal), tags="ink")
                 shine = ease(t/.18) * (1-ease((t-.76)/.16))
                 pointer.draw(x+travel*min(78*scale, max(0, w-x-31*scale)),
                              y+scale*(18*travel-9*sin(pi*travel)), shine, pulse)
@@ -530,9 +538,13 @@ class SettingsDialog:
                            font=(FONT, 10, "bold"), relief="flat", bd=0, pady=8, cursor="hand2",
                            state="normal" if self.path else "disabled").pack(side="left", fill="x", expand=True, padx=2)
         canvas.bind("<Configure>", lambda _: preview(False))
-        tk.Button(box, text="Preview", command=preview, bg=theme.LINE, fg=theme.TEXT, activebackground=theme.HOVER, activeforeground=theme.TEXT,
-                  font=(FONT, 10, "bold"),
-                  relief="flat", bd=0, padx=14, pady=6, cursor="hand2").pack(anchor="e")
+        actions = tk.Frame(box, bg=theme.SURFACE)
+        actions.pack(anchor="e")
+        for name, sample in (("Preview glide", True), ("Preview drawing", False)):
+            tk.Button(actions, text=name, command=lambda value=sample: preview(travel_sample=value),
+                      bg=theme.LINE, fg=theme.TEXT, activebackground=theme.HOVER, activeforeground=theme.TEXT,
+                      font=(FONT, 10, "bold"), relief="flat", bd=0, padx=14, pady=6,
+                      cursor="hand2").pack(side="left", padx=(8, 0))
         label(page, "Instant skips glides and draws hints immediately. The guide never moves your mouse.",
               9, theme.MUTED, wraplength=int(450*self.scale)).pack(anchor="w")
 

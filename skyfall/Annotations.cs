@@ -1026,6 +1026,47 @@ internal sealed class Annotations : ApplicationContext
         return Ink.Turn(180, -90, .5) == 225 && Ink.Turn(-90, 180, .5) == -135;
     }
 
+    static bool LongStrokeTest()
+    {
+        // A single bitmap for the start and destination would exceed the
+        // animation budget. Fly across the monitor, then draw at the far end.
+        var screen = new Rectangle(-3840, 0, 3840, 2160);
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+        foreach (string tool in new[] { "ring", "arrow", "pen" })
+        using (var surface = new InkLayer.CursorSurface()) {
+            var first = Ink.ForControl(tool, new Rectangle(-3640, 105, 120, 44), screen, "First");
+            var next = Ink.ForControl(tool, new Rectangle(-150, 2000, 130, 44), screen, "Last");
+            var motion = new InkLayer.GuideMotion(first, screen, scale, 1);
+            surface.Draw(motion.Advance(300), motion.Draw);
+            if (!motion.Finished) return false;
+            var start = motion.Tip;
+            motion.Redirect(next, 320);
+            var at = motion.Advance(320);
+            if (!motion.InFlight || motion.Tip != start || at.Width > 94 * scale + 2) return false;
+            surface.Draw(at, motion.Draw);
+            var end = next.PenDown(motion.Bounds, scale);
+            var middle = motion.Advance(434);
+            if (!motion.InFlight || motion.Finished || middle.Height > 94 * scale + 2 ||
+                motion.Tip.X <= start.X + 1000 || motion.Tip.X >= end.X - 1000) return false;
+            surface.Draw(middle, motion.Draw);
+            surface.Draw(motion.Advance(548), motion.Draw);
+            if (motion.InFlight || motion.Finished || motion.Tip != end) return false;
+            surface.Draw(motion.Advance(800), motion.Draw);
+            if (!motion.Finished || motion.Tip == end) return false;
+            // Reverse direction again during the approach. The new curve
+            // starts at the displayed position, without replaying a label.
+            motion.Redirect(first, 810);
+            surface.Draw(motion.Advance(900), motion.Draw);
+            var turning = motion.Tip;
+            motion.Redirect(next, 900);
+            surface.Draw(motion.Advance(900), motion.Draw);
+            if (!motion.InFlight || motion.Tip != turning) return false;
+            surface.Draw(motion.Advance(1450), motion.Draw);
+            if (!motion.Finished) return false;
+        }
+        return true;
+    }
+
     static bool SurfaceTest(Rectangle area)
     {
         using (var surface = new InkLayer.CursorSurface()) {
@@ -1382,6 +1423,7 @@ internal sealed class Annotations : ApplicationContext
             if (!StreamTest(area)) return 40;
             if (!PointerTest(area)) return 37;
             if (!EdgeStrokeTest()) return 46;
+            if (!LongStrokeTest()) return 48;
             foreach (int zoom in new[] { 1, 2 })
                 foreach (int side in new[] { -1, 1 }) {
                     var monitor = new Rectangle(-1600 * zoom, 0, 1600 * zoom, 900 * zoom);

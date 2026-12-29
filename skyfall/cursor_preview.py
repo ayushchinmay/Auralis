@@ -1,5 +1,5 @@
 """In-window cursor practice. No desktop input, target selection or overlay permissions."""
-from math import ceil
+from math import ceil, sqrt
 from time import monotonic
 import tkinter as tk
 
@@ -10,6 +10,15 @@ from .config import MOTION
 def ease(t):
     t = max(0, min(1, t))
     return t * t * (3 - 2 * t)
+
+
+def blend(start, end, amount):
+    if amount <= 0:
+        return start
+    if amount >= 1:
+        return end
+    channels = zip(bytes.fromhex(start[1:]), bytes.fromhex(end[1:]))
+    return "#" + bytes(round(a + (b-a)*amount) for a, b in channels).hex()
 
 
 def glide(t):
@@ -75,6 +84,65 @@ class Preview:
                 due = min(duration, (int(now*60 + .5) + 1) / 60)
                 self.timer = self.canvas.after(max(1, ceil(1000*(due-now))), frame)
         frame()
+
+    def toolbar(self, motion, font):
+        """A local sample of two glides and a longer return trip."""
+        c, s = self.canvas, self.scale
+        w, h = c.winfo_width(), c.winfo_height()
+        c.delete("all")
+        gap = min(114*s, w * .26)
+        radius = min(24*s, gap * .35)
+        middle, y = w / 2, h * .58
+        centers = [middle-gap, middle, middle+gap]
+        c.create_line(centers[0]-radius*.45, y, centers[2]+radius*.45, y,
+                      fill=theme.SURFACE, width=radius*2.55, capstyle="round")
+        lights, labels = [], []
+        for x, label in zip(centers, ("Circle", "Arrow", "Text")):
+            lights.append(c.create_oval(x-radius, y-radius, x+radius, y+radius,
+                                        fill=theme.SURFACE, outline=""))
+            labels.append(c.create_text(x, y-radius*2, text=label, fill=theme.MUTED, font=font))
+        r = radius * .43
+        x = centers[0]
+        c.create_oval(x-r, y-r, x+r, y+r, outline=theme.TEXT, width=2*s)
+        line = dict(fill=theme.TEXT, width=2*s, capstyle="round", joinstyle="round")
+        c.create_line(middle-r, y+r, middle+r, y-r, **line)
+        c.create_line(middle-r*.45, y-r, middle+r, y-r, middle+r, y+r*.45, **line)
+        x = centers[2]
+        c.create_line(x-r, y-r, x+r, y-r, **line)
+        c.create_line(x, y-r, x, y+r, **line)
+        c.create_line(x-.42*r, y+r, x+.42*r, y+r, **line)
+
+        # Use the native distance curve in logical pixels. Leave the tip
+        # parked long enough to see each press release before moving on.
+        legs = []
+        duration = .22
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            distance = abs(centers[b] - centers[a]) / s
+            travel = min(.228, .072 + .006 * sqrt(distance))
+            legs.append((a, b, duration, travel))
+            duration += travel + .40
+
+        previous = [None] * 3
+
+        def paint(t):
+            elapsed = t * duration
+            a, b, start, travel = next((leg for leg in reversed(legs) if elapsed >= leg[2]), legs[0])
+            fraction = (elapsed - start) / travel
+            u = glide(fraction)
+            for index in range(3):
+                strength = u if index == b else 1-u if index == a else 0
+                if strength == previous[index]:
+                    continue
+                previous[index] = strength
+                c.itemconfigure(lights[index], fill=blend(theme.SURFACE, theme.SELECTED, strength))
+                c.itemconfigure(labels[index], fill=blend(theme.MUTED, theme.ACCENT, strength))
+            dx = centers[b] - centers[a]
+            bend = max(-6*s, min(6*s, .018*dx))
+            shine = ease(fraction/.36) - ease((fraction-.46)/.54)
+            self.draw(centers[a]+dx*u+r*.68, y+r*.65-bend*4*u*(1-u),
+                      shine, (elapsed-start-travel)/.26)
+
+        self.play(duration * MOTION[motion], paint)
 
     def practice(self, motion):
         """Demonstrate a single menu hop, then wait indefinitely for the user to stop."""

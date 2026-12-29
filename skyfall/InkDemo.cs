@@ -243,6 +243,70 @@ internal static class InkDemo
         }
     }
 
+    // One continuous pass through the same timeline as the Windows overlay.
+    // Only this synthetic audio panel is composited behind the transparent ink.
+    static void GuideTravel()
+    {
+        var screen = new Rectangle(0, 0, 792, 336);
+        var fields = new[] { new Rectangle(38, 135, 202, 48), new Rectangle(284, 135, 202, 48),
+                             new Rectangle(530, 135, 202, 48) };
+        string[] labels = { "Output", "Sample rate", "Buffer size" };
+        string[] values = { "Speakers", "48,000 Hz", "256 samples" };
+        var first = Ink.ForControl("point", fields[0], screen, labels[0]);
+        var motion = new InkLayer.GuideMotion(first, screen, 1.55f, 1);
+        using (var file = File.Open("guide-travel.gif", FileMode.CreateNew))
+        using (var surface = new InkLayer.CursorSurface())
+        using (var frame = new Bitmap(screen.Width, screen.Height))
+        using (var panel = new Bitmap(screen.Width, screen.Height))
+        using (var title = new Font("Segoe UI", 24, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var body = new Font("Segoe UI", 18, GraphicsUnit.Pixel))
+        using (var muted = new SolidBrush(Color.FromArgb(174, 192, 211)))
+        using (var card = new SolidBrush(Color.FromArgb(37, 44, 56)))
+        using (var border = new Pen(Color.FromArgb(67, 80, 98)))
+        using (var mark = new Pen(Color.FromArgb(118, 219, 193), 3))
+        using (var chevron = new Pen(Color.White, 1.7f)) {
+            using (var g = Graphics.FromImage(panel)) {
+                g.Clear(Color.FromArgb(16, 21, 29));
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                mark.StartCap = mark.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                int[] heights = { 4, 9, 14, 6, 10, 4 };
+                for (int i = 0; i < heights.Length; ++i)
+                    g.DrawLine(mark, 41+i*6, 48-heights[i], 41+i*6, 48+heights[i]);
+                g.DrawString("Audio settings", title, Brushes.White, 84, 31);
+                for (int i = 0; i < fields.Length; ++i) {
+                    var box = fields[i];
+                    g.DrawString(labels[i], body, muted, box.Left-3, 96);
+                    using (var path = VoiceBadge.Round(box.X, box.Y, box.Width, box.Height, 9)) {
+                        g.FillPath(card, path);
+                        g.DrawPath(border, path);
+                    }
+                    g.DrawString(values[i], body, Brushes.White, box.Left+13, 146);
+                    int x = box.Right-24;
+                    g.DrawLines(chevron, new[] { new Point(x-6, 156), new Point(x, 162), new Point(x+6, 156) });
+                }
+            }
+            int ms = 300;
+            foreach (int index in new[] { 0, 2, 1, 0 }) {
+                if (ms > 300) motion.Redirect(index == 0 ? first :
+                    Ink.ForControl(index == 2 ? "ring" : "pen", fields[index], screen, labels[index]), ms);
+                do {
+                    var box = motion.Advance(ms);
+                    var ink = surface.Draw(box, motion.Draw);
+                    using (var g = Graphics.FromImage(frame)) {
+                        g.DrawImageUnscaled(panel, 0, 0);
+                        g.DrawImageUnscaled(ink, box.Location);
+                    }
+                    if (index != 0 && motion.Finished) frame.Save("travel-" + index + ".png", ImageFormat.Png);
+                    int hold = motion.Finished ? (index == 0 ? 35 : 74) : 2;
+                    AddFrame(file, frame, (ushort)hold, menu: true);
+                    ms += 10 * hold;
+                } while (!motion.Finished);
+            }
+            file.WriteByte(59);
+        }
+    }
+
     // A short loop at normal speed, with the control close enough to
     // the right edge to exercise the orientation of the full stroke.
     static void EdgeMotion()
@@ -351,6 +415,7 @@ internal static class InkDemo
             file.WriteByte(59);
         }
         CursorDetail();
+        GuideTravel();
         EdgeMotion();
         MenuMotion(false);
         MenuMotion(true);
