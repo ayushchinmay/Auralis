@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.196.0/Open-Computer-Use-0.196.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.197.0/Open-Computer-Use-0.197.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.196.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.197.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,13 @@ work without a language model.
 
 ## Features
 
-**New in 0.196.0** Pick a supported Windows app in **Ask** and try
+**New in 0.197.0** Pick a trusted Windows app in **Ask** and try
+**Where is the Dark Mode option?** The assistant can follow unfamiliar
+WPF submenus and leave the option unchanged. In classic Windows apps,
+**Open app preferences** can find an application-wide command under
+app-specific headings. [Try the new menu requests](docs/setup.md#open-a-menu-in-a-picked-windows-app).
+
+**In 0.196.0** Pick a supported Windows app in **Ask** and try
 **Where can I make the text bigger?** The assistant opens Preferences
 and finds the size control without changing it. With automatic navigation
 enabled, it can prepare while you speak. Common WPF submenus open faster,
@@ -319,12 +325,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.196.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.197.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.196.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.197.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -454,7 +460,7 @@ ask **Which menu has Dark Mode?** or **Open the menu containing Grid Lines**.
 The cursor opens the menu and points to the verified option. It leaves the
 setting unchanged. Choose **Open that menu again** to return to the menu.
 
-**Try an unfamiliar menu on the Windows development branch.** Pick a
+**Try an unfamiliar menu in Windows 0.197.0.** Pick a
 trusted WPF app in **Ask** and say or type **Where is the Dark Mode option?**
 The assistant can follow app-specific headings even when none are in its
 guide. It rechecks each submenu before opening it and leaves the theme

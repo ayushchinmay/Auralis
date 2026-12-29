@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.196.0
+# Install Open Computer Use 0.197.0
 
 ## Install the Windows preview
 
@@ -15,8 +15,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.196.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.196.0.txt)
+1. Get **Open-Computer-Use-0.197.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.197.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -597,7 +597,7 @@ an explicit path through an already expanded category.
 
 The cursor looks for **Preferences**, **Options** or **Settings** in a
 standard Windows menu, a supported WPF menu bar or an accessible toolbar.
-For standard Windows menus, the development branch can follow two nested
+For standard Windows menus, the assistant can follow two nested
 categories, such as **File → Preferences → Options → Settings**. Each
 category must be named Preferences, Options or Settings, without repeating
 a category. The assistant inspects the menu without expanding it and invokes
@@ -605,7 +605,7 @@ the unique enabled command directly. Inspection and invocation use two moves
 at either depth. Leave at least one more move for the destination page.
 If the path changes before dispatch, the assistant stops.
 
-On the Windows development branch, **Open app preferences** can also
+In Windows 0.197.0, **Open app preferences** can also
 find a settings command under unfamiliar headings in a standard Win32
 menu. For example, **Studio → Workbench → Layout → Tuning → Application
 Preferences** opens the app’s dialog. Say **Now find audio devices** to
@@ -1144,7 +1144,7 @@ If a parent changes, the search stops. Apps can load content as a menu opens.
 Move the mouse or press Esc to interrupt. Menus may stay open after a stop.
 Custom menus and other UI frameworks need separate support.
 
-**Unfamiliar headings on the Windows development branch**
+**Unfamiliar headings in Windows 0.197.0**
 
 In **Ask**, pick a trusted app with a standard WPF menu. Say or type
 **Where is the Dark Mode option?** Choose **Open menu** or enable automatic

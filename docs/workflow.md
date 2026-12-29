@@ -27,7 +27,7 @@
    private desktops for settings, VS Code and Chrome, with simulated
    focus and input, synthetic Windows English speech and a local model.
    It expects VS Code, Chrome, Zira and an installed router candidate.
-   The two inference trials run sequentially. Model downloads are off.
+   Inference trials run sequentially. Model downloads are off.
    The unfamiliar-menu trials use a synthetic WPF app on an inactive
    desktop. To run the source checks separately on a Windows lab branch,
    run `python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-unknown-voice tree/menu-uia-path-option-unknown-back tree/menu-uia-path-option-unknown-renamed tree/menu-uia-path-find-unknown-budget`.

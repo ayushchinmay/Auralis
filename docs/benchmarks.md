@@ -9628,3 +9628,38 @@ The installer checks covered a clean installation, a 0.195.0 upgrade,
 recovery, tamper refusal and uninstall. The test note, preferences and
 routine survived. See the [Windows fixture workflow](workflow.md#windows-x64-installer)
 for the isolated test commands.
+
+## Windows 0.197.0
+
+The [checksum-pinned Windows installer](SHA256SUMS-0.197.0.txt) ran on
+private Windows desktops with disposable profiles and simulated foreground
+and input signals. The app checked the final page or menu after acting.
+No menu request in this table used a language model.
+
+| Request | Input and test app | Observed duration |
+| --- | --- | ---: |
+| Where is the buffer size? | Enter, four Win32 headings and an owned WPF Preferences dialog | 1,097 ms |
+| Repeat the request | Same dialog, control already visible | 401 ms |
+| Where can I change the audio device? | Same dialog, switch to another tab | 587 ms |
+| Which menu has Dark Mode? | Synthetic voice, familiar WPF headings | 2,818 ms |
+| Where can I make the text bigger? | Synthetic voice, WPF sidebar and tabs | 1,513 ms |
+
+Each row is one observation. The native menu test first refused a request
+with a two-move limit. It then timed each panel dispatch through completion.
+The speech rows exclude recording and recognition. Their first visible
+pointer appeared at 244 ms and 303 ms respectively. These results do not
+measure a competing product or predict performance in every Windows app.
+
+In a separate untimed test the installed app located Dark Mode by voice
+through three unfamiliar WPF headings and reopened the path after dismissal.
+Renaming a heading stopped replay. The app also stopped before acting when
+a heading became a command or checkbox, and closed the branch it opened
+when the test ran short of moves. The Win32 trials rejected a changed
+ancestor and an unqualified Preferences command in an unfamiliar path.
+No decoy actions were recorded.
+
+The upgrade from 0.196.0 retained the test note, preferences, saved routine
+and recovery copy through uninstall. The installer also refused a modified
+runtime. In three simulated stalls, cancelling a blocked lookup with
+interruption enabled took 9.1 to 28.8 ms. See the
+[Windows fixture workflow](workflow.md#windows-x64-installer) to repeat the checks.
