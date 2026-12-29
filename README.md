@@ -25,7 +25,7 @@ work without a language model.
 
 **New in 0.187.0** · Type **Find "shipping details" on this page in Chrome**
 or name Edge. The cursor can scroll to the first matching passage and
-underline it. During menu navigation the arrow folds into a dot as it lands.
+underline it. During menu navigation the arrow folds into an open ring as it lands.
 If navigation keeps stopping, try **Settings → Limits & safety → Check input**.
 
 **Chrome shortcuts** · The mint cursor glides between verified menu targets.
@@ -118,8 +118,8 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
 This preview uses the Windows renderer on a sample menu.
-The pointer glides to the menu row, folds into a small dot at the target,
-then opens back into an arrow. The dot marks where the pointer landed.
+The pointer glides to the menu row, contracts into a small open ring at the target,
+then unfolds into an arrow. The ring keeps the point of contact visible.
 A soft mint halo follows the pointer. This development preview shows the
 new floating captions. The whole phrase fades in together, and a mint dot
 pulses during longer waits. Temporary labels fade out after a handoff.
@@ -129,8 +129,8 @@ same pointer drawing a ring. [Compare the resting and moving pointer on light an
 
 ![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
 
-The mint surround responds to voice level while listening and breathes while
-thinking. The step counter appears during execution. This preview uses simulated
+The six soft lobes of the mint halo turn as you speak. The halo expands
+with your voice and pulses slowly while the agent thinks. The step counter appears during execution. This preview uses simulated
 microphone levels and task states.
 
 Say **If free RAM exceeds eight gigabytes, run

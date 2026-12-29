@@ -401,7 +401,7 @@ internal sealed class Annotations : ApplicationContext
             } else if (thinking) {
                 double cycle = frame < 0 ? 0 : frame / 40.0;
                 Ink.Pointer(g, new PointF(25, 26), .88f, 0,
-                            activity: .82 - .16 * Math.Cos(2 * Math.PI * cycle));
+                            phase: cycle, activity: .82 - .16 * Math.Cos(2 * Math.PI * cycle));
             } else if (running) {
                 if (frame >= 0) {
                     double angle = frame * Math.PI / 20;
@@ -955,6 +955,8 @@ internal sealed class Annotations : ApplicationContext
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
                     var shoulder = probe.GetPixel(50, 40);
+                    // Contact opens a hole at the hotspot, then restores the arrow.
+                    if (phase == .5 && probe.GetPixel(32, 32).A > 30) return false;
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
                 }

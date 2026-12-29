@@ -114,7 +114,7 @@ internal sealed class Ink
 
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
                                bool left = false, bool up = false, double glow = 0,
-                               double activity = 0, float press = 0)
+                               double activity = 0, float press = 0, double phase = 0)
     {
         var state = g.Save();
         g.TranslateTransform(tip.X, tip.Y);
@@ -122,28 +122,50 @@ internal sealed class Ink
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
         float flight = (float)Math.Max(0, Math.Min(1, glow));
-        // Keep the silhouette opaque. A small pool of light behind the heel
-        // expands on movement and breathes independently during a wait.
+        // A six-lobed wash rolls behind the stationary tip. Fade it away
+        // during contact so the target stays visible through the small ring.
         float breath = (float)Math.Max(0, Math.Min(1, activity));
-        float center = 10 * (1 - press);
-        float radius = 16 + 2 * flight + 3 * breath - 3 * press;
-        int tint = (int)(28 + 42 * flight + 95 * breath);
-        using (var haze = new GraphicsPath()) {
-            haze.AddEllipse(center - radius, center - radius, radius * 2, radius * 2);
-            using (var light = new PathGradientBrush(haze)) {
-                light.CenterPoint = new PointF(center, center);
-                light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .28f, .56f, 1f },
-                    Colors = new[] {
-                        System.Drawing.Color.FromArgb(0, 53, 242, 190),
-                        System.Drawing.Color.FromArgb(tint / 2, 53, 242, 190),
-                        System.Drawing.Color.FromArgb(tint, 98, 255, 207),
-                        System.Drawing.Color.FromArgb(tint, 186, 255, 235)
+        float center = 8 * (1 - press);
+        float radius = 15 + 4 * flight + 5 * breath;
+        float energy = Math.Min(1, .09f * flight + breath);
+        int tint = (int)((12 + 124 * energy) * (1 - press));
+        if (tint > 0) {
+            var wash = g.Save();
+            g.TranslateTransform(center, center);
+            using (var petals = new GraphicsPath()) {
+                float neck = radius * (.94f - .12f * energy);
+                float outer = (4 * radius - .866f * neck) / 3;
+                float width = .44f * radius;
+                for (int i = 0; i < 6; ++i) {
+                    double angle = i * Math.PI / 3;
+                    float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
+                    petals.AddBezier(neck * (.866f * dx + .5f * dy), neck * (.866f * dy - .5f * dx),
+                                     outer * dx + width * dy, outer * dy - width * dx,
+                                     outer * dx - width * dy, outer * dy + width * dx,
+                                     neck * (.866f * dx - .5f * dy), neck * (.866f * dy + .5f * dx));
+                }
+                petals.CloseFigure();
+                using (var orient = new Matrix()) {
+                    orient.Rotate((float)(60 * phase) + 12 * flight);
+                    petals.Transform(orient);
+                }
+                using (var fill = new LinearGradientBrush(new PointF(-5, -radius), new PointF(5, radius),
+                           System.Drawing.Color.FromArgb(tint, 143, 255, 219),
+                           System.Drawing.Color.FromArgb(tint, 12, (int)(205 - 43 * breath), 182)))
+                using (var shrink = new Matrix()) {
+                    shrink.Scale(.92f, .92f);
+                    for (int i = 0; i < 4; ++i) {
+                        g.FillPath(fill, petals);
+                        petals.Transform(shrink);
                     }
-                };
-                g.FillPath(light, haze);
+                }
             }
+            g.Restore(wash);
         }
+        // Pull the shoulders inward while the voice or wait halo expands.
+        // Scale about the tip so the hot spot never drifts.
+        float bodyScale = 1 - .28f * breath;
+        g.ScaleTransform(bodyScale, bodyScale);
         using (var p = new GraphicsPath())
         {
             if (press == 0) p.AddBeziers(Arrow);
@@ -155,13 +177,18 @@ internal sealed class Ink
                 p.AddBeziers(points);
             }
             p.CloseFigure();
+            float opening = (float)Ease((press - .68) / .32);
+            if (opening > 0) {
+                float hole = 3.2f * opening;
+                p.AddEllipse(-hole, -hole, 2 * hole, 2 * hole);
+            }
             g.TranslateTransform(0, 1);
             using (var shadow = new Pen(System.Drawing.Color.FromArgb(31, 4, 15, 22), 3))
                 g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1);
-            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 2, 3, 5)))
+            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 10, 23, 40)))
                 g.FillPath(body, p);
-            using (var edge = new Pen(System.Drawing.Color.FromArgb(246, 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(246 * (1 - Ease(breath / .72))), 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -415,7 +442,7 @@ internal sealed class Ink
             Pointer(g, tip, scale * pointerSize, facing - (float)(3 * t),
                     glow: busy >= 0 ? .24 * (1 - Math.Cos(2 * Math.PI * busy)) :
                     Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
-                    press: press, activity: busy < 0 ? 0 : .31 * (1 - Math.Cos(2 * Math.PI * busy)));
+                    press: press, phase: Math.Max(0, busy), activity: busy < 0 ? 0 : .31 * (1 - Math.Cos(2 * Math.PI * busy)));
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
         if (pointer && Verified)

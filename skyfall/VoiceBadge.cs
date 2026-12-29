@@ -114,7 +114,7 @@ internal sealed class VoiceBadge
                 double breath = .5 - .5 * Math.Cos(cycle * 2 * Math.PI);
                 float size = .81f + .025f * strength + (float)(.045 * breath);
                 Ink.Pointer(g, new PointF(29 - 8*size, mid - 8*size), size, 0,
-                            activity: .69 + .05 * strength + .11 * breath);
+                            phase: cycle, activity: .69 + .05 * strength + .11 * breath);
             }
             if (folder) {
                 using (var label = new Font("Segoe UI", 10, FontStyle.Bold, GraphicsUnit.Pixel))
