@@ -1,5 +1,32 @@
 # Open Computer Use measurements
 
+## Windows 0.178.0 installer
+
+Temporary profiles covered a clean installation, updates from 0.177.0
+and legacy 0.29.0, restart, runtime tamper refusal and uninstall. The
+prior version remained recoverable. Settings, a routine and a synthetic
+note survived the 0.177.0 upgrade and uninstall.
+
+In the packaged stall fixture, three simulated interruptions with polling
+enabled hid the overlay in 6.6 to 10.4 ms and cancelled the helper in
+6.6 to 24.3 ms. These are single-machine observations on a fixture.
+
+The installed tour handled Escape, replay and all four cursor speeds with
+zero external actions. On a private desktop, a simulated interruption
+after Chrome Downloads kept VS Code closed until approval. The remaining
+request reached Search and Problems without revisiting Downloads.
+Synthesized speech reached Equalizer in a blank portable VLC profile
+through a test host using the packaged navigator. A separate stop before
+Geometry left Essential selected. The production launcher rejected the
+portable location.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.windows_setup_lab 82078ea1c3d7324a00075dc6fcb8c9fd73f9c065f1368c605c2b36c4516d87a3
+python -B -m benchmarks.editor_navigation_lab --installed setup/cursor vlc/equalizer-voice vlc/nested-stop vlc/nested
+python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-remaining
+```
+
 ## Windows development build: stopping a stalled navigation helper
 
 Three local Windows trials returned cancellation in 86.5, 68.2 and

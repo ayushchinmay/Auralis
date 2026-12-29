@@ -151,6 +151,6 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.177.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.178.0") if "--installed" in sys.argv else None
         for compact in (True, False):
             print(json.dumps(trial("Chrome", package, compact, paths=6)), flush=True)

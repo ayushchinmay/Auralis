@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.177.0/Open-Computer-Use-0.177.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.178.0/Open-Computer-Use-0.178.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.177.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.178.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,10 +23,19 @@ work without a language model.
 
 ## Features
 
-**New in 0.177.0** · The Windows assistant has a mint halo that expands in
-motion and settles over the target. Menu captions point to the active row
-and switch sides near the screen edge. Choose **Instant** in Settings for
-a steady cursor.
+**New in 0.178.0** · Try **Where can I find the equalizer in VLC?**
+With automatic navigation on, the assistant opens the dialog, selects
+Audio Effects and verifies Equalizer. It can reach 11 effects pages
+without a model and leaves the controls unchanged.
+
+**Pick up after an interruption** · If you stop between supported apps,
+choose **Review remaining steps** to see what hasn't started. Review
+the destinations and choose **Open** to continue. Verified steps stay
+out of the new request.
+
+**Cursor motion** · A rounded black pointer with a white edge glides
+between controls. The mint glow brightens in motion and softens on
+arrival. Choose **Instant** in Settings for a steady cursor.
 
 **Conditional navigation** · With Chrome and VS Code running, try **Check
 microphone permissions in Chrome then if blocked open Search in VS Code**.
@@ -151,7 +160,7 @@ such as “Show me my uncommitted changes in Visual Studio Code” or
 
 ## Screenshots
 
-![Chrome with More tools open and the mint pointer beside Task manager](docs/chrome-task-menu.png)
+![Chrome in 0.177.0 with More tools open and the pointer beside Task manager](docs/chrome-task-menu.png)
 
 The Windows assistant heard a synthetic voice request, opened **More tools**
 and selected **Task manager**. The test verified that the Task Manager window
@@ -223,12 +232,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.177.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.178.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.177.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.178.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
