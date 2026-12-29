@@ -131,7 +131,9 @@ def _continuation(text, image):
     match = re.fullmatch(r"(?:open|show(?: me)?|find|go to) (?:the )?(.+)", phrase)
     if match:
         body = menu_body("Open preferences and find " + match[1], image)
-        goal = _destination(body, image) if body else None
+        # The scope above was synthesized, not spoken. Do not reinterpret
+        # an app follow-up like "Now open Search" as a literal control.
+        goal = _destination(body, image, literal=False) if body else None
         if type(goal) in (Goal, page_goals.Search):
             return goal
 
@@ -147,12 +149,12 @@ def request(text, image=None):
     return _path(text, image) or page_goals.request(text, image)
 
 
-def _destination(body, image):
+def _destination(body, image, *, literal=True):
     from . import page_goals
     if body.startswith("open "):
         path = _path(body, image)
         return path if path and len(path.labels) >= 2 and len(menu_command(path)) <= 180 else None
-    return page_goals.request(body, image)
+    return page_goals.request(body, image, literal=literal)
 
 
 def _path(text, image=None) -> Goal | None:

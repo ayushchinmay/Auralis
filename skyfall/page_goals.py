@@ -192,7 +192,7 @@ def previous_purpose(text):
     return question(body)
 
 
-def request(text, image=None):
+def request(text, image=None, *, literal=True):
     if (type(text) is not str or not 1 <= len(text) <= 140 or not text.isascii() or not text.isprintable()
             or (image is not None and not eligible(image)) or windows_request(text)):
         return None
@@ -233,7 +233,7 @@ def request(text, image=None):
         return Search(_TOPICS[topic])
     # An explicit preferences scope allows a literal caption even if the user
     # omits "setting". Preserve all known topics and action exclusions above.
-    if scoped and controls_allowed and (match := re.fullmatch(
+    if literal and scoped and controls_allowed and (match := re.fullmatch(
             r"(?:find|where is|where can i find) (?:the )?([a-z][a-z -]+)", body)):
         label = match[1]
         if not re.search(r"\b(?:settings?|preferences?|options?|menu|dialog|my|your|find|how|"
