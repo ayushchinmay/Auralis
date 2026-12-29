@@ -8761,6 +8761,18 @@ See [observations](reminder-evidence.json) and [test code](../benchmarks/reminde
 To repeat, run `python -m benchmarks.reminder_lab everyday.json output.json`
 on a Windows lab branch with the pinned reference JSON and a fresh output path.
 
+## Reusing a reading after vision eviction
+
+Run `python -B -m benchmarks.vision_lab --reuse --ai` on the Windows
+lab branch with a local vision model. The offscreen fixture forces
+an OCR miss each time and repeats the native crop checks for each
+approved request. In run `20261229T024206Z-231dcee2`, Mute Track took
+4,683 ms including loading and evicting qwen3.5:2b. On the same grid,
+Mute took 68 ms, Save correctly abstained in 38 ms because only Save As
+was present, and Print Preview took 69 ms. No model was resident after
+any turn. This measures four synthetic requests after approval and
+excludes user review time. A repeated transcription can repeat an error.
+
 ## Wrapped Windows toolbars
 
 Run `python -B -m benchmarks.vision_lab --wrapped` for ten synthetic

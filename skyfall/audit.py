@@ -241,6 +241,8 @@ def public_row(row):
             public.update(silence_ms=wait, early=early, missed=misses, status="wrong" if early or misses else "ok")
     if public.get("event") in ("ocr_lab", "vision_lab"):
         key = "ocr_turn_ms" if public["event"] == "ocr_lab" else "vision_turn_ms"
+        if key == "vision_turn_ms" and "vision_reuse_ms" in row and key not in row:
+            key = "vision_reuse_ms"
         ms = row.get(key)
         if type(ms) in (float, int) and 0 < ms < 1e9:
             public[key] = ms
@@ -269,7 +271,7 @@ def timings(events):
     stats = {}
     for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms", "tab_ms",
                 "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms",
-                "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms", "guide_ms", "dismiss_ms",
+                "ocr_turn_ms", "vision_turn_ms", "vision_reuse_ms", "batch_ms", "stop_ms", "signal_ms", "guide_ms", "dismiss_ms",
                 "filter_ms", "plan_ms", "search_ms", "after_speech_ms", "finish_ms", "turn_ms",
                 "view_ms", "view_turn_ms", "view_ai_ms", "view_replay_ms", "interpret_ms", "ground_ms",
                 "filter_start_ms", "filter_reuse_ms", "workflow_ms", *LINUX_TAB_METRICS):
@@ -319,7 +321,7 @@ def packet(events):
         lines.append("Window crop requested. Pixels, labels, OCR content and coordinates omitted.")
         if any(r.get("event") in ("ocr_lab", "vision_lab") for r in rows):
             lines.append("Offscreen synthetic labels only. Each timed turn starts after crop review. "
-                         "Vision trials force an OCR miss to measure fallback separately and include model unload.")
+                         "Vision trials force an OCR miss. Fresh calls include unload. Reuse runs after eviction.")
     else:
         lines.append("No window crop events recorded.")
     for row in rows:

@@ -75,6 +75,7 @@ class Session:
         self.settings = False
         self.linux_actions = False
         self.hints = {}
+        self.grid_reading = None
         self.to_review = None
         self.fallback_request = self.active_review = None
         self.router = None
@@ -189,6 +190,7 @@ class Session:
 
     def forget_hints(self):
         self.hints.clear()
+        self.grid_reading = None
         self.to_review = None
         self.fallback_request = self.active_review = None
 
@@ -458,26 +460,39 @@ class Session:
         try:
             check_cancelled(cancelled)
             start = time.perf_counter_ns()
+            reading, self.grid_reading = self.grid_reading, None
             state, point, grid = self.backend.ocr(review)
             self.run.emit(dict(event="ocr", status=state, ocr_ms=elapsed(start)))
             check_cancelled(cancelled)
             source = "ocr"
-            if state in ("missing", "unavailable") and ai is True:
+            fallback = state in ("missing", "unavailable") and ai is True
+            keep = None
+            if fallback and reading and reading.matches(review.crop, grid):
+                source = "reused"
+                point = reading.point(grid, review.request.name)
+                state = "abstain" if point is None else "found"
+                keep = reading
+            elif fallback:
                 source = "vision"
                 # The approval must arrive within 30s. Allow for cold model startup after consent.
                 turn = Review(prior.request, prior.crop, prior.expires + 85)
                 def vision():
                     self._unload()
                     check_cancelled(cancelled)
-                    return ground(None, self.config, self.run, turn, cancelled, grid,
-                                  source=panel_client(self.config["ollama"]))
-                point = self.model_call(vision, cancelled)
+                    readings = []
+                    match = ground(None, self.config, self.run, turn, cancelled, grid,
+                                   source=panel_client(self.config["ollama"]), readings=readings)
+                    # Only publish after the model has been successfully evicted.
+                    return match, readings[0] if readings else None
+                point, keep = self.model_call(vision, cancelled)
                 state = "abstain" if point is None else "found"
             check_cancelled(cancelled)
             if point is not None:
                 state = self.backend.mark(review.request.tool, point)
                 check_cancelled(cancelled)
                 self.guiding = state == "scheduled"
+            if state in ("scheduled", "hidden", "abstain"):
+                self.grid_reading = keep
             return dict(result=state, source=source)
         finally:
             if not self.guiding and not self.backend.closed:

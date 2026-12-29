@@ -2213,7 +2213,7 @@ class Panel(RoutinePanel):
             self.replay.configure(state="disabled")
         if self.review_hint is None:
             self.remember.configure(state="disabled")
-        if not self.session.hints:
+        if not self.session.hints and not getattr(self.session, "grid_reading", None):
             self.forget.configure(state="disabled")
         self.model_controls()
 
@@ -3133,7 +3133,7 @@ class Panel(RoutinePanel):
         self.vision_opt_in = tk.BooleanVar(value=False)
         tk.Checkbutton(frame, variable=self.vision_opt_in, bg=theme.BASE, activebackground=theme.BASE, fg=theme.TEXT,
                        selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
-                       text="If OCR misses, send this crop and label to local Ollama",
+                       text="If OCR misses, send crop and label to local Ollama\nor reuse the same grid reading for 30 seconds", justify="left",
                        font=(FONT, 10, "bold"), anchor="w").pack(fill="x", pady=10)
         self.approval_row(frame, "Check label")
 
@@ -3180,7 +3180,8 @@ class Panel(RoutinePanel):
         ai = self.vision_opt_in.get()
         def complete(result):
             state = result["result"]
-            title = "Windows OCR" if result["source"] == "ocr" else "Local vision"
+            title = {"ocr": "Windows OCR", "vision": "Local vision",
+                     "reused": "Reused local vision reading"}[result["source"]]
             self.message(title, {
                 "scheduled": "Estimated position marked. Verify the label before using it.",
                 "hidden": "The spot is covered, offscreen or too near the edge.",

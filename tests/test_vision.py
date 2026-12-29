@@ -8,7 +8,7 @@ from threading import Event
 import unittest
 from unittest.mock import Mock, patch
 
-from skyfall.audit import Run, packet
+from skyfall.audit import Run, packet, timings
 from skyfall.config import load_config, validate_config
 from skyfall.finder import Match, WindowsFinder
 from skyfall.ollama import ProbeError
@@ -235,6 +235,77 @@ class VisionTests(unittest.TestCase):
         self.finder.mark.assert_called_once_with("pen", (75, 25))
         self.assertFalse(self.model.running)
         self.assertIsNone(self.session.pending)
+
+    def seed_reading(self):
+        self.model.response = '{"labels":["Search","Workshop","Back","Back"]}'
+        self.grid = Grid.parse("2 20,25 75,25 20,55 75,55", self.crop)
+        self.finder.ocr.return_value = "missing", None, self.grid
+        with patch("skyfall.session.panel_client", return_value=nullcontext(self.model)):
+            result = self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual(result["source"], "vision")
+        self.assertFalse(self.model.running)
+        self.assertIsNotNone(self.session.grid_reading)
+        self.finder.mark.reset_mock()
+
+    def test_reuse_other_label_after_fresh_ocr_and_review(self):
+        self.seed_reading()
+        reading = self.session.grid_reading
+        with patch("skyfall.session.panel_client") as client:
+            for label, expected in (("Back", "abstain"), ("Missing", "abstain"), ("Search", "scheduled")):
+                self.session.preview("circle the " + label + " button", False)
+                review = self.session.capture_crop(self.session.fallback_request)
+                result = self.session.analyze_crop(review, approved=True, ai=True)
+                self.assertEqual(result, {"source": "reused", "result": expected})
+                self.assertIs(reading, self.session.grid_reading)
+                with self.assertRaisesRegex(ProbeError, "crop_stale"):
+                    self.session.analyze_crop(review, approved=True, ai=True)
+            client.assert_not_called()
+        self.assertEqual(self.finder.ocr.call_count, 4)
+        self.finder.mark.assert_called_once_with("ring", (20, 25))
+        self.assertIsNone(self.session.pending)
+        self.assertEqual(len(self.model.crop_calls()), 1)
+        log = (self.run.directory / "run.jsonl").read_text() + packet(self.run.events)
+        for item in ("private-pixels", "Workshop", "Search", reading.image.hex(), reading.key.hex()):
+            self.assertNotIn(item, log)
+
+    def test_reuse_requires_same_geometry_pixels_and_unexpired_connection(self):
+        self.seed_reading()
+        reading = self.session.grid_reading
+        self.assertFalse(reading.matches(replace(self.crop, png="changed"), self.grid))
+        self.assertFalse(reading.matches(self.crop, Grid.parse("2 21,25 75,25 21,55 75,55", self.crop)))
+        self.assertFalse(reading.matches(self.crop, None))
+        self.assertFalse(replace(reading, expires=0).matches(self.crop, self.grid))
+        self.session.forget_hints()
+        self.assertIsNone(self.session.grid_reading)
+        self.session.grid_reading = reading
+        self.session.disconnect()
+        self.assertIsNone(self.session.grid_reading)
+
+    def test_cached_labels_never_override_consent_ocr_or_final_recheck(self):
+        self.seed_reading()
+        reading = self.session.grid_reading
+        for state, ai in (("missing", False), ("ambiguous", True)):
+            self.session.grid_reading = reading
+            self.finder.ocr.return_value = state, None, self.grid
+            result = self.session.analyze_crop(self.review(), approved=True, ai=ai)
+            self.assertEqual(result, {"source": "ocr", "result": state})
+            self.assertIsNone(self.session.grid_reading)
+        self.finder.mark.assert_not_called()
+        self.session.grid_reading = reading
+        self.finder.ocr.return_value = "missing", None, self.grid
+        self.finder.mark.return_value = "stale"
+        result = self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual(result, {"source": "reused", "result": "stale"})
+        self.assertIsNone(self.session.grid_reading)
+
+    def test_reuse_metrics_are_separate_from_inference(self):
+        rows = [dict(event="vision_lab", status="verified", vision_turn_ms=5000),
+                dict(event="vision_lab", status="verified", vision_reuse_ms=68, labels="private"),
+                dict(event="vision_lab", status="wrong", vision_reuse_ms=-1)]
+        stats = timings(rows)
+        self.assertEqual(stats["vision_turn_ms"]["n"], 1)
+        self.assertEqual(stats["vision_reuse_ms"]["p50"], 68)
+        self.assertNotIn("private", packet(rows))
 
     def test_grid_size_preference_is_scoped_and_optional(self):
         policy = self.config["roles"]["roi_grounder"]

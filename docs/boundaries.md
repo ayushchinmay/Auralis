@@ -2024,7 +2024,16 @@ and send the reviewed PNG once via [Ollama vision](https://docs.ollama.com/capab
 No image retry is permitted. The panel waits for verified unload before using
 any point. Esc suppresses pending output. It cannot recall a request in flight.
 
-For a regular grid of 2–16 flat buttons the helper estimates cell centers. The
+A complete grid transcription with a unique match can also supply hints
+for the same connection for 30 seconds. One in-memory entry holds keyed
+fingerprints of the image, layout and normalized labels. It retains no raw
+pixels, coordinates or text. Reuse never extends the deadline. Each lookup
+still requires a fresh approved crop, the separate vision checkbox, and a
+new OCR miss or unavailable OCR. Different pixels or button geometry
+invalidate the entry. Reuse cannot correct an earlier transcription error.
+Use **Forget hints** or disconnect to discard the entry immediately.
+
+For a grid of 2–16 flat buttons, including wrapped rows, the helper estimates cell centers. The
 model transcribes labels in reading order and Python accepts only a unique exact
 match in a complete list. For other images, the model receives the label and
 returns a match count and a normalized point. Only a unique, bounded answer can

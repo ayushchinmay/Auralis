@@ -2,6 +2,8 @@
 
 from base64 import b64decode
 from dataclasses import dataclass
+from hashlib import blake2b
+from secrets import token_bytes
 import json
 import re
 import struct
@@ -101,13 +103,44 @@ class Grid:
                 or any(type(x) is not str or len(x) > 120 or not x.isprintable() for x in labels)):
             raise ProbeError("invalid_decision")
 
-        def normalize(text):
-            return " ".join(unicodedata.normalize("NFC", text).casefold().split())
-
-        hits = [i for i, value in enumerate(labels) if normalize(value) == normalize(name)]
+        hits = [i for i, value in enumerate(labels) if _label(value) == _label(name)]
         if len(hits) != 1 or any(not text.strip() for text in labels):
             return None
         return self.centers[hits[0]]
+
+
+def _label(text):
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+@dataclass(frozen=True, repr=False)
+class GridReading:
+    """One short-lived transcription, without retaining pixels, coordinates or plaintext."""
+    key: bytes
+    image: bytes
+    labels: tuple[bytes, ...]
+    expires: float
+
+    @staticmethod
+    def fingerprint(key, crop, grid):
+        digest = blake2b(key=key, digest_size=32)
+        digest.update(str((crop.width, crop.height, grid.columns, grid.centers)).encode("ascii"))
+        digest.update(crop.png.encode("ascii"))
+        return digest.digest()
+
+    @classmethod
+    def create(cls, crop, grid, labels):
+        key = token_bytes(32)
+        tags = tuple(blake2b(_label(s).encode(), key=key, digest_size=32).digest() for s in labels)
+        return cls(key, cls.fingerprint(key, crop, grid), tags, time.monotonic() + 30)
+
+    def matches(self, crop, grid):
+        return (grid is not None and time.monotonic() < self.expires and
+                self.image == self.fingerprint(self.key, crop, grid))
+
+    def point(self, grid, name):
+        tag = blake2b(_label(name).encode(), key=self.key, digest_size=32).digest()
+        return grid.centers[self.labels.index(tag)] if self.labels.count(tag) == 1 else None
 
 
 _COORD = {"type": "integer", "minimum": 0, "maximum": 1000}
@@ -117,7 +150,7 @@ SCHEMA = {
 }
 
 
-def decode_point(response, crop, grid=None, name=None):
+def decode_point(response, crop, grid=None, name=None, *, readings=None):
     try:
         result = json.loads(response["response"], object_pairs_hook=unique_keys)
     except (KeyError, TypeError, ValueError, RecursionError):
@@ -126,7 +159,10 @@ def decode_point(response, crop, grid=None, name=None):
             or type(result) is not dict):
         raise ProbeError("invalid_decision")
     if grid:
-        return grid.resolve(result, name)
+        point = grid.resolve(result, name)
+        if point is not None and readings is not None:
+            readings.append(GridReading.create(crop, grid, result["labels"]))
+        return point
     if (set(result) != {"count", "x", "y"}
             or any(type(n) is not int or not 0 <= n <= 1000 for n in result.values())
             or result["count"] > 2):
@@ -155,7 +191,7 @@ def vision_candidates(policy, installed, grid):
     return ranked
 
 
-def ground(client, config, run, review, cancelled, grid=None, *, source=None):
+def ground(client, config, run, review, cancelled, grid=None, *, source=None, readings=None):
     """Probe in order. Never resend an approved crop, including after failure."""
     policy = config["roles"]["roi_grounder"]
     with admitted(client, run.directory.parent, source) as client:
@@ -195,7 +231,7 @@ def ground(client, config, run, review, cancelled, grid=None, *, source=None):
                                     "images": [review.crop.png], "format": schema, "prompt": prompt,
                                 })
                                 ms = elapsed(start)
-                        point = decode_point(response, review.crop, grid, review.request.name)
+                        point = decode_point(response, review.crop, grid, review.request.name, readings=readings)
             except ProbeError as exc:
                 row["status"] = str(exc)
                 if row["selected_model"] or row["status"] in ABORT:

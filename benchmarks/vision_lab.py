@@ -61,7 +61,7 @@ def inside(slot, point, layout):
     return left <= x < left + width and top <= y < top + height
 
 
-def suite(session, fixture, receive, ai, cases):
+def suite(session, fixture, receive, ai, cases, *, reuse=False):
     def send(command):
         fixture.stdin.write((command + "\n").encode("ascii"))
         fixture.stdin.flush()
@@ -112,6 +112,9 @@ def suite(session, fixture, receive, ai, cases):
             return response
 
         for case, (layout, label, expected) in enumerate(cases, 1):
+            if not reuse:
+                # Keep the cold-vision suite independent of the prior transcription.
+                session.forget_hints()
             send(str(layout))
             review = capture(label)
             require((review.crop.width, review.crop.height) == (480, 240), "unexpected dimensions")
@@ -129,14 +132,20 @@ def suite(session, fixture, receive, ai, cases):
                 if client:
                     require(not client.models("ps"), "vision was not evicted")
                     probes = [r for r in session.run.events[event_start:] if r.get("selected_model")]
-                    require(result["source"] == "vision" and len(probes) == 1
-                            and probes[0].get("evicted") is True and probes[0].get("vram_spill") is False,
-                            "missing vision residency evidence")
+                    if reuse and case > 1:
+                        require(result["source"] == "reused" and not probes, "replay loaded another model")
+                    else:
+                        require(result["source"] == "vision" and len(probes) == 1
+                                and probes[0].get("evicted") is True and probes[0].get("vram_spill") is False,
+                                "missing vision residency evidence")
                 correct += int(ok)
-                mode = "vision" if result["source"] == "vision" else "ocr"
-                session.run.emit({"event": mode + "_lab", "status": "verified" if ok else "wrong",
-                                  mode + "_turn_ms": ms})
-                print(case, mode, state, "ok" if ok else "wrong", ms, flush=True)
+                mode = result["source"]
+                if mode == "reused":
+                    session.run.emit({"event": "vision_lab", "status": "verified" if ok else "wrong", "vision_reuse_ms": ms})
+                else:
+                    session.run.emit({"event": mode + "_lab", "status": "verified" if ok else "wrong",
+                                      mode + "_turn_ms": ms})
+                print(case, result["source"], state, "ok" if ok else "wrong", ms, flush=True)
     return correct == len(cases)
 
 
@@ -150,10 +159,13 @@ def main():
     layouts.add_argument("--compact", action="store_true", help="small light labels on dark mixer controls")
     layouts.add_argument("--light", action="store_true", help="small dark labels on light toolbar controls")
     layouts.add_argument("--wrapped", action="store_true", help="unequal button counts on each row")
+    layouts.add_argument("--reuse", action="store_true", help="recheck the same wrapped grid after model eviction")
     layouts.add_argument("--all", action="store_true", help="run all layouts in one session")
     args = parser.parse_args()
     if not branch().startswith("lab/"):
         raise SystemExit("Run on a lab/* branch.")
+    if args.reuse and not args.ai:
+        parser.error("--reuse requires --ai")
     config = load_config(Path("config.yaml"))
     policy = config["roles"]["roi_grounder"]
     if args.candidate is not None:
@@ -178,7 +190,9 @@ def main():
                     cases = WRAPPED
                 if args.all:
                     cases = CASES + FRESH + MIXED + COMPACT + LIGHT + WRAPPED
-                passed = suite(session, app, ready, args.ai, cases)
+                if args.reuse:
+                    cases = tuple(WRAPPED[i] for i in (3, 2, 6, 5))
+                passed = suite(session, app, ready, args.ai, cases, reuse=args.reuse)
             finally:
                 session.close()
     finally:

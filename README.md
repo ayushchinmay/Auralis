@@ -1666,6 +1666,12 @@ these button boundaries, an approved vision model transcribes labels and
 the Windows helper supplies the target position.
 For small lettering in a button grid, Windows OCR reads a doubled copy in
 memory. The preview and the pixels sent to an approved model stay the same.
+In the Windows development build, checking the Ollama option also allows
+reuse of one button grid reading for 30 seconds. Review each crop again.
+If OCR still misses and the image and layout match exactly, another label
+can be located without reloading the model. **Forget hints** clears this
+reading. If the first reading was wrong, clear it before trying again.
+
 Under **Settings → Models**, **Prefer smaller vision models** tries installed
 candidates by file size when the native detector finds two to six buttons
 in a grid. Turn it off to use your exact list order. Existing configurations
