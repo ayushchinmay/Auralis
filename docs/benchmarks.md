@@ -1,5 +1,35 @@
 # Open Computer Use measurements
 
+## Windows 0.207.0 preview
+
+The [cursor close-up](cursor-detail.gif) uses the native navigation
+renderer with a simulated toolbar at 200% scaling and Slow speed.
+The [menu example](cursor-live.gif) uses Standard speed with pauses
+between targets. Both examples use scripted positions. Neither measures
+the display frame rate or the speed of a browser command.
+
+In the offscreen Windows test, one allocation held a wide label, 30
+moving pointer frames and a final empty frame. Every pixel was transparent
+after the label cleared. A larger frame needed a second allocation.
+The test also exercised interrupted glides, click-through behavior,
+focus, dismissal and all four motion settings. At 200% scaling, the
+first design lost too many visible pixels in the bottom-right corner.
+Both stars now sit closer to the arrow. The edge checks passed and the
+area outside the pointer and shadow stayed clear at 100%, 125%, 150%,
+175% and 200% scale.
+
+The [installed build](SHA256SUMS-0.207.0.txt) passed tour interruption,
+replay and all four Settings previews on a private desktop with no
+external actions. A temporary profile passed the upgrade from 0.206.0,
+restart and uninstall. The previous build was recoverable, and the
+test note, saved routine and preferences survived.
+
+```powershell
+python -B -m benchmarks.ink_lab --motion
+python -B -m benchmarks.editor_navigation_lab --installed setup/cursor
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.206.0 preview
 
 The [installed Windows preview](SHA256SUMS-0.206.0.txt) found **Quantize**

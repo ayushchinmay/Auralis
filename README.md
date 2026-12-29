@@ -23,18 +23,24 @@ work without a language model.
 
 ## Features
 
+**Windows 0.207.0 preview** · Two mint sparkles mark the assistant’s
+cursor. The smaller star brightens as the pointer moves. The larger one
+brightens as it lands. Your regular Windows pointer stays unchanged.
+Try **Settings → Cursor & overlays → Preview** to choose a speed.
+The download above points to the public 0.200.0 release.
+
+![Windows assistant cursor moving between three drawing tools](docs/cursor-detail.gif)
+
+This close-up uses the Windows renderer at 200% scaling and **Slow**
+speed on a simulated toolbar. [Watch the normal-speed menu example](docs/cursor-live.gif)
+or [see a mid-flight turn in slow motion](docs/menu-redirect.gif).
+
 **Windows 0.206.0 preview** · [Find a painted button](#find-a-painted-label-on-windows)
 without reloading a compatible model. After you approve a crop and Windows
 OCR misses, the app can check the model already prepared for routing,
 read the labels and unload it before pointing out the match.
-The download above points to the public 0.200.0 release.
 
-**Windows 0.205.0 preview** · Two mint sparkles and a [soft glow](docs/mint-halo.png)
-identify the assistant. Watch the cursor [move through a menu](docs/cursor-live.gif)
-or [change direction in slow motion](docs/menu-redirect.gif).
-Try **Settings → Cursor & overlays → Preview** to choose a speed.
-
-With local AI enabled, pick a trusted WPF window in **Ask** and try
+**Windows 0.205.0 preview** · With local AI enabled, pick a trusted WPF window in **Ask** and try
 **Which menu keeps long lines inside the editor?** Open Computer Use
 can find **Soft Wrap** even if you don't know the label.
 It can also [read the checkmark](docs/setup.md#read-a-menu-checkmark)
@@ -222,7 +228,7 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-This sample menu uses the Windows 0.205.0 preview. The tip and both
+This sample menu uses the Windows 0.207.0 preview. The tip and both
 sparkles stay in place as the arrow presses down and releases. On
 wide menu commands the pointer leaves room for the keyboard shortcut.
 The sample pauses on each row. A live command can close a menu in a
@@ -1229,7 +1235,7 @@ build dependencies described in [the workflow](docs/workflow.md).
 Use `python tools/build_windows.py` for the standalone Windows edition.
 Setup appears in `artifacts/distributions/`.
 
-![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/cursor-captions.gif)
+![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/guide-motion.gif)
 
 This animated illustration uses Open Computer Use's renderer on synthetic notes. It combines
 three marks in one sequence. The demo instructions are scripted. Live Windows
