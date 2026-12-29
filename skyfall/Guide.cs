@@ -1256,6 +1256,12 @@ internal sealed class NavigationPointer : IDisposable
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*along - dx*bend + tangent.Y*carry)));
         }
 
+        double Proximity(PointF tip)
+        {
+            double dx = Math.Abs(End.X - tip.X) / Scale, dy = Math.Abs(End.Y - tip.Y) / Scale;
+            return Math.Min((256 - dx) / 128, (192 - dy) / 96);
+        }
+
         // Anchor the label at the destination during approach. Limit the
         // extra drawing area even for a glide across an entire monitor.
         internal double Reveal(PointF tip, double fraction)
@@ -1264,9 +1270,22 @@ internal sealed class NavigationPointer : IDisposable
             if (fraction <= 0 || Bounds.Height > 360 * Scale) return 0;
             // Start on the first moving tick for nearby menu items. Allow more
             // horizontal travel because the label frame is already wide.
-            double dx = Math.Abs(End.X - tip.X) / Scale, dy = Math.Abs(End.Y - tip.Y) / Scale;
-            double proximity = Math.Min((256 - dx) / 128, (192 - dy) / 96);
-            return Ink.Ease(Math.Min(fraction / .35, proximity));
+            return Ink.Ease(Math.Min(fraction / .35, Proximity(tip)));
+        }
+
+        // On long jumps the tip can cross the entire reveal zone in a
+        // single frame. Let the caption finish fading during the existing
+        // landing pulse. Do not hold up a short-lived menu command.
+        double enteredAt = -1;
+        internal double ApproachOpacity(PointF start, PointF tip, double elapsed, double speed)
+        {
+            if (speed <= 0 || Mark.ClosesMenu || Bounds.Height > 360 * Scale ||
+                Proximity(start) > 0) return 1;
+            if (enteredAt < 0) {
+                if (Proximity(tip) <= 0) return 0;
+                enteredAt = elapsed;
+            }
+            return Ink.Ease((elapsed - enteredAt) / (68 * speed));
         }
 
         internal Rectangle Frame(PointF tip, double fraction, bool caption)
@@ -1324,7 +1343,7 @@ internal sealed class NavigationPointer : IDisposable
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (caption && Reveal(tip, fraction) > 0) {
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction) * opacity, side: Mark.CaptionSide);
+                Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Math.Min(Reveal(tip, fraction), opacity), side: Mark.CaptionSide);
             }
             float angle = Facing(start, fraction) + Tilt(start, fraction);
             Ink.Pointer(g, tip, Scale, angle, shine: Shine(fraction), press: Press(fraction, pulse), lift: Lift(fraction),
@@ -1541,6 +1560,8 @@ internal sealed class NavigationPointer : IDisposable
                 pulsing = !firstLabel && pulse < 1;
                 busy = moving || !inline ? -1 : move.WaitPhase(settledMs, speed);
                 double opacity = move.CaptionOpacity(now, speed, cold);
+                if (inline && duration > 0 && (moving || pulsing))
+                    opacity = Math.Min(opacity, move.ApproachOpacity(start, tip, now, speed));
                 surface.Render(layer, frame, g => move.Draw(g, start, tip, t, inline, pulse, busy, opacity));
                 if (first) {
                     // Never block a UIA post on a Windows display call.

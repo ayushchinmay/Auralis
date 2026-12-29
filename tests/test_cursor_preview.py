@@ -76,9 +76,20 @@ class CursorPreviewTests(TestCase):
         preview.canvas, preview.timer = Mock(), None
         with patch("skyfall.cursor_preview.monotonic", side_effect=[0, .031, .032]):
             preview.play(1, Mock())
-        self.assertEqual(preview.canvas.after.call_args.args[0], 19)
+        # The next 60 Hz deadline is 50 ms. Painting finished at 32 ms.
+        self.assertEqual(preview.canvas.after.call_args.args[0], 18)
         preview.stop()
         preview.canvas.after_cancel.assert_called_once_with(preview.canvas.after.return_value)
+
+    def test_flight_budget_includes_paint_time_and_skips_missed_ticks(self):
+        preview = object.__new__(Preview)
+        preview.canvas, preview.timer = Mock(), None
+        preview.inset, preview.images = 14, tuple(range(15))
+        for rendered, shine, expected in ((.005, 1, 4), (.019, 1, 6), (.009, 0, 8)):
+            with patch("skyfall.cursor_preview.monotonic", side_effect=[0, 0, rendered]):
+                preview.play(1, lambda _: preview.draw(40, 40, shine))
+            self.assertEqual(preview.canvas.after.call_args.args[0], expected)
+            preview.stop()
 
     def test_practice_fades_the_travel_sparkle_before_contact(self):
         preview = object.__new__(Preview)

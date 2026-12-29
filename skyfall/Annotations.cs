@@ -1249,6 +1249,17 @@ internal sealed class Annotations : ApplicationContext
                 if (hop.Reveal(hop.Position(from, .5), .5) != 1 ||
                     hop.Reveal(new PointF(hop.End.X + 256 * zoom, hop.End.Y), .7) != 0 ||
                     hop.Reveal(new PointF(hop.End.X, hop.End.Y + 192 * zoom), .7) != 0) return false;
+                // A delayed tick can take the pointer all the way from
+                // outside the reveal zone to the target. Only the caption
+                // should continue its approach after the tip has landed.
+                var far = new PointF(hop.End.X + 420 * zoom, hop.End.Y);
+                if (hop.ApproachOpacity(from, hop.End, 0, 1) != 1 ||
+                    hop.ApproachOpacity(far, hop.End, 0, 0) != 1 ||
+                    hop.ApproachOpacity(far, far, 120, 1) != 0 ||
+                    hop.ApproachOpacity(far, hop.End, 202, 1) != 0 ||
+                    hop.ApproachOpacity(far, hop.End, 236, 1) != .5 ||
+                    hop.ApproachOpacity(far, hop.End, 270, 1) != 1 ||
+                    leaf.ApproachOpacity(far, leaf.End, 0, 1) != 1) return false;
             }
             // Compare the actual label pixels before and after arrival,
             // excluding the arrow and stars at both tips.

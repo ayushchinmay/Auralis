@@ -225,8 +225,10 @@ internal static class InkDemo
                             if (!redirect) g.DrawString("Shift+Esc", body, muted, 601, 297);
                         }
                         busy = wait ? move.WaitPhase(n * 10, 1) : -1;
+                        double opacity = move.CaptionOpacity(n * 10, 1, i == 0);
+                        if (frames > 0) opacity = Math.Min(opacity, move.ApproachOpacity(start, tip, n * 10, 1));
                         move.Draw(g, start, tip, t, true, pulseFrames == 0 ? 1 : (double)(n - frames) / pulseFrames,
-                                  busy: busy, opacity: move.CaptionOpacity(n * 10, 1, i == 0));
+                                  busy: busy, opacity: opacity);
                     }
                     if (!redirect && !realtime && n == frames / 2) frame.Save("glide-" + i + ".png", ImageFormat.Png);
                     if (!redirect && !realtime && n == end) frame.Save("menu-" + i + ".png", ImageFormat.Png);

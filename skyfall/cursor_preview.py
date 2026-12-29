@@ -52,6 +52,7 @@ class Preview:
             self.timer = None
 
     def draw(self, x, y, shine, pulse=1):
+        self.in_flight = shine > 0
         press = ease(pulse / .32) - ease((pulse - .32) / .68)
         step = round(press * 8)
         index = 6 + step if step else round(6 * max(0, min(1, shine)))
@@ -69,6 +70,7 @@ class Preview:
         self.stop()
         self.canvas.delete("assistant")
         self.item = None
+        self.in_flight = False
         start = monotonic()
 
         def frame():
@@ -78,11 +80,13 @@ class Preview:
             self.canvas.delete("ink")
             paint(t)
             if t < 1 and self.canvas.winfo_ismapped():
-                # Match the native clock. After a late wake, skip the missed
-                # frame instead of drawing twice a millisecond apart.
+                # Budget from the displayed sample, including time spent
+                # drawing. Request the native glide cadence only in flight.
+                rate = 120 if self.in_flight else 60
                 now = monotonic()-start
-                due = min(duration, (int(now*60 + .5) + 1) / 60)
-                self.timer = self.canvas.after(max(1, ceil(1000*(due-now))), frame)
+                tick = max(int(elapsed*rate + .5), int(now*rate)) + 1
+                due = min(duration, tick / rate)
+                self.timer = self.canvas.after(max(1, ceil(due*1000 - now*1000)), frame)
         frame()
 
     def toolbar(self, motion, font):
