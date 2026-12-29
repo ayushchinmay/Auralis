@@ -681,9 +681,17 @@ class Workspace:
                 note = "I stopped. The entry may be partial. Check the game before continuing."
         return Review("rule_play", title, note, state)
 
+    def sudoku_here(self, task, window, *, boundary, stop, progress=None):
+        """One approved Quick bar action on the browser that opened it."""
+        from . import puzzle_window
+        self.discard()
+        self.last_menu = self.tool_context = self.tab_context = self.app_replay = None
+        status, count = puzzle_window.run_here(self, task, window, boundary, stop, progress=progress)
+        return self._sudoku_review(status, count)
+
     def sudoku(self, text, *, boundary, stop, preview=False, progress=None):
         from . import puzzle_window
-        from .sudoku import Inspection, request, run_board
+        from .sudoku import request, run_board
         self.discard()
         if os.name != "nt":
             raise ProbeError("tabs_window")
@@ -691,7 +699,6 @@ class Workspace:
             command = puzzle_window.request(text, self.sudoku_target)
             if not command:
                 return Review("sudoku", "Unavailable", "Name Chrome or Edge in the puzzle request.", "abstain")
-            task = command.task
             status, count = puzzle_window.run(self, command, boundary, stop, preview=preview, progress=progress)
             if (command.grid or command.fresh) and status in ("page", "grid", "stale"):
                 return Review("sudoku", "Board not verified", "The new window did not show the expected playable board. "
@@ -702,6 +709,10 @@ class Workspace:
             if not task:
                 return Review("sudoku", "Unavailable", "Choose a Chrome or Edge puzzle window.", "abstain")
             status, count = run_board(self, task, boundary, stop, preview=preview, progress=progress)
+        return self._sudoku_review(status, count)
+
+    def _sudoku_review(self, status, count):
+        from .sudoku import Inspection
         if isinstance(count, Inspection):
             return Review("sudoku", count.title, count.detail, status)
         detail = {

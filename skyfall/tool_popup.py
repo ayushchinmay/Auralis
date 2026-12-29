@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import font
 
 from . import editors, navigation, theme, tool_choices
+from .ollama import ProbeError
 from .voice_popup import VoicePopup
 
 
@@ -34,6 +35,7 @@ class ToolPopup(VoicePopup):
         self._query = ""
         self.plan_request = self.can_plan = self.recall = None
         self.prepare_request = None
+        self.puzzle_choice = self.puzzle_request = self._puzzle = None
         self._proposal = self._reused = False
         self._costs = {}
         self._paths = {}
@@ -99,8 +101,7 @@ class ToolPopup(VoicePopup):
             row.bind("<ButtonPress-1>", lambda e, i=index: self._press(e, i))
             # A fast response must not turn the second half of a double-click
             # on Find into approval of the newly displayed plan.
-            row.bind("<Double-ButtonPress-1>",
-                     lambda e, i=index: self._disarm() if self._proposal else self._press(e, i))
+            row.bind("<Double-ButtonPress-1>", lambda e, i=index: self._double_press(e, i))
             row.bind("<ButtonRelease-1>", lambda e, i=index: self._release(e, i))
             row.bind("<Enter>", lambda _, i=index: self._paint(i))
             row.bind("<Leave>", lambda _: self._paint())
@@ -146,7 +147,7 @@ class ToolPopup(VoicePopup):
             self._hint.configure(text="Opening automatically. Move the mouse or press Esc to stop."
                                  if self.direct else "Review the suggestion before opening. Esc cancels.")
         elif name == "working":
-            self._title.configure(text="Opening in " + _APPS[self._app] + "…")
+            self._title.configure(text="Working on Sudoku…" if self._puzzle else "Opening in " + _APPS[self._app] + "…")
             self._hint.configure(text="Move the mouse or press Esc to stop.")
         elif name == "cancelling":
             self._button.configure(state="disabled")
@@ -155,8 +156,28 @@ class ToolPopup(VoicePopup):
         self._paint()
 
     def _eligible(self):
-        return (bool(self._query and self._query.strip()) and callable(self.plan_request)
+        return (self._puzzle is None and bool(self._query and self._query.strip()) and callable(self.plan_request)
                 and callable(self.can_plan) and self.can_plan(self._query) is True)
+
+    def _puzzle_match(self):
+        """None allows normal search. An invalid puzzle row must never fall through."""
+        if not self._query or not self._query.strip() or not callable(self.puzzle_choice):
+            return None
+        try:
+            row = self.puzzle_choice(self._query)
+        except (ProbeError, OSError, RuntimeError, ValueError, tk.TclError):
+            return ()
+        if row is None:
+            return None
+        if (not callable(self.puzzle_request) or type(row) is not tuple or len(row) != 3
+                or type(row[0]) is not str or row[0] not in ("solve", "step", "check", "hint", "undo", "resume")
+                or type(row[1]) is not str or not row[1].strip() or not row[1].isprintable()
+                or type(row[2]) is not bool):
+            return ()
+        return row
+
+    def _click_only(self):
+        return self._puzzle[2] or self._puzzle[0] in ("undo", "resume")
 
     def _fits(self, command):
         # All individual catalog tools fit the default budget. Cache only
@@ -179,6 +200,21 @@ class ToolPopup(VoicePopup):
         self._proposal = self._reused = False
         valid = len(query) <= 120 and query.isascii() and query.isprintable()
         self._query = query if valid else None
+        shown = query if valid else self.entry.get()
+        if shown:
+            self._placeholder.place_forget()
+        else:
+            self._placeholder.place(in_=self.entry, x=3, rely=.5, anchor="w")
+        was_puzzle = self._puzzle is not None
+        self._puzzle = self._puzzle_match()
+        if was_puzzle != (self._puzzle is not None):
+            prefix = "Sudoku in " if self._puzzle is not None else "Open in "
+            self._title.configure(text=prefix + _APPS[self._app])
+        if self._puzzle is not None:
+            self._items = ((self._puzzle[1], None),) if self._puzzle else ()
+            self._selected = 0 if self._items else None
+            self._layout("Unavailable here. Check the original board in Ask.")
+            return valid
         matches = tool_choices.choices(self._app, query)[:_LIMIT] if valid else ()
         self._items = tuple(item for item in matches if self._fits(item[1]))
         exact = tool_choices.resolve(self._app, query) if query and self._items else None
@@ -193,17 +229,12 @@ class ToolPopup(VoicePopup):
                 # Let Tk apply the edit first. Never send the typed text
                 # to the synthetic model loader.
                 self.win.after_idle(self._prepare)
-        shown = query if valid else self.entry.get()
-        if shown:
-            self._placeholder.place_forget()
-        else:
-            self._placeholder.place(in_=self.entry, x=3, rely=.5, anchor="w")
         self._layout(_OVER_BUDGET if matches else
                      "No matching tools" if valid else "Use one line of up to 120 characters.")
         return valid
 
     def _prepare(self):
-        if (not self._closed and self._stage == "ready" and self.prepare_request
+        if (not self._closed and self._stage == "ready" and self._puzzle is None and self.prepare_request
                 and self._items in ((_FIND,), (_OPEN,)) and self.entry.get() == self._query):
             self.prepare_request()
 
@@ -258,6 +289,14 @@ class ToolPopup(VoicePopup):
             row.configure(bg=theme.SELECTED if selected else theme.HOVER if active and hover == i else theme.SURFACE,
                           fg=theme.ACCENT if selected else theme.TEXT, cursor="hand2" if active else "")
         if active:
+            if self._puzzle:
+                action = "Click to approve" if self._click_only() else "Press Enter or click"
+                note = "Read only" if self._puzzle[0] in ("check", "hint") else "The site may see edits"
+                self._hint.configure(text=f"{action}   ·   {note}   ·   Esc to stop")
+                return
+            if self._puzzle is not None:
+                self._hint.configure(text="No changes made   ·   Esc to close")
+                return
             hint = ("Press Enter to open matching tools in this window." if self._items == (_OPEN,) else
                     "Press Enter to find a tool. You can review it before opening." if self._items == (_FIND,) else
                     "Reused tool matches. Press Enter or click to open." if self._reused else
@@ -273,6 +312,12 @@ class ToolPopup(VoicePopup):
 
     def _disarm(self, event=None):
         self._pressed = None
+
+    def _double_press(self, event, row):
+        if self._proposal or self._puzzle is not None:
+            self._disarm()
+            return "break"
+        return self._press(event, row)
 
     def _move(self, event, delta):
         self._disarm()
@@ -290,6 +335,14 @@ class ToolPopup(VoicePopup):
                 return "break"
             self._held = event.keysym
         self._disarm()
+        if self._puzzle:
+            if row is None and self._click_only():
+                return "break"
+            if row is not None and (row != 0 or event.widget is not self.rows[0] or self._held is not None
+                                    or not event.widget.winfo_viewable()
+                                    or not 0 <= event.x < event.widget.winfo_width()
+                                    or not 0 <= event.y < event.widget.winfo_height()):
+                return "break"
         # Allow lock indicators only. Alt, Ctrl, Shift and mouse chords cannot submit.
         if self._stage == "ready" and not event.state & ~_LOCKS:
             index = self._selected if row is None else row
@@ -307,15 +360,29 @@ class ToolPopup(VoicePopup):
             return "break"
         allowed = _LOCKS if row is None else _LOCKS | _BUTTON1
         if pressed and pressed[0] == row and not event.state & ~allowed:
-            self._submit(pressed[1])
+            if row is None or event.widget is self.rows[pressed[1]]:
+                self._submit(pressed[1], clicked=row is not None)
         return "break"
 
-    def _submit(self, index):
+    def _submit(self, index, *, clicked=None):
         if (self._stage != "ready" or not self.visible() or not 0 <= index < len(self._items)
                 or self.entry.get() != self._query or not self.rows[index].winfo_viewable()):
             return
         label, command = self._items[index]
         if self.rows[index].cget("text") != self._label(label):
+            return
+        if self._puzzle is not None:
+            # A Button.invoke() or keyboard auto-repeat is not a completed
+            # click. Match task, caption and permission again on release.
+            if (not self._puzzle or type(clicked) is not bool or not clicked and self._click_only()
+                    or self._items != ((self._puzzle[1], None),)):
+                return
+            if self._puzzle_match() != self._puzzle:
+                self._items, self._puzzle, self._selected = (), (), None
+                self._layout("Sudoku action changed. Type your request again.")
+                return
+            self.stage("working")
+            self.puzzle_request(self._query, clicked)
             return
         if command is not None and not self._fits(command):
             self._items, self._selected, self._proposal = (), None, False

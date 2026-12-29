@@ -10,7 +10,10 @@ from unittest.mock import Mock, patch
 from skyfall.ask import Workspace
 from skyfall.ollama import ProbeError
 from skyfall.panel import Panel
-from skyfall.quick_voice import QuickVoice
+from skyfall.quick_voice import QuickVoice, voice_puzzle
+from skyfall.puzzle_window import Board
+from skyfall.sudoku import Receipt
+from skyfall.voice import Draft
 
 
 class ShortcutGrantTests(TestCase):
@@ -19,7 +22,9 @@ class ShortcutGrantTests(TestCase):
         p.busy = p.voice_open = p.closing = p.drawing = False
         p.voice_focus = p.countdown = p.review_frame = None
         p.root = Mock()
-        p.work = Mock(sudoku_target=None)
+        p.work = Mock(sudoku_target=None, sudoku_receipt=None)
+        p.auto_sudoku = Mock()
+        p.auto_sudoku.get.return_value = False
         self.capture = self.enterContext(patch("skyfall.quick_voice.voice_target.capture", return_value=None))
         p.root.grab_current.return_value = None
         p.voice_shortcut = Mock(active=True)
@@ -232,6 +237,136 @@ class ShortcutGrantTests(TestCase):
         return ui.call_args.args[3], target
 
     question = "Show me which files I changed then show me the files that have errors"
+
+    def test_sudoku_row_is_exact_and_separate_from_navigation_or_ai(self):
+        p = self.p
+        p.ai.get.return_value = p.auto_open.get.return_value = True
+        _, target = self._show_tools("msedge")
+        popup = p.shortcut_popup
+        for query in ("Open Sudoku", "Solve Sudoku in Chrome", "Fix and solve Sudoku", "Undo Sudoku",
+                      "Resume Sudoku", "Solve Sudoku here then open History", "Solve Sudoku\n", "Solve ſudoku"):
+            self.assertFalse(popup.puzzle_choice(query))
+            self.assertFalse(popup.can_plan(query))
+        for query, task, click in (("Next Sudoku move", "step", True), ("Solve Sudoku in Edge", "solve", True),
+                                   ("Check my Sudoku here", "check", False), ("Sudoku hint", "hint", False)):
+            self.assertEqual(popup.puzzle_choice(query)[::2], (task, click))
+        popup.entry.get.return_value = "Solve Sudoku"
+        popup.puzzle_request("Solve Sudoku", False)
+        p.cancel.assert_called_once()
+        p.dispatch.assert_not_called()
+        p.auto_sudoku.get.return_value = True
+        popup.puzzle_request("Solve Sudoku", False)
+        popup.puzzle_request("Solve Sudoku", True)
+        p.dispatch.assert_called_once()
+        p.finish_shortcut()
+        target.close.assert_not_called()
+        job, done = p.dispatch.call_args.args
+        done(job())
+        target.close.assert_called_once()
+        call = p.work.sudoku_here.call_args
+        self.assertEqual(call.args, ("solve", target))
+        self.assertEqual(call.kwargs["boundary"], (12, 72))
+        call.kwargs["progress"](8, 51)
+        self.assertEqual(p.progress.get_nowait(), (None, 8, 51))
+        self.assertEqual(p.work.completed, 8)
+        p.work.navigate_here.assert_not_called()
+
+    def test_sudoku_undo_and_resume_stay_click_only_on_original_receipt(self):
+        p = self.p
+        p.auto_sudoku.get.return_value = True
+        p.work.sudoku_target = Board("chrome", 67, 51, "sheet")
+        receipt = p.work.sudoku_receipt = Receipt("sheet", "start", "partial", True, False, "solve")
+        self._show_tools()
+        popup = p.shortcut_popup
+        for text in ("Solve Sudoku", "Next Sudoku move"):
+            self.assertFalse(popup.puzzle_choice(text))
+        for text in ("Undo Sudoku", "Resume Sudoku"):
+            self.assertIs(popup.puzzle_choice(text)[2], True)
+            popup.entry.get.return_value = text
+            popup.puzzle_request(text, False)
+        p.work.sudoku_receipt = Receipt("sheet", "start", "partial", True, False, "solve")
+        popup.puzzle_request("Resume Sudoku", True)
+        p.dispatch.assert_not_called()
+        p.work.sudoku_receipt = receipt
+        popup.puzzle_request("Resume Sudoku", True)
+        p.dispatch.call_args.args[0]()
+        self.assertEqual(p.work.sudoku_here.call_args.args[0], "resume")
+
+    def test_pinned_board_does_not_grant_access_to_a_sibling_or_disable_normal_tools(self):
+        p = self.p
+        board = p.work.sudoku_target = Board("chrome", 67, 59, "sheet")
+        choose, _ = self._show_tools()
+        self.assertFalse(p.shortcut_popup.puzzle_choice("Solve Sudoku"))
+        choose("Open History")
+        p.dispatch.call_args.args[0]()
+        p.work.navigate_here.assert_called_once()
+        self.assertIs(p.work.sudoku_target, board)
+
+    def test_sudoku_refuses_changed_focus_input_draft_or_key_state(self):
+        p = self.p
+        self._show_tools()
+        popup = p.shortcut_popup
+        popup.entry.get.return_value = "Sudoku hint"
+        popup.puzzle_request("Solve Sudoku", True)
+        popup.puzzle_request("Sudoku hint", 1)
+        self.ready.return_value = None
+        popup.puzzle_request("Sudoku hint", False)
+        self.ready.return_value = True
+        self.sample.side_effect = [(4, 72), (4, 72), (5, 72)]
+        popup.puzzle_request("Sudoku hint", False)
+        self.sample.side_effect = None
+        self.sample.return_value = (5, 51)
+        popup.puzzle_request("Sudoku hint", False)
+        self.assertEqual(p.cancel.call_count, 5)
+        p.dispatch.assert_not_called()
+
+    def _voice_puzzle(self, text="Solve Sudoku here", *, automatic=False, review=False):
+        p = self.p
+        p.shortcut_popup = self.prompt.return_value
+        p.shortcut_target = Mock(app="chrome", pid=67, handle=51)
+        p.message, p.dispatch, p.stop = Mock(), Mock(), Event()
+        p.auto_sudoku.get.return_value = automatic
+        p.entry, p.text = Mock(), Mock()
+        p.text.get.return_value = text
+        self.sample.return_value = (4, 72)
+        with patch("skyfall.panel.input_boundary", return_value=(4, 72)):
+            Panel.voice_draft(p, Draft(text, "draft", 700, 1, True, review_only=review), origin=(4, 72))
+        return p.shortcut_popup
+
+    def test_voice_review_keeps_the_lease_and_checks_approval_once(self):
+        popup = self._voice_puzzle()
+        p = self.p
+        target = p.shortcut_target
+        p.dispatch.assert_not_called()
+        self.assertEqual(popup.review.call_args.kwargs, {"puzzle": "solve"})
+        approve = popup.review.call_args.args[1]
+        self.sample.return_value = (8, 72)
+        approve()
+        approve()
+        p.dispatch.assert_called_once()
+        p.dispatch.call_args.args[0]()
+        self.assertEqual(p.work.sudoku_here.call_args.args, ("solve", target))
+        self.assertEqual(p.work.sudoku_here.call_args.kwargs["boundary"], (8, 72))
+
+    def test_voice_review_cannot_move_to_another_window(self):
+        popup = self._voice_puzzle()
+        self.p.shortcut_target = Mock(app="chrome", pid=67, handle=52)
+        popup.review.call_args.args[1]()
+        self.p.cancel.assert_called_once()
+        self.p.dispatch.assert_not_called()
+
+    def test_voice_auto_fill_requires_a_scoped_command_and_the_original_clock(self):
+        for text in ("Solve Sudoku", "Solve Sudoku in Edge", "Undo Sudoku here", "Resume Sudoku here"):
+            self.assertIsNone(voice_puzzle("chrome", text))
+        popup = self._voice_puzzle("Solve this Sudoku in Chrome", automatic=True)
+        popup.review.assert_not_called()
+        self.p.dispatch.call_args.args[0]()
+        self.assertEqual(self.p.work.sudoku_here.call_args.kwargs["boundary"], (4, 72))
+
+    def test_uncertain_voice_cannot_solve_even_with_automatic_fill(self):
+        popup = self._voice_puzzle(automatic=True, review=True)
+        popup.review.assert_not_called()
+        self.p.dispatch.assert_not_called()
     answer = ("Source Control → Problems", "Open Source Control then open Problems")
 
     def _plan(self):

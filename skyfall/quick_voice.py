@@ -5,6 +5,7 @@ one-use grant for a foreground window owned by this process.
 """
 
 from contextlib import closing
+from queue import SimpleQueue
 import time
 import tkinter as tk
 
@@ -13,6 +14,48 @@ from .interruption import input_boundary
 from .ollama import ProbeError
 from .voice_popup import VoicePopup
 from .voice_shortcut import VoiceShortcut, bring_forward, ready_for_voice
+
+
+_PUZZLE_LABELS = {
+    "solve": "Solve Sudoku · fill empty cells",
+    "step": "Next Sudoku move · fill one cell",
+    "hint": "Sudoku hint · show the next move",
+    "check": "Check Sudoku · leave entries unchanged",
+    "resume": "Resume Sudoku · fill remaining cells",
+    "undo": "Undo Sudoku · restore previous entries",
+}
+_VOICE_PUZZLES = {
+    "Solve Sudoku": ("solve", "Fill empty cells"),
+    "Solve this Sudoku": ("solve", "Fill empty cells"),
+    "Next Sudoku move": ("step", "Fill one empty cell"),
+    "Sudoku hint": ("hint", "Explain one move"),
+    "Check my Sudoku": ("check", "Check for mistakes"),
+}
+
+
+def voice_puzzle(app, text):
+    """Accept only explicit scope in a constrained voice transcription."""
+    name = {"chrome": "Chrome", "msedge": "Edge"}.get(app)
+    if name:
+        for suffix in (" here", " in " + name):
+            if text.endswith(suffix):
+                return _VOICE_PUZZLES.get(text.removesuffix(suffix))
+
+
+def _puzzle_task(app, query):
+    from .sudoku import request
+    if (app not in ("chrome", "msedge") or type(query) is not str or len(query) > 100
+            or not query.isascii() or not query.isprintable()):
+        return None
+    words = " ".join(query.lower().split()).rstrip(".!?")
+    for suffix in (" here", " in this window"):
+        if words.endswith(suffix):
+            words = words.removesuffix(suffix)
+            if " in " in words:
+                return None
+            break
+    task = request(words, app + ".exe")
+    return task if task in _PUZZLE_LABELS else None
 
 
 class QuickVoice:
@@ -149,7 +192,7 @@ class QuickVoice:
             if input_boundary()[1] != hwnd:
                 self.cancel()
                 return
-            if not self.work.sudoku_target:
+            if self.shortcut_kind == "type" or not self.work.sudoku_target:
                 self.shortcut_target = voice_target.capture(hwnd, tools=self.shortcut_kind == "type")
                 if input_boundary()[1] != hwnd:
                     self.release_shortcut_target()
@@ -167,6 +210,12 @@ class QuickVoice:
                 popup = ToolPopup(self.root, self.cancel, app,
                                   lambda command: self.choose_tool(popup, command))
                 popup.max_batch = self.session.config["safety"]["max_batch"]
+                if app in ("chrome", "msedge"):
+                    target = self.shortcut_target
+                    board, receipt = self.work.sudoku_target, self.work.sudoku_receipt
+                    popup.puzzle_choice = lambda query: self.puzzle_choice(target, board, receipt, query)
+                    popup.puzzle_request = lambda query, clicked: self.choose_puzzle(
+                        popup, target, board, receipt, query, clicked)
                 if self.ai.get() is True:
                     popup.direct = self.auto_open.get() is True
                     popup.can_plan = lambda query: (
@@ -297,7 +346,7 @@ class QuickVoice:
         def current():
             return (self.shortcut_popup is popup and self.shortcut_target is target
                     and self.shortcut_kind == "type" and self.here_review_current()
-                    and self.ai.get() is True and not self.work.sudoku_target
+                    and self.ai.get() is True
                     and (not direct or self.auto_open.get() is True)
                     and popup.entry.get() == query)
 
@@ -360,7 +409,7 @@ class QuickVoice:
         try:
             origin = input_boundary()
             if (origin[1] != popup.hwnd() or not tool_choices.routes(self.shortcut_target.app, command)
-                    or self.work.sudoku_target or not ready_for_voice()):
+                    or not ready_for_voice()):
                 return self.cancel()
             hint = None
             if query := popup.approved_question():
@@ -377,6 +426,92 @@ class QuickVoice:
         self.shortcut_deadline = None
         self.busy = self.voice_open = False
         self.run_here(command, origin, typed=True, hint=hint)
+
+    def puzzle_choice(self, target, board, receipt, query):
+        """Only offer edits for the original window and the current undo history."""
+        task = _puzzle_task(target.app, query)
+        if not task:
+            return None
+        from .puzzle_window import available_here
+        if (self.shortcut_target is not target or self.work.sudoku_target is not board
+                or self.work.sudoku_receipt is not receipt
+                or not available_here(task, target, board, receipt)):
+            return ()
+        click = task in ("undo", "resume") or (task in ("solve", "step") and self.auto_sudoku.get() is not True)
+        return task, _PUZZLE_LABELS[task], click
+
+    def choose_puzzle(self, popup, target, board, receipt, query, clicked):
+        if (self.shortcut_popup is not popup or self.shortcut_kind != "type"
+                or self.shortcut_deadline is None):
+            return
+        try:
+            origin = input_boundary()
+            row = self.puzzle_choice(target, board, receipt, query)
+            if (not row or type(clicked) is not bool or (row[2] and not clicked)
+                    or not self.voice_open or not self.busy or self.voice_focus is not None
+                    or popup.entry.get() != query or origin[1] != popup.hwnd()
+                    or not self.here_review_current() or not ready_for_voice()
+                    or input_boundary() != origin):
+                return self.cancel()
+        except (OSError, ProbeError, tk.TclError, RuntimeError):
+            return self.cancel()
+        self.run_puzzle_here(row[0], origin)
+
+    def voice_puzzle_here(self, text, origin):
+        """Keep the voice grant on the original browser until handoff or a reviewed click."""
+        popup, target = self.shortcut_popup, self.shortcut_target
+        task, detail = voice_puzzle(target.app, text)
+
+        def current():
+            return (self.shortcut_popup is popup and self.shortcut_target is target
+                    and self.shortcut_kind == "voice" and self.voice_focus is None
+                    and self.voice_shortcut is not None and self.voice_shortcut.active
+                    and self.shortcut_scope() and not self.stop.is_set() and popup.visible()
+                    and self.text.get() == text and self.work.sudoku_target is None
+                    and self.work.sudoku_receipt is None)
+
+        def approve():
+            if self.shortcut_popup is not popup or self.shortcut_deadline is None:
+                return
+            try:
+                click = input_boundary()
+                if (not self.busy or not self.voice_open or not current() or not self.here_review_current()
+                        or click[1] != popup.hwnd() or not ready_for_voice() or input_boundary() != click):
+                    return self.cancel()
+                popup.stage("working")
+                self.run_puzzle_here(task, click)
+            except (OSError, ProbeError, tk.TclError, RuntimeError):
+                self.cancel()
+
+        if (not current() or self.busy or self.voice_open or input_boundary() != origin
+                or origin[1] != popup.hwnd() or not ready_for_voice()):
+            return self.message("Voice stopped", "Try the shortcut again in the original window.")
+        if self.auto_sudoku.get() is True:
+            return self.run_puzzle_here(task, origin)
+        popup.review(detail, approve, puzzle=task)
+        self.shortcut_deadline = time.monotonic() + 30
+        self.busy = self.voice_open = True
+        self.message("Waiting for approval", detail + ". Confirm in the prompt or press Esc.")
+
+    def run_puzzle_here(self, task, origin):
+        self.shortcut_deadline = None
+        self.busy = self.voice_open = False
+        self.message("Working on Sudoku…", "Move the mouse or press Esc to stop.")
+        self.applying = True
+        self.progress = SimpleQueue()
+        self.work.completed = 0
+        target, self.shortcut_target = self.shortcut_target, None
+
+        def report(index, total):
+            self.work.completed = index
+            self.progress.put((None, index, total))
+
+        def run():
+            with closing(target):
+                return self.work.sudoku_here(task, target, boundary=origin, stop=self.stop, progress=report)
+
+        # A stop can still return a verified prefix. Preserve its undo receipt.
+        self.dispatch(run, lambda result: self.message(result.title, result.detail))
 
     def open_here(self, text, origin):
         """Resolve 'here' only during the shortcut turn that captured it."""

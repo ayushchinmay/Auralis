@@ -34,7 +34,7 @@ def private_run(name, home, task):
 
 
 @contextmanager
-def browser_pair(desk, name, home, job, task):
+def browser_pair(desk, name, home, job, task, *, boards=None):
     """Two marked windows sharing one offline disposable profile and PID."""
     lab.isolated(desk, name)
     exe = APPS[CASES[task][0]]
@@ -55,13 +55,20 @@ def browser_pair(desk, name, home, job, task):
     with ExitStack() as processes:
         try:
             handles = []
-            for caption in ("Origin", "Sibling"):
-                page = "data:text/html,<title>OCU " + caption + "</title>"
+            for index, caption in enumerate(("Origin", "Sibling")):
+                title_prefix = "OCU " + caption
+                if boards is None:
+                    page = "data:text/html,<title>" + title_prefix + "</title>"
+                else:
+                    from skyfall.sudoku import sheet
+                    title_prefix = "Sudoku | Open Computer Use"
+                    page = sheet(boards[index])
                 with patch.dict(os.environ, env, clear=True):
                     processes.enter_context(lab.launch(desk, name, [exe, *flags, page], home))
                 deadline = monotonic() + 15
                 while True:
-                    matches = [h for h, (_, title) in windows().items() if title.startswith("OCU " + caption)]
+                    matches = [h for h, (_, title) in windows().items()
+                               if h not in handles and title.startswith(title_prefix)]
                     if len(matches) == 1:
                         handles.append(matches[0])
                         break

@@ -202,7 +202,8 @@ static partial class BrowserNav
         string request = Console.ReadLine();
         if (request == "stop") return 0;
         bool mark = request != "verify";
-        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint [0-9]{2} [1-9](?:[SRCBPLTWU]|[YD] (?:[0-9]{2}){3,6})|review [0-9]{2}|choice [0-9]{2} [1-9]{2})\z"));
+        bool clean = request == "checked" && !planning;
+        if (mark && !clean) Require(Regex.IsMatch(request, @"\A(?:hint [0-9]{2} [1-9](?:[SRCBPLTWU]|[YD] (?:[0-9]{2}){3,6})|review [0-9]{2}|choice [0-9]{2} [1-9]{2})\z"));
         var fields = request.Split(' ');
         if (fields.Length == 4) TraceChain(doc, address, grid, fields[3], Int32.Parse(fields[1]), fields[2]);
         for (int pass = 0; pass < (mark ? 2 : 1); ++pass) {
@@ -211,7 +212,13 @@ static partial class BrowserNav
             Require(visible != null && Automation.Compare(doc, visible));
             var fresh = ReadGrid(doc, address);
             Require(fresh.identity == grid.identity && fresh.digits == grid.digits);
-            if (mark && pass == 0) {
+            if (!mark || pass != 0) continue;
+            int hold;
+            if (clean) {
+                // Anchor a fixed, passive result at the bottom center of the grid.
+                PointAt(fresh.cells[8 * 9 + 4], fresh.digits.Contains("0") ? "No mistakes found" : "Sudoku complete");
+                hold = 1100;
+            } else {
                 int index = Int32.Parse(fields[1]);
                 bool hint = request.StartsWith("hint ", StringComparison.Ordinal);
                 bool choice = fields[0] == "choice";
@@ -227,12 +234,13 @@ static partial class BrowserNav
                     caption = "Try " + move[0] + " \u00b7 " + Reason(move[1]);
                 }
                 PointAt(fresh.cells[index], caption);
-                // Hold the read-only explanation. Keep checking the target and cancellation.
-                long until = timer.ElapsedMilliseconds + (hint || choice ? 2300 : 850);
-                while (timer.ElapsedMilliseconds < until) {
-                    Require(!cancel.WaitOne(50));
-                    Check();
-                }
+                hold = hint || choice ? 2300 : 850;
+            }
+            // Hold the read-only explanation. Keep checking the target and cancellation.
+            long until = timer.ElapsedMilliseconds + hold;
+            while (timer.ElapsedMilliseconds < until) {
+                Require(!cancel.WaitOne(50));
+                Check();
             }
         }
         Check();

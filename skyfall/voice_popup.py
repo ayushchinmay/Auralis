@@ -21,6 +21,13 @@ _HERE = {
     "msedge": ("Edge", "Open downloads here"),
     "code": ("VS Code", "Open Source Control here"),
 }
+_PUZZLE = {
+    "solve": ("Solve Sudoku", "Fill"),
+    "step": ("Next Sudoku move", "Fill"),
+    "hint": ("Sudoku hint", "Hint"),
+    "check": ("Check Sudoku", "Check"),
+}
+_EDIT_WARNING = " · The site may see edits"
 
 
 class _MonitorInfo(c.Structure):
@@ -130,10 +137,13 @@ class VoicePopup:
         if self.here_app in _HERE:
             # Leave room for a deliberate click without moving Cancel under
             # the mouse. Only display fixed app names and tool labels.
-            self._open = tk.Button(body, text="Open", takefocus=True, font=("Segoe UI", -px(13), "bold"),
+            self._open = tk.Button(body, text="Open", width=6, takefocus=True, font=("Segoe UI", -px(13), "bold"),
                                    bg=theme.PRIMARY, fg=theme.ON_PRIMARY, relief="flat", bd=0,
                                    padx=px(13), pady=px(7), cursor="hand2")
             width = max(width, detail.measure("Extensions → Browser Task Manager") + px(10))
+            if self.here_app in ("chrome", "msedge"):
+                width = max(width, title.measure("Next Sudoku move in Chrome?") + px(8),
+                            detail.measure("Fill one empty cell" + _EDIT_WARNING) + px(12))
             self._readable = width
             width += self._open.winfo_reqwidth() + px(8)
         text = self._copy = tk.Frame(body, bg=surface, width=width,
@@ -168,15 +178,37 @@ class VoicePopup:
         if name == "cancelling":
             self._button.configure(state="disabled")
 
-    def review(self, detail, approve):
+    def review(self, detail, confirm, *, puzzle=None):
         """Present one bounded destination after the microphone has closed."""
         if (self._closed or self._stage != "working" or self._open is None
-                or self._fonts[1].measure(detail) > self._readable):
+                or self.here_app not in _HERE or not callable(confirm)
+                or type(detail) is not str or not detail.strip() or not detail.isprintable()):
             raise ValueError("Voice review unavailable")
+        title, button = "Open", "Open"
+        if puzzle is not None:
+            if self.here_app not in ("chrome", "msedge") or type(puzzle) is not str or puzzle not in _PUZZLE:
+                raise ValueError("Voice review unavailable")
+            title, button = _PUZZLE[puzzle]
+            if puzzle in ("solve", "step"):
+                detail += _EDIT_WARNING
+        title += " in " + _HERE[self.here_app][0] + "?"
+        if self._fonts[0].measure(title) > self._readable or self._fonts[1].measure(detail) > self._readable:
+            raise ValueError("Voice review unavailable")
+
+        used = False
+
+        def approve():
+            nonlocal used
+            if used or self._stage != "review" or not self.visible() or not self._open.winfo_viewable():
+                return
+            used = True
+            self._open.configure(state="disabled")
+            confirm()
+
         self._stage = "review"
-        self._title.configure(text="Open in " + _HERE[self.here_app][0] + "?")
+        self._title.configure(text=title)
         self._detail.configure(text=detail)
-        self._open.configure(command=approve)
+        self._open.configure(text=button, command=approve)
         self._open.pack(side="right", before=self._copy)
 
     def _stop(self, event=None):

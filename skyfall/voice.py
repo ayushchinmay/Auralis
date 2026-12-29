@@ -20,6 +20,7 @@ from .windows import compiled_helper
 
 NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
+PUZZLE_HERE = ("Solve Sudoku here", "Next Sudoku move here", "Sudoku hint here", "Check my Sudoku here")
 # Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
 # the four-byte frame header. Phrase count and length are independent caps.
 MAX_GRAMMAR_BYTES = 72 * 1024
@@ -669,10 +670,12 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=No
                 for topic in ("task manager", "find on page", "find bar", "extensions", "browser settings", "downloads", "favorites", "bookmark manager", "bookmarks", "history", "browsing history"):
                     if intent("Open " + topic, browser):
                         phrases["open " + topic] = "Open " + topic
-    # A puzzle also uses the named grammar, but has its own target binding.
+    # An existing puzzle session also uses the named grammar but has its own target binding.
     if here_app is not None and ask is True and not finder and browser == "named" and not continuing:
         from .here_commands import commands
         scoped = commands(here_app)
+        if here_app in ("chrome", "msedge"):
+            scoped.update((text.lower(), text) for text in PUZZLE_HERE)
         if phrases.keys() & scoped.keys():
             raise ProbeError("voice_engine")
         phrases.update(scoped)
@@ -877,6 +880,12 @@ def transcribe(program, source, finder, settings, stop, *, ask=False, browser=No
             python = python.with_name("python.exe")
         engine = child(python, args, stop, 16, isolated=True)
     else:
+        # A constrained recognizer needs a rejection path for a missing
+        # "here". Append non-command indices so existing indices never move.
+        if phrases.get("solve sudoku here") == "Solve Sudoku here":
+            for text in PUZZLE_HERE:
+                phrases[text.lower().removesuffix(" here")] = None
+            phrases.update({"solve this sudoku": None, "check sudoku": None})
         header = grammar_frame(phrases)
         engine = child(program, (), stop, 16)
     with engine as proc:

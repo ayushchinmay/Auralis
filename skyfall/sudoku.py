@@ -555,7 +555,8 @@ def read_clues(proc, grid, check, *, mode="inspect"):
 
 def inspect_board(proc, task, grid, receipt, preview, check, status, answer):
     report = None
-    command = "verify"
+    # Clean checks need a visible result even when the Ask panel is minimized.
+    command = "checked" if task == "check" and status in ("unique", "complete") else "verify"
     if status == "ambiguous":
         i, a, b = answer
         report = Inspection("Multiple solutions", f"Row {i//9+1}, column {i%9+1} can be {a} or {b} "

@@ -437,12 +437,24 @@ class SudokuTests(TestCase):
     def test_hint_and_preview(self):
         for task, preview, status, command in (("hint", False, "hint", b"hint 40 5S"),
                                                ("hint", True, "hint", b"verify"),
-                                               ("check", False, "checked", b"verify")):
+                                               ("check", False, "checked", b"checked"),
+                                               ("check", True, "checked", b"verify")):
             proc = self.helper("clues "+PRACTICE+"\nverified")
             result, report, saved = exchange(proc, task, None, preview, Mock())
             self.assertEqual((result, saved), (status, None))
             self.assertIn("No changes made", report.detail)
             self.assertEqual(proc.stdin.getvalue(), b"inspect\n"+command+b"\n")
+
+    def test_completed_board_has_a_passive_check_result_only_outside_preview(self):
+        for preview, command in ((True, b"verify"), (False, b"checked")):
+            proc = self.helper("clues "+PRACTICE+"\nverified", SOLUTION)
+            self.assertEqual(exchange(proc, "check", None, preview, Mock()), ("complete", 0, None))
+            self.assertEqual(proc.stdin.getvalue(), b"inspect\n"+command+b"\n")
+
+    def test_changed_during_clean_check_never_confirms_or_edits(self):
+        proc = self.helper("clues "+PRACTICE+"\nchanged 0")
+        self.assertEqual(exchange(proc, "check", None, False, Mock()), ("stale", 0, None))
+        self.assertEqual(proc.stdin.getvalue(), b"inspect\nchecked\n")
 
     def test_unverified_reviews_never_show_a_hint(self):
         for clues, reply, status in (("0"*81, "verified", "ambiguous"), (PRACTICE, "changed", "stale"),

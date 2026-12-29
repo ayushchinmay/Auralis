@@ -52,7 +52,14 @@ def observe(hwnd):
 $ErrorActionPreference="Stop"
 Add-Type -AssemblyName UIAutomationClient
 $root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]WINDOW)
-$doc=$root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,(New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Document)))
+# The Quick bar lab reads the initial sheet before BrowserNav has awakened accessibility.
+$condition=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Document)
+for($i=0;$i -lt 30;$i++) {
+    $doc=$root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$condition)
+    if($doc){break}
+    Start-Sleep -Milliseconds 80
+}
+if(-not $doc){throw "missing sheet"}
 $addr=$doc.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
 if(-not $addr.StartsWith('data:text/html;base64,')){throw "origin"}
 $all=$doc.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Automation]::ControlViewCondition)

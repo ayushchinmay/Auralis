@@ -9,6 +9,74 @@ from skyfall.voice_popup import VoicePopup, _position, _STAGES
 
 
 class VoicePopupTests(TestCase):
+    def review_prompt(self, app="chrome"):
+        p = VoicePopup(Mock(), Mock())
+        p.win, p.here_app = Mock(), app
+        p._icon, p._title, p._detail, p._button, p._copy, p._open = (Mock() for _ in range(6))
+        p._fonts = Mock(), Mock()
+        for face in p._fonts:
+            face.measure.side_effect = len
+        p._readable = 48
+        p.stage("working")
+        return p
+
+    def test_scoped_puzzle_review_discloses_writes_and_confirms_once(self):
+        for app, name in (("chrome", "Chrome"), ("msedge", "Edge")):
+            for task, title, detail, button in (
+                ("solve", "Solve Sudoku", "Fill empty cells", "Fill"),
+                ("step", "Next Sudoku move", "Fill one empty cell", "Fill"),
+                ("hint", "Sudoku hint", "Explain one move", "Hint"),
+                ("check", "Check Sudoku", "Check for mistakes", "Check"),
+            ):
+                with self.subTest(app=app, task=task):
+                    p = self.review_prompt(app)
+                    confirm = Mock()
+                    p.review(detail, confirm, puzzle=task)
+                    self.assertEqual(p._stage, "review")
+                    p._title.configure.assert_called_with(text=f"{title} in {name}?")
+                    warning = " · The site may see edits" if task in ("solve", "step") else ""
+                    p._detail.configure.assert_called_with(text=detail + warning)
+                    options = p._open.configure.call_args.kwargs
+                    self.assertEqual(options["text"], button)
+                    confirm.assert_not_called()
+                    options["command"]()
+                    options["command"]()
+                    confirm.assert_called_once_with()
+
+    def test_review_refuses_wrong_task_app_stage_or_clipped_warning(self):
+        for task in ("undo", "resume", "repair", "correct", "unknown", [], False):
+            p = self.review_prompt()
+            with self.assertRaises(ValueError):
+                p.review("Sudoku", Mock(), puzzle=task)
+            p._open.pack.assert_not_called()
+        p = self.review_prompt("code")
+        with self.assertRaises(ValueError):
+            p.review("Sudoku", Mock(), puzzle="solve")
+        p.review("Source Control", Mock())
+        self.assertEqual(p._open.configure.call_args.kwargs["text"], "Open")
+        p = self.review_prompt()
+        p._readable = 30
+        with self.assertRaises(ValueError):
+            p.review("Fill empty cells", Mock(), puzzle="solve")
+        p.stage("listening")
+        with self.assertRaises(ValueError):
+            p.review("Explain one move", Mock(), puzzle="hint")
+        p._open.pack.assert_not_called()
+
+    def test_puzzle_review_cannot_approve_after_cancel_close_or_loss_of_visibility(self):
+        for action in ("cancel", "close", "hidden"):
+            p, confirm = self.review_prompt(), Mock()
+            p.review("Fill empty cells", confirm, puzzle="solve")
+            approve = p._open.configure.call_args.kwargs["command"]
+            if action == "close":
+                p.close()
+            elif action == "cancel":
+                p._stop()
+            else:
+                p._open.winfo_viewable.return_value = False
+            approve()
+            confirm.assert_not_called()
+
     def test_positions_are_relative_to_the_monitor_work_area(self):
         self.assertEqual(_position((-1920, 60, 0, 1080), 440, 78, 1), (-1180, 84))
         self.assertEqual(_position((60, -1440, 2620, 0), 880, 156, 2), (900, -1392))

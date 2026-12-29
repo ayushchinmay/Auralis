@@ -20,7 +20,7 @@ from .ollama import ModelStop, Ollama, ProbeError
 from .page_hints import PageHints
 from .page_intent import Purpose as PagePurpose
 from .probe import inventory
-from .quick_voice import QuickVoice
+from .quick_voice import QuickVoice, voice_puzzle
 from .routine_panel import RoutinePanel, routine_request
 from .rule_play import LABELS as RULE_ACTIONS, NEW_GAME, can_finish, new_game, request as rule_request
 from .session import Session
@@ -1074,6 +1074,8 @@ class Panel(RoutinePanel, QuickVoice):
             return
         target = getattr(self, "shortcut_target", None)
         if origin is not None and getattr(self, "shortcut_popup", None) is not None:
+            if target is not None and voice_puzzle(target.app, draft.text):
+                return self.voice_puzzle_here(draft.text, origin)
             if (draft.text.lower().endswith((" here", " in this window"))
                     or (target is not None and here_commands.for_window(target.app, draft.text))):
                 return self.open_here(draft.text, origin)

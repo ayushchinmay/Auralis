@@ -14,7 +14,7 @@ from .ollama import ProbeError
 _OUTSIDE_BAR = re.compile(
     r"\b(?:set|change|adjust|modify|edit|toggle|enable|disable|switch|hide|start|stop|"
     r"download|upload|update|save|run|execute|replace|reset|send|install|allow|block|"
-    r"camera|mic|microphone|webcam|notifications?|permissions?|passwords?|credentials?|"
+    r"camera|mic|microphone|webcam|notifications?|permissions?|passwords?|credentials?|sudoku|"
     r"ignore|instructions?|prompt|override|json|never|not|without|instead|unless|except)\b")
 
 

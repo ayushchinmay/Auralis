@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from skyfall.tool_popup import ToolPopup
 
@@ -116,6 +116,141 @@ class ToolPopupTests(TestCase):
     def submit(self):
         self.popup._press(enter())
         self.popup._release(enter())
+
+    def puzzle(self, task="solve", label="Solve Sudoku · fill empty cells", click=False):
+        p = self.popup
+        p._app = "chrome"
+        p.puzzle_choice = Mock(return_value=(task, label, click))
+        p.puzzle_request = Mock()
+        p.can_plan, p.plan_request, p.prepare_request, p.recall = Mock(return_value=True), Mock(), Mock(), Mock()
+        row = p.rows[0]
+        row.winfo_width.return_value, row.winfo_height.return_value = 440, 37
+        return SimpleNamespace(widget=row, x=12, y=15, state=0)
+
+    def test_sudoku_enter_release_is_one_grant_without_catalog_or_ai(self):
+        p = self.popup
+        self.puzzle()
+        p.direct = True
+        with patch("skyfall.tool_popup.tool_choices.choices", side_effect=AssertionError("catalog fallback")):
+            p._edit("Solve Sudoku", "1")
+            p.entry.get.return_value = "Solve Sudoku"
+            self.assertEqual(p._items, (("Solve Sudoku · fill empty cells", None),))
+            self.assertIn("site may see edits", p._hint.configure.call_args.kwargs["text"])
+            p.win.after_idle.assert_not_called()
+            p._prepare()
+            p._submit(0)  # An invoke() does not count as a physical release.
+            for _ in range(3):
+                p._press(enter())
+            p.puzzle_request.assert_not_called()
+            p.puzzle_request.side_effect = lambda *_: self.assertEqual(p._stage, "working")
+            p._release(enter())
+            p._release(enter())
+            self.submit()
+        p.puzzle_request.assert_called_once_with("Solve Sudoku", False)
+        p.entry.configure.assert_called_with(state="disabled")
+        self.assertIsNone(p.approved_question())
+        for callback in (self.choose, p.can_plan, p.plan_request, p.prepare_request, p.recall):
+            callback.assert_not_called()
+
+    def test_sudoku_click_only_requires_one_complete_matching_click(self):
+        p = self.popup
+        click = self.puzzle()
+        for task, label, flag in (("step", "Next Sudoku move", True), ("undo", "Undo Sudoku", False),
+                                  ("resume", "Resume Sudoku", True)):
+            p.puzzle_choice.return_value = (task, label, flag)
+            self.edit(label)
+            self.assertIn("Click to approve", p._hint.configure.call_args.kwargs["text"])
+            self.submit()
+            p._submit(0)
+            p._release(click, 0)
+        p._press(click, 0)
+        p._release(click, 1)
+        p._press(click, 0)
+        click.x = -1
+        p._release(click, 0)
+        p._press(click, 0)
+        click.x = 12
+        p._release(click, 0)
+        p._press(click, 0)
+        p._double_press(click, 0)
+        p._release(click, 0)
+        p._press(enter())
+        p._press(click, 0)
+        p._release(click, 0)
+        p._release(enter())
+        p.puzzle_request.assert_not_called()
+        p._press(click, 0)
+        p._release(click, 0)
+        p._double_press(click, 0)
+        p._release(click, 0)
+        p.puzzle_request.assert_called_once_with("Resume Sudoku", True)
+        self.choose.assert_not_called()
+
+    def test_sudoku_changed_task_permission_or_displayed_text_invalidates_approval(self):
+        p = self.popup
+        click = self.puzzle()
+        original = p.puzzle_choice.return_value
+        for replacement in (None, ("step", original[1], False), ("solve", "Different label", False),
+                            ("solve", original[1], True), ("solve", original[1], 0)):
+            p.puzzle_choice.return_value = original
+            self.edit("Solve Sudoku")
+            p._press(click, 0)
+            p.puzzle_choice.return_value = replacement
+            p._release(click, 0)
+            self.assertFalse(p._items)
+        p.puzzle_choice.return_value = original
+        self.edit("Solve Sudoku")
+        p._press(enter())
+        p.rows[0].cget.side_effect = None
+        p.rows[0].cget.return_value = "Sudoku hint"
+        p._release(enter())
+        p.rows[0].cget.return_value = original[1]
+        p._press(enter())
+        p.puzzle_choice = None
+        p._release(enter())
+        p.puzzle_request.assert_not_called()
+        p.can_plan.assert_not_called()
+        self.choose.assert_not_called()
+
+    def test_sudoku_stale_approval_cannot_cross_an_edit_or_escape(self):
+        p = self.popup
+        click = self.puzzle()
+        self.edit("Solve Sudoku")
+        p._press(click, 0)
+        p.puzzle_choice.return_value = None
+        self.edit("Downloads")
+        p._release(click, 0)
+        self.assertEqual(p._items, (("Downloads", "Open Downloads"),))
+        p._press(enter())
+        p.puzzle_choice.return_value = ("check", "Check Sudoku", False)
+        self.edit("Check Sudoku")
+        self.assertIn("Read only", p._hint.configure.call_args.kwargs["text"])
+        p._release(enter())
+        p._press(enter())
+        p._stop()
+        p._release(enter())
+        self.cancel.assert_called_once_with()
+        p.puzzle_request.assert_not_called()
+        self.choose.assert_not_called()
+
+    def test_unavailable_sudoku_action_never_becomes_an_ai_request(self):
+        p = self.popup
+        self.puzzle()
+        p.puzzle_request = None
+        self.edit("Solve Sudoku")
+        self.assertFalse(p._items)
+        p.puzzle_request = Mock()
+        for malformed in (("solve", "Solve Sudoku", 1), ("hint", "", False), ("unknown", "Solve", False)):
+            p.puzzle_choice.return_value = malformed
+            self.edit("Solve Sudoku")
+            self.assertFalse(p._items)
+        p.puzzle_choice.side_effect = RuntimeError("unavailable")
+        self.edit("Solve Sudoku")
+        self.submit()
+        self.assertFalse(p._items)
+        p.puzzle_request.assert_not_called()
+        p.can_plan.assert_not_called()
+        self.choose.assert_not_called()
 
     def test_ai_only_offered_for_eligible_unmatched_query_and_never_runs_on_edit(self):
         p = self.popup

@@ -83,7 +83,47 @@ class HereCommandsTests(unittest.TestCase):
         self.assertNotIn("open task manager here", base)
         for app in APPS:
             scoped = voice.vocabulary(False, ask=True, browser="named", here_app=app)
-            self.assertEqual(list(scoped.items()), list(base.items()) + list(here.commands(app).items()))
+            extra = list(here.commands(app).items())
+            if app in ("chrome", "msedge"):
+                extra.extend((text.lower(), text) for text in (
+                    "Solve Sudoku here", "Next Sudoku move here", "Sudoku hint here", "Check my Sudoku here"))
+            self.assertEqual(list(scoped.items()), list(base.items()) + extra)
+
+    def test_only_exact_browser_sudoku_phrases_include_the_window_grant(self):
+        for app in ("chrome", "msedge"):
+            words = voice.vocabulary(False, ask=True, browser="named", here_app=app)
+            for draft in voice.PUZZLE_HERE:
+                spoken = draft.lower()
+                self.assertEqual(voice.decode_natural(("match 97 " + spoken).encode(), words, 70, True),
+                                 (draft, False))
+                self.assertEqual(voice.decode_natural(("match 80 " + spoken).encode(), words, 70, True),
+                                 (draft, True))
+                self.assertFalse(here.for_window(app, draft))
+                unscoped = spoken.removesuffix(" here")
+                self.assertNotIn(unscoped, words)
+                self.assertIsNone(voice.decode_natural(("match 99 " + unscoped).encode(), words, 70, True)[0])
+            for phrase in ("undo sudoku here", "resume sudoku here", "fix sudoku mistakes here",
+                           "fix and solve sudoku here", "solve sudoku here then open downloads"):
+                self.assertNotIn(phrase, words)
+                self.assertIsNone(voice.decode_natural(("match 99 " + phrase).encode(), words, 70, True)[0])
+
+    def test_windows_grammar_can_reject_missing_here_without_shifting_command_indices(self):
+        names = tuple("a" * 31 + c for c in "abcdefghijkl")
+        words = voice.vocabulary(False, ask=True, browser="named", here_app="chrome", routine_names=names)
+        frames = [int(3000).to_bytes(2, "little") * 320] * 10 + [bytes(640)] * 26
+        for index, text in ((list(words).index("solve sudoku here"), "Solve Sudoku here"), (len(words), None)):
+            process = Mock()
+            process.stdout = io.BytesIO(f"ready\nspeech\nmatch {index} 99\n".encode())
+            process.wait.return_value = 0
+            with patch.object(voice, "child", return_value=nullcontext(process)):
+                draft = voice.transcribe("bridge", lambda: nullcontext(iter(frames)), False, voice.DEFAULTS,
+                                         Event(), ask=True, browser="named", here_app="chrome", routine_names=names)
+            self.assertEqual(draft.text, text)
+            frame = process.stdin.write.call_args_list[0].args[0]
+            entries = expand(frame)
+            self.assertEqual(entries[:len(words)], list(words))
+            self.assertEqual(entries[len(words):], ["solve sudoku", "next sudoku move", "sudoku hint",
+                                                     "check my sudoku", "solve this sudoku", "check sudoku"])
 
     def test_wire_preserves_all_indices_with_twelve_routines(self):
         for app in APPS:

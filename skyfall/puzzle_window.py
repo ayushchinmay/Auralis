@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import time
+from types import SimpleNamespace
 
 from . import interruption, launch, named_window, sudoku, target
 from .interruption import DispatchGuard
@@ -127,6 +128,66 @@ def _specific(desktop, path, pid, handle, stop):
                 raise ProbeError("named_changed")
         verify(stop)
         yield pid, handle, verify, partial(named_window.focus_window, desktop, handle, stop)
+
+
+def available_here(task, window, board, receipt):
+    """Use the same window and undo policy at row selection and worker start."""
+    if board and (board.app, board.pid, board.handle) != (window.app, window.pid, window.handle):
+        return False
+    if receipt is None:
+        return task not in ("undo", "resume")
+    # Repairs use a different native restore mode and always stay in Ask.
+    if not board or receipt.identity != board.identity or receipt.repaired:
+        return False
+    if receipt.unfinished:
+        # Only an explicit Resume may extend a verified prefix.
+        return receipt.continuation == "solve" and task in ("resume", "undo", "check", "hint")
+    return task != "resume"
+
+
+def run_here(work, task, window, boundary, stop, *, progress=None):
+    """Keep the caller's captured browser lease and never select or start a browser."""
+    if type(task) is not str or task not in ("solve", "step", "hint", "check", "undo", "resume"):
+        raise ProbeError("tabs_invalid_request")
+    if (os.name != "nt" or work.pid is not None or work.check is not None or not boundary
+            or not window or window.app not in ("chrome", "msedge") or not window.pid or not window.handle):
+        raise ProbeError("tabs_window")
+    if stop is None or stop.is_set():
+        raise ProbeError("tabs_cancelled")
+
+    source = window.app, window.pid, window.handle
+    previous, receipt = work.sudoku_target, work.sudoku_receipt
+    if not available_here(task, window, previous, receipt):
+        return "stale", 0
+
+    observed = None
+
+    def current():
+        return (work.pid is None and work.check is None and work.sudoku_target is previous
+                and work.sudoku_receipt is receipt)
+
+    def accept(identity, grid):
+        nonlocal observed
+        board = Board(*source, identity)
+        if not current() or (previous and board != previous) or (receipt and grid != receipt.after):
+            return False
+        observed = board
+        return True
+
+    # The helper updates its receipt even on a stale reply. Isolate that write
+    # so a cleared or replaced workspace cannot inherit this turn's undo.
+    scoped = SimpleNamespace(session=work.session, sudoku_receipt=receipt)
+    with window.trusted_image(stop):
+        if not current():
+            return "stale", 0
+        state, count = sudoku.run_verified(
+            scoped, task, boundary, stop, False, progress, window.app,
+            (window.pid, window.handle, window.verify, window.focus), accept=accept)
+        if not current():
+            return ("changed", count) if isinstance(count, int) and count else ("stale", 0)
+        if observed and (count or state == "complete"):
+            work.sudoku_target, work.sudoku_receipt = observed, scoped.sudoku_receipt
+        return state, count
 
 
 def run(work, command, boundary, stop, *, preview=False, progress=None):
