@@ -727,6 +727,33 @@ an unrecognized label or a dialog in another process can stop the
 request. If so, pick the settings dialog directly. An interruption can
 leave a menu open. Review the current window before continuing.
 
+### Find a setting by describing it
+
+On the Windows development branch, open **Ask**, pick a trusted app or its
+Preferences window, then say or type one of these questions.
+
+- “Where can I make the text bigger?”
+- “How do I switch to dark mode?”
+- “Where can I change the line spacing?”
+- “Where can I make scrolling faster?”
+
+Use **Open page** to start. If automatic navigation is enabled, a recognized
+voice command can start the search directly. These phrases work with local
+AI off. The assistant can open Preferences from a supported menu or toolbar,
+then follow accessible categories and tabs. For text size, it checks for a
+single visible Font Size or Text Size control, including labels such as
+Text Size (px). A Fonts page alone does not count. The control stays unchanged.
+You can ask “Now where can I make the text bigger?” to stay in the same
+verified dialog. Moving the mouse or pressing Esc stops the search.
+
+For less familiar wording, enable local AI and type **Find the control to
+make the lettering easier to read**. The model may suggest font size, line
+spacing or color theme, or decline to choose. It gets the question and a
+short list of choices. The Windows accessibility check still has to find
+the control. Repeating a verified question on the same connection can skip
+the model call. To specify the target directly, type **Find the font size
+control in preferences**.
+
 ### Search inside the dialog
 
 If you know the setting’s label but have never used the app before, try

@@ -123,6 +123,7 @@ def is_continuation(text):
 def _continuation(text, image):
     """A follow-up can search only the previously verified dialog."""
     from . import page_goals
+    from .page_intent import Purpose
     if not eligible(image) or image.lower() in _KICAD or image.lower() == "audacity.exe":
         return None
     phrase = " ".join(text.lower().split())[4:]
@@ -134,7 +135,7 @@ def _continuation(text, image):
         # The scope above was synthesized, not spoken. Do not reinterpret
         # an app follow-up like "Now open Search" as a literal control.
         goal = _destination(body, image, literal=False) if body else None
-        if type(goal) in (Goal, page_goals.Search):
+        if type(goal) in (Goal, page_goals.Search) or (type(goal) is Purpose and goal.control):
             return goal
 
 

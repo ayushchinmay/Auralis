@@ -128,6 +128,8 @@ def exercise_tree(name, home, job, task):
                    "menu-natural", "menu-bar-natural", "menu-uia-sidebar", "sidebar", "sidebar-values",
                    "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
                    "sidebar-graphics", "sidebar-graphics-ai", "sidebar-graphics-duplicate",
+                   "sidebar-lettering", "sidebar-lettering-ai", "sidebar-lettering-duplicate",
+                   "sidebar-lettering-missing", "menu-uia-sidebar-lettering", "sidebar-lettering-voice",
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
                    "sidebar-routing-topic-ai", "sidebar-routing-topic-direct", "sidebar-routing-topic-duplicate",
@@ -168,7 +170,7 @@ def exercise_tree(name, home, job, task):
     run, config = Run(), load_config(Path("config.yaml"))
     voice_load = task == "sidebar-routing-topic-voice"
     ai = voice_load or task in ("sidebar-graphics-ai", "intent", "sheet-intent", "menu-ai", "menu-dialog-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai",
-                               "sidebar-routing-selector-ai")
+                               "sidebar-routing-selector-ai", "sidebar-lettering-ai")
     menu = task.startswith("menu-")
     mode = {"menu-dialog-ai": "menu-pages", "menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
             "intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
@@ -1519,6 +1521,45 @@ def exercise_tree(name, home, job, task):
                                 results.append("rejected")
                         finally:
                             signal.close()
+            elif "sidebar-lettering" in task:
+                if ai:
+                    panel.ai.set(True)
+                    panel.change_ai()
+                text = ("Find the control to make the lettering easier to read" if ai else
+                        "Where can I make the text bigger")
+                draft = None
+                if task.endswith("-voice"):
+                    with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                        speech_only(engine)
+                        pcm = synthesize(speaker, text.lower(), "Zira")
+                        draft = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                           Event(), ask=True, browser="desktop-tabs")
+                    check(draft.text == text and not draft.review_only, "lettering speech mismatch")
+                    panel.voice_draft(draft)
+                else:
+                    panel.text.set(text)
+                    panel.preview()
+                wait()
+                check(not focus and not calls.call_count and target_window() == hwnd and state()[1:] == (0,)*6,
+                      "preview dispatched a search")
+                if task.endswith(("-duplicate", "-missing")):
+                    navigate(text, "returned_missing" if task.endswith("-missing") else "returned_ambiguous")
+                    check(state() == (1,4,2,2,0,0,0) and not panel.work.tree_replay, "unsafe match or failed return")
+                else:
+                    if draft:
+                        panel.auto_toggle.invoke()
+                    navigate(text, "opened", draft=draft)
+                    check(state() == (22,2,1,1,0,0,0) and panel.summary.cget("text") == "Setting found",
+                          "wrong selector or unexpected edit")
+                    replay = panel.work.tree_replay
+                    check("font size control" in replay.lower(), "replay lost the control requirement")
+                    navigate("Now find the font size control" if menu else text, "present")
+                    if ai:
+                        panel.ai.set(False)
+                        panel.change_ai()
+                        wait()
+                        navigate(replay, "present")
+                    check(state() == (22,2,1,1,0,0,0), "replay selected or changed a value")
             elif task.startswith("sidebar-graphics"):
                 text = "Where can I use my graphics card to speed up rendering?"
                 if task.endswith("-duplicate"):
@@ -1710,6 +1751,7 @@ def exercise_tree(name, home, job, task):
             check(calls.call_count == int(ai) and session.router is None and not panel.work.ticket, "unexpected authority")
             check(not any(s in str(run.events).lower() for s in (
                 "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters",
+                "font size", "text size", "lettering", "text bigger",
                 "buffer size", "audio device", "sample rate", "midi", "synthetic value", "lookahead", "oversampling",
                 "audio output", "output device", "recording device", "playback offset", "playback volume",
                 "hardware acceleration", "graphics processor", "gpu power", "sampling frequency", "audio buffer length")),
@@ -1736,7 +1778,7 @@ def exercise_tree(name, home, job, task):
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
-                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=voice_load or task in ("sheet-intent", "sheets", "sidebar-routing-topic-ai",
+                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=voice_load or task in ("sidebar-lettering-voice", "sheet-intent", "sheets", "sidebar-routing-topic-ai",
                         "sidebar-routing-topic-direct", "sidebar-routing-selector-ai", "sidebar-routing-selector-offline"),
                     model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}

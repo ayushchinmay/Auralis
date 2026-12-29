@@ -269,7 +269,7 @@ static class SettingsTabsFixture
                 prefs.Click += delegate {
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
                         (mode != "menu-uia" && mode != "menu-uia-qualified" && mode != "menu-uia-deep" && mode != "menu-uia-deeper" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
-                         mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing" &&
+                         mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-lettering" && mode != "menu-uia-sidebar-routing" &&
                          mode != "menu-uia-sidebar-routing-control-neutral" && mode != "menu-uia-sidebar-routing-control-neutral-duo" &&
                          mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair" &&
                          mode != "menu-uia-sidebar-routing-control-pair-aliases-read")) {
@@ -660,6 +660,28 @@ static class SettingsTabsFixture
         move.Start();
         var titles = new[] { "General","Display","Audio","Fonts","Security","Hardware" };
         if (routing) titles[5] = "Appearance";
+        if (mode.Contains("sidebar-lettering")) {
+            titles[1] = "Appearance";
+            titles[3] = "Printing";
+            var fields = new StackPanel();
+            var command = new Button { Content = "Font Size" };
+            command.Click += delegate { ++changes; window.Title = "changed"; };
+            fields.Children.Add(command);
+            var secret = new PasswordBox();
+            AutomationProperties.SetName(secret,"Font Size");
+            secret.PasswordChanged += delegate { ++changes; window.Title = "changed"; };
+            fields.Children.Add(secret);
+            if (!mode.EndsWith("-missing")) {
+                foreach (var label in mode.EndsWith("-duplicate") ?
+                         new[]{"Text Size (px)", "Font Size"} : new[]{"Text Size (px)"}) {
+                    var size = new Slider { Width = 180, Height = 26, Minimum = 8, Maximum = 60, Value = 14 };
+                    AutomationProperties.SetName(size,label);
+                    size.ValueChanged += delegate { ++changes; window.Title = "changed"; };
+                    fields.Children.Add(size);
+                }
+            }
+            display = Group(Page("General"), Page("Fonts",fields), Page("Font Size"));
+        }
         if (mode.StartsWith("sidebar-graphics",StringComparison.Ordinal)) {
             titles[2] = "Graphics";
             var render = new StackPanel();

@@ -97,6 +97,8 @@ _CONTROL_DOMAINS = tuple(frozenset(group.split()) for group in (
 def _control_domain(goal):
     words = {word for label in goal.labels for name in page_goals.control_names(label)
              for word in name.replace("-", " ").split()}
+    if "line spacing" in goal.labels:
+        words.add("text")
     return next((index for index, group in enumerate(_CONTROL_DOMAINS) if words & group), None)
 
 

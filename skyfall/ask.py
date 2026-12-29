@@ -935,7 +935,6 @@ class Workspace:
         return Review("navigation", *settings_navigation.outcome(page, state), state, inferred)
 
     def known_page(self, purpose, via_menu, *, continuing=False, verify_saved=False):
-        from .page_goals import Search, _TOPICS
         from .page_intent import Purpose
         live = self.session_page(purpose, via_menu, continuing=continuing)
         if (live or continuing or not self.page_hints or type(purpose) is not Purpose
@@ -946,7 +945,7 @@ class Workspace:
             if topic:
                 if verify_saved:
                     self.page_hints.verify(self)
-                return Search(_TOPICS[topic])
+                return purpose.destination(topic)
         except (OSError, ValueError, RecursionError):
             if verify_saved:
                 self.page_hints = None
@@ -955,15 +954,14 @@ class Workspace:
 
     def session_page(self, purpose, via_menu, *, continuing=False):
         """Reuse only a topic, never an action, control identifier or page position."""
-        from .page_intent import Purpose, question
-        from .page_goals import Search, _TOPICS
+        from .page_intent import Purpose
         if (type(purpose) is not Purpose or not self.writable or self.check is None or
-                question("where can i " + purpose.phrase) != purpose):
+                not purpose.valid()):
             return None
         record = self.page_meanings.get(purpose.key(via_menu, continuing=continuing))
         if (record and record.lease is self.check and record.pid == self.pid and record.handle == self.handle
                 and record.topic in purpose.choices):
-            return Search(_TOPICS[record.topic])
+            return purpose.destination(record.topic)
         return None
 
     def open_menu(self, text, *, boundary, stop, progress=None):
@@ -988,6 +986,8 @@ class Workspace:
         if purpose:
             previous = self.settings_dialog if continuing else None
             if ai is not True:
+                if purpose.control:
+                    return Review("navigation", "Name the control", "Try “Find the font size control in preferences”.", "abstain")
                 return Review("navigation", "Name the page", "Try “Find the Units page in settings”.", "abstain")
             remembered = self.known_page(purpose, via_menu, continuing=continuing, verify_saved=True)
             # Consume before dispatch. Only a new verified selection may
@@ -1004,6 +1004,8 @@ class Workspace:
             if continuing and self.settings_dialog is not previous:
                 raise ProbeError("tabs_stale")
             if not goal:
+                if purpose.control:
+                    return Review("navigation", "Unclear setting", "Name one control in the settings window.", "abstain")
                 return Review("navigation", "Unclear page", "Name one page in the settings window.", "abstain")
         if not goal:
             return Review("navigation", "Check the path", "Try “Open settings tree Display > Colors”.", "abstain")
@@ -1018,9 +1020,18 @@ class Workspace:
             state = "interrupted" if stop.is_set() else reading.status
         self.session.run.emit(dict(event="tree_navigation", status=state))
         title, detail = tree_navigation.OUTCOMES[state]
+        if isinstance(goal, page_goals.Search) and goal.control:
+            if state in ("missing", "returned_missing"):
+                title, detail = "Setting not found", "I couldn't verify the requested controls."
+            elif state in ("ambiguous", "returned_ambiguous"):
+                title, detail = "Several matches", "I couldn't identify a unique control."
+            if state in ("returned_missing", "returned_ambiguous"):
+                detail += " Returned to the starting page."
         if state in ("present", "opened") and not stop.is_set():
             if continuing:
                 self.tree_replay = "Now find " + goal.labels[0] if purpose else text
+                if purpose and purpose.control:
+                    self.tree_replay += " control"
             else:
                 self.tree_replay = tree_goals.menu_command(goal) if via_menu else goal.command()
             if isinstance(goal, tree_goals.Dialog):
@@ -1050,6 +1061,9 @@ class Workspace:
                     self.page_meanings.pop(next(iter(self.page_meanings)))
                 detail = (f"Verified {topic.title()} again without calling the model." if remembered else
                           f"Local AI chose {topic.title()}. The same question can reuse this topic.")
+                if purpose.control:
+                    detail = f"Verified {topic.title()}. No value changed." + (
+                        " Reused the previous choice." if remembered else " Local AI identified the control.")
         return Review("navigation", title, detail, state, bool(purpose and not remembered))
 
     def _review_discovered_view(self, goal, reading, view, guard, *, phrase=None):

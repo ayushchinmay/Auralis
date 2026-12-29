@@ -42,6 +42,26 @@ class SavedTopics(TestCase):
         work.page_hints.change(work, self.purpose, False, self.topic, archive=False, approved=True)
         return work
 
+    def test_control_hint_rechecks_the_selector_and_cannot_downgrade_to_a_page(self):
+        self.phrase = "Find the control to make the lettering easier to read"
+        self.purpose = tree_goals.request(self.phrase, "Mixer.exe")
+        self.topic = "font size"
+        goal = page_goals.Search((self.topic,), control=True, locate_controls=True)
+        self.resolve.return_value = goal
+        self.save()
+        raw = (self.data / "page_hints" / "0001.json").read_text()
+        self.assertNotIn("lettering", raw)
+        work = self.connect()
+        page = page_intent.question("where can i " + self.purpose.phrase)
+        self.assertNotEqual(page.key(False), self.purpose.key(False))
+        self.assertIsNone(work.known_page(page, False))
+        self.assertEqual(work.known_page(self.purpose, False), goal)
+        self.assertFalse(self.ask(work).inferred)
+        self.assertEqual(self.navigate.call_args.args[1], goal)
+        self.resolve.assert_called_once()
+        work.page_hints.change(work, self.purpose, False, self.topic, archive=True, approved=True)
+        self.assertIsNone(self.connect().known_page(self.purpose, False))
+
     def test_reconnect_is_scoped_and_rechecks_live_controls(self):
         self.save()
         raw = (self.data / "page_hints" / "0001.json").read_text()

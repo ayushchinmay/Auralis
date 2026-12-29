@@ -6,7 +6,8 @@ import re
 
 from . import records
 from .menu_hints import _key
-from .page_intent import Purpose, _DESCRIPTIONS, question
+from .page_goals import _CONTROL_TARGETS
+from .page_intent import Purpose, _DESCRIPTIONS
 
 
 def _load(folder):
@@ -17,7 +18,7 @@ def _load(folder):
             raise ValueError("Unexpected topic hint")
         key, topic = row["key"], row["topic"]
         if (type(key) is not str or not re.fullmatch("[a-f0-9]{64}", key)
-                or type(topic) is not str or topic not in _DESCRIPTIONS):
+                or type(topic) is not str or (topic not in _DESCRIPTIONS and topic not in _CONTROL_TARGETS)):
             raise ValueError("Unknown settings topic")
         if row["action"] == "save" and key not in active:
             active[key] = topic
@@ -42,7 +43,7 @@ class PageHints:
 
     def key(self, purpose, via_menu):
         if (type(purpose) is not Purpose or type(via_menu) is not bool
-                or question("where can i " + purpose.phrase) != purpose):
+                or not purpose.valid()):
             raise ValueError("Invalid question")
         return sha256(bytes.fromhex(self.app) + bytes([via_menu]) + purpose.key(via_menu)[2]).hexdigest()
 

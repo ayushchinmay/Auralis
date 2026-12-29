@@ -27,6 +27,59 @@ class PageIntentTests(TestCase):
     def ask(self, question=None, ai=True):
         return self.work.navigate_tree(question or self.question, boundary=(123, 44), stop=self.stop, ai=ai)
 
+    def test_control_question_only_accepts_a_control_from_the_chosen_domain(self):
+        text = "Find the control to make the lettering easier to read"
+        self.assertEqual(self.ask(text, ai=False).outcome, "abstain")
+        self.session.model_call.assert_not_called()
+        for choice in ("abstain", "fonts", "output_device", "click"):
+            self.model.choose.return_value = choice, 12
+            self.assertEqual(self.ask(text).outcome, "abstain")
+        self.navigate.assert_not_called()
+        self.model.choose.reset_mock()
+        self.model.choose.return_value = "font_size", 15
+        self.assertTrue(self.ask(text).inferred)
+        prompt, options = self.model.choose.call_args.args
+        self.assertEqual(options, ["font_size", "line_spacing", "color_theme", "abstain"])
+        self.assertNotIn("fixture.exe", prompt)
+        goal = page_goals.Search(("font size",), control=True, locate_controls=True)
+        self.assertEqual(self.navigate.call_args.args[1], goal)
+        self.assertEqual(self.work.tree_replay, goal.command())
+        self.assertFalse(self.ask(text).inferred)
+        self.assertFalse(self.ask(self.work.tree_replay, ai=False).inferred)
+        self.model.choose.assert_called_once()
+        self.assertEqual(self.navigate.call_count, 3)
+        self.navigate.return_value = "returned_missing"
+        self.assertEqual(self.ask(text).outcome, "returned_missing")
+        self.assertFalse(self.work.tree_replay or self.work.page_meanings)
+
+    def test_control_follow_up_requires_verified_dialog_and_never_reopens_the_menu(self):
+        text = "Now find the control to reduce audio dropouts"
+        self.model.choose.return_value = "buffer_size", 15
+        self.assertEqual(self.ask(text).outcome, "dialog_missing")
+        self.session.model_call.assert_not_called()
+        self.work.settings_dialog = object()
+        with patch.object(tree_navigation, "dialog_available", return_value=True):
+            self.assertTrue(self.ask(text).inferred)
+            self.assertEqual(self.work.tree_replay, "Now find buffer size control")
+            self.assertFalse(self.ask(self.work.tree_replay, ai=False).inferred)
+        self.model.choose.assert_called_once()
+        for call in self.navigate.call_args_list:
+            self.assertEqual(call.kwargs, {"continuing": True})
+            self.assertTrue(call.args[1].control)
+            self.assertFalse(call.args[1].read_audio)
+
+    def test_ambiguous_unscoped_or_sensitive_control_questions_stop_before_inference(self):
+        for phrase in ("change my password text", "increase the font size then save", "make lettering larger in Chrome",
+                       "slow the mouse and mute audio", "improve audio text", "set text to 24", "adjust private fonts",
+                       "switch the microphone or headphones", "make the text bigger and delete files"):
+            text = "Find the control to " + phrase
+            self.assertIsNone(tree_goals.request(text, "fixture.exe"), text)
+        for phrase in ("Where can I make the text bigger?", "Open preferences to make the text bigger",
+                       "Find the control to make scrolling slower", "How do I switch to light mode?"):
+            self.assertFalse(self.ask(phrase, ai=False).inferred)
+            self.assertTrue(self.navigate.call_args.args[1].control)
+        self.session.model_call.assert_not_called()
+
     def test_graphics_topics_are_bounded_and_replay_without_inference(self):
         phrase = "Where can I make rendering use more GPU power?"
         self.model.choose.return_value = "hardware_acceleration", 80

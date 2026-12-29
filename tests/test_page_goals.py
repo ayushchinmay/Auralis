@@ -9,6 +9,37 @@ from skyfall.page_intent import Purpose
 
 
 class PageGoalTests(TestCase):
+    def test_control_search_can_open_preferences_and_prove_a_single_catalog_target(self):
+        for name in page_goals._CONTROL_TARGETS:
+            goal = Search((name,), control=True, locate_controls=True)
+            self.assertTrue(goal.can_locate)
+            self.assertFalse(goal.pair or goal.read_audio)
+            for text in (goal.command(), tree_goals.menu_command(goal), f"Now find the {name} control"):
+                self.assertEqual(tree_goals.request(text, "Mixer.exe"), goal, text)
+            self.assertFalse(request(f"Find the {name} setting in preferences").can_locate)
+        for name in ("reset", "arbitrary", "font", "password", "playback offset"):
+            self.assertIsNone(request(f"Find the {name} control in preferences"))
+            with self.assertRaises(ValueError):
+                Search((name,), control=True, locate_controls=True)
+
+    def test_plain_language_control_questions_keep_voice_and_app_scope(self):
+        grammar = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for words, target in (
+            ("where can i make the text bigger", "font size"),
+            ("now where can i make the text bigger", "font size"),
+            ("open preferences to make the text bigger", "font size"),
+            ("where can i change the line spacing", "line spacing"),
+            ("how do i switch to dark mode", "color theme"),
+            ("where can i make scrolling faster", "scroll speed"),
+        ):
+            goal = Search((target,), control=True, locate_controls=True)
+            self.assertEqual(tree_goals.request(grammar[words], "Fixture.exe"), goal)
+            for image in ("chrome.exe", "cmd.exe", "keeper.exe", "pcbnew.exe", "audacity.exe"):
+                self.assertIsNone(tree_goals.request(grammar[words], image), (image, words))
+        self.assertIsNone(request("Where can I make the text bigger?"))
+        self.assertEqual(request("Where can I make the text bigger in preferences?").labels, ("font size",))
+        self.assertEqual(request("How can I make playback quieter?", "Mixer.exe").labels, ("playback volume",))
+
     def test_audio_read_requires_a_scoped_exact_request(self):
         goal = Search(("sample rate", "buffer size"), control=True, read_audio=True)
         self.assertEqual(request(goal.command()), goal)

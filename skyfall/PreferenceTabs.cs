@@ -732,7 +732,8 @@ static partial class TreeNav
             return new[]{"input","controls","mouse","keyboard","interface","general"};
         if (words.Intersect(new[]{"video","graphics","render","renderer","resolution","quality","frame"}).Any())
             return new[]{"graphics","video","display","performance","advanced"};
-        if (words.Intersect(new[]{"font","color","colour","text","theme","contrast"}).Any())
+        if (words.Intersect(new[]{"font","color","colour","text","theme","contrast"}).Any() ||
+            controlNames.Any(group => group.Contains("line spacing")))
             return new[]{"appearance","display","interface","fonts","editor"};
         // A literal caption can be domain-neutral. Search only built-in
         // navigation categories, still reserving a return path on each move.

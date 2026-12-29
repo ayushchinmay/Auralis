@@ -52,6 +52,35 @@ _CONTROL_NAMES = {name: group for group in _CONTROL_GROUPS for name in group}
 # Only these fixed pairs can imply opening preferences from a picked app.
 _CONTROL_PAIRS = (("playback offset", "playback volume"), ("input device", "output device"),
                   ("sample rate", "buffer size"), ("font size", "line spacing"))
+# A control search must prove a visible selector, even if a page with
+# exactly the right title exists. Only these single targets may imply
+# entering app preferences from the main window.
+_CONTROL_TARGETS = {
+    "font size": "size of letters or text",
+    "line spacing": "vertical distance between lines of text",
+    "color theme": "light or dark appearance and color scheme",
+    "input device": "choose the microphone or recording source",
+    "output device": "choose the speakers, headphones or playback destination",
+    "playback volume": "loudness of audio playback",
+    "sample rate": "number of audio samples per second",
+    "buffer size": "buffer length for audio dropout or latency issues",
+    "frame rate": "limit the number of graphics frames per second",
+    "hardware acceleration": "use the GPU to accelerate rendering",
+    "scroll speed": "how fast the view scrolls",
+    "mouse sensitivity": "how much the pointer moves with the mouse",
+}
+_LOCATE_CONTROL = re.compile(r"(?:find|show(?: me)?|where is) (?:the )?(.+) control")
+_CONTROL_PURPOSE = re.compile(r"(?:find|show(?: me)?) (?:the )?control to (.+)")
+_DIRECT_CONTROLS = {
+    "font size": re.compile(
+        r"(?:(?:make (?:the )?(?:text|letters|font|lettering) (?:larger|bigger|smaller))|"
+        r"(?:increase|reduce|decrease) (?:the )?(?:text|font) size)"),
+    "line spacing": re.compile(
+        r"(?:increase|decrease|reduce|change|adjust) (?:the )?(?:line spacing|(?:space|gap) between lines)"),
+    "color theme": re.compile(r"(?:use|choose|switch to) (?:a |the )?(?:light|dark) (?:theme|mode)"),
+    "playback volume": re.compile(r"make (?:the )?(?:playback|music|audio playback) (?:louder|quieter)"),
+    "scroll speed": re.compile(r"make (?:the )?(?:mouse wheel )?scroll(?:ing)? (?:faster|slower)"),
+}
 _PAIR_QUESTION = re.compile(r"where (?:are|can i find|can i adjust|do i change) (?:my |the )?(.+?) and (?:the )?(.+)")
 
 
@@ -137,10 +166,11 @@ class Search:
     def __post_init__(self):
         if (type(self.labels) is not tuple or not 1 <= len(self.labels) <= 4 or type(self.control) is not bool
                 or type(self.read_audio) is not bool or type(self.locate_controls) is not bool
-                or (self.locate_controls and (not self.control or self.read_audio or not _known_pair(self.labels)))
+                or not all(_label(label) and not _RESERVED.search(label) for label in self.labels)
+                or (self.locate_controls and (not self.control or self.read_audio or not (
+                    _known_pair(self.labels) or len(self.labels) == 1 and self.labels[0] in _CONTROL_TARGETS)))
                 or (self.read_audio and (not self.control or self.labels != ("sample rate", "buffer size")))
                 or (self.control and len(self.labels) > 2)
-                or not all(_label(label) and not _RESERVED.search(label) for label in self.labels)
                 or (self.control and len(self.labels) == 2 and self.labels[1] in control_names(self.labels[0]))
                 or (not self.control and len(self.labels) > 1 and self.labels not in _GROUPS)):
             raise ValueError("Invalid settings page search")
@@ -156,6 +186,8 @@ class Search:
 
     def command(self) -> str:
         if self.locate_controls:
+            if not self.pair:
+                return f"Find the {self.labels[0]} control in preferences"
             return f"Where are my {self.labels[0]} and {self.labels[1]} in preferences?"
         if self.read_audio:
             return "Read sample rate and buffer size in preferences"
@@ -204,11 +236,23 @@ def request(text, image=None, *, literal=True):
     body, scoped = _question_body(text)
     if not scoped and image is None:
         return None
-    if (scoped and (not image or image.lower() not in ("pcbnew.exe", "eeschema.exe", "audacity.exe"))
+    controls_allowed = not image or image.lower() not in ("pcbnew.exe", "eeschema.exe", "audacity.exe")
+    if (scoped and controls_allowed
             and re.fullmatch(r"(?:read|check|what are) (?:my |the )?(?:audio )?"
                              r"(?:sample rate and buffer size|buffer size and sample rate)", body)):
         return Search(("sample rate", "buffer size"), control=True, read_audio=True)
-    controls_allowed = not image or image.lower() not in ("pcbnew.exe", "eeschema.exe", "audacity.exe")
+    if match := _LOCATE_CONTROL.fullmatch(body):
+        if controls_allowed and match[1] in _CONTROL_TARGETS:
+            return Search((match[1],), control=True, locate_controls=True)
+        return None
+    described = _CONTROL_PURPOSE.fullmatch(body)
+    if intent := described or _GOAL_PREFIX.fullmatch(body):
+        for label, pattern in _DIRECT_CONTROLS.items():
+            if pattern.fullmatch(intent[1]):
+                return Search((label,), control=True, locate_controls=True) if controls_allowed else None
+    if described:
+        from .page_intent import control_question
+        return control_question(described[1]) if controls_allowed else None
     if controls_allowed and (match := _PAIR_QUESTION.fullmatch(body)) and _known_pair(match.groups()):
         return Search(match.groups(), control=True, locate_controls=True)
     if match := _PAIR.fullmatch(body) or _CONTROL.fullmatch(body):
@@ -271,6 +315,11 @@ def vocabulary(image) -> dict[str, str]:
                 phrases.extend((f"Where are my {pair}", f"Find both {pair} settings in preferences",
                                 f"Open preferences and find both {pair} settings"))
             phrases.extend(("Where is hardware acceleration", "Where is the frame rate",
+                            "Where can I make the text bigger", "Where can I make text smaller",
+                            "Where can I increase the font size", "Where can I change the line spacing",
+                            "How do I switch to dark mode", "How do I switch to light mode",
+                            "Where can I make scrolling faster", "Where can I make scrolling slower",
+                            "Open preferences to make the text bigger", "Now where can I make the text bigger",
                             "Where can I change the rendering backend", "Where is vertical sync",
                             "Where can I use my graphics card to speed up rendering",
                             "Where can I use my graphics processor to speed up rendering",

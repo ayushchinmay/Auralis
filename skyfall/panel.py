@@ -1579,8 +1579,13 @@ class Panel(RoutinePanel):
                 return
             if isinstance(goal, PagePurpose):
                 if self.ai.get() is not True:
+                    if goal.control:
+                        return self.message("Name the control", "Enable local AI or try Now find the font size control.")
                     return self.message("Name the page", "Enable local AI or try Now find audio devices.")
                 known = self.work.known_page(goal, False, continuing=True)
+                if goal.control:
+                    target = known.preview if known else "a control chosen by local AI"
+                    return self.message("Continue in preferences", f"Verify {target} in this dialog only. No value changes.")
                 topic = known.preview if known else "a topic chosen by local AI"
                 return self.message("Continue in preferences", f"Find {topic} in this dialog only. No menus will open.")
             target = goal.preview if isinstance(goal, Search) else " → ".join(n.title() for n in goal.labels)
@@ -1625,6 +1630,8 @@ class Panel(RoutinePanel):
         if explicit or (topic_request and self.target_image not in ("pcbnew.exe", "eeschema.exe")):
             self.detail.configure(height=0)
             if isinstance(goal, PagePurpose) and not self.ai.get():
+                if goal.control:
+                    return self.message("Name the control", "Enable local AI or try “Find the font size control in preferences”.")
                 self.message("Name the page", "Enable local AI or try “Where can I adjust the buffer size?”")
                 return
             if isinstance(goal, PagePurpose):
@@ -1634,6 +1641,9 @@ class Panel(RoutinePanel):
                 topic = goal.preview
             where = ("Open settings from the app’s menu or toolbar." if explicit else
                      "Use the current settings window or open one from the app’s menu or toolbar.")
+            if isinstance(goal, PagePurpose) and goal.control:
+                target = known.preview if known else "a control chosen by local AI"
+                return self.message("Find a setting", f"{where} Verify {target}. The value stays unchanged.")
             self.message("Open app settings", f"{where} Find {topic}. The app may remember your selection.")
             return
         if isinstance(goal, PagePurpose):
@@ -1976,8 +1986,11 @@ class Panel(RoutinePanel):
             goal = tree_request(text, self.target_image)
             inferred = isinstance(goal, PagePurpose) and not self.work.known_page(
                 goal, bool(menu_body(text, self.target_image)), continuing=is_continuation(text))
-            self.message("Choosing a page with local AI…" if inferred else "Finding the settings page…",
-                         "Move the mouse or press Esc to stop.")
+            if getattr(goal, "control", False):
+                status = "Identifying the setting with local AI…" if inferred else "Finding the setting…"
+            else:
+                status = "Choosing a page with local AI…" if inferred else "Finding the settings page…"
+            self.message(status, "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.navigate_tree(
                 text, boundary=boundary, stop=self.stop, ai=ai,
                 progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
@@ -2892,11 +2905,10 @@ class Panel(RoutinePanel):
         self.topic_row.pack(after=self.detail, anchor="w", pady=(0, 7))
 
     def preview_topic(self):
-        from .page_goals import Search, _TOPICS
         from .tree_goals import menu_command
         offer = self.topic_offer()
         if offer and offer == self.topic_review and offer.can_preview and self.topic_use.winfo_ismapped():
-            goal = Search(_TOPICS[offer.topic])
+            goal = offer.purpose.destination(offer.topic)
             self.text.set(menu_command(goal) if offer.via_menu else goal.command())
             self.preview_tree()
 

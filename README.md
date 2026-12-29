@@ -445,6 +445,12 @@ ask **Which menu has Dark Mode?** or **Open the menu containing Grid Lines**.
 The cursor opens the menu and points to the verified option. It leaves the
 setting unchanged. Choose **Open that menu again** to return to the menu.
 
+**Find a setting by describing it.** On the Windows development branch,
+pick a supported app and ask “Where can I make the text bigger?” The cursor
+opens Preferences if needed, follows the sidebar and tabs, and checks for a
+Font Size or Text Size control. It leaves the value unchanged. This works
+by voice or keyboard with local AI off. [More examples](docs/setup.md#find-a-setting-by-describing-it).
+
 **Find an unfamiliar setting.** Pick a trusted app and try “Open
 preferences and find the playback offset setting”. Substitute the exact
 control label. The cursor can follow a settings sidebar and nested tabs
