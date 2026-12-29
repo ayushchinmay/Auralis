@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.213.0/Open-Computer-Use-0.213.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.218.0/Open-Computer-Use-0.218.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.213.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.218.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -18,7 +18,7 @@ Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
 Task Manager and check that the window appeared. Built-in tasks like this work
 without a language model.
 
-**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md)** ·
+**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md)** ·
 [Features](#features) · [Screenshots](#screenshots) · [Settings](#settings)
 
 The desktop app shown here lives on the [Windows development branch](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy).
@@ -26,35 +26,54 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in the Windows 0.213.0 preview** · Two mint sparkles and a soft
-backlight distinguish the assistant from your own mouse pointer. When
-the target changes mid-glide, the arrow curves toward the new control.
-Try **Settings → Cursor & overlays → Preview glide** or **Preview drawing**.
-Both samples stay inside Settings. Choose **Instant** to skip motion.
+**Windows 0.218.0 preview** · A gentle, steady mint light behind the
+arrow and two small sparkles ✨ identify the assistant. Your Windows
+pointer stays unchanged. Try **Settings → Cursor & overlays → Preview
+glide** or **Preview drawing**. Choose **Instant** to skip motion.
 
-![The assistant glides between three controls and circles the buffer size](docs/guide-travel.gif)
+![Close-up of the assistant pointer gliding between three sample controls](docs/cursor-detail.gif)
 
-This sample audio panel uses the Windows overlay renderer.
-[See the cursor up close](docs/cursor-detail.gif) or
+[Watch the pointer draw on a sample audio panel](docs/guide-travel.gif) or
 [compare light and dark backgrounds](docs/mint-halo.png).
+
+**Continue from an open menu.** Moving the mouse or pressing **Esc**
+stops navigation. If **More tools** is still open in Chrome or Edge,
+make a fresh request in **Ask** for Task Manager. The assistant checks
+the open menu and selects the matching command. It leaves an unrelated
+submenu alone. [How menu checks work](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#continue-from-an-open-browser-menu).
+
+**Check a setting by voice.** In **Ask → Pick window**, select Chrome
+or VS Code. Choose **Voice → Listen once** for each turn.
+
+| App | Ask | Follow up within two minutes |
+| --- | --- | --- |
+| Chrome | Is the Home button on? | Turn it on |
+| VS Code | Is the minimap on? | Turn it off |
+
+Keep the same window selected. Review the proposed setting and click
+**Apply change** to save it. Voice alone cannot approve a change.
+[See all seven settings and how to undo a change](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#ask-about-a-display-setting).
 
 | Try asking | What to expect |
 | --- | --- |
-| Turn on Word Wrap in the menu | Pick a trusted Windows app with standard WPF menus. Check the current value before choosing **Apply change**. [Review undo](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#change-a-display-option-in-a-menu) is available for two minutes after a verified change. |
-| Find the section about getting my money back on this page in Chrome | With local AI enabled, the assistant can match [a topic to a heading](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#find-a-section-by-topic) such as **Refund policy**. Check the suggested match. |
-| Show the bookmarks bar and the Home button | Pick a Chrome window and review [both preferences](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#change-chrome-appearance) together. Keep the settings tab open for undo. |
+| Turn on Word Wrap in the menu | Pick a trusted Windows app with standard WPF menus. Check the current value before choosing **Apply change**. [Review undo](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#change-a-display-option-in-a-menu) is available for two minutes after a verified change. |
+| Find the section about getting my money back on this page in Chrome | With local AI enabled, the assistant can match [a topic to a heading](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#find-a-section-by-topic) such as **Refund policy**. Check the suggested match. |
+| Show the bookmarks bar and the Home button | Pick a Chrome window and review [both preferences](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#change-chrome-appearance) together. Keep the settings tab open for undo. |
 
 **Read a setting** · Ask **Is Memory Saver on in Chrome?** and follow up
 with **What about Energy Saver?** The assistant opens the settings page
 and checks the switches without changing them. You can also use
-**App guide → Tools → Read** to [check a Chrome setting](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#read-chrome-switches).
+**App guide → Tools → Read** to [check a Chrome setting](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#read-chrome-switches).
 
 With PowerToys running in the tray, try **Where can I remap a key in
 PowerToys?** This experimental feature targets Keyboard Manager.
-[Requirements and test limits](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-powertoys-page).
+[Requirements and test limits](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#open-a-powertoys-page).
 
 The cursor keeps its position as the check mark appears, then fades away.
 [Watch a simulated task in the Windows renderer](docs/task-motion.gif).
+
+<details>
+<summary>More supported requests and cursor examples</summary>
 
 **In 0.199.0** The pointer keeps a steady angle when it draws near the
 edge of your screen. [Watch it circle a control](docs/edge-motion.gif).
@@ -67,8 +86,8 @@ for that connection. Move your mouse or press **Esc** to interrupt.
 
 | Try asking | What the assistant does |
 | --- | --- |
-| Where is the Dark Mode option? | Opens the matching [WPF submenu](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-menu-in-a-picked-windows-app) and verifies the option without changing your theme. |
-| Open app preferences | Finds the [settings command](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-nested-settings-page) in supported apps, including classic Windows apps with app-specific menu headings. |
+| Where is the Dark Mode option? | Opens the matching [WPF submenu](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#open-a-menu-in-a-picked-windows-app) and verifies the option without changing your theme. |
+| Open app preferences | Finds the [settings command](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#open-a-nested-settings-page) in supported apps, including classic Windows apps with app-specific menu headings. |
 | Open preferences and find the buffer size | Opens the page without editing the value. On supported WPF toolbars, a gear button needs a matching accessibility ID and help text. |
 | Open the Playback tab | If a Windows app draws its own tabs, choose **Open with OCR** to read unnamed tab headers locally and verify the selected tab. |
 | Where can I make the text bigger? | Opens Preferences and locates the size control in supported dialogs. |
@@ -84,19 +103,16 @@ The Windows renderer draws this sample menu at normal speed.
 Watch how the arrow leaves the menu button, turns and settles on
 **Task manager**. Your own Windows pointer stays unchanged.
 
-<details>
-<summary>More supported requests and cursor examples</summary>
-
 **In 0.196.0** In **Ask**, pick a supported Windows app and try
 **Where can I make the text bigger?** The assistant opens Preferences
 and finds the size control without changing it. With automatic navigation
 enabled, the assistant can prepare while you speak. Common WPF submenus
-open faster. [Try a settings request](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#find-a-setting-by-describing-it).
+open faster. [Try a settings request](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#find-a-setting-by-describing-it).
 
 **In 0.195.0** Pick a trusted Windows app with a standard WPF menu
 bar and ask **Which menu has Dark Mode?** Choose **Open menu**. The
 assistant opens the menu and points to the option without changing
-your theme. [See the menu guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-menu-in-a-picked-windows-app)
+your theme. [See the menu guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#open-a-menu-in-a-picked-windows-app)
 for voice commands and other labels.
 
 Try **Open and solve Sudoku in Chrome** or name Edge. During rapid
@@ -114,7 +130,7 @@ in **Ask**. Choose **Open** or enable automatic navigation for this connection.
 | Open the symbol browser in KiCad Schematic Editor | The Symbol Library Browser |
 | Where is the Color Themes menu? | The matching submenu in a picked Windows app with a standard WPF menu bar |
 
-The [KiCad commands](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#open-a-kicad-tool)
+The [KiCad commands](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#open-a-kicad-tool)
 stop at the requested tool and leave your library tables alone.
 Menu search checks common headings, closes dead ends and verifies the
 open submenu. Say **Open that menu again** within two minutes to retrace
@@ -245,7 +261,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -304,7 +320,7 @@ Enable automatic navigation for hands-free follow-ups.
 Ask **Where is my browsing history in Edge?** to open the full page.
 History may be private, so check who can see your screen. The cursor
 shows a rotating blue arc while a navigation step is taking time.
-[See the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.166.0/docs/setup.md#return-to-the-previous-tool-windows-01660).
+[See the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#return-to-the-previous-tool-windows-01660).
 
 **Voice follow-ups** - In **Ask**, leave the window unselected and say
 **Open Search in VS Code**, then **Now show me compiler warnings**.
@@ -315,7 +331,7 @@ review the choices and choose **Open with AI**. Once the assistant
 verifies the view, **Reuse views** can open it again in that window
 with AI turned off. Enable automatic navigation to repeat the request
 by voice or Enter for two minutes. Try **Now show me the files changed
-with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md#describe-the-next-view-in-the-same-app).
+with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md#describe-the-next-view-in-the-same-app).
 
 **More offline commands** - Start in **Ask** without a picked window. Say
 **Open Search in VS Code**, then **Now open Extensions**. Or ask
@@ -466,7 +482,7 @@ to apply changes.
 
 For hands-free navigation, enable **Open tools, tabs, folders or Settings on
 Enter or voice** in **Ask**. Starting apps, visiting sites and filling Sudoku
-each have a separate checkbox. See the [Windows setup guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.213.0/docs/setup.md) for details.
+each have a separate checkbox. See the [Windows setup guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.218.0/docs/setup.md) for details.
 
 ## SkyFall diagnostics on main
 
