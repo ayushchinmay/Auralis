@@ -26,9 +26,9 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**Quick bar in the 0.223.0 prerelease** ·
-[Download for Windows x64](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.223.0/Open-Computer-Use-0.223.0-Windows-x64-Setup.exe) ·
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.223.0)
+**Quick bar in the 0.224.0 prerelease** ·
+[Download for Windows x64](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.224.0/Open-Computer-Use-0.224.0-Windows-x64-Setup.exe) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.224.0)
 
 In **Ask**, leave the window picker empty and select **Quick bar**.
 In the app you want to use, hold **Ctrl + left Alt + Space** until the
@@ -43,8 +43,20 @@ menu. In Chrome, Edge or VS Code, combine up to three destinations.
 Try **history then downloads then extensions** in Chrome or
 **git then errors** in VS Code. Built-in requests need no model.
 
-[Set up optional local AI and automatic opening](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.223.0/docs/setup.md#type-in-the-quick-bar) ·
-[See which paths were tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.223.0/docs/benchmarks.md#windows-02230-quick-bar-in-more-editors)
+[Set up optional local AI and automatic opening](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.224.0/docs/setup.md#type-in-the-quick-bar) ·
+[See which paths were tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.224.0/docs/benchmarks.md#windows-02230-quick-bar-in-more-editors)
+
+**Solve a Sudoku in the current window.** Ask to **Open Sudoku in
+Chrome** or **Open Sudoku in Edge** for an offline board. Bring up
+Quick bar in that window, type **Solve Sudoku** and click the result.
+The assistant fills the blanks and verifies the solution. Try **Sudoku
+hint** for one suggestion or **Undo Sudoku** to restore the original
+entries. Undo always needs a click.
+
+![Windows Quick bar asking for approval to fill Sudoku cells in Chrome](docs/quick-bar-sudoku.png)
+
+[Try the keyboard and voice controls](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.224.0/docs/setup.md#solve-sudoku-in-the-current-window) |
+[See the two-window tests](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.224.0/docs/benchmarks.md#windows-02240-sudoku-shortcuts)
 
 **Windows 0.218.0 preview** · A gentle, steady mint light behind the
 arrow and two small sparkles ✨ identify the assistant. Your Windows
