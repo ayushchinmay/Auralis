@@ -95,13 +95,13 @@ internal sealed class VoiceBadge
 
     internal static int Phase(double ms, double speed)
     {
-        return speed <= 0 ? -1 : (int)(ms / (40 * speed) % 48);
+        return speed <= 0 ? -1 : (int)(ms / (16 * speed) % 120);
     }
 
-    internal static void Activity(Graphics g, string state, string app, int step, int total, int phase, int strength = 0)
+    internal static void Activity(Graphics g, string state, string app, int step, int total, int phase, float strength = 0)
     {
         bool running = state == "running", listening = state == "listening", speech = state == "recognizing";
-        double cycle = phase < 0 ? 0 : phase / 48.0;
+        double cycle = phase < 0 ? 0 : phase / 120.0;
         double breath = .5 - .5 * Math.Cos(cycle * 2 * Math.PI);
         float width = running ? 196 : speech ? 154 : 126;
         using (var pill = Round(101 - width/2, 54, width, 40, 18))
@@ -133,7 +133,7 @@ internal sealed class VoiceBadge
                     activity: .66 + .055 * strength + (listening ? .12 : .32) * breath);
     }
 
-    internal static void Paint(Graphics g, Rectangle bounds, float scale, bool wake, int strength, bool folder = false, int phase = -1)
+    internal static void Paint(Graphics g, Rectangle bounds, float scale, bool wake, float strength, bool folder = false, int phase = -1)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
         g.ScaleTransform(scale, scale);
@@ -163,7 +163,7 @@ internal sealed class VoiceBadge
                     g.DrawLine(bars, 17 + 6*i, mid-dy, 17 + 6*i, mid+dy);
                 }
             } else {
-                double cycle = phase < 0 ? 0 : phase / 48.0;
+                double cycle = phase < 0 ? 0 : phase / 120.0;
                 double breath = .5 - .5 * Math.Cos(cycle * 2 * Math.PI);
                 float size = .81f + .025f * strength + (float)(.045 * breath);
                 Ink.Pointer(g, new PointF(29 - 8*size, mid - 8*size), size, 0,
@@ -190,6 +190,8 @@ internal sealed class VoiceBadge
         if (bounds.IsEmpty || !allowed()) return;
         using (var layer = new InkLayer(bounds)) {
             int previous = -1, previousPhase = -1;
+            float envelope = 0;
+            var meterClock = System.Diagnostics.Stopwatch.StartNew();
             double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
             while (allowed()) {
                 var next = position();
@@ -202,14 +204,18 @@ internal sealed class VoiceBadge
                 int phase = pulse ? ActivityFrame(speed) : -1;
                 if (strength != previous || phase != previousPhase) {
                     previousPhase = phase;
-                    layer.Render(g => Paint(g, bounds, scale, wake, strength, folder, phase));
+                    // Smooth the five-level input so abrupt syllables do not pop.
+                    double elapsed = meterClock.Elapsed.TotalMilliseconds;
+                    meterClock.Restart();
+                    envelope += (strength - envelope) * (float)(1 - Math.Exp(-elapsed / (strength > envelope ? 65 : 170)));
+                    layer.Render(g => Paint(g, bounds, scale, wake, envelope, folder, phase));
                     if (!allowed()) return;
                     if (previous < 0) layer.ShowPassive();
                     previous = strength;
                     if (inspect != null) inspect(layer, strength);
                 }
                 Application.DoEvents();
-                Thread.Sleep(wake ? 65 : 40);
+                Thread.Sleep(wake ? 65 : pulse && speed > 0 ? 15 : 40);
             }
         }
     }

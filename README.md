@@ -137,7 +137,7 @@ same pointer drawing a ring. [Compare the resting and moving pointer on light an
 
 ![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
 
-While you speak, a mint and blue halo turns around the pointer above
+In the development build, two small sparkles and a soft mint glow mark the assistant pointer. The glow responds to your voice above
 the **Listening** label. Press **Esc** to cancel. If recognition takes a moment,
 **Checking speech** confirms that the microphone is off. The halo pulses while
 the agent thinks, then a step counter shows progress. Choose **Instant**
@@ -746,7 +746,10 @@ the meeting notes tab in Chrome** or name Edge. For other phrases, type
 The assistant searches accessible static text in reading order. It skips
 forms and embedded pages. A last-match search stops if the scan exceeds
 650 elements or 64 matches. It cannot see entries the site hasn't loaded.
-Undo restores the previous tab. The scroll position stays changed.
+For two minutes after a match, say **Find the previous one** or
+**Find the next one**. The assistant checks the same window, document and
+prior match before scrolling. Undo restores the previous tab. The scroll
+position stays changed.
 
 In Windows 0.188.0, try **Find the second occurrence of
 "shipping details" on this page in Edge**. You can request the first

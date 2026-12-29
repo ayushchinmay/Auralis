@@ -101,35 +101,28 @@ internal sealed class Ink
         new PointF(10.5f, 20.6f), new PointF(6, 21), new PointF(4.6f, 17),
         new PointF(3.2f, 13), new PointF(1.6f, 8), new PointF(.2f, 4)
     };
-    // A six-lobed light turns by one petal per loop. Keep the pointer stationary.
-    static void Bloom(Graphics g, float energy, double phase, float opacity)
+    // A small glint keeps the assistant identifiable on both light and dark
+    // surfaces. Its center and the cursor hotspot never move during a pulse.
+    static void Spark(Graphics g, float x, float y, float radius)
     {
-        var points = new PointF[48];
-        double turn = phase * Math.PI / 3;
-        for (int i = 0; i < points.Length; ++i) {
-            double a = Math.PI * 2 * i / points.Length;
-            double wave = Math.Cos(6 * (a - turn));
-            double radius = (18 + 3 * energy) * (1 + .078 * wave - .014 * wave * wave);
-            points[i] = new PointF(8 + (float)(radius * Math.Cos(a)), 8 + (float)(radius * Math.Sin(a)));
-        }
-        using (var flower = new GraphicsPath()) {
-            flower.AddClosedCurve(points);
-            using (var light = new PathGradientBrush(flower)) {
-                light.CenterPoint = new PointF(8, 8);
-                int alpha = (int)(255 * opacity);
-                light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .08f, .21f, .53f, 1f },
-                    Colors = new[] {
-                        System.Drawing.Color.FromArgb(0, 169, 255, 238),
-                        System.Drawing.Color.FromArgb(alpha / 2, 149, 255, 230),
-                        System.Drawing.Color.FromArgb(alpha, 63, 241, 195),
-                        System.Drawing.Color.FromArgb(alpha, 34, 190, 230),
-                        System.Drawing.Color.FromArgb(alpha, 78, 123, 255)
-                    }
-                };
-                g.FillPath(light, flower);
+        var state = g.Save();
+        g.TranslateTransform(x, y);
+        g.ScaleTransform(radius * .84f, radius);
+        using (var star = new GraphicsPath()) {
+            for (int i = 0; i < 4; ++i) {
+                float dx = i == 0 ? 1 : i == 2 ? -1 : 0;
+                float dy = i == 1 ? 1 : i == 3 ? -1 : 0;
+                star.AddBezier(dx, dy, dx*.28f, dy*.28f, -dy*.28f, dx*.28f, -dy, dx);
+            }
+            star.CloseFigure();
+            using (var rim = new Pen(System.Drawing.Color.FromArgb(205, 8, 83, 80), 1.55f / radius)
+                    { LineJoin = LineJoin.Round })
+            using (var fill = new SolidBrush(System.Drawing.Color.FromArgb(146, 255, 218))) {
+                g.DrawPath(rim, star);
+                g.FillPath(fill, star);
             }
         }
+        g.Restore(state);
     }
 
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
@@ -144,13 +137,12 @@ internal sealed class Ink
         float flight = (float)Math.Max(0, Math.Min(1, glow));
         // Keep the tip anchored. Only the diffuse light moves while listening.
         float breath = (float)Math.Max(0, Math.Min(1, activity));
-        float radius = 18 + 4 * flight + 4 * breath - 2 * press;
-        float bloom = Math.Min(1, breath / .65f);
+        float radius = 19 + 3 * flight + 3 * breath - press;
         using (var disk = new GraphicsPath()) {
             disk.AddEllipse(8 - radius, 8 - radius, 2 * radius, 2 * radius);
             using (var light = new PathGradientBrush(disk)) {
                 light.CenterPoint = new PointF(8, 8);
-                int strength = (int)(58 + 62 * flight + 28 * breath + 20 * press);
+                int strength = (int)(65 + 41 * flight + 46 * breath + 12 * press);
                 light.InterpolationColors = new ColorBlend {
                     Positions = new[] { 0f, .28f, .65f, 1f },
                     Colors = new[] {
@@ -163,7 +155,9 @@ internal sealed class Ink
                 g.FillPath(light, disk);
             }
         }
-        if (bloom > 0) Bloom(g, breath, phase, bloom);
+        float twinkle = (float)(.5 - .5 * Math.Cos(phase * 2 * Math.PI));
+        Spark(g, 20, -3, 4.1f + .5f * flight + .85f * breath * twinkle);
+        Spark(g, 26, 2, 2.15f + .4f * breath * (1 - twinkle));
         float bodyScale = 1 - .08f * press;
         g.ScaleTransform(bodyScale, bodyScale);
         using (var p = new GraphicsPath())
@@ -176,7 +170,7 @@ internal sealed class Ink
             g.TranslateTransform(0, -1);
             using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 15, 19, 38)))
                 g.FillPath(body, p);
-            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(245 * (1 - bloom)), 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(235, 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -748,10 +742,10 @@ internal sealed class NavigationPointer : IDisposable
             double distance = Math.Sqrt(dx * dx + dy * dy) / Scale;
             if (distance < 4 || !Screen.Contains(Point.Round(start))) return 0;
             double normal = speed * Math.Min(158, 76 + .22 * distance);
-            // A submenu can be invoked and verified in less than two frames.
-            // Match that cadence on redirects, keeping deliberate slow motion.
+            // A submenu may open within a single refresh. Leave the overlay
+            // several frames to turn without holding up the actual action.
             if (speed > 1 || redirectedAfterMs >= normal) return normal;
-            return Math.Min(normal, Math.Max(16, redirectedAfterMs * .65));
+            return Math.Min(normal, Math.Max(80 * speed, redirectedAfterMs * .8));
         }
 
         PointF tangent;
@@ -1022,7 +1016,7 @@ internal sealed class NavigationPointer : IDisposable
             bool moving = false, caption = true, firstLabel = false, pulsing = false, cold = false;
             double pulseMs = 0, pulse = 1, busy = -1;
             var signals = new Threads.WaitHandle[] { cancel, wake };
-            while (Threads.WaitHandle.WaitAny(signals, firstLabel ? 0 : moving ? 10 : pulsing ? 16 : busy >= 0 ? 50 :
+            while (Threads.WaitHandle.WaitAny(signals, firstLabel ? 0 : moving ? 10 : pulsing ? 12 : busy >= 0 ? 24 :
                     move != null && caption ? move.CaptionDelay(clock.Elapsed.TotalMilliseconds, speed) : 200) != 0) {
                 Application.DoEvents();
                 bool repaint = pulsing;
