@@ -640,6 +640,15 @@ static partial class BrowserNav
                     catch (Exception) { Console.WriteLine(stage == "verify" ? "unverified" : "unavailable"); }
                     return 0;
                 }
+                if (args[3] == "pagetext" && args.Length == 5) {
+                    menuTick = InputTick();
+                    try { Console.WriteLine(LocateText()); }
+                    catch (Exception) {
+                        Console.WriteLine(cancel.WaitOne(0) || InputTick() != menuTick.Value ? "cancelled" :
+                                          stage == "scroll" ? "changed" : "unavailable");
+                    }
+                    return 0;
+                }
                 if (args[3] == "tabtitle" && args.Length == 5) {
                     try { Console.WriteLine(SwitchTab()); }
                     catch (Exception) { Console.WriteLine(stage == "verify" ? "uncertain" : "unavailable"); }

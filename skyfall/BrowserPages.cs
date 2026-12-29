@@ -121,6 +121,131 @@ static partial class BrowserNav
         return mounted;
     }
 
+    // Search a bounded prefix of static text in reading order. Do not request
+    // names or values, or traverse forms, nested documents or editable text.
+    static System.Windows.Automation.Text.TextPatternRange TextHit(AutomationElement node, string phrase)
+    {
+        object pattern;
+        var c = node.Current;
+        if (c.ProcessId != pid || c.ControlType != ControlType.Text || c.IsPassword ||
+            !node.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return null;
+        var range = ((TextPattern)pattern).DocumentRange;
+        if (!Object.Equals(range.GetAttributeValue(TextPattern.IsReadOnlyAttribute), true)) return null;
+        return range.FindText(phrase, false, true);
+    }
+
+    static AutomationElement FirstText(AutomationElement doc, string phrase)
+    {
+        var pending = new Stack<AutomationElement>();
+        pending.Push(doc);
+        int budget = 650;
+        while (pending.Count != 0) {
+            Check();
+            var item = pending.Pop();
+            if (item != doc && item.Cached.ControlType == ControlType.Text) {
+                if (TextHit(item, phrase) != null) return item;
+                continue;
+            }
+            var children = Children(item);
+            if ((budget -= children.Length) < 0) break;
+            for (int i = children.Length - 1; i >= 0; --i) {
+                var c = children[i].Cached;
+                if (c.ProcessId != pid || c.IsPassword) continue;
+                var t = c.ControlType;
+                if (t == ControlType.Group || t == ControlType.Pane || t == ControlType.Text ||
+                    t == ControlType.List || t == ControlType.ListItem || t == ControlType.Hyperlink)
+                    pending.Push(children[i]);
+            }
+        }
+        return null;
+    }
+
+    static string LocateText()
+    {
+        var encoded = Console.ReadLine();
+        Require(encoded != null && encoded.Length <= 88);
+        var bytes = Convert.FromBase64String(encoded);
+        var phrase = System.Text.Encoding.ASCII.GetString(bytes);
+        Require(Convert.ToBase64String(bytes) == encoded &&
+                System.Text.RegularExpressions.Regex.IsMatch(phrase, @"\A[A-Za-z][A-Za-z -]{1,62}[A-Za-z]\z"));
+        Check();
+        string title = Title(root);
+        Require(title.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(title,
+                "InPrivate|Incognito|Guest", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        Require(Windows(true).Count == 0);
+        var doc = VisibleDocument();
+        Require(doc != null);
+        string address = DocumentAddress(doc);
+        Uri uri;
+        Require(Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.UserInfo == "" &&
+                (uri.Scheme == "https" || uri.Scheme == "http" || (uri.IsFile && !uri.IsUnc)));
+        var item = FirstText(doc, phrase);
+        Action verify = () => {
+            Check();
+            var current = VisibleDocument();
+            Require(current != null && Automation.Compare(current, doc) && DocumentAddress(current) == address &&
+                    Title(root) == title && Windows(true).Count == 0);
+        };
+        verify();
+        if (item == null) return "missing";
+        bool scroll = item.Current.IsOffscreen;
+        if (scroll) {
+            var move = (ScrollItemPattern)item.GetCurrentPattern(ScrollItemPattern.Pattern);
+            Console.WriteLine("ready");
+            Console.Out.Flush();
+            Require(Console.ReadLine() == "scroll");
+            verify();
+            Require(TextHit(item, phrase) != null && item.Current.IsOffscreen);
+            Check();
+            stage = "scroll";
+            move.ScrollIntoView();
+        }
+        Func<System.Windows.Rect> bounds = () => {
+            var hit = TextHit(item, phrase);
+            if (hit != null && !item.Current.IsOffscreen)
+                foreach (var r in hit.GetBoundingRectangles())
+                    if (r.Width >= 2 && r.Width <= 3000 && r.Height >= 5 && r.Height <= 180 &&
+                        doc.Current.BoundingRectangle.Contains(r)) return r;
+            return System.Windows.Rect.Empty;
+        };
+        if (!DestinationWait.Confirm(cancel, 1300, verify, () => !bounds().IsEmpty)) return "changed";
+        var match = bounds();
+        Require(!match.IsEmpty);
+        var box = System.Drawing.Rectangle.Ceiling(new System.Drawing.RectangleF(
+            (float)match.X, (float)match.Y, (float)match.Width, (float)match.Height));
+        var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
+        Require(screen.Contains(box));
+        var mark = Ink.ForControl("pen", box, screen, "Text found");
+        float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
+        // Keep the underline only while the same range is in the same place.
+        var frame = InkLayer.DrawingBounds(mark, screen, scale);
+        double duration = mark.MotionMs * Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
+        using (var layer = new InkLayer(frame)) {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            long next = 0;
+            bool shown = false, complete = false;
+            do {
+                Check();
+                if (clock.ElapsedMilliseconds >= next) {
+                    verify();
+                    Require(bounds() == match);
+                    next = clock.ElapsedMilliseconds + 110;
+                }
+                if (!complete) {
+                    var progress = duration == 0 ? 1 : Math.Min(1, clock.ElapsedMilliseconds / duration);
+                    layer.Render(g => mark.Paint(g, frame, scale, progress));
+                    if (!shown) layer.ShowPassive();
+                    shown = true;
+                    complete = progress >= 1;
+                }
+                System.Windows.Forms.Application.DoEvents();
+            } while (clock.ElapsedMilliseconds < duration + 950 && !cancel.WaitOne(16));
+        }
+        verify();
+        Require(bounds() == match);
+        return scroll ? "opened" : "present";
+    }
+
     static bool AtPage(string page)
     {
         if (Windows(true).Count != 0) return false;

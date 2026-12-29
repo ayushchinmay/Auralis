@@ -1,0 +1,88 @@
+"""One scoped, local search through static browser text. No query in argv or audit."""
+from base64 import b64encode
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import re
+
+from . import launch, named_window
+from .interruption import DispatchGuard
+from .ollama import ProbeError
+from .tab_titles import BROWSERS
+from .windows import compiled_helper, helper_process
+
+
+_COMMAND = re.compile(
+    r'(?:please )?(?:find|locate|highlight) (?:the phrase )?"([a-z][a-z -]{1,62}[a-z])" '
+    r'on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
+_PRIVATE = re.compile(r"\b(?:passwords?|passcodes?|credentials?|secrets?|tokens?|pin|login|api key|private key)\b", re.I)
+
+
+def request(text, image=None):
+    if type(text) is not str or len(text) > 150 or not text.isprintable():
+        return None
+    match = _COMMAND.fullmatch(text.strip().replace(chr(8220), '"').replace(chr(8221), '"'))
+    if not match or _PRIVATE.search(match[1]):
+        return None
+    app = BROWSERS.get((match[2] or "").lower())
+    if image is not None:
+        picked = {"chrome.exe": "chrome", "msedge.exe": "msedge"}.get(str(image).lower())
+        if not picked or (app and app != picked):
+            return None
+        app = picked
+    return (app, match[1]) if app else None
+
+
+def locate(work, text, boundary, stop):
+    if os.name != "nt" or stop is None or not boundary or stop.is_set():
+        raise ProbeError("tabs_cancelled")
+    picked = work.pid is not None
+    if picked:
+        work._verify(stop)
+        if not work.handle or not work.writable:
+            raise ProbeError("tabs_window")
+    task = request(text, (work.check.image_name() or "") if picked else None)
+    if not task or work.session.config["safety"]["max_batch"] < 1:
+        raise ProbeError("tabs_window")
+    app, phrase = task
+    run = work.session.run
+    with ExitStack() as stack:
+        path = stack.enter_context(launch.executable(app, named_window.Desktop()))
+        if picked:
+            if Path(work.check.image_path() or "") != path:
+                raise ProbeError("launch_untrusted")
+            pid, handle, verify, focus = work.pid, work.handle, work._verify, None
+        else:
+            pid, handle, verify, focus = stack.enter_context(named_window.select(app, stop, expected_path=path))
+        guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=handle))
+        program = stack.enter_context(compiled_helper(run, "BrowserNav"))
+        verify(stop)
+        guard.check()
+        if focus:
+            focus(guard)
+        verify(stop)
+        guard.check()
+        with helper_process(program, str(pid), str(handle), app, "pagetext", guard.signal.key, run=run) as channel:
+            child, receive = channel
+            child.stdin.write(b64encode(phrase.encode("ascii")) + b"\n")
+            child.stdin.flush()
+            state = receive(cancelled=stop)
+            scrolling = state == "ready"
+            if scrolling:
+                verify(stop)
+                guard.check()
+                if stop.is_set():
+                    raise ProbeError("tabs_cancelled")
+                child.stdin.write(b"scroll\n")
+                child.stdin.flush()
+                state = receive(cancelled=stop)
+            receive(cancelled=stop, eof=True)
+        verify(None)
+        guard.check()
+        if state == "cancelled":
+            raise ProbeError("tabs_cancelled")
+        allowed = ("opened", "changed", "unavailable") if scrolling else ("missing", "present", "changed", "unavailable")
+        if state not in allowed:
+            raise ProbeError("native_incomplete")
+        run.emit(dict(event="browser_navigation", action="pagetext", status=state))
+        return state

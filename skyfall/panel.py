@@ -1015,7 +1015,7 @@ class Panel(RoutinePanel):
         if action == "Change Chrome":
             self.preview_chrome()
             return
-        if action in ("Switch tab", "Restore tab"):
+        if action in ("Switch tab", "Restore tab", "Locate text"):
             self.preview_tab_switch()
             return
         if action == "Reuse views" or (action == "Open with AI" and continuing(draft.text)):
@@ -1098,7 +1098,7 @@ class Panel(RoutinePanel):
             goal = _desktop_goal(self)
             return (goal is not None and self.auto_open.get() is True
                     and (not goal.inferred or self.ai.get() is True))
-        return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab"))
+        return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab", "Locate text"))
                 or (action in ("Open site", "Find topic") and self.auto_sites.get() is True)
                 or (action in ("Open both", "Switch or open") and self.auto_sites.get() is True and self.auto_open.get() is True)
                 or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
@@ -1259,6 +1259,9 @@ class Panel(RoutinePanel):
                 return board.action
             if picked and (goal := _desktop_goal(self)):
                 return "Open tab" if goal.role == "tab" else "Find in tabs"
+            from .page_text import request as page_phrase
+            if (named or picked) and page_phrase(self.text.get(), self.target_image):
+                return "Locate text"
             if (named or picked) and (tab := by_title(self.text.get(), self.target_image)):
                 return "Switch tab" if tab[1] else "Restore tab"
             if (named or picked) and (visit := website(self.text.get(), self.target_image)):
@@ -1486,6 +1489,10 @@ class Panel(RoutinePanel):
         self.message(title, plan + " No buttons will be pressed.")
 
     def preview_tab_switch(self):
+        if self.navigation_action() == "Locate text":
+            self.message("Find on this page", "Search static text in the current tab locally. "
+                         "May scroll to underline a match. No field entry or clicks.")
+            return
         from .tab_titles import OrderedTitle, across, request
         target = request(self.text.get(), self.target_image)
         if self.navigation_action() == "Restore tab":
@@ -1810,7 +1817,7 @@ class Panel(RoutinePanel):
             from .websites import request
             if self.reviewed_web_request != request(self.text.get(), self.target_image):
                 return self.preview_visit()
-        if preview and action in ("Switch tab", "Restore tab"):
+        if preview and action in ("Switch tab", "Restore tab", "Locate text"):
             return self.preview_tab_switch()
         if action == "Run plan" and ((automatic and not self.automatic_action())
                                      or (not self.ai.get() and self.needs_plan_model())):
@@ -1891,6 +1898,11 @@ class Panel(RoutinePanel):
                                                    approved_links=action in ("Follow links", "Find page") and not automatic,
                                                    ai=ai, allow_tools=action in ("Open both", "Switch or open"),
                                                    progress=progress),
+                          lambda result: self.message(result.title, result.detail), cancellable=True)
+            return
+        if action == "Locate text":
+            self.message("Finding text", "Move the mouse or press Esc to stop.")
+            self.dispatch(lambda: self.work.locate_text(text, boundary=boundary, stop=self.stop),
                           lambda result: self.message(result.title, result.detail), cancellable=True)
             return
         if action in ("Switch tab", "Restore tab"):
@@ -2305,7 +2317,7 @@ class Panel(RoutinePanel):
                     self.describe_puzzle()
                 elif action in WEB_ACTIONS:
                     self.preview_visit()
-                elif action in ("Switch tab", "Restore tab"):
+                elif action in ("Switch tab", "Restore tab", "Locate text"):
                     self.preview_tab_switch()
                 elif action in SEQUENCE_ACTIONS:
                     self.preview_sequence()
@@ -2354,7 +2366,7 @@ class Panel(RoutinePanel):
                 self.describe_puzzle()
             elif self.navigation_action() in WEB_ACTIONS:
                 self.preview_visit()
-            elif self.navigation_action() in ("Switch tab", "Restore tab"):
+            elif self.navigation_action() in ("Switch tab", "Restore tab", "Locate text"):
                 self.preview_tab_switch()
             elif self.navigation_action() == "Change Chrome":
                 self.preview_chrome()
@@ -2898,7 +2910,7 @@ class Panel(RoutinePanel):
             return self.open_destination(preview=True)
         if action in WEB_ACTIONS:
             return self.preview_visit()
-        if action in ("Switch tab", "Restore tab"):
+        if action in ("Switch tab", "Restore tab", "Locate text"):
             return self.preview_tab_switch()
         if action in SEQUENCE_ACTIONS:
             return self.preview_sequence()

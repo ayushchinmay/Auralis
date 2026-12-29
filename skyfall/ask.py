@@ -477,6 +477,19 @@ class Workspace:
         }[state]
         return Review("navigation", title, detail, state)
 
+    def locate_text(self, text, *, boundary, stop):
+        from .page_text import locate
+        self.discard()
+        state = locate(self, text, boundary, stop)
+        title, detail = {
+            "opened": ("Text found", "Scrolled to the first matching passage and underlined it."),
+            "present": ("Text found", "Underlined the matching passage in view."),
+            "missing": ("No match in checked text", "Try fewer words. Forms and some page content are skipped."),
+            "changed": ("Check the page", "The match moved or could not be verified after scrolling."),
+            "unavailable": ("Page unavailable", "Use one normal browser window with accessible, read-only text."),
+        }[state]
+        return Review("navigation", title, detail, state)
+
     def switch_tab(self, text, *, boundary, stop):
         from .tab_titles import switch
         self.discard()

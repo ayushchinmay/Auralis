@@ -1,5 +1,5 @@
 """Exercise the product on a private desktop with a temporary offline browser profile."""
-from contextlib import closing, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -22,6 +22,53 @@ from skyfall.panel import Panel
 from skyfall.session import Session
 from skyfall.voice import DEFAULTS, guide_vocabulary, transcribe
 from skyfall.windows import compiled_helper
+
+
+def text_trial(desk, name, pid, hwnd, window, app):
+    from skyfall.ask import Workspace
+    from skyfall.interruption import ApprovalStop
+    run = Run()
+    boundary = (100, hwnd)
+    states = []
+    with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
+        work.connect(pid, hwnd, writable=True)
+        with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
+            from skyfall import page_text
+            from skyfall.ollama import ProbeError
+            launch = page_text.helper_process
+            stop = ApprovalStop()
+
+            @contextmanager
+            def interrupt(*args, **kwargs):
+                with launch(*args, **kwargs) as (child, receive):
+                    def intercept(**options):
+                        reply = receive(**options)
+                        if reply == "ready":
+                            stop.set()
+                        return reply
+                    yield child, intercept
+
+            lab.isolated(desk, name)
+            with patch.object(page_text, "helper_process", interrupt):
+                try:
+                    attempt = work.locate_text('Find "Marzipan example" on this page', boundary=boundary, stop=stop)
+                except ProbeError as error:
+                    check(stop.is_set(), f"{app} stopped before scroll handoff ({error})")
+                    states.append("cancelled")
+                else:
+                    check(stop.is_set(), f"{app} never reached scroll handoff ({attempt.outcome})")
+                    raise AssertionError("accepted cancelled scroll")
+            for words, status in (("Hidden biscuit", "missing"), ("Draft biscuit", "missing"),
+                                  ("Marzipan example", "opened"), ("marzipan example", "present")):
+                lab.isolated(desk, name)
+                result = work.locate_text(f'Find "{words}" on this page in {app}', boundary=boundary, stop=ApprovalStop())
+                check(result.outcome == status, f"{app} {status} got {result.outcome}")
+                check(window() == [(hwnd, pid)], "unexpected page interaction")
+                states.append(result.outcome)
+            check(not session.router and "biscuit" not in str(run.events).lower() and
+                  "marzipan" not in str(run.events).lower(), "unexpected inference or text retained")
+    run.finish(False)
+    return states
 
 
 def find_trial(desk, name, pid, hwnd, window, app):
@@ -197,6 +244,8 @@ def edge_hubs(desk, name, pid, hwnd, window, mode):
 
 
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, speech_home=None):
+    if os.environ.get("OCU_TEXT_TRIAL") == "1":
+        return text_trial(desk, name, pid, hwnd, window, app)
     if os.environ.get("OCU_FIND_TRIAL") in ("open", "stop"):
         return find_trial(desk, name, pid, hwnd, window, app)
     if app == "Chrome" and os.environ.get("OCU_HISTORY_TRIAL") in ("open", "stop"):
@@ -348,7 +397,11 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.186.0") if "--installed" in sys.argv else None
-        if "--find" in sys.argv:
+        if "--text" in sys.argv:
+            os.environ["OCU_TEXT_TRIAL"] = "1"
+            for app in ("Chrome", "Edge"):
+                print(json.dumps(trial(app, package, paths=2)), flush=True)
+        elif "--find" in sys.argv:
             for mode in ("open", "stop"):
                 os.environ["OCU_FIND_TRIAL"] = mode
                 for app in ("Chrome", "Edge"):

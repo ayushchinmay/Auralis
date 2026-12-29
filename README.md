@@ -678,6 +678,20 @@ verifies the native Find bar. Your browser may show a previous search
 or selected text. The assistant leaves the search field untouched.
 Use this as a standalone request.
 
+To jump directly to a passage on the Windows development branch, type
+**Find "shipping details" on this page in Chrome**. You can also name Edge
+or omit the browser if you already picked its window. Choose **Locate text**
+or enable automatic navigation. The cursor scrolls once if needed and
+briefly underlines the first accessible match. Moving the mouse or pressing
+Esc interrupts the search. A scroll that already happened stays in place.
+
+Use double quotes around 3 to 64 English letters, spaces or hyphens.
+The search runs locally through Windows accessibility, without typing the
+phrase into the page or sending it to a model. It skips editable fields
+and searches a limited part of the page. Images, embedded documents,
+and phrases split across text elements can be missed. The page can
+observe scrolling. Keep sensitive information out of commands.
+
 Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
 Saved links stay unopened.
 

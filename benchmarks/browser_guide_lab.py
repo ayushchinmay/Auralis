@@ -142,6 +142,14 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                 decoys += ('<div role="search" class="FindBarView"><input aria-label="Find on page">'
                            '<span role="status" class="FindBarMatchCountLabel">1</span>'
                            '<button role="menuitem">Find... Ctrl+F</button></div>')
+            if paths == 2 and os.environ.get("OCU_TEXT_TRIAL") == "1":
+                page_html = PAGE.replace("</div>", '</div><div role="group"><input value="Marzipan example">'
+                                         '<input type="password" value="Hidden biscuit">'
+                                         '<div contenteditable="true">Draft biscuit</div></div>'
+                                         '<div style="height:1900px"></div>'
+                                         '<p>One marzipan example in a paragraph</p>', 1)
+            else:
+                page_html = PAGE
             if paths == 3:
                 decoys += '<div role="menu"><button role="menuitem">Appearance</button></div>'
             if paths == 6:
@@ -149,7 +157,7 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             if paths == 7:
                 from benchmarks.tab_title_lab import DECOY
                 decoys += DECOY
-            f.write(PAGE.replace("</div>", decoys + "</div>").replace("OCU test ready", ready))
+            f.write(page_html.replace("</div>", decoys + "</div>", 1).replace("OCU test ready", ready))
         else:
             f.write(PAGE)
     args = [APPS[app], "--user-data-dir="+str(home/"profile"), "--no-first-run", "--no-default-browser-check",

@@ -1,0 +1,95 @@
+from base64 import b64encode
+from contextlib import nullcontext
+from io import BytesIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from skyfall import page_text
+from skyfall.interruption import ApprovalStop
+from skyfall.ollama import ProbeError
+from skyfall.panel import Panel
+
+
+QUERY = 'Find "shipping details" on this page'
+
+
+class PageText(TestCase):
+    def test_scope(self):
+        self.assertEqual(page_text.request(QUERY + " in Edge"), ("msedge", "shipping details"))
+        self.assertEqual(page_text.request(QUERY, "chrome.exe"), ("chrome", "shipping details"))
+        self.assertIsNone(page_text.request(QUERY))
+        self.assertIsNone(page_text.request(QUERY + " in Chrome", "msedge.exe"))
+        for phrase in ("password", "my api key", "pin", "ab", "a"*65, "something@example.org",
+                       "token", "test\nfield", "abc123"):
+            self.assertIsNone(page_text.request(QUERY.replace("shipping details", phrase), "chrome.exe"))
+
+    def test_panel_and_opt_in(self):
+        panel = Mock()
+        panel.ask_mode.get.return_value = True
+        panel.navigation_action.side_effect = lambda: Panel.navigation_action(panel)
+        with patch("skyfall.panel.os", SimpleNamespace(name="nt")):
+            for pid, image, text in ((None, None, QUERY + " in Chrome"), (10, "msedge.exe", QUERY)):
+                panel.work.pid = pid
+                panel.target_image = image
+                panel.pid_text.get.return_value = str(pid or "")
+                panel.text.get.return_value = text
+                self.assertEqual(panel.navigation_action(), "Locate text")
+                for enabled in (False, True):
+                    panel.auto_open.get.return_value = enabled
+                    self.assertEqual(Panel.automatic_action(panel), enabled)
+
+    def exchange(self, replies, interrupt=False):
+        work = Mock(pid=10, handle=20, writable=True)
+        work.session.config = {"safety": {"max_batch": 1}}
+        self.run_log = work.session.run.emit
+        path = Path("chrome.exe")
+        work.check.image_name.return_value = work.check.image_path.return_value = str(path)
+        self.pipe = BytesIO()
+        stop = ApprovalStop()
+        messages = iter(replies)
+
+        def receive(**options):
+            if options.get("eof"):
+                return
+            state = next(messages)
+            if interrupt and state == "ready":
+                stop.set()
+            return state
+
+        channel = (SimpleNamespace(stdin=self.pipe), receive)
+        with patch.object(page_text, "os", SimpleNamespace(name="nt")), \
+                patch.object(page_text.named_window, "Desktop"), \
+                patch.object(page_text.launch, "executable", return_value=nullcontext(path)), \
+                patch.object(page_text, "DispatchGuard", return_value=nullcontext(Mock())), \
+                patch.object(page_text, "compiled_helper", return_value=nullcontext("helper")), \
+                patch.object(page_text, "helper_process", return_value=nullcontext(channel)) as helper:
+            result = page_text.locate(work, QUERY, (1, 20), stop)
+            self.assertNotIn("shipping", str(helper.call_args.args))
+            self.assertNotIn("shipping", str(self.run_log.call_args))
+            return result
+
+    def test_scroll_requires_handshake(self):
+        query = b64encode(b"shipping details") + b"\n"
+        for state in ("missing", "present"):
+            self.assertEqual(self.exchange([state]), state)
+            self.assertEqual(self.pipe.getvalue(), query)
+        self.assertEqual(self.exchange(["ready", "opened"]), "opened")
+        self.assertEqual(self.pipe.getvalue(), query + b"scroll\n")
+        for replies in (["opened"], ["ready", "present"], ["ready", "ready"]):
+            with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.exchange(replies)
+            self.run_log.assert_not_called()
+
+    def test_native_input_change(self):
+        for replies in (["cancelled"], ["ready", "cancelled"]):
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                self.exchange(replies)
+            self.run_log.assert_not_called()
+
+    def test_interrupted_before_scroll(self):
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange(["ready"], interrupt=True)
+        self.assertNotIn(b"scroll", self.pipe.getvalue())
+        self.run_log.assert_not_called()
