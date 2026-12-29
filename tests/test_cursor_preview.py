@@ -2,9 +2,10 @@ from base64 import b64decode
 from math import ceil
 from struct import unpack
 from unittest import TestCase
+from unittest.mock import Mock
 
 from skyfall.cursor_frames import FRAMES
-from skyfall.cursor_preview import glide
+from skyfall.cursor_preview import Preview, glide
 
 
 class CursorPreviewTests(TestCase):
@@ -28,3 +29,14 @@ class CursorPreviewTests(TestCase):
         self.assertAlmostEqual(glide(.5), .64746, places=4)
         self.assertLess(glide(.5), .7)
         self.assertLess(1-glide(.99), .001)
+
+    def test_preview_matches_native_press_and_keeps_the_tip_fixed(self):
+        preview = object.__new__(Preview)
+        preview.canvas = Mock()
+        preview.images = tuple(range(10))
+        preview.inset = 14
+        for pulse in (0, .16, .32, .66, 1):
+            preview.draw(80, 55, False, pulse)
+        calls = preview.canvas.create_image.call_args_list
+        self.assertEqual([call.kwargs["image"] for call in calls], [0, 5, 9, 5, 0])
+        self.assertEqual({call.args for call in calls}, {(66, 41)})

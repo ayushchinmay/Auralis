@@ -1053,15 +1053,36 @@ internal sealed class Annotations : ApplicationContext
             if (glide.RestAngle(new PointF(area.Right - 24, 100)) != 0 ||
                 glide.RestAngle(new PointF(area.Right - 8, 100)) != 90) return false;
             // Only an interrupted glide is shortened. Preserve instant and slow modes.
-            if (glide.Duration(corner, 1, 22) != 80 || glide.Duration(corner, .5, 22) != 40 ||
+            var shortHop = new PointF(glide.End.X - 48, glide.End.Y);
+            if (glide.Duration(shortHop, 1, 22) != 80 || glide.Duration(shortHop, .5, 22) != 40 ||
                 glide.Duration(corner, 0, 22) != 0 || glide.Duration(corner, 1.5, 22) != glide.Duration(corner, 1.5) ||
                 glide.Duration(corner, 1, 250) != glide.Duration(corner, 1)) return false;
+            foreach (float zoom in new[] { 1f, 1.25f, 1.5f, 2f }) {
+                var distant = new NavigationPointer.Move { Mark = last, Screen = new Rectangle(
+                    area.Left - 4000, area.Top, area.Width + 4000, area.Height), Scale = zoom };
+                double prior = 0;
+                foreach (int distance in new[] { 50, 250, 540, 1200 }) {
+                    var from = new PointF(distant.End.X - distance * zoom, distant.End.Y);
+                    double ms = distant.Duration(from, 1, 18);
+                    if (ms <= prior || ms > distant.Duration(from, 1) ||
+                        distant.Duration(from, .5, 9) != ms / 2 || distant.Duration(from, 0, 18) != 0) return false;
+                    prior = ms;
+                }
+                if (prior != 190) return false;
+            }
+            var item = new Rectangle(area.Left + 12, 145, 310, 34);
+            var leaf = new NavigationPointer.Move { Screen = area, Scale = 1,
+                Mark = Ink.ForControl("point", item, area, "Task manager", closesMenu: true) };
+            if (leaf.End.X <= item.Left + item.Width / 2 || leaf.End.X + 25 >= item.Right - 90) return false;
+            if (leaf.Duration(start, 1, 17) != 24 || leaf.Duration(start, .5, 17) != 12 ||
+                leaf.Duration(start, 1.5, 17) != leaf.Duration(start, 1.5) ||
+                leaf.Duration(start, 0, 17) != 0 || leaf.Duration(start, 1) <= 80) return false;
             glide.Bounds = InkLayer.DrawingBounds(last, area, 1);
             if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 260) return false;
             if (glide.WaitPhase(399, 1) >= 0 || glide.WaitPhase(900, 0) >= 0 ||
                 glide.WaitPhase(900, 1) != .5 || glide.WaitPhase(1150, 1.5) != .5) return false;
-            if (glide.Size(0, 1) != 1 || Math.Abs(glide.Size(.42, 1) - 1.025f) > .001 ||
-                glide.Size(.85, 1) >= glide.Size(.42, 1) || glide.Size(1, 1) != 1) return false;
+            if (glide.Lift(0) != 1 || Math.Abs(glide.Lift(.42) - 1.025f) > .001 ||
+                glide.Lift(.85) >= glide.Lift(.42) || glide.Lift(1) != 1) return false;
             glide.TemporaryCaption = true;
             if (glide.WaitPhase(900, 1) >= 0) return false;
             foreach (double speed in new[] { .5, 1, 1.5 }) {
@@ -1091,7 +1112,7 @@ internal sealed class Annotations : ApplicationContext
                         g.Clear(Color.Transparent);
                         Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, 1, 1, phase: .5);
                         var flying = sample.GetPixel(96 + offset, 96 + offset);
-                        if (mint.A < 3 || mint.A > 16 || flying.A <= mint.A || flying.A > 24 ||
+                        if (mint.A < 2 || mint.A > 12 || flying.A <= mint.A || flying.A > 17 ||
                             flying.G <= flying.B || flying.B <= flying.R ||
                             sample.GetPixel(96 + (int)(26 * sign * zoom), 96 + (int)(2 * sign * zoom)).A != 0 ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
@@ -1100,14 +1121,15 @@ internal sealed class Annotations : ApplicationContext
             using (var probe = new Bitmap(64, 64))
             using (var g = Graphics.FromImage(probe)) {
                 g.TranslateTransform(32 - glide.End.X, 32 - glide.End.Y);
-                foreach (double phase in new[] { 0.0, .5, 1.0 }) {
+                foreach (double phase in new[] { 0.0, .32, 1.0 }) {
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
                     var shoulder = probe.GetPixel(50, 40);
                     // The arrow stays solid and its tip remains fixed throughout contact.
-                    if (probe.GetPixel(35, 35).R > 55) return false;
+                    var glint = probe.GetPixel(51, 30);
+                    if (glint.A < 200 || glint.G < 190 || probe.GetPixel(35, 35).R > 55) return false;
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
-                        (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
+                        (shoulder.A > 200 && shoulder.R < 64) != (phase != .32)) return false;
                 }
             }
             var near = new PointF(glide.End.X - 32, glide.End.Y);
@@ -1196,14 +1218,13 @@ internal sealed class Annotations : ApplicationContext
                 new Rectangle(area.Left + 20, 75, 70, 24), area, "Updated"), Screen = area, Scale = 1 };
             refresh.Bounds = InkLayer.DrawingBounds(refresh.Mark, area, 1);
             if (follow.Refresh(glide) || !follow.Refresh(refresh) || follow.Mark.Caption != "Updated" ||
-                follow.Bounds != refresh.Bounds || follow.Size(0, 1) != glide.Size(1, .32) ||
-                Math.Abs(follow.Size(0, 1) - .90f) > .001 || follow.Size(.3, 1) <= follow.Size(0, 1) ||
-                follow.Size(.6, 1) <= 1 || follow.Size(1, 1) != 1) return false;
+                follow.Bounds != refresh.Bounds || follow.Lift(0) != glide.Lift(1) ||
+                follow.Lift(.3) <= follow.Lift(0) || follow.Lift(.6) <= 1 || follow.Lift(1) != 1) return false;
             var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
             redirected.ContinueFrom(follow, glide.End, .2);
             if (glide.Press(1, 0) != 0 || glide.Press(1, .32) != 1 || glide.Press(1, 1) != 0 ||
                 follow.Press(0, 1) != 1 || redirected.Press(0, 1) != follow.Press(.2, 1)) return false;
-            if (redirected.Size(0, 1) != follow.Size(.2, 1)) return false;
+            if (redirected.Lift(0) != follow.Lift(.2)) return false;
             redirected.ContinueFrom(glide, corner, .6);
             if (redirected.Facing(start, 0) != glide.Facing(corner, .6) ||
                 redirected.Glow(0) != glide.Glow(.6) || redirected.Facing(start, 1) != 0) return false;

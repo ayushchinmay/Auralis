@@ -125,13 +125,17 @@ internal static class InkDemo
             double priorFraction = 0, busy = -1;
             for (int i = 0; i < targets.Length; ++i)
             {
-                var ink = Ink.ForControl("point", targets[i], Bounds, labels[i]);
+                // The redirect sample demonstrates an ordinary moving target.
+                // The paced menu pauses between commands and shows a shortcut.
+                var ink = Ink.ForControl("point", targets[i], Bounds, labels[i], closesMenu: i == 2 && !redirect);
                 var move = new NavigationPointer.Move { Screen = Bounds, Mark = ink, Scale = 1.35f,
                     Bounds = InkLayer.DrawingBounds(ink, Bounds, 1.35f) };
-                int frames = i == 0 ? 0 : (int)Math.Ceiling(move.Duration(start, 1) / 10);
+                double redirectedAt = redirect && i == 2 ? priorFraction * prior.Duration(priorStart, 1) : Double.PositiveInfinity;
+                double duration = i == 0 ? 0 : move.Duration(start, 1, redirectedAt);
+                int frames = (int)Math.Ceiling(duration / 10);
                 if (redirect && i == 2) {
                     move.ContinueFrom(prior, priorStart, priorFraction);
-                    move.Redirect(previous, start, 10, move.Duration(start, 1), tilt);
+                    move.Redirect(previous, start, 10, duration, tilt);
                 }
                 if (busy >= 0) move.ContinueFrom(prior, priorStart, priorFraction, busy: busy);
                 bool turn = redirect && i == 1;
@@ -171,6 +175,7 @@ internal static class InkDemo
                             g.FillRectangle(active, targets[2]);
                             g.DrawString("Reading mode", body, muted, 414, 244);
                             g.DrawString(labels[2], body, Brushes.White, 414, 297);
+                            if (!redirect) g.DrawString("Shift+Esc", body, muted, 601, 297);
                         }
                         busy = wait ? move.WaitPhase(n * 10, 1) : -1;
                         move.Draw(g, start, tip, t, true, pulseFrames == 0 ? 1 : (double)(n - frames) / pulseFrames,
@@ -241,7 +246,7 @@ internal static class InkDemo
                     using (var g = Graphics.FromImage(frame)) {
                         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                         float press = Math.Max(0, index - 1) / 8f;
-                        Ink.Pointer(g, new PointF(inset, inset), scale * (1 - .1f * press), 0,
+                        Ink.Pointer(g, new PointF(inset, inset), scale, 0,
                                     glow: index == 1 ? 1 : 0, press: press);
                         frame.Save("dart-" + dpi + "-" + index + ".png", ImageFormat.Png);
                     }

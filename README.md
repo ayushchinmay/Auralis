@@ -177,11 +177,12 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-This preview uses the Windows 0.198.0 renderer on a sample menu.
-Watch the sparkle beside the menu button as the cursor leaves for
-**More tools**. The faint glow stays behind the arrow. The tip stays
-fixed as the pointer presses down and releases. A mint dot pulses beside
-the caption during longer waits.
+This sample menu uses the Windows development build, ahead of the
+0.200.0 installer. A small mint sparkle identifies the assistant. The tip
+and sparkle stay in place as the arrow presses down and releases. On
+wide menu commands the pointer leaves room for the keyboard shortcut.
+The sample pauses on each row. A live command can close a menu in a
+few frames. [See the Chrome check](docs/benchmarks.md#assistant-cursor-on-windows).
 Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).

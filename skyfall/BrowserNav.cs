@@ -39,13 +39,14 @@ static partial class BrowserNav
 
     // Draw at the actual UIA target while the browser transitions. Never move
     // the physical pointer or keep a UI action waiting for an animation.
-    static void PointAt(AutomationElement node, string caption, Ink.BatchProgress batch = null)
+    static void PointAt(AutomationElement node, string caption, Ink.BatchProgress batch = null,
+                        bool closesMenu = false)
     {
         var rect = node.Current.BoundingRectangle;
         Require(!rect.IsEmpty && rect.Width > 0 && rect.Height > 0 && rect.Width < 4096 && rect.Height < 1024);
         var box = new Rectangle((int)rect.Left, (int)rect.Top, (int)rect.Width, (int)rect.Height);
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
-        var ink = Ink.ForControl("point", box, screen, caption);
+        var ink = Ink.ForControl("point", box, screen, caption, closesMenu);
         ink.Batch = batch;
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
 #if CHROME_MOTION_LAB
@@ -217,7 +218,7 @@ static partial class BrowserNav
             // owned popup before accepting this transition.
             Require(state == ExpandCollapseState.Collapsed || (edge && state == ExpandCollapseState.LeafNode));
         }
-        PointAt(node, label ?? (edge ? "Edge menu" : "Chrome menu"));
+        PointAt(node, label ?? (edge ? "Edge menu" : "Chrome menu"), closesMenu: !expand);
         if (label == BookmarkManager || label == HistoryCommand || label == "Find" || label == "Find on page") {
             var fresh = Find(h, label);
             Require(fresh != null && Automation.Compare(node, fresh));
@@ -231,8 +232,15 @@ static partial class BrowserNav
                 node.Current.ProcessId == pid && MatchingItem(node, label) &&
                 new HashSet<IntPtr>(Windows(true)).SetEquals(chain));
         Check();
-        if (expand) ((ExpandCollapsePattern)pattern).Expand();
-        else {
+        if (expand) {
+#if CHROME_TRACE_LAB
+            RecordExpansion(false);
+#endif
+            ((ExpandCollapsePattern)pattern).Expand();
+#if CHROME_TRACE_LAB
+            RecordExpansion(true);
+#endif
+        } else {
             // Arm focus tracking only at the checked command that opens
             // the Task Manager window or an Edge flyout.
             if (taskDispatch != null) {

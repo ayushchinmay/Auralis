@@ -1,5 +1,31 @@
 # Open Computer Use measurements
 
+## Assistant cursor on Windows
+
+The [normal-speed sample](cursor-live.gif) shows the development renderer
+on a simulated menu with pauses between actions. A separate Chrome run
+used a disposable offline profile and a synthesized voice request on an
+inactive desktop. The lab simulated foreground changes. The browser,
+menu items and Task Manager window were real.
+
+The first trace finished 38 ms after the final target appeared, while
+the arrow was still moving. Standard mode now budgets 24 ms for a
+redirect to a browser command that closes its menu. In a repeat with
+the adjusted shortcut spacing, the pointer reached Task manager in three
+painted frames after 23 ms. Chrome's new window was verified at 35 ms.
+These times start from the final menu target and exclude speech and startup.
+They describe software events, not physical display refreshes.
+
+The biggest pause came earlier. A separate trace measured 2,021 ms in
+the toolbar expansion call and 3 ms expanding More tools. The first
+popup appeared only after the long call returned in a diagnostic run.
+This delay remains on the inactive desktop. Timing on a user's active
+desktop is unknown. The overlay does not hold up either action.
+
+The native offscreen checks cover contact, waiting, changing direction,
+screen edges and cancellation. The tour and Settings preview passed
+Escape, replay and all four speed settings on a private desktop.
+
 ## Chrome settings checks in Windows 0.200.0
 
 The Windows lab used real Chrome windows with fresh offline profiles on
@@ -1474,7 +1500,8 @@ synthesized voice request as the recording below. The trace starts after
 the browser has settled. It omits the recording pauses, collects only
 target and painted coordinates with helper timestamps, and writes
 `motion.txt` in the private run folder after verifying the new window.
-Each row has milliseconds, event (0 target, 1 moving, 2 arrived, 3 verified),
+Each row has milliseconds, event (0 target, 1 moving, 2 arrived, 3 verified,
+4 expansion started, 5 expansion returned),
 x and y. The test requires the final rendered tip to match the last UIA
 target before verification. It does not require every intermediate caption.
 

@@ -38,6 +38,10 @@ static partial class BrowserNav
     // Collect only lab coordinates. Keep disk I/O out of the measured interval.
     static readonly System.Collections.Generic.List<Tuple<long, int, Point>> trace =
         new System.Collections.Generic.List<Tuple<long, int, Point>>(256);
+    static void RecordExpansion(bool finished)
+    {
+        lock (sync) trace.Add(Tuple.Create(timer.ElapsedMilliseconds, finished ? 5 : 4, Point.Empty));
+    }
     static void RecordTarget(Point point)
     {
         if (pointer.Painted == null) {
@@ -94,7 +98,12 @@ static partial class BrowserNav
         using (var g = Graphics.FromImage(page)) {
             g.Clear(Color.FromArgb(23,29,40));
             foreach (var window in windows) Window(g, window);
-            lock (sync) Save(page, "page" + (++scene));
+            lock (sync) {
+                Save(page, "page" + (++scene));
+                // Reserve a separate frame budget for each popup. A slow
+                // toolbar expansion can spend the entire run on wait pulses.
+                sample = 0;
+            }
         }
     }
     static void BeginFrame(Rectangle screen)
@@ -108,14 +117,14 @@ static partial class BrowserNav
     internal static void RecordInk(Rectangle rect, Bitmap bitmap)
     {
         lock (sync) {
-            if (scene < 1 || scene > 3 || sample >= 100) return;
+            if (scene < 1 || scene > 3 || sample >= (scene == 1 ? 18 : 41)) return;
             Save(bitmap, String.Join("_", "ink", scene, (++sample).ToString("D3"),
                 rect.X-area.X, rect.Y-area.Y, timer.ElapsedMilliseconds));
         }
     }
     static void FinishFrames(IntPtr task)
     {
-        Require(scene == 3 && sample >= 3);
+        Require(scene == 3 && sample >= 2);
         Capture(new[] {root, task});
     }
 #endif

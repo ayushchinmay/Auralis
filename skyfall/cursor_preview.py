@@ -37,7 +37,7 @@ class Preview:
             self.timer = None
 
     def draw(self, x, y, moving, pulse=1):
-        press = ease(pulse / .22) - glide((pulse - .41) / .59)
+        press = ease(pulse / .32) - ease((pulse - .32) / .68)
         step = round(press * (len(self.images) - 2))
         index = 1 + step if step else int(moving)
         self.canvas.create_image(round(x)-self.inset, round(y)-self.inset, anchor="nw",

@@ -19,6 +19,7 @@ internal sealed class Ink
     public Point[] Path;
     public bool Follow;
     internal bool Verified;
+    internal bool ClosesMenu;
     // For menu-shaped rows, keep the adjacent rows clear on approach and arrival.
     // Resolve the direction against the monitor, before cropping the DIB.
     internal int CaptionSide;
@@ -103,7 +104,8 @@ internal sealed class Ink
         return ForControl(tool, box, screen, "Tab " + index);
     }
 
-    public static Ink ForControl(string tool, Rectangle box, Rectangle screen, string caption)
+    public static Ink ForControl(string tool, Rectangle box, Rectangle screen, string caption,
+                                 bool closesMenu = false)
     {
         var blue = System.Drawing.Color.FromArgb(30, 112, 252);
         int mid = box.Left + box.Width / 2;
@@ -117,9 +119,12 @@ internal sealed class Ink
                 // Land inside the row, clear of the usual left-aligned menu text.
                 // Only the display anchor changes. UIA still invokes the control.
                 int inset = Math.Min(box.Height / 3, 14);
-                int anchor = box.Width >= 4 * box.Height ? mid + Math.Min(box.Width / 5, 72) : mid;
+                // Leave more room on the right for a command's shortcut
+                // than for the chevron on a submenu.
+                int offset = Math.Min(box.Width / 5, 72);
+                int anchor = box.Width >= 4 * box.Height ? mid + (closesMenu ? offset / 2 : offset) : mid;
                 return new Ink("point", blue, caption, new Point(anchor, box.Bottom - Math.Max(1, inset))) {
-                    Target = box, CaptionSide = box.Width < 4 * box.Height ? 0 :
+                    Target = box, ClosesMenu = closesMenu, CaptionSide = box.Width < 4 * box.Height ? 0 :
                         (mid - screen.Left > screen.Right - mid ? -1 : 1)
                 };
             case "arrow":
@@ -182,7 +187,8 @@ internal sealed class Ink
 
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
                                bool left = false, bool up = false, double glow = 0,
-                               double activity = 0, float press = 0, double phase = 0)
+                               double activity = 0, float press = 0, double phase = 0,
+                               float lift = 1)
     {
         var state = g.Save();
         g.TranslateTransform(tip.X, tip.Y);
@@ -198,7 +204,7 @@ internal sealed class Ink
             disk.AddEllipse(8 - radius, 8 - radius, 2 * radius, 2 * radius);
             using (var light = new PathGradientBrush(disk)) {
                 light.CenterPoint = new PointF(8, 8);
-                int strength = (int)Math.Round(26 + 9 * flight + 5 * breath);
+                int strength = (int)Math.Round(19 + 6 * flight + 3 * breath);
                 light.InterpolationColors = new ColorBlend {
                     Positions = new[] { 0f, .22f, .55f, 1f },
                     Colors = new[] {
@@ -212,8 +218,10 @@ internal sealed class Ink
             }
         }
         float twinkle = (float)(.5 - .5 * Math.Cos(phase * 2 * Math.PI));
-        Spark(g, 19, -2, 4.25f + .25f * flight + .8f * breath * twinkle);
-        float bodyScale = 1 - .02f * press;
+        // Pin the light and sparkle to the hotspot. Only the arrow changes
+        // size on contact, with a small glint at the peak of the press.
+        Spark(g, 19, -2, 4.25f + .25f * flight + .8f * breath * twinkle + .45f * press);
+        float bodyScale = lift - .08f * press;
         g.ScaleTransform(bodyScale, bodyScale);
         using (var p = new GraphicsPath())
         {
@@ -442,7 +450,7 @@ internal sealed class Ink
     }
 
     public PointF Paint(Graphics g, Rectangle screen, float scale, double progress, bool pointer = true,
-                        PointF? approach = null, double busy = -1, float pointerSize = 1, float press = 0,
+                        PointF? approach = null, double busy = -1, float press = 0,
                         double captionOpacity = 1, float? facing = null)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -512,7 +520,7 @@ internal sealed class Ink
             tip.X = Math.Max(screen.Left + inset, Math.Min(tip.X, screen.Right - inset));
             tip.Y = Math.Max(screen.Top + inset, Math.Min(tip.Y, screen.Bottom - inset));
             double wave = WaitWave(busy);
-            Pointer(g, tip, scale * pointerSize, facing ?? (StrokeAngle(screen, scale) - (float)(3 * t)),
+            Pointer(g, tip, scale, facing ?? (StrokeAngle(screen, scale) - (float)(3 * t)),
                     glow: busy >= 0 ? WaitGlow * wave :
                     Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
                     press: press, phase: Math.Max(0, busy), activity: WaitActivity * wave);
@@ -891,10 +899,15 @@ internal sealed class NavigationPointer : IDisposable
             // Allow longer flights enough frames to be legible. This clock
             // belongs only to the overlay, never to the automation thread.
             double normal = speed * Math.Min(228, 72 + 6 * Math.Sqrt(distance));
-            // A submenu may open within a single refresh. Leave the overlay
-            // several frames to turn without holding up the actual action.
+            // A submenu may open within a single refresh. Short hops can catch
+            // up in 80 ms, but a cross-screen redirect needs more frames.
             if (speed > 1 || redirectedAfterMs >= normal) return normal;
-            return Math.Min(normal, Math.Max(80 * speed, redirectedAfterMs * .8));
+            // Invoking a browser submenu item can dismiss the popup and
+            // finish the navigator within two display refreshes. Give this
+            // last turn a short deadline, without rushing ordinary updates.
+            if (Mark.ClosesMenu) return Math.Min(normal, 24 * speed);
+            double minimum = Math.Min(190, 80 + .15 * Math.Max(0, distance - 90)) * speed;
+            return Math.Min(normal, Math.Max(minimum, redirectedAfterMs));
         }
 
         PointF tangent;
@@ -928,22 +941,18 @@ internal sealed class NavigationPointer : IDisposable
         float initialPress;
         internal float Press(double fraction, double pulse)
         {
-            if (fraction < 1) return initialPress * (float)(1 - Ink.Ease(fraction / .65));
+            if (fraction < 1) return initialPress * (float)(1 - Ink.Ease(fraction / .42));
             if (pulse <= 0 || pulse >= 1) return 0;
-            return (float)(Ink.Ease(pulse / .22) - Ink.Glide((pulse - .41) / .59));
+            return (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
         }
 
-        float initialSize = 1;
+        float initialLift = 1;
 
-        internal float Size(double fraction, double pulse)
+        internal float Lift(double fraction)
         {
-            if (fraction < 1) {
-                // Grow into the glide, including when redirected during a press.
-                float lifted = initialSize + (1.025f - initialSize) * (float)Ink.Ease(fraction / .42);
-                return lifted - .025f * (float)Ink.Ease((fraction - .42) / .58);
-            }
-            if (pulse < 0 || pulse >= 1) return 1;
-            return 1 - .10f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
+            if (fraction >= 1) return 1;
+            float lifted = initialLift + (1.025f - initialLift) * (float)Ink.Ease(fraction / .42);
+            return lifted - .025f * (float)Ink.Ease((fraction - .42) / .58);
         }
 
         internal bool Refresh(Move next)
@@ -958,7 +967,7 @@ internal sealed class NavigationPointer : IDisposable
         internal void ContinueFrom(Move prior, PointF priorStart, double fraction, double pulse = 1, double busy = -1)
         {
             initialPress = prior.Press(fraction, pulse);
-            initialSize = prior.Size(fraction, pulse);
+            initialLift = prior.Lift(fraction);
             initialFacing = prior.Facing(priorStart, fraction);
             // Start from the last painted halo and glint, including a wait
             // pulse partway through its cycle or an interrupted departure.
@@ -1066,9 +1075,8 @@ internal sealed class NavigationPointer : IDisposable
         {
             // Press into the target and release without moving the hotspot,
             // changing caption metrics or claiming that an action succeeded.
-            float size = Size(fraction, pulse);
             if (caption && fraction >= 1) {
-                Mark.Paint(g, Bounds, Scale, 1, busy: busy, pointerSize: size, press: Press(fraction, pulse),
+                Mark.Paint(g, Bounds, Scale, 1, busy: busy, press: Press(fraction, pulse),
                            captionOpacity: opacity);
                 return;
             }
@@ -1078,7 +1086,7 @@ internal sealed class NavigationPointer : IDisposable
                 Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction) * opacity, side: Mark.CaptionSide);
             }
             float angle = Facing(start, fraction) + Tilt(fraction);
-            Ink.Pointer(g, tip, Scale * size, angle, glow: Glow(fraction), press: Press(fraction, pulse),
+            Ink.Pointer(g, tip, Scale, angle, glow: Glow(fraction), press: Press(fraction, pulse), lift: Lift(fraction),
                         activity: Activity(fraction), phase: initialPhase);
         }
     }
@@ -1203,7 +1211,8 @@ internal sealed class NavigationPointer : IDisposable
                             && move.Refresh(pending)) {
                         pending = origin = null;
                     } else if (pending != null) {
-                        if (move == null && origin != null && origin.Screen == pending.Screen) {
+                        bool burst = origin != null && origin.Screen == pending.Screen;
+                        if (move == null && burst) {
                             move = origin;
                             tip = origin.End;
                         }
@@ -1214,7 +1223,8 @@ internal sealed class NavigationPointer : IDisposable
                         double age = clock.Elapsed.TotalMilliseconds;
                         double gap = age - lastMs;
                         duration = move == null || move.Screen != pending.Screen ? 0 :
-                            pending.Duration(start, speed, moving ? age : Double.PositiveInfinity);
+                            pending.Duration(start, speed, moving ? age :
+                                burst && pending.Mark.ClosesMenu ? 0 : Double.PositiveInfinity);
                         // The visible starting point belongs to the last paint,
                         // not to the instant we receive this new destination.
                         // Spend that frame's travel time even on consecutive
@@ -1246,10 +1256,8 @@ internal sealed class NavigationPointer : IDisposable
                     }
                 }
                 double now = first ? 0 : clock.Elapsed.TotalMilliseconds;
-                // Budget half a frame for composition on very short redirects.
-                // Otherwise the first paint repeats the prior position and the
-                // last one can miss the window before the menu closes.
-                double paintTime = now + leadMs + (duration <= 32 ? 7 : 0);
+                // On short turns count the previous frame's travel only once.
+                double paintTime = now + (duration <= 32 ? Math.Max(leadMs, 6) : leadMs);
                 double t = paintTime >= duration ? 1 : paintTime / duration;
                 frameMs = now - lastMs;
                 lastMs = now;
