@@ -116,15 +116,30 @@ DEVICE_PREVIEW = ("Check the default {first} and {second} permissions in a runni
 
 PERMISSION_NAMES = {"cameraprefs": "Camera", "micprefs": "Microphone",
                     "locationprefs": "Location", "notificationprefs": "Notification"}
+CONTENT_NAMES = {"jsprefs": "JavaScript", "imageprefs": "Images", "popupprefs": "Pop-ups"}
+DEFAULT_NAMES = {**PERMISSION_NAMES, **CONTENT_NAMES}
+
+
+def valid_default(key, value):
+    return (type(value) is str and key in DEFAULT_NAMES and
+            value in ("block", "allow" if key in CONTENT_NAMES else "ask"))
+
+
+_CONTENT_STATUS = re.compile(
+    r"(?:please )?(?:is (java ?script)|are (images|pop[- ]?ups)) "
+    r"(?:enabled|disabled|blocked|allowed)(?: by default)?(?: (?:in|on) (?:google )?chrome)?[?.!]?"
+)
 _SINGLE_DEVICE = re.compile(
     r"(?:please )?(?:check|review|read|what (?:is|are)) (?:(?:the|my) )?"
-    r"(?:(?:google )?chrome(?:'s)? )?(?:default )?(camera|webcam|microphone|mic|location|notification) "
+    r"(?:(?:google )?chrome(?:'s)? )?(?:default )?(camera|webcam|microphone|mic|location|notification|java ?script|images?|pop[- ]?ups?) "
     r"(?:permissions?|permission defaults?|access default)(?: (?:in|on) (?:google )?chrome)?[?.!]?"
 )
 
 
 def _permission_route(name):
-    name = {"webcam": "camera", "microphone": "mic"}.get(name, name)
+    name = name.replace("-", "").replace(" ", "")
+    name = {"webcam": "camera", "microphone": "mic", "javascript": "js",
+            "images": "image", "popups": "popup"}.get(name, name)
     return "chrome", name + "prefs"
 
 
@@ -132,6 +147,9 @@ def single_device(text):
     if type(text) is not str or len(text) > 240 or not text.isprintable():
         return ()
     phrase = " ".join(text.lower().replace("\u2019", "'").split())
+    status = _CONTENT_STATUS.fullmatch(phrase)
+    if status:
+        return (_permission_route(status[1] or status[2]),)
     match = _SINGLE_DEVICE.fullmatch(phrase)
     if match and phrase.count("chrome") <= 1:
         return (_permission_route(match[1]),)
@@ -249,6 +267,9 @@ PERMISSION_FOLLOWUPS = {
     "What about the microphone": "Check microphone permissions",
     "What about location": "Check location permissions",
     "What about notifications": "Check notification permissions",
+    "What about JavaScript": "Check JavaScript permissions",
+    "What about images": "Check images permissions",
+    "What about popups": "Check popups permissions",
 }
 
 
@@ -301,7 +322,7 @@ def next_tool(context, text):
         return ()
     if check := permission_followup(text):
         if (context.app != "chrome" or not context.permission_read or not context.views
-                or context.views[-1] not in PERMISSION_NAMES):
+                or context.views[-1] not in DEFAULT_NAMES):
             return ()
         return single_device(check)
     if text.strip().lower() == PREVIOUS_VIEW.lower():
@@ -787,7 +808,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
         run.emit(dict(event="editor_navigation", editor=app, action=action, status=state))
         return [state]
     sample_devices = defaults is not None and (
-        device_pair(routes) or (len(routes) == 1 and routes[0][0] == "chrome" and routes[0][1] in PERMISSION_NAMES))
+        device_pair(routes) or (len(routes) == 1 and routes[0][0] == "chrome" and routes[0][1] in DEFAULT_NAMES))
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
     effects = (len(routes) == 1 and routes[0][0] == "vlc" and
@@ -857,8 +878,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             else:
                 state = result.stdout.strip().decode("ascii", "replace")
                 if sample_devices and result.returncode == 0:
-                    sample = re.fullmatch(r"(opened|present) (ask|block)", state)
-                    if sample:
+                    sample = re.fullmatch(r"(opened|present) (ask|allow|block)", state)
+                    if sample and valid_default(action, sample[2]):
                         state, defaults[action] = sample.groups()
                     elif state in ("opened", "present"):
                         state = "verify"

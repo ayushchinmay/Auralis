@@ -189,7 +189,10 @@ internal sealed class Annotations : ApplicationContext
             if (states.Length != 2 && states.Length != 4) throw new InvalidOperationException();
             var names = new[] { "Camera", "Microphone", "Location", "Notification" };
             for (int i = 0; i < states.Length; i += 2) {
-                if (!names.Contains(states[i]) || (states[i+1] != "ask" && states[i+1] != "block"))
+                bool content = states.Length == 2 && (states[i] == "JavaScript" ||
+                    states[i] == "Images" || states[i] == "Pop-ups");
+                if ((!content && !names.Contains(states[i])) ||
+                    (states[i+1] != (content ? "allow" : "ask") && states[i+1] != "block"))
                     throw new InvalidOperationException();
             }
             if (states.Length == 4 && states[0] == states[2]) throw new InvalidOperationException();
@@ -215,7 +218,8 @@ internal sealed class Annotations : ApplicationContext
         if (args.Length != 6 || !UInt32.TryParse(args[1], out pid) || pid == 0 ||
             !Int64.TryParse(args[2], out id) || id < 1 || !UInt32.TryParse(args[3], out tick) ||
             (args[4] != "opened" && args[4] != "present" && args[4] != "devices" && args[4] != "timing") ||
-            !System.Text.RegularExpressions.Regex.IsMatch(args[5], @"\A[A-Za-z0-9 ]{2,40}\z"))
+            (!System.Text.RegularExpressions.Regex.IsMatch(args[5], @"\A[A-Za-z0-9 ]{2,40}\z") &&
+             !(args[4] == "devices" && (args[5] == "Pop-ups allow" || args[5] == "Pop-ups block"))))
             throw new InvalidOperationException();
         IntPtr root = new IntPtr(id), target = GetForegroundWindow();
         uint thread = GetWindowThreadProcessId(root, out ownerId);
@@ -1263,7 +1267,10 @@ internal sealed class Annotations : ApplicationContext
             using (var test = new Annotations(0))
             {
                 bool keep = true;
-                if (ResultMark("Location ask Notification block", false, area, 1, true).Caption !=
+                if (ResultMark("Pop-ups block", false, area, 1, true).Caption != "Chrome defaults\nPop-ups block" ||
+                    ResultMark("Images allow", false, area, 1, true).Caption != "Chrome defaults\nImages allow" ||
+                    ResultMark("JavaScript allow", false, area, 1, true).Caption != "Chrome defaults\nJavaScript allow" ||
+                    ResultMark("Location ask Notification block", false, area, 1, true).Caption !=
                     "Chrome defaults\nLocation ask   /   Notification block" ||
                     ResultMark("Location ask", false, area, 1, true).Caption != "Chrome defaults\nLocation ask" ||
                     ResultMark("Notification block", false, area, 1, true).Caption != "Chrome defaults\nNotification block" ||

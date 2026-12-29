@@ -144,6 +144,7 @@ SITE_QUESTIONS = (
     "Which sites can use my camera", "Which sites can use my microphone",
     "Which sites can see my location", "Which sites can send me notifications",
 )
+CONTENT_STATUS = ("Is JavaScript enabled", "Are images allowed", "Are popups blocked")
 CONTENT_QUESTIONS = (
     "Which sites can run JavaScript", "Which sites can show images", "Which sites can show popups",
 )
@@ -479,6 +480,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 if browser in ("named", "chrome.exe") and not continuing:
                     from itertools import permutations
                     names = ("camera", "microphone", "location", "notification")
+                    for question in CONTENT_STATUS:
+                        prompt = question + (" in Chrome" if browser == "named" else "")
+                        phrases[prompt.lower()] = prompt
                     for device in (*names, *(" and ".join(pair) for pair in permutations(names, 2))):
                         devices = f"Check {device} permissions" + (" in Chrome" if browser == "named" else "")
                         phrases[devices.lower()] = devices

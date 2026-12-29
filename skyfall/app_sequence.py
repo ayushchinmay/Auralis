@@ -17,7 +17,7 @@ _METRIC_NAMES = {"cpu": "CPU", "memory": "memory", "both": "CPU and memory",
 
 # Routine-only IDs preserve the read intent without persisting a device
 # state. Native navigation still receives the existing fixed page IDs.
-DEVICE_CHECKS = {"check" + key.removesuffix("prefs"): name for key, name in navigation.PERMISSION_NAMES.items()}
+DEVICE_CHECKS = {"check" + key.removesuffix("prefs"): name for key, name in navigation.DEFAULT_NAMES.items()}
 
 
 def _stored_keys(command, routes):
@@ -107,7 +107,7 @@ def _return_view(app, key):
 def _group_step(group):
     command = ""
     if group[0].permission_read:
-        names = " and ".join(navigation.PERMISSION_NAMES[p.exact].lower() for p in group)
+        names = " and ".join(navigation.DEFAULT_NAMES[p.exact].lower() for p in group)
         command = f"Check {names} permissions in Chrome"
     return Step(group[0].app, command, purposes=group)
 

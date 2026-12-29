@@ -240,19 +240,34 @@ static partial class BrowserNav
         Require(doc != null && DocumentAddress(doc) == Address(key) &&
                 doc.Current.Name == "Settings - " + Sections()[key].name);
         var main = Children(doc).Single(n => UsableGroup(n) && n.Current.AutomationId == "main");
-        string ask, block;
+        string positiveLabel, block, positive = "ask";
         switch (key) {
+            case "jsprefs":
+                positive = "allow";
+                positiveLabel = "Sites can use JavaScript";
+                block = "Don't allow sites to use JavaScript";
+                break;
+            case "imageprefs":
+                positive = "allow";
+                positiveLabel = "Sites can show images";
+                block = "Don't allow sites to show images";
+                break;
+            case "popupprefs":
+                positive = "allow";
+                positiveLabel = "Sites can send pop-ups and use redirects";
+                block = "Don't allow sites to send pop-ups or use redirects";
+                break;
             case "locationprefs":
-                ask = "Sites can ask for your location";
+                positiveLabel = "Sites can ask for your location";
                 block = "Don't allow sites to see your location";
                 break;
             case "notificationprefs":
-                ask = "Sites can ask to send notifications";
+                positiveLabel = "Sites can ask to send notifications";
                 block = "Don't allow sites to send notifications";
                 break;
             case "micprefs": case "cameraprefs":
                 var device = key == "micprefs" ? "microphone" : "camera";
-                ask = "Sites can ask to use your " + device;
+                positiveLabel = "Sites can ask to use your " + device;
                 block = "Don't allow sites to use your " + device;
                 break;
             default: throw new InvalidOperationException();
@@ -266,8 +281,8 @@ static partial class BrowserNav
             foreach (var row in rows) {
                 var radio = Children(row).SingleOrDefault(n => n.Cached.ControlType == ControlType.RadioButton);
                 if (radio == null) break;
-                string state = row == rows[0] ? "ask" : "block";
-                string label = state == "ask" ? ask : block;
+                string state = row == rows[0] ? positive : "block";
+                string label = state == positive ? positiveLabel : block;
                 Require(MenuControl(radio,ControlType.RadioButton,label));
                 var choice = (SelectionItemPattern)radio.GetCurrentPattern(SelectionItemPattern.Pattern);
                 if (choice.Current.IsSelected) {

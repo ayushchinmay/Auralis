@@ -116,6 +116,12 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             id="4", type="url", name="Favorites" if favorites else "Open bookmarks manager Ctrl+Shift+O", url="https://decoy.invalid/"))
         with (profile/"Bookmarks").open("x", encoding="utf8") as output:
             json.dump(dict(version=1, roots=roots), output)
+    if (app == "Chrome" and paths == 3 and os.environ.get("OCU_CONTENT_LINKS") == "1"
+            and os.environ.get("OCU_REVERSE_CONTENT") == "1"):
+        profile = home/"profile"/"Default"
+        profile.mkdir(parents=True)
+        with (profile/"Preferences").open("x", encoding="utf8") as output:
+            json.dump({"profile": {"default_content_setting_values": {"javascript": 2, "images": 2, "popups": 1}}}, output)
     if app == "Chrome" and paths == 3 and os.environ.get("OCU_DEVICES") == "1":
         profile = home/"profile"/"Default"
         profile.mkdir(parents=True)

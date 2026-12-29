@@ -2533,6 +2533,27 @@ The assistant does not use the camera or microphone to check permissions.
 It reads only the selected default on each page and leaves both unchanged.
 If it cannot verify both results, it stops without presenting a partial answer.
 
+### Check Chrome content defaults
+
+On the Windows development branch, try these questions in a running,
+regular English-language Chrome window.
+
+- “Is JavaScript enabled in Chrome?”
+- “Are images allowed in Chrome?”
+- “Are popups blocked in Chrome?”
+
+Type or speak the question. Omit “in Chrome” if you picked the window.
+The assistant opens the relevant Settings page, checks the selected
+default twice and reports whether Chrome allows or blocks that content.
+Pop-ups and redirects share a setting. Chrome may display site names.
+The assistant leaves the controls untouched and does not read the
+exceptions list. A particular website can have a different rule.
+
+After a successful named Chrome check, try “What about images?” within
+two minutes. Saved routines check the current default again on replay.
+These checks cover one content type at a time and require a navigation
+budget of seven actions. Opening the page alone requests no reading.
+
 ### Open one Chrome permission page
 
 In Windows 0.166.0, try "Open JavaScript settings in Chrome",

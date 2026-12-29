@@ -8997,6 +8997,18 @@ After approval the offline board matched the solution, and undo restored
 the clues. The cropped mixed-font case still highlighted four inferred
 digits. These fixtures do not measure accuracy on arbitrary websites.
 
+## Chrome content defaults on Windows
+
+Run `python -B -m benchmarks.browser_settings_lab --content` on a Windows
+lab branch. Repeat with `OCU_REVERSE_CONTENT=1` to seed the disposable
+profile with JavaScript and images blocked and pop-ups allowed.
+Each trial uses an offline Chrome window on a private desktop and checks
+six synthesized questions in both the named and picked speech grammars.
+The picked requests exercise the native helper on entry and again on the
+same page. Ordinary page visits must produce no reading. This fixture
+substitutes the input clock and does not test a physical microphone,
+foreground desktop control or per-site behavior.
+
 ## Windows stacked settings rows
 
 Run `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair-rows`

@@ -82,14 +82,26 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             send("Open privacy then languages then accessibility", state="abstain")
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
             if app == "Chrome" and os.environ.get("OCU_CONTENT_LINKS") == "1":
-                from skyfall.voice import CONTENT_QUESTIONS
+                from skyfall.voice import CONTENT_QUESTIONS, CONTENT_STATUS
                 keys = ("jsprefs", "imageprefs", "popupprefs")
                 with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
                     drafts = permission_speech(run, keys, CONTENT_QUESTIONS)
-                    for text, key, topic in zip(drafts, keys, ("JavaScript", "images", "popups"), strict=True):
+                    checks = permission_speech(run, keys, CONTENT_STATUS)
+                    for text, query, key, topic in zip(drafts, checks, keys, ("JavaScript", "images", "popups"), strict=True):
                         check(work.preview(text).outcome == "preview", "content preview")
-                        send(text, key)
-                        send("Open " + topic + " settings in Chrome", key, state="present")
+                        first = send(query, key)
+                        check(not send(text, key, state="present").permission_default, "site list read")
+                        plain = send("Open " + topic + " settings in Chrome", key, state="present")
+                        check(not plain.permission_default, "unrequested content reading")
+                        expected = "block" if key == "popupprefs" else "allow"
+                        if os.environ.get("OCU_REVERSE_CONTENT") == "1":
+                            expected = "allow" if expected == "block" else "block"
+                        report = send(query, key, state="present")
+                        verb = "allows" if expected == "allow" else "blocks"
+                        check(first.permission_default == report.permission_default == expected and
+                              first.detail == report.detail and report.detail.startswith("Chrome " + verb + " ") and
+                              navigation.CONTENT_NAMES[key].lower() in report.detail.lower(), "content default")
+                    check("://" not in json.dumps(run.events), "address in content audit")
                 check(not session.router, "unexpected inference")
                 if os.environ.get("OCU_LAB_SETTINGS_AI") == "1":
                     from skyfall.navigation import plan
@@ -99,7 +111,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                         send(text, key, ai=True)
                     model = session.router.row["selected_model"]
                 run.finish(False)
-                return dict(app=app, verified=actions, speech_checks=2*len(keys), model=model)
+                return dict(app=app, verified=actions, speech_checks=4*len(keys), model=model)
             if app == "Chrome" and os.environ.get("OCU_DEVICES") == "1":
                 follow_trial = os.environ.get("OCU_PERMISSION_FOLLOW") == "1"
                 pair_trial = os.environ.get("OCU_PAIR_CHECK") == "1"

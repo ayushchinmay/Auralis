@@ -230,6 +230,45 @@ class BrowserNavigation(unittest.TestCase):
             self.assertFalse(device_report(text, (("chrome", "micprefs"),)))
             self.assertFalse(device_report(text, (("chrome", "cameraprefs"),)))
 
+    def test_chrome_content_defaults_use_exact_questions_and_replay_fresh_checks(self):
+        from skyfall.navigation import (CONTENT_NAMES, ToolContext, device_report, named_app, next_tool,
+                                        valid_default)
+        from skyfall.routines import from_command
+        from skyfall.voice import CONTENT_STATUS
+
+        for question, key in zip(CONTENT_STATUS, CONTENT_NAMES, strict=True):
+            route = (("chrome", key),)
+            command = question + " in Chrome"
+            self.assertEqual(named_app(command), "chrome")
+            self.assertEqual(plan(command + "?", "chrome.exe"), route)
+            self.assertEqual(cost(route), 7)
+            self.assertFalse(plan(command, "msedge.exe"))
+            self.assertTrue(device_report(command, route))
+            self.assertTrue(device_report(from_command("Review", command).command(), route))
+            self.assertTrue(valid_default(key, "allow"))
+            self.assertTrue(valid_default(key, "block"))
+            self.assertFalse(valid_default(key, "ask"))
+            for scope, prompt in (("named", command), ("chrome.exe", question)):
+                self.assertEqual(vocabulary(False, ask=True, browser=scope)[prompt.lower()], prompt)
+            for extra in (" for example.com", " and allow it", " then disable it", " in Chrome"):
+                self.assertFalse(device_report(command + extra, route))
+        self.assertTrue(device_report("Are pop-ups blocked by default in Chrome?", (("chrome", "popupprefs"),)))
+        self.assertFalse(device_report("Which sites can show images?", (("chrome", "imageprefs"),)))
+        prior = ToolContext("chrome", 12, 34, views=("jsprefs",), permission_read=True)
+        self.assertEqual(next_tool(prior, "What about images?"), (("chrome", "imageprefs"),))
+        self.assertFalse(next_tool(ToolContext("chrome", 12, 34, views=("jsprefs",)), "What about images?"))
+
+    def test_content_overlay_rejects_mixed_or_impossible_states(self):
+        from skyfall.annotations import Annotations
+        ink = Mock()
+        Annotations.device_defaults(ink, 2, 3, 4, {"popupprefs": "allow"})
+        ink._send.assert_called_once_with("confirm 2 3 4 devices Pop-ups allow")
+        for values in ({"imageprefs": "ask"}, {"jsprefs": "allow", "micprefs": "block"},
+                       {"imageprefs": "block", "popupprefs": "allow"}):
+            with self.assertRaises(ProbeError):
+                Annotations.device_defaults(ink, 2, 3, 4, values)
+        self.assertEqual(ink._send.call_count, 1)
+
     def test_single_device_overlay_omits_unrequested_results(self):
         from skyfall.annotations import Annotations
         ink = Mock()

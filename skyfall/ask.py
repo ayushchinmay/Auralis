@@ -1253,7 +1253,7 @@ class Workspace:
         return routes, bool(question)
 
     def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None, *, spare=0, confirm=True, request=None):
-        from .navigation import LABELS, PERMISSION_NAMES, device_report, navigate_many
+        from .navigation import LABELS, CONTENT_NAMES, DEFAULT_NAMES, device_report, navigate_many
         routes, question = prepared
         defaults = {}
         options = {"defaults": defaults} if not question and device_report(request, routes) else {}
@@ -1285,8 +1285,15 @@ class Workspace:
             if options:
                 if stop.is_set() or set(defaults) != {key for _, key in routes}:
                     raise ProbeError("named_changed")
-                summary = "  /  ".join(f"{name} {defaults[key].capitalize()}" for key, name in
-                                         PERMISSION_NAMES.items() if key in defaults)
+                first = routes[0][1]
+                if first in CONTENT_NAMES:
+                    verb = "allows" if defaults[first] == "allow" else "blocks"
+                    subject = {"jsprefs": "JavaScript", "imageprefs": "images",
+                               "popupprefs": "pop-ups and redirects"}[first]
+                    summary = f"Chrome {verb} {subject} by default"
+                else:
+                    summary = "  /  ".join(f"{name} {defaults[key].capitalize()}" for key, name in
+                                             DEFAULT_NAMES.items() if key in defaults)
                 if confirm and focus is not None and bundled_helpers():
                     try:
                         self.session.ink.device_defaults(pid, handle, boundary[0], defaults)
