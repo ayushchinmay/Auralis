@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.192.0/Open-Computer-Use-0.192.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.193.0/Open-Computer-Use-0.193.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.192.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.193.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -18,7 +18,7 @@ Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
 Task Manager and check that the window appeared. Built-in tasks like this work
 without a language model.
 
-**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.192.0/docs/setup.md)** ·
+**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.193.0/docs/setup.md)** ·
 [Features](#features) · [Screenshots](#screenshots) · [Settings](#settings)
 
 The desktop app shown here lives on the [Windows development branch](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy).
@@ -26,7 +26,18 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.192.0** The mint and blue cursor stays in place as the label changes from listening to checking speech, thinking and showing task progress. Choose **Instant** in Settings for a still pointer.
+**New in 0.193.0** Two small sparkles and a faint mint glow mark the assistant cursor.
+[Watch it turn as a submenu opens](docs/menu-redirect.gif). Choose **Instant** in Settings to skip animation.
+
+**Follow a menu path.** Pick a trusted Windows app with a standard WPF menu bar.
+Try **Open the Appearance submenu of View**, then **Open the Color Themes submenu**.
+Say **Open that menu again** within two minutes to retrace the verified path in
+the same window. This action leaves menu commands untouched.
+
+**Find a passage.** Try **Find the last occurrence of action items in the meeting notes
+tab in Chrome**, then **Find the previous one**. You can also use Edge.
+
+**In 0.192.0** The mint and blue cursor stays in place as the label changes from listening to checking speech, thinking and showing task progress. Choose **Instant** in Settings for a still pointer.
 
 **In 0.191.0** Say **Find action items in the meeting notes tab in Chrome** or **Find my latest FL Studio project across Documents and Downloads**. With automatic navigation enabled, you can repeat verified view requests in the same window for two minutes without another model call.
 
@@ -142,12 +153,12 @@ the agent thinks, then a step counter shows progress. Choose **Instant**
 in Settings to turn off the motion. This preview uses simulated microphone
 levels and task states.
 
-The mint halo gently pulses during longer waits. Try **Tour → Preview example → Start sample** to practice
+Two mint sparkles sit beside the assistant pointer. Its glow gently pulses during longer waits. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.192.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.193.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -217,7 +228,7 @@ review the choices and choose **Open with AI**. Once the assistant
 verifies the view, **Reuse views** can open it again in that window
 with AI turned off. Enable automatic navigation to repeat the request
 by voice or Enter for two minutes. Try **Now show me the files changed
-with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.192.0/docs/setup.md#describe-the-next-view-in-the-same-app).
+with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.193.0/docs/setup.md#describe-the-next-view-in-the-same-app).
 
 **More offline commands** - Start in **Ask** without a picked window. Say
 **Open Search in VS Code**, then **Now open Extensions**. Or ask
