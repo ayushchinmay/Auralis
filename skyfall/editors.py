@@ -11,6 +11,7 @@ class Destination:
     path: str
     aliases: tuple[str, ...]
     preference_path: tuple[str, ...] = ()
+    field_category: str = ""
 
     @property
     def cost(self):
@@ -160,7 +161,7 @@ AUDACITY_CAPTIONS = frozenset("Preferences: " + page.path.rsplit(" → ", 1)[1]
 def code_field(category, title, *aliases):
     # Reserve one move to reveal a partially clipped field.
     path = code_category(("Text Editor", category)).path
-    return Destination(title, path + " → " + title, aliases)
+    return Destination(title, path + " → " + title, aliases, field_category=category)
 
 
 def code_category(path, *aliases):
@@ -293,9 +294,13 @@ def plan(text, app):
                 if match["topic"] in (entry.title.lower(), *entry.aliases)]
         if len(keys) != 1 or (app, keys[0]) in routes:
             return ()
-        if routes and not ((app == "code" and (routes[-1][1] in SIDEBAR or routes[-1][1] in PANELS))
-                           or (app in OFFICE and routes[-1][1].startswith("tab"))):
-            return ()  # A popup or a dialog must end the request.
+        if routes:
+            prior = routes[-1][1]
+            if app == "code":
+                if prior not in SIDEBAR and prior not in PANELS and not (prior in CODE_FIELDS and keys[0] in CODE_FIELDS):
+                    return ()
+            elif app not in OFFICE or not prior.startswith("tab"):
+                return ()  # A popup or a dialog must end the request.
         routes.append((app, keys[0]))
     return tuple(routes)
 

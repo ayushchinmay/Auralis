@@ -127,6 +127,8 @@ def main():
                     layout = task.removeprefix("layout-categories-")
                 if task.startswith("layout-fields-"):
                     layout = task.removeprefix("layout-fields-")
+                if task.startswith("layout-chain-"):
+                    layout = task.removeprefix("layout-chain-")
                 if task == "layout-stop":
                     layout = "compact"
                 if app == "code" and (task == "options" or task.startswith("options-")):
@@ -273,10 +275,10 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
     run = Run()
     config = load_config(Path("config.yaml"))
     config["ollama"]["auto_pull"] = False
-    if task in ("picked-reuse", "named-reuse", "field-ai"):
+    if task in ("picked-reuse", "named-reuse", "field-ai", "chain-ai"):
         from skyfall.local import offline
         check(config["ollama"]["url"] == "http://127.0.0.1:11434" and offline(11434), "private daemon required")
-    if task in ("named-page-ai", "picked-ai", "picked-reuse", "named-reuse", "field-ai"):
+    if task in ("named-page-ai", "picked-ai", "picked-reuse", "named-reuse", "field-ai", "chain-ai"):
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False)
     boundary = (100, hwnd)
     rows = []
@@ -414,6 +416,35 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     def events():
                         return [r for r in run.events if r["event"] == "editor_navigation"]
 
+                    if task.startswith("layout-chain-"):
+                        settings = home/"profile/User/settings.json"
+                        before = json.loads(settings.read_text(encoding="utf-8-sig"))
+                        request("Open Editor Font Size then Editor Font Family")
+                        result(["codefontsize", "codefamily"])
+                        request("Open Editor Font Size then Auto Save Delay")
+                        result(["codefontsize", "codedelay"])
+                        request("Open Format On Save then Format On Paste then Format On Type")
+                        result(["codefmtsave", "codefmtpaste", "codefmttype"])
+                        # Inject an obsolete predecessor into the actual helper request.
+                        # The only active section is Font. No Files selection is allowed.
+                        from skyfall import nav_process
+                        dispatch = nav_process.run
+
+                        def stale(args, **kwargs):
+                            if args[4] == "codedelay":
+                                check(args[6] == "codefontsize", "missing predecessor")
+                                args = [*args[:6], "codefmtsave", *args[7:]]
+                            return dispatch(args, **kwargs)
+
+                        with patch.object(nav_process, "run", side_effect=stale):
+                            request("Open Editor Font Size then Auto Save Delay")
+                        check([r["status"] for r in events()[-2:]] == ["opened", "changed"], "stale route")
+                        check_code(hwnd, pid, "codefontsize")
+                        after = json.loads(settings.read_text(encoding="utf-8-sig"))
+                        check(after == before or (before.get("extensions.autoUpdate") is False and
+                              after == dict(before, **{"extensions.autoUpdate": "off"})), "settings changed")
+                        check(not session.router, "unexpected inference")
+                        return dict(verified=rows, unchanged=True, stale="changed")
                     if task.startswith("layout-fields-"):
                         settings = home/"profile/User/settings.json"
                         baseline = json.loads(settings.read_text(encoding="utf-8-sig"))
@@ -567,28 +598,32 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     panel.text.set("Open Extensions then Output")
                     panel.open_button.invoke()
                     result(["addons", "output"])
-                elif task == "field-ai":
+                elif task in ("field-ai", "chain-ai"):
                     settings = home/"profile/User/settings.json"
                     before = json.loads(settings.read_text(encoding="utf-8-sig"))
                     panel.checkbox.invoke()
                     wait()
                     with patch.object(session, "model_call", wraps=session.model_call) as infer:
-                        for text, key in (
-                                ("Where can I make the editor text easier to read in VS Code?", "codefontsize"),
-                                ("Show me the delay for automatically saving edits", "codedelay")):
+                        cases = [
+                            ("Where can I make the editor text easier to read in VS Code?", ["codefontsize"]),
+                            ("Show me the delay for automatically saving edits", ["codedelay"])]
+                        if task == "chain-ai":
+                            cases = [("In VS Code, show me larger editor text then show me the delay for automatically saving edits",
+                                      ["codefontsize", "codedelay"])]
+                        for text, keys in cases:
                             panel.text.set(text)
-                            check(panel.navigation_action() == "Open with AI", "no field route "+key)
+                            check(panel.navigation_action() == "Open with AI", "no field route "+str(keys))
                             panel.open_button.invoke()
-                            result([key])
+                            result(keys)
                             with patch.object(session, "model_call", side_effect=AssertionError("repeat inference")):
                                 panel.open_button.invoke()
-                                result([key])
+                                result(keys)
                             check("Reused the verified route" in panel.detail.cget("text"), "missing replay")
-                        check(infer.call_count == 2, "unexpected inference count")
+                        check(infer.call_count == len(cases), "unexpected inference count")
                     after = json.loads(settings.read_text(encoding="utf-8-sig"))
                     check(after == before or (before.get("extensions.autoUpdate") is False and
                           after == dict(before, **{"extensions.autoUpdate": "off"})), "settings changed")
-                    return dict(verified=rows, model=session.router.row["selected_model"], inferences=2)
+                    return dict(verified=rows, model=session.router.row["selected_model"], inferences=infer.call_count)
                 elif task in ("picked-ai", "picked-reuse"):
                     panel.text.set("Show me files with pending edits then show me unresolved compiler warnings")
                     check(not panel.navigation_action(), "implicit AI")

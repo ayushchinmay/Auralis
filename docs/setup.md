@@ -1792,6 +1792,13 @@ opens Editor Font Size offline. With local AI enabled, a typed description like
 can also find the field. Repeating a verified request rechecks the control
 without another inference. Navigation leaves the value alone.
 
+On the Windows development branch, try **Open Editor Font Size then Auto Save
+Delay** or **Open Format On Save then Format On Paste then Format On Type**.
+The assistant rechecks the previous field before moving on. A follow-up can
+scroll once and select a different visible category if needed. If you change
+pages or the previous field disappears, the sequence stops. Compact menus
+can need an extra move, so split the request if the action limit is too low.
+
 The route reserves one extra move for scrolling a partially visible
 control into view. If the control is absent, entirely offscreen, disabled
 or ambiguous, navigation can stop at the category without confirming

@@ -572,7 +572,7 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 raise ProbeError("named_changed")
             if step.explicit and not (step.workspace and explicit is True):
                 raise ProbeError("named_changed")
-        if file_goal and sum(p.minimum for s in tools for p in s.purposes) + 1 > limit:
+        if file_goal and sum(goal_views.minimum_cost(s.purposes) for s in tools) + 1 > limit:
             raise ProbeError("sequence_limit")
         batch = goal_views.resolve(work.session, tuple(s.purposes for s in tools), boundary, stop)
         if not batch:

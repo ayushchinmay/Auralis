@@ -524,12 +524,43 @@ static partial class EditorNav
     static string OpenField(SettingField field, string previous, bool alternate, bool overflow)
     {
         var path = Categories[field.category];
-        string status = OpenCategory(path,previous,alternate,overflow,field);
+        string status;
+        AutomationElement priorPage = null;
+        if (previous != null && Fields.ContainsKey(previous)) {
+            // A follow-up never opens Settings or expands a parent. Recheck
+            // the prior field before using the reduced action budget.
+            stage = "changed";
+            var prior = Fields[previous];
+            var active = Workbench();
+            var settings = SettingsPage(active);
+            var title = Categories[prior.category].Last();
+            Require(field != prior && settings != null && SelectedRow(settings,title));
+            var anchor = Field(settings,prior);
+            Require(anchor != null);
+            status = "present";
+            if (prior.category != field.category) {
+                var sibling = Category(settings,path.Last());
+                Require(sibling != null);
+                var selection = (SelectionItemPattern)sibling.GetCurrentPattern(SelectionItemPattern.Pattern);
+                PointAt(Bounds(sibling),path.Last());
+                Require(Automation.Compare(settings,SettingsPage(active)) && SelectedRow(settings,title) &&
+                        Automation.Compare(anchor,Field(settings,prior)) &&
+                        Automation.Compare(sibling,Category(settings,path.Last())));
+                Check();
+                selection.Select();
+                stage = "verify";
+                WaitFor(() => SelectedCategory(settings,path.Last()) ? settings : null,1400);
+                status = "opened";
+            }
+            Check();
+            priorPage = settings;
+        } else status = OpenCategory(path,previous,alternate,overflow,field);
         if (status == "budget") return status;
         stage = "verify";
         var work = Workbench();
         var page = SettingsPage(work);
-        Require(page != null && SelectedRow(page,path.Last()));
+        Require(page != null && (priorPage == null || Automation.Compare(priorPage,page)) &&
+                SelectedRow(page,path.Last()));
         var node = WaitFor(() => Field(page,field,true),900);
         var visible = Field(page,field);
         if (visible != null) Require(Automation.Compare(node,visible));

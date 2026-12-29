@@ -51,6 +51,18 @@ class EditorNavigation(unittest.TestCase):
                             f"Open {field} in Chrome", f"Open {field} and change it"):
                 self.assertFalse(plan(command, "Code.exe"), command)
 
+    def test_verified_fields_can_continue_only_to_other_fields(self):
+        for text, expected in (("Editor Font Size then Font Family", 7),
+                               ("Editor Font Size then Auto Save Delay", 8),
+                               ("Format On Save then Format On Paste then Format On Type", 8),
+                               ("Search then Editor Font Size then Auto Save Delay", 9)):
+            routes = plan("Open "+text, "Code.exe")
+            self.assertEqual(len(routes), 1 + text.count(" then "))
+            self.assertEqual(cost(routes), expected)
+        for end in ("Editor Font Size", "Terminal", "Font Settings", "change font size",
+                    "Auto Save in Chrome", "Auto Save then Output"):
+            self.assertFalse(plan("Open Editor Font Size then "+end, "Code.exe"))
+
     def test_known_actions_and_no_ambiguous_scope(self):
         self.assertEqual(plan("Please open VS Code settings", "Code.exe"), (("code", "codeprefs"),))
         self.assertEqual(plan("Where is the DRC in KiCad?", "pcbnew.exe"), (("pcbnew", "drc"),))

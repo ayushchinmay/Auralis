@@ -63,6 +63,18 @@ class PurposeTests(TestCase):
             self.resolve(text, "codefontsize")
         self.session.model_call.assert_not_called()
 
+    def test_model_field_sequence_has_a_single_budget_and_one_call(self):
+        text = "In VS Code, show me larger editor text then show me the delay for automatically saving edits"
+        self.session.config["safety"]["max_batch"] = 7
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.resolve(text, "codefontsize", "codedelay")
+        self.session.model_call.assert_not_called()
+        self.session.config["safety"]["max_batch"] = 8
+        routes = (("code", "codefontsize"), ("code", "codedelay"))
+        self.assertEqual(self.resolve(text, "codefontsize", "codedelay"), ((routes, True),))
+        self.session.model_call.assert_called_once()
+        self.assertFalse(self.resolve(text, "codefontsize", "terminal"))
+
     def test_editor_field_scope_never_accepts_extra_actions_or_private_text(self):
         for clause in ("make my password text larger", "make my login code easier to read",
                        "make text larger and open a terminal", "make the minimap text larger",

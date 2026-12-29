@@ -8948,6 +8948,20 @@ LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
 the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
 lab branch. The Windows version runs only the generated offscreen test.
 
+## Chained VS Code controls on Windows
+
+Run `python -B -m benchmarks.editor_navigation_lab code/layout-chain-compact code/layout-chain-tabs`
+on a Windows lab branch. Each isolated layout passed three requests covering
+seven field visits. The observer checked the final control of each sequence
+and compared preferences. An injected incorrect prior category stopped each
+layout at Font Size before the Files selection.
+
+With an idle Ollama port and the model already installed, run
+`python -B -m benchmarks.editor_navigation_lab code/chain-ai`. In a disposable
+profile, qwen3.5:4b selected Editor Font Size and Auto Save Delay together
+in one inference. Repeating the same request rechecked both with inference
+disabled. The probe used a 2048-token context and reported no VRAM spill.
+
 ## Local AI field selection on Windows
 
 Run `python -B -m benchmarks.editor_navigation_lab code/field-ai` on a Windows

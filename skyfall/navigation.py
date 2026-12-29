@@ -446,11 +446,23 @@ def select_section(router, question):
     return (browser, key) if key in sections else None
 
 
+def field_followup(previous, current):
+    # EditorNav can continue only from a still-visible verified control.
+    # One scroll is reserved, plus a sibling selection if the category changes.
+    fields = editors.CODE_FIELDS
+    if previous in fields and current in fields and previous != current:
+        return 1 + int(fields[previous].field_category != fields[current].field_category)
+
+
 def cost(routes):
+    routes = tuple(routes)
     # The helper requires the exact first permission page before it can
     # go back to Site settings and follow the second device link.
     if device_pair(routes):
         return 8
+    if routes and all(app == "code" for app, _ in routes):
+        return sum((field_followup(routes[i-1][1], key) if i else None) or editors.DESTINATIONS["code"][key].cost
+                   for i, (_, key) in enumerate(routes))
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
                else 3 if app == "msedge" and key in ("downloads", "favorites")
                else 7 if key in ("jsprefs", "imageprefs", "popupprefs")

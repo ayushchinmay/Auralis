@@ -362,14 +362,27 @@ def _choose(router, questions):
     return router.choose_views("\n".join(lines), menus)
 
 
+def minimum_cost(group):
+    if group and all(p.exact for p in group):
+        return nav.cost(tuple((p.app, p.exact) for p in group))
+    total = 0
+    for i, purpose in enumerate(group):
+        price = purpose.minimum
+        if i and purpose.app == group[i-1].app == "code":
+            # Lower bound only. Reprice the concrete route after model selection.
+            for prior, _ in group[i-1].choices:
+                for key, _ in purpose.choices:
+                    price = min(price, nav.field_followup(prior, key) or price)
+        total += price
+    return total
+
+
 def resolve(session, plans, boundary, stop, verify=None):
     """One inference for the entire turn, followed by the exact route parser and cost checks."""
     limit = session.config["safety"]["max_batch"]
     items = [p for group in plans for p in group]
     questions = tuple(p for p in items if not p.exact)
-    minimum = sum(nav.cost(tuple((p.app, p.exact) for p in group))
-                  if group and all(p.exact for p in group) else sum(p.minimum for p in group)
-                  for group in plans)
+    minimum = sum(minimum_cost(group) for group in plans)
     if not 1 <= len(questions) <= len(items) <= 4 or minimum > limit:
         raise ProbeError("sequence_limit")
     with DispatchGuard(boundary, stop) as guard:
