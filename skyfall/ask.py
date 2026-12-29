@@ -133,6 +133,7 @@ class Workspace:
         self.skipped_pages = set()
         self.windows_meanings = {}
         self.view_meanings = {}
+        self.switch_meanings = {}
         self._button_meanings = {}
         self.guide_meanings = {}
         self.page_categories = {}
@@ -215,6 +216,7 @@ class Workspace:
         self.skipped_pages.clear()
         self.windows_meanings.clear()
         self.view_meanings.clear()
+        self.switch_meanings.clear()
         self.guide_meanings.clear()
         self.page_categories.clear()
         self.category_hints = None
@@ -734,6 +736,31 @@ class Workspace:
             self.plan_memory.remember(steps, self.app_replay)
         return result
 
+    def _switch_question(self, text, image, boundary, stop):
+        from . import chrome_intent
+        from .navigation import cost
+        clauses = chrome_intent.question(text, image)
+        if not clauses:
+            return None
+        limit = self.session.config["safety"]["max_batch"]
+        minimum = min((cost(routes) for routes in chrome_intent.possible_routes(clauses)), default=None)
+        if minimum is None:
+            return Review("navigation", "Same switch", "Ask about the same setting just once.", "abstain")
+        if minimum > limit:
+            return Review("navigation", "Batch limit", "This request needs more steps than allowed.", "abstain")
+        choice = chrome_intent.resolve(self.session, clauses, self.switch_meanings, boundary, stop)
+        if stop.is_set():
+            raise ProbeError("tabs_cancelled")
+        return choice or Review("navigation", "Which Chrome setting?",
+                                "Try naming the switch. No settings were read.", "abstain", True)
+
+    def _finish_switch_question(self, choice, result, stop):
+        if not choice or result.outcome not in ("opened", "present") or stop.is_set():
+            return result
+        choice.remember(self.switch_meanings)
+        note = "Local AI matched your question to these settings." if choice.inferred else "Rechecked without a model call."
+        return replace(result, inferred=choice.inferred, detail=f"{result.detail} {note}")
+
     def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False, repeat=False,
                        replay_context=None):
         """Grant only this request. Never connect the discovered app to other tools."""
@@ -777,6 +804,17 @@ class Workspace:
         self.app_replay = None
         # Resolve before launch. An abstention or over-budget command must
         # have no side effects, including starting the named program.
+        choice = None
+        if not prior and not explicit and app == "chrome" and ai is True:
+            choice = self._switch_question(command, "chrome.exe", boundary, stop)
+            if isinstance(choice, Review):
+                return choice
+            if choice:
+                if self.pid is not None or self.check is not None:
+                    raise ProbeError("named_changed")
+                # Only a switch question can produce this canonical read.
+                # Generic AI navigation remains unable to request a value.
+                command, ai = choice.command, False
         if prior and goals and all(p.exact for p in goals):
             from .goal_views import valid_routes
             routes = tuple((app, p.exact) for p in goals)
@@ -834,7 +872,7 @@ class Workspace:
                     if prior and goals and all(p.exact for p in goals):
                         detail = result.detail.removeprefix("Local AI chose this destination. ")
                         result = replace(result, detail=detail + " Reused the verified route without local AI.")
-                return result
+                return self._finish_switch_question(choice, result, stop)
             with DispatchGuard(boundary, stop, target_focus=handle) as guard:
                 verify(stop)
                 focus(guard)
@@ -1282,6 +1320,11 @@ class Workspace:
         from .navigation import choice_key, cost, reuse_goals
         lease, pid, handle = self.check, self.pid, self.handle
         image = lease.image_name()
+        choice = self._switch_question(text, image, boundary, stop) if ai is True else None
+        if isinstance(choice, Review):
+            return choice
+        if choice:
+            text, ai = choice.command, False
         group = goal_views.descriptive_group(text, image, picked=True) if ai is True else None
         if group:
             # Consume every participating choice before planning. A changed
@@ -1327,7 +1370,11 @@ class Workspace:
                 note = (" Reused the verified route without local AI." if all(p.exact for p in narrowed)
                         else " Local AI chose only the new steps.")
                 result = replace(result, detail=result.detail.removeprefix("Local AI chose this destination. ") + note)
-        return result
+        if choice:
+            self._verify(stop)
+            if self.check is not lease or (self.pid, self.handle) != (pid, handle) or not self.writable:
+                raise ProbeError("tabs_window")
+        return self._finish_switch_question(choice, result, stop)
 
     def _resolve_views(self, group, boundary, stop, verify):
         from . import goal_views
@@ -1474,7 +1521,10 @@ class Workspace:
         topic = question(text)
         image = getattr(self.check, "image_name", None)
         if callable(image) and os.name == "nt" and ai is True:
-            from . import goal_views
+            from . import chrome_intent, goal_views
+            if clauses := chrome_intent.question(text, image()):
+                self._verify(stop)
+                return Review("navigation", "Chrome settings", chrome_intent.preview(clauses), "preview")
             if group := goal_views.single(text, image(), picked=True):
                 self._verify(stop)
                 return Review("navigation", "Navigation preview", goal_views.describe(group)

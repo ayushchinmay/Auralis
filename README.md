@@ -23,6 +23,12 @@ work without a language model.
 
 ## Features
 
+**Windows development build** · Ask “Does Chrome pause unused tabs to free up
+RAM and use my GPU?” with local AI enabled. The assistant opens Performance
+and System, then reports the live Memory Saver and Graphics acceleration
+settings. It leaves both switches unchanged.
+[Try a question in Ask](docs/setup.md#describe-what-chrome-does).
+
 **New in Windows 0.200.0** · With PowerToys running in the tray, ask
 “Where can I remap a key in PowerToys?” to open Keyboard Manager.
 The cursor keeps its position as the check mark appears, then fades out.

@@ -2803,6 +2803,36 @@ For example, graphics acceleration can be enabled even when Chrome is using
 software rendering. The assistant leaves the switches alone and does not
 save the readings in the run log.
 
+### Describe what Chrome does
+
+This feature is in the Windows development build after 0.200.0. With a
+regular English Chrome window open, enable **Use local AI for unfamiliar
+phrases** in **Ask**. Name Chrome in the question, even in a picked window.
+
+| Try typing | What it checks |
+| --- | --- |
+| “Does Chrome pause unused tabs to free up RAM and use my GPU?” | Memory Saver and Graphics acceleration |
+| “Will Chrome keep working after I close the last window?” | Background apps |
+| “Does Chrome show a shortcut to my homepage?” | Home button |
+| “Will Chrome ask me where to save each download?” | Download prompt |
+
+**Preview** shows candidate settings without calling the model or opening
+a page. Choose **Check with AI** to run the check. Automatic navigation
+also works when enabled. For voice, try **Does Chrome put unused tabs to
+sleep**. From an unpicked window, follow up with **What about Energy Saver?**
+
+One local model request can match two descriptions to supported switches.
+If either part is unclear, the assistant asks for a setting name before
+opening the browser. The model sees the descriptions and candidate names.
+The assistant reads the actual settings through Windows accessibility.
+A verified match can be reused during the session. The assistant checks the
+live switches every time. Turning local AI off clears the matches.
+
+These answers describe preferences. They cannot tell you which tabs are
+currently asleep or whether a particular web page is using the GPU.
+For a model-free check, type **Check Memory Saver and graphics acceleration
+in Chrome**.
+
 ### Check Chrome camera and microphone defaults
 
 For just one device, say **Check microphone permissions in Chrome** or

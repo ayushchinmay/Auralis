@@ -9,7 +9,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import chrome_status, menu_path, theme, workspace_plan
+from . import chrome_intent, chrome_status, menu_path, theme, workspace_plan
 from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
@@ -1363,7 +1363,8 @@ class Panel(RoutinePanel):
                 return "Open"
             if self.ai.get():
                 from .goal_views import single
-                if navigation_question(text, self.target_image) or single(text, self.target_image, picked=True):
+                if (chrome_intent.question(text, self.target_image) or navigation_question(text, self.target_image)
+                        or single(text, self.target_image, picked=True)):
                     return "Open with AI"
 
     def describe_puzzle(self):
@@ -1922,7 +1923,7 @@ class Panel(RoutinePanel):
             return self.message("Follow-up expired", "Review the request again. No app was opened.")
         if not (action := self.navigation_action()):
             return
-        if action == "Open" and (preview or (automatic and not self.automatic_action())):
+        if action in ("Open", "Open with AI") and (preview or (automatic and not self.automatic_action())):
             return self.preview_request()
         replay_context = None
         if action == "Reuse views":
@@ -2186,6 +2187,8 @@ class Panel(RoutinePanel):
                 if next_tool(self.work.tool_context, PREVIOUS_VIEW):
                     example = "the previous view"
                 suggestion = "Now open " + example
+                if next_tool(self.work.tool_context, "What about Energy Saver?"):
+                    suggestion = ("What about Memory Saver?" if "Energy Saver" in detail else "What about Energy Saver?")
                 if next_tool(self.work.tool_context, "What about notifications?"):
                     suggestion = ("What about location?" if self.work.tool_context.views[-1] == "notificationprefs"
                                   else "What about notifications?")
@@ -2334,6 +2337,8 @@ class Panel(RoutinePanel):
                 label = label + CATALOG[app].title if label else action
             else:
                 label = action
+            if action == "Open with AI" and chrome_intent.question(self.text.get(), "chrome.exe"):
+                label = "Check with AI"
             if action == "Change Chrome":
                 from .chrome_appearance import OPTIONS, request
                 key, value = request(self.text.get().strip(), self.target_image)
@@ -2467,6 +2472,7 @@ class Panel(RoutinePanel):
         self.work.page_meanings.clear()
         self.work.windows_meanings.clear()
         self.work.view_meanings.clear()
+        self.work.switch_meanings.clear()
         self.work.guide_meanings.clear()
         self.work.page_categories.clear()
         self.work.plan_memory.clear()
@@ -2799,6 +2805,7 @@ class Panel(RoutinePanel):
             self.work.page_meanings.clear()
             self.work.windows_meanings.clear()
             self.work.view_meanings.clear()
+            self.work.switch_meanings.clear()
             self.work.guide_meanings.clear()
         self.reset()
         if self.ai.get():
@@ -3048,6 +3055,7 @@ class Panel(RoutinePanel):
         self.work.page_meanings.clear()
         self.work.windows_meanings.clear()
         self.work.view_meanings.clear()
+        self.work.switch_meanings.clear()
         self.work.guide_meanings.clear()
         if self.work.tool_context:
             self.work.tool_context = replace(self.work.tool_context, choices=())
@@ -3087,6 +3095,11 @@ class Panel(RoutinePanel):
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if os.name == "nt" and not ai and (clauses := chrome_intent.question(text, "chrome.exe")):
+            if (self.work.pid is None and not self.target_image and not self.pid_text.get().strip()
+                    or self.target_image == "chrome.exe" and self.work.pid and self.pid_text.get().strip() == str(self.work.pid)):
+                self.detail.configure(height=0)
+                return self.message("Chrome settings", chrome_intent.offline_hint(clauses))
         if _follow_tool(self, text) and not self.named_app() and not tree_request(text, self.target_image):
             if check := chrome_status.followup(text):
                 return self.message("Check Chrome settings", f'Try "{check} in Chrome". Follow up within two minutes.')
@@ -3160,6 +3173,10 @@ class Panel(RoutinePanel):
             explicit = start_request(text)
             command = explicit[1] if explicit else text
             routes = plan(command, app + ".exe") if command else ()
+            if ai and not explicit and (clauses := chrome_intent.question(text, app + ".exe")):
+                self.detail.configure(height=0)
+                scope = "Start or switch to Chrome. " if self.allow_start.get() else "Use a running Chrome window. "
+                return self.message("Chrome settings", scope + chrome_intent.preview(clauses))
             if checks := chrome_status.report(command, routes):
                 self.detail.configure(height=3)
                 self.message("Chrome settings", chrome_status.preview(checks))

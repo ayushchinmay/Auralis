@@ -50,10 +50,115 @@ def permission_speech(run, keys, questions):
     return drafts
 
 
+def switch_intent(desk, name, hwnd, session, work, send):
+    """Use the installed local router, synthetic speech, and the real accessibility tree."""
+    import tkinter as tk
+    import time
+    from contextlib import nullcontext
+    from threading import Event
+    from benchmarks.installed_voice_lab import speech_only
+    from benchmarks.named_window_lab import foreground
+    from benchmarks.voice_lab import chunks, synthesize
+    from skyfall.chrome_status import CHECKS
+    from skyfall.panel import Panel
+    from skyfall.voice import DEFAULTS, transcribe
+
+    run = session.run
+    pair = "Does Chrome pause unused tabs to free up RAM and use my GPU?"
+    before = dict(lab.windows(desk, work.pid))[hwnd]
+    with patch.object(session, "model_call", side_effect=AssertionError("premature inference")):
+        check(work.preview(pair, ai=True).outcome == "preview", "missing preview")
+        send(pair, state="abstain")
+        send(pair[:-1] + " then turn it off", ai=True, state="abstain")
+        check(dict(lab.windows(desk, work.pid))[hwnd] == before, "unexpected navigation")
+    with patch.object(session, "model_call", wraps=session.model_call) as inference:
+        answer = send(pair, "performance", "system", ai=True)
+        check(answer.inferred and inference.call_count == 1 and "Memory Saver" in answer.detail and
+              "Graphics acceleration" in answer.detail, "two-page check")
+    cases = (
+        ("Will Chrome keep working after I close the last window?", "readbackground"),
+        ("Does Chrome save energy when my laptop is unplugged?", "readenergy"),
+        ("Is Chrome set to visually mark inactive tabs?", "readinactive"),
+        ("Does Chrome warn about tabs slowing down my computer?", "readalerts"),
+        ("Will Chrome ask me where to save each download?", "readprompt"),
+        ("Does Chrome show notifications when downloads finish?", "readdownloads"),
+        ("Does Chrome show a shortcut to my homepage?", "readhome"),
+        ("Does Chrome show a button to search my tabs?", "readtabsearch"),
+        ("Does Chrome show saved tab groups on the bookmarks bar?", "readgroups"),
+        ("Does Chrome switch between my two most recently used tabs?", "readrecent"),
+        ("Does Chrome show tips about new features?", "readtips"),
+    )
+    previous = "system"
+    for text, key in cases:
+        page, label, _ = CHECKS[key]
+        result = send(text, page, ai=True, state="present" if previous == page else "opened")
+        check(result.inferred and label in result.detail, key + " mismatch")
+        direct = send("Check " + label, page, state="present")
+        check(result.detail.startswith(direct.detail), "reading differs from direct check")
+        previous = page
+    model = session.router.row["selected_model"]
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        speech_only(engine)
+        words = "Does Chrome put unused tabs to sleep"
+        audio = synthesize(sample, words.lower(), "Zira")
+        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                           Event(), ask=True, browser="named")
+        check(draft.text == words and not draft.review_only, "speech")
+
+    with (patch.object(session, "model_call", wraps=session.model_call) as model_call,
+          closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
+        root = panel.root
+
+        def wait():
+            deadline = time.monotonic() + 45
+            root.update()
+            while panel.busy:
+                lab.isolated(desk, name)
+                check(time.monotonic() < deadline, "panel timeout")
+                time.sleep(.01)
+                root.update()
+
+        wait()
+        panel.text.set(draft.text)
+        panel.auto_toggle.invoke()
+        panel.preview()
+        check(not panel.automatic_action() and "Check Memory Saver in Chrome" in panel.detail.cget("text"),
+              "missing offline hint")
+        panel.checkbox.invoke()
+        wait()
+        panel.preview()
+        check(panel.automatic_action() and panel.open_button.cget("text") == "Check with AI" and
+              "Memory Saver" in panel.detail.cget("text") and not model_call.called and not panel.busy, "AI preview")
+
+        def ask(text, label):
+            panel.text.set(text)
+            with foreground(desk, name, hwnd, root.winfo_id()), patch.object(root, "focus_get", return_value=panel.entry):
+                panel.enter(None)
+                wait()
+            check(label in panel.detail.cget("text") and panel.work.app_replay == "Check " + label + " in Chrome",
+                  "panel " + label + " " + panel.summary.cget("text"))
+
+        ask(draft.text, "Memory Saver")
+        session.release_model()
+        ask("What about Energy Saver?", "Energy Saver")
+        ask(draft.text, "Memory Saver")
+        check(model_call.call_count == 1 and not session.router, "repeat")
+        panel.checkbox.invoke()
+        wait()
+        check(not panel.work.switch_meanings and not panel.automatic_action(), "stale match")
+    log = json.dumps(run.events).lower()
+    check(all(word not in log for word in ("unused tabs", "my gpu", "homepage", *CHECKS)), "private audit")
+    run.finish(False)
+    return dict(app="Chrome", model=model, paired_calls=1, verified_switches=2+len(cases),
+                speech=True, panel=True, followup=True, repeat_calls=0)
+
+
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
     run = Run()
     config = load_config(Path("config.yaml"))
     config["ollama"]["auto_pull"] = False
+    if os.environ.get("OCU_SWITCH_INTENT") == "1":
+        config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     boundary = (100, hwnd)
     actions = []
     model = None
@@ -81,6 +186,8 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             send("Open settings then delete history", state="abstain")
             send("Open privacy then languages then accessibility", state="abstain")
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
+            if app == "Chrome" and os.environ.get("OCU_SWITCH_INTENT") == "1":
+                return switch_intent(desk, name, hwnd, session, work, send)
             if app == "Chrome" and os.environ.get("OCU_SWITCH_TRIAL") == "1":
                 from skyfall.chrome_status import CHECKS
                 expected = "on" if compact else "off"
@@ -373,13 +480,17 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
 
 if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--location-block", "--follow", "--content", "--subpages", "--switches"}, "unexpected arguments")
+    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--location-block", "--follow", "--content", "--subpages", "--switches", "--switch-intent"}, "unexpected arguments")
     os.environ["OCU_LAB_SETTINGS_AI"] = "1" if "--ai" in sys.argv else "0"
     os.environ["OCU_PERMISSION_TRIAL"] = "1" if "--permissions" in sys.argv else "0"
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.200.0") if "--installed" in sys.argv else None
+        if "--switch-intent" in sys.argv:
+            os.environ["OCU_SWITCH_INTENT"] = "1"
+            print(json.dumps(trial("Chrome", package, False, paths=3)), flush=True)
+            raise SystemExit(0)
         if "--switches" in sys.argv:
             os.environ["OCU_SWITCH_TRIAL"] = "1"
             for compact in (True, False):

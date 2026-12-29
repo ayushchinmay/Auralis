@@ -9,7 +9,7 @@ from time import monotonic
 
 from .interruption import DispatchGuard, DispatchNotice
 from .windows import compiled_helper
-from . import chrome_status, editors, nav_process
+from . import chrome_intent, chrome_status, editors, nav_process
 
 
 APPLICATIONS = {"chrome": "chrome", "google chrome": "chrome", "edge": "msedge", "microsoft edge": "msedge"}
@@ -428,7 +428,8 @@ def named_app(text, *, ai=False):
     parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
     if len(parts) > 4:
         return None
-    if "chrome" in text.lower() and (chrome_status.request(text) or single_device(text) or
+    if "chrome" in text.lower() and (chrome_status.request(text) or
+                                     (ai is True and chrome_intent.question(text, "chrome.exe")) or single_device(text) or
                                      device_pair(fixed_plan(text, "chrome.exe"))):
         return "chrome"
     from .explorer_goals import sequence_file

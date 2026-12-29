@@ -517,7 +517,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         phrases[question.lower()] = question + "?"
                 if browser in ("named", "chrome.exe") and not continuing:
                     from itertools import permutations
+                    from .chrome_intent import SPOKEN as behavior_questions
                     from .chrome_status import SPOKEN as switch_questions
+                    phrases.update((q.lower(), q) for q in behavior_questions)
                     names = ("camera", "microphone", "location", "notification")
                     if browser == "named":
                         for topic in ("JavaScript", "images", "popups"):

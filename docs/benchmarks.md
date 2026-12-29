@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## Asking about Chrome behavior on Windows
+
+The development build matched descriptions to all 13 supported Chrome
+switches using the locally selected `qwen3.5:4b` model. In a disposable
+offline Chrome profile, the first question checked Memory Saver and
+Graphics acceleration across two pages with one inference. Eleven more
+questions each matched the result of a fresh check by switch name.
+
+The Windows Ask panel showed a direct command with AI off and offered
+**Check with AI** when enabled. The lab used Windows speech synthesis and
+recognition for “Does Chrome put unused tabs to sleep”. It submitted the
+recognized draft through the panel. After unloading the model it checked
+Energy Saver as a follow-up and repeated the first spoken request.
+Both checks read the browser without another model call. Disabling AI
+cleared the remembered matches.
+
+The recorded model load was 4,404 ms, with a 158 ms JSON probe and no
+reported VRAM spill. These are startup measurements on one laptop.
+The test used an inactive desktop, a wide English Chrome window,
+simulated input timing and simulated foreground handoff. It used no
+microphone. The questions exercise the supported vocabulary only.
+Run `python -B -m benchmarks.browser_settings_lab --switch-intent` on a
+Windows lab branch with a compatible local model already installed.
+
 ## Assistant cursor on Windows
 
 The [normal-speed sample](cursor-live.gif) shows the development renderer
