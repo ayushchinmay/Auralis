@@ -728,7 +728,7 @@ internal class InkLayer : Form
                             duration = hop.Duration(approach.Value, speed);
                             if (prior != null && lastProgress < 1 && ms - lastPaint < 50) {
                                 hop.ContinueFrom(prior, priorStart.Value, lastProgress);
-                                hop.Redirect(previous, approach.Value, frameMs, duration, prior.Tilt(lastProgress));
+                                hop.Redirect(previous, approach.Value, frameMs, duration);
                                 began -= Math.Min(16, ms - lastPaint);
                             }
                         } else if (ink.Follow) {
@@ -755,7 +755,7 @@ internal class InkLayer : Form
             if (hop != null && progress < 1) {
                 var start = approach.Value;
                 var position = hop.Position(start, progress);
-                facing = hop.Facing(start, progress) + hop.Tilt(progress);
+                facing = hop.Facing(start, progress) + hop.Tilt(start, progress);
                 tip = position;
                 layer.RenderAt(hop.Frame(position, progress, true),
                     g => hop.Draw(g, start, position, progress), opacity);
@@ -957,6 +957,7 @@ internal sealed class NavigationPointer : IDisposable
             initialPress = prior.Press(fraction, pulse);
             initialLift = prior.Lift(fraction);
             initialFacing = prior.Facing(priorStart, fraction);
+            initialTilt = prior.Tilt(priorStart, fraction);
             // Start from the last painted highlights, including a wait
             // pulse partway through its cycle or an interrupted departure.
             double wave = Ink.WaitWave(busy);
@@ -967,7 +968,7 @@ internal sealed class NavigationPointer : IDisposable
 
         // Carry forward velocity through a moving target. Bound sideways and
         // reverse momentum separately so a fast turn cannot overshoot a row.
-        internal void Redirect(PointF previous, PointF start, double frameMs, double duration, float tilt)
+        internal void Redirect(PointF previous, PointF start, double frameMs, double duration)
         {
             if (duration <= 0 || frameMs < 1 || frameMs > 50) return;
             double vx = (start.X - previous.X) * duration / frameMs;
@@ -979,15 +980,24 @@ internal sealed class NavigationPointer : IDisposable
             vx -= forward * dx;
             vy -= forward * dy;
             forwardWeight = Math.Min(forward / 2, 1);
-            double limit = Math.Min(96 * Scale, Math.Sqrt(distance2));
+            double limit = Math.Min(150 * Scale, 1.5 * Math.Sqrt(distance2));
             double factor = Math.Min(1, limit / Math.Max(.001, Math.Sqrt(vx*vx + vy*vy)));
             tangent = new PointF((float)(vx*factor), (float)(vy*factor));
-            initialTilt = tilt;
         }
 
-        internal float Tilt(double fraction)
+        // Lean gently into lateral travel, pivoting around the actual tip.
+        // Don't add a second rotation during a turn at a screen edge or a
+        // very short browser command. Blend from the last displayed angle.
+        internal float Tilt(PointF start, double fraction)
         {
-            return (float)(initialTilt * (1 - Ink.Ease(fraction * 2)));
+            if (fraction >= 1) return 0;
+            double lean = 0;
+            if (!Mark.ClosesMenu && Facing(start, 0) == RestAngle(End)) {
+                double side = ((End.X - start.X) - (End.Y - start.Y)) / (180 * Scale);
+                lean = 4.5 * Math.Max(-1, Math.Min(1, side));
+            }
+            return (float)((initialTilt + (lean - initialTilt) * Ink.Ease(fraction / .42)) *
+                           (1 - Ink.Ease((fraction - .42) / .58)));
         }
 
         internal PointF Position(PointF start, double fraction)
@@ -1003,8 +1013,11 @@ internal sealed class NavigationPointer : IDisposable
             double bend = 4 * t * (1 - t) * Math.Min(.018, 6 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
             // Carry sideways motion around the turn with zero starting
             // acceleration. The arc and the tangent both vanish at the tip.
-            double rest = 1 - fraction;
-            double carry = fraction * (1 + 4*fraction) * rest*rest*rest*rest;
+            // Preserve the first few frames of crosswise travel, then blend
+            // it out before braking. Peak lateral carry stays below 16 DIPs.
+            double u = Math.Min(1, fraction / .65);
+            double rest = 1 - u;
+            double carry = fraction * (1 + 4*u) * rest*rest*rest*rest;
             return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*along + dy*bend + tangent.X*carry)),
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*along - dx*bend + tangent.Y*carry)));
         }
@@ -1079,7 +1092,7 @@ internal sealed class NavigationPointer : IDisposable
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction) * opacity, side: Mark.CaptionSide);
             }
-            float angle = Facing(start, fraction) + Tilt(fraction);
+            float angle = Facing(start, fraction) + Tilt(start, fraction);
             Ink.Pointer(g, tip, Scale, angle, glow: Glow(fraction), press: Press(fraction, pulse), lift: Lift(fraction),
                         activity: Activity(fraction), phase: initialPhase);
         }
@@ -1165,6 +1178,13 @@ internal sealed class NavigationPointer : IDisposable
         }
     }
 
+    // Schedule against the movement clock. A late timer tick should neither
+    // shift every later frame nor trigger a burst of back-to-back paints.
+    internal static double NextFrame(double last, double interval)
+    {
+        return (Math.Floor(last / interval + .5) + 1) * interval;
+    }
+
     void Run()
     {
         InkLayer layer = null, meter = null;
@@ -1187,14 +1207,15 @@ internal sealed class NavigationPointer : IDisposable
                 // live during the wait, even if the next target is queued.
                 double interval = moving ? 1000.0 / 120 : pulsing ? 1000.0 / 60 : busy >= 0 ? 30 : 0;
                 double elapsed = clock.Elapsed.TotalMilliseconds;
+                double due = interval > 0 ? NextFrame(lastMs, interval) : 0;
                 double delay = firstLabel ? 0 : interval > 0 ?
-                    Math.Max(0, interval - (elapsed - lastMs)) :
+                    Math.Max(0, due - elapsed) :
                     move != null && caption ? move.CaptionDelay(elapsed, speed) : 200;
                 int signal = timer.Wait(delay, moving || pulsing);
                 if (signal == 0 || closed) return;
                 // During a glide, consume the newest target at the next frame
                 // boundary. Cold starts and Instant mode still paint at once.
-                if (moving && signal == 1 && clock.Elapsed.TotalMilliseconds - lastMs < interval) continue;
+                if (moving && signal == 1 && clock.Elapsed.TotalMilliseconds < due) continue;
                 Application.DoEvents();
                 bool repaint = pulsing;
                 lock (gate) {
@@ -1226,7 +1247,7 @@ internal sealed class NavigationPointer : IDisposable
                         leadMs = 0;
                         if (moving && duration > 0 && gap < 50) {
                             leadMs = Math.Min(16, gap);
-                            pending.Redirect(previous, start, frameMs, duration, move.Tilt(fraction));
+                            pending.Redirect(previous, start, frameMs, duration);
                         }
                         repaint = false;
                         cold = move == null || move.Screen != pending.Screen;

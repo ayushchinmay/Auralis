@@ -119,7 +119,6 @@ internal static class InkDemo
         using (var muted = new SolidBrush(Color.FromArgb(177, 192, 211)))
         {
             PointF start = PointF.Empty, previous = PointF.Empty;
-            float tilt = 0;
             NavigationPointer.Move prior = null;
             PointF priorStart = start;
             double priorFraction = 0, busy = -1;
@@ -135,7 +134,7 @@ internal static class InkDemo
                 int frames = (int)Math.Ceiling(duration / 10);
                 if (redirect && i == 2) {
                     move.ContinueFrom(prior, priorStart, priorFraction);
-                    move.Redirect(previous, start, 10, duration, tilt);
+                    move.Redirect(previous, start, 10, duration);
                 }
                 if (busy >= 0) move.ContinueFrom(prior, priorStart, priorFraction, busy: busy);
                 bool turn = redirect && i == 1;
@@ -151,7 +150,6 @@ internal static class InkDemo
                     double t = frames == 0 ? 1 : Math.Min(1, (double)n / frames);
                     previous = tip;
                     tip = move.Position(start, t);
-                    tilt = move.Tilt(t);
                     using (var g = Graphics.FromImage(frame))
                     {
                         g.Clear(Color.FromArgb(16, 21, 29));

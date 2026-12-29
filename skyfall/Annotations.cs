@@ -1235,19 +1235,36 @@ internal sealed class Annotations : ApplicationContext
             redirected.ContinueFrom(glide, corner, .6);
             if (redirected.Facing(start, 0) != glide.Facing(corner, .6) ||
                 redirected.Glow(0) != glide.Glow(.6) || redirected.Facing(start, 1) != 0) return false;
-            turn.Redirect(new PointF(start.X - 10, start.Y), start, 10, 100, -6);
+            // An interrupted glide carries its lean even if velocity cannot
+            // be estimated, and settles back to neutral at the exact target.
+            var sweep = new NavigationPointer.Move { Mark = right, Screen = area, Scale = 1 };
+            var along = new PointF(area.Left + 40, sweep.End.Y);
+            if (sweep.Tilt(along, 0) != 0 || sweep.Tilt(along, .42) != 4.5f ||
+                sweep.Tilt(along, 1) != 0 || glide.Tilt(corner, .42) != 0 ||
+                leaf.Tilt(start, .42) != 0) return false;
+            turn.ContinueFrom(sweep, along, .42);
+            turn.Redirect(new PointF(start.X - 10, start.Y), start, 10, 100);
             if (turn.Position(start, 0) != start || turn.Position(start, .01).X <= start.X ||
-                turn.Position(start, 1) != turn.End || turn.Tilt(0) != -6 || Math.Abs(turn.Tilt(1)) > .001)
+                turn.Position(start, 1) != turn.End || turn.Tilt(start, 0) != sweep.Tilt(along, .42) ||
+                turn.Tilt(start, .42) >= 0 || turn.Tilt(start, 1) != 0)
                 return false;
             for (int i = 0; i <= 100; ++i) {
                 var point = turn.Position(start, i / 100.0);
-                if (point.X > start.X + 18 || !area.Contains(Point.Round(point))) return false;
+                if (point.X > start.X + 18 || !area.Contains(Point.Round(point)) ||
+                    Math.Abs(turn.Tilt(start, i / 100.0)) > 4.5f) return false;
+            }
+            // A slightly late frame still lands on the next time boundary.
+            // A missed frame is skipped and never painted as a catch-up burst.
+            foreach (double tick in new[] { 1000.0 / 120, 1000.0 / 60, 30 }) {
+                if (NavigationPointer.NextFrame(tick + 1, tick) != 2*tick ||
+                    NavigationPointer.NextFrame(2.9*tick, tick) != 4*tick) return false;
+                double at = 0;
+                for (int i = 0; i < 120; ++i) at = NavigationPointer.NextFrame(at, tick) + 1;
+                if (Math.Abs(at - 120*tick - 1) > .001) return false;
             }
             // Continue a fast horizontal sweep without slamming on the brakes
             // when a more distant destination arrives during a glide.
-            var sweep = new NavigationPointer.Move { Mark = right, Screen = area, Scale = 1 };
-            var along = new PointF(area.Left + 40, sweep.End.Y);
-            sweep.Redirect(new PointF(along.X - 32, along.Y), along, 10, 160, 0);
+            sweep.Redirect(new PointF(along.X - 32, along.Y), along, 10, 160);
             if (sweep.Position(along, .01).X < along.X + 4.8) return false;
             // The next 16 ms should preserve the incoming sweep instead of
             // briefly slowing down and accelerating again.
