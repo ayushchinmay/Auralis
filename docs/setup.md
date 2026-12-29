@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.184.0
+# Install Open Computer Use 0.185.0
 
 ## Install the Windows preview
 
@@ -8,8 +8,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.184.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.184.0.txt)
+1. Get **Open-Computer-Use-0.185.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.185.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -552,7 +552,7 @@ window, process ID or command during preparation. It expires after 20
 seconds of waiting. You can choose Open immediately. If the helper is
 not ready, navigation starts normally.
 
-The Windows development build also recognizes **Application Preferences**,
+Windows 0.185.0 also recognizes **Application Preferences**,
 **Program Options** and similar commands on a supported menu or toolbar.
 Pick the app window and try **Open preferences and find the buffer size**.
 The agent checks the dialog owner and selects the matching page without
@@ -2499,7 +2499,7 @@ apps must be available before navigation starts. Enable **Start apps if
 needed** to allow launches. The second app only opens or takes focus
 when the Chrome default matches.
 
-In the Windows development build, start Chrome and VS Code and try
+In Windows 0.185.0, start Chrome and VS Code and try
 **Check popups in Chrome then if blocked open Search in VS Code**.
 This works from Ask by text or as a voice draft. You can also check
 **JavaScript** or **images** with **if allowed** or **if blocked**.

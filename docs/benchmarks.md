@@ -1,5 +1,32 @@
 # Open Computer Use measurements
 
+## Windows 0.185.0 installed checks
+
+In a temporary Windows profile, upgrading from 0.184.0 preserved settings
+and a saved routine. The previous installation remained recoverable.
+Uninstall kept the test note and routine. The installed executable matched
+the [recorded checksum](SHA256SUMS-0.185.0.txt).
+
+On a private Windows desktop the installed app remembered a WPF category
+and tab after restarting the fixture with a new process ID. It found the
+control again after relocation. A separate toolbar fixture opened a page
+through Application Settings in 1,273 ms and confirmed the already open
+page in 402 ms. A stop before dispatch left the toolbar untouched. These
+are individual panel timings with simulated input and synthetic targets.
+The trials made no model calls.
+
+The installed Chrome and VS Code trial used disposable profiles. With
+JavaScript allowed, the blocked condition stopped at Chrome and the
+allowed condition continued to Search. The blocked pop-up check continued
+to Search. Replay, routine reload and stale-target refusal passed without
+a model call.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-routines
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed tree/sidebar-routing-control-aliases-replay tree/menu-bar-qualified tree/menu-bar-stop
+```
+
 ## Windows source build · Task Manager follow-up latency
 
 In one Chrome trial before the change, asking "What about memory?" after
