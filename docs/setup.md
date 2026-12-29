@@ -645,6 +645,14 @@ Pick the app window and try **Open preferences and find the buffer size**.
 The agent checks the dialog owner and selects the matching page without
 editing the value. If the menu label changes while it is checking, it stops.
 
+On the Windows development branch, **Open app preferences** can also use
+an icon-only button on a WPF toolbar. Pick the app window first. A gear
+or blank label needs both a recognized accessibility ID and matching
+help text, such as `PreferencesButton` with “Open application preferences”.
+The assistant checks both again before opening the dialog. It stops on
+ambiguous matches and never clicks a guessed location. If the app omits
+these details, open its settings window and pick that window directly.
+
 With WPF it can open Tools, Edit, Settings or File, close a menu with
 no match and try another. Each opened or closed heading costs one step.
 

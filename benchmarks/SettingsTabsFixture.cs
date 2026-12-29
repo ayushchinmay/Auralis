@@ -341,17 +341,34 @@ static class SettingsTabsFixture
             } else if (mode.StartsWith("menu-bar",StringComparison.Ordinal)) {
                 var content = new StackPanel();
                 var bar = new ToolBar();
-                var settings = new Button { Content = qualified ?? "Preferences" };
-                if (mode == "menu-bar-qualified-stale") {
+                bool gear = mode.StartsWith("menu-bar-gear",StringComparison.Ordinal);
+                System.Windows.Controls.Primitives.ButtonBase settings = new Button();
+                if (mode == "menu-bar-gear-toggle") settings = new System.Windows.Controls.Primitives.ToggleButton();
+                settings.Content = qualified ?? "Preferences";
+                if (gear) {
+                    settings.Width = 44;
+                    settings.Height = 30;
+                    settings.Content = mode == "menu-bar-gear-natural" ? "" : mode == "menu-bar-gear-label" ? "Save" : "\u2699";
+                    if (mode == "menu-bar-gear-nested") {
+                        AutomationProperties.SetName(settings, "\u2699");
+                        settings.Content = new PasswordBox();
+                    }
+                    AutomationProperties.SetAutomationId(settings,mode == "menu-bar-gear-id" ? "SaveButton" : "PreferencesButton");
+                    AutomationProperties.SetHelpText(settings,mode == "menu-bar-gear-conflict" ? "Open Settings" :
+                        mode == "menu-bar-gear-extra" ? "Open Preferences and reset" :
+                        mode == "menu-bar-gear-blank" ? "" : "Open application preferences\u2026");
+                }
+                if (mode == "menu-bar-qualified-stale" || mode == "menu-bar-gear-stale") {
                     // Keep runtime identity, geometry and canonical command
                     // unchanged while switching the full accessible name.
-                    AutomationProperties.SetName(settings, "Program Preferences");
+                    if (!gear) AutomationProperties.SetName(settings, "Program Preferences");
                     var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                     rename.Tick += delegate {
                         var folder = AppDomain.CurrentDomain.BaseDirectory;
                         if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
                         rename.Stop();
-                        AutomationProperties.SetName(settings, "Application Preferences");
+                        if (gear) AutomationProperties.SetHelpText(settings, "Open preferences");
+                        else AutomationProperties.SetName(settings, "Application Preferences");
                         System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"renamed.flag"),"");
                     };
                     rename.Start();
@@ -360,13 +377,14 @@ static class SettingsTabsFixture
                 content.Children.Add(bar);
                 content.Children.Add(decoyButton);
                 window.Content = content;
-                if (mode == "menu-bar-duplicate") {
+                if (mode == "menu-bar-duplicate" || mode == "menu-bar-gear-duplicate") {
                     var duplicate = new Button { Content = "Settings" };
                     duplicate.Click += delegate { ++actions; report(); };
                     bar.Items.Add(duplicate);
                 }
                 settings.Click += delegate {
-                    if (!isolated() || invoked > 0 || (mode != "menu-bar" && mode != "menu-bar-qualified" && mode != "menu-bar-natural")) {
+                    if (!isolated() || invoked > 0 || (mode != "menu-bar" && mode != "menu-bar-qualified" && mode != "menu-bar-natural" &&
+                            mode != "menu-bar-gear" && mode != "menu-bar-gear-natural")) {
                         ++actions; report(); return;
                     }
                     ++invoked;

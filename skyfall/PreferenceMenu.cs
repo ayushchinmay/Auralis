@@ -23,6 +23,54 @@ static partial class TreeNav
         public static readonly Condition Labels = new OrCondition(Commands.Keys.Select(value => (Condition)new PropertyCondition(
             AutomationElement.NameProperty,value,PropertyConditionFlags.IgnoreCase)).ToArray());
 
+        // An icon alone is never an action. Require two independent, exact
+        // UIA fields on a plain toolbar button. Keep menus on the name path.
+        static readonly Dictionary<string,string> IconIds =
+            (from name in new[] { "preferences", "options", "settings" }
+             from prefix in new[] { "", "open" }
+             select new { id = prefix + name + "button", name }).ToDictionary(
+                 entry => entry.id, entry => entry.name, StringComparer.OrdinalIgnoreCase);
+        static readonly string[] Gears = { "", "\u2699", "\u2699\ufe0f", "\ue713" };
+        public static readonly Condition Toolbar = new OrCondition(Labels, new AndCondition(
+            new OrCondition(Gears.Select(glyph => (Condition)new PropertyCondition(
+                AutomationElement.NameProperty,glyph)).ToArray()),
+            new OrCondition(IconIds.Keys.Select(id => (Condition)new PropertyCondition(
+                AutomationElement.AutomationIdProperty,id,PropertyConditionFlags.IgnoreCase)).ToArray())));
+
+        public static string ToolbarCommand(AutomationElement button, out string identity)
+        {
+            string label = button.Current.Name;
+            identity = label.ToLowerInvariant();
+            string command = Command(identity);
+            if (command != null) return command;
+            string id = button.Current.AutomationId;
+            object pattern;
+            Require(Gears.Contains(label) && IconIds.TryGetValue(id,out command) &&
+                    button.Current.FrameworkId == "WPF" && button.Current.ClassName == "Button" &&
+                    !button.TryGetCurrentPattern(SelectionItemPattern.Pattern,out pattern),"changed");
+            var glyph = TreeWalker.RawViewWalker.GetFirstChild(button);
+            if (glyph != null) {
+                var type = glyph.Current.ControlType;
+                Require((type == ControlType.Text || type == ControlType.Image) &&
+                        Plain(glyph) && !glyph.Current.IsKeyboardFocusable &&
+                        !glyph.TryGetCurrentPattern(InvokePattern.Pattern,out pattern) &&
+                        !glyph.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
+                        !glyph.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern) &&
+                        !glyph.TryGetCurrentPattern(SelectionItemPattern.Pattern,out pattern) &&
+                        (glyph.Current.Name == label || glyph.Current.Name == "") &&
+                        TreeWalker.RawViewWalker.GetFirstChild(glyph) == null &&
+                        TreeWalker.RawViewWalker.GetNextSibling(glyph) == null,"changed");
+            }
+            string hint = button.Current.HelpText;
+            string text = hint.ToLowerInvariant();
+            if (text.StartsWith("open ",StringComparison.Ordinal)) text = text.Substring(5);
+            Require(command != null && Command(text) == command,"changed");
+            // Bind the original spelling, even when the normalized command
+            // stays the same. This identity never leaves the helper.
+            identity = label + "/" + id + "/" + hint;
+            return command;
+        }
+
         public static string Command(string literal)
         {
             string command;
@@ -86,17 +134,17 @@ static partial class TreeNav
                 Require(Safe(bar) && DirectChild(parent,bar));
                 var buttons = bar.FindAll(TreeScope.Children,new AndCondition(Automation.ControlViewCondition,
                     new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button),
-                    new PropertyCondition(AutomationElement.IsPasswordProperty,false),MenuNames.Labels));
+                    new PropertyCondition(AutomationElement.IsPasswordProperty,false),MenuNames.Toolbar));
                 if (buttons.Count == 0) continue;
                 Require(result == null && buttons.Count == 1,"ambiguous");
                 var button = buttons[0];
-                var literal = button.Current.Name.ToLowerInvariant();
-                string name = MenuNames.Command(literal);
                 object pattern;
-                Require(name != null && Safe(button) && DirectChild(bar,button) &&
+                Require(Safe(button) && DirectChild(bar,button) &&
                     !button.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
                     !button.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern) &&
                     button.FindFirst(TreeScope.Children,Filters.UnsafeHeader) == null,"changed");
+                string literal;
+                string name = MenuNames.ToolbarCommand(button,out literal);
                 var r = button.Current.BoundingRectangle;
                 Require(!r.IsEmpty && r.Width > 0 && r.Height > 0 && r.Width < 1024 && r.Height < 200);
                 var box = new Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height);

@@ -110,6 +110,9 @@ def exercise_tree(name, home, job, task):
                    "menu-nested-deep-stale", "menu-nested-deep-stop", "menu-nested-deep-repeat",
                    "menu-nested", "menu-nested-disabled", "menu-nested-duplicate", "menu-nested-stale",
                    "menu-bar-qualified-stale", "menu-bar-stop",
+                   "menu-bar-gear", "menu-bar-gear-natural", "menu-bar-gear-duplicate", "menu-bar-gear-toggle",
+                   "menu-bar-gear-id", "menu-bar-gear-label", "menu-bar-gear-conflict", "menu-bar-gear-extra",
+                   "menu-bar-gear-stale", "menu-bar-gear-stop", "menu-bar-gear-blank", "menu-bar-gear-nested",
                    "menu-qualified", "menu-uia-qualified", "menu-bar-qualified", "menu-uia-qualified-duplicate",
                    "menu-dialog", "menu-dialog-ai", "menu-uia-dialog", "menu-dialog-wrong",
                    "menu-pages", "menu-path", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
@@ -1378,7 +1381,8 @@ def exercise_tree(name, home, job, task):
                     navigate(text, "menu_limit")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "nested menu overspent")
                 return
-            if task in ("menu-bar-qualified-stale", "menu-bar-stop", "menu-native-stale", "menu-native-stop",
+            if task in ("menu-bar-qualified-stale", "menu-bar-stop", "menu-bar-gear-stale", "menu-bar-gear-stop",
+                        "menu-native-stale", "menu-native-stop",
                         "menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
                         "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
                         "menu-nested-stale", "menu-nested-deep-stop", "menu-nested-deep-stale", "menu-uia-stop", "menu-uia-stale"):
@@ -1424,6 +1428,12 @@ def exercise_tree(name, home, job, task):
                 navigate(text, expected)
                 check(state() == (1,0,0,0,0,0,0) and target_window() == hwnd and not panel.work.tree_replay,
                       "unsafe menu invocation")
+                return
+            if task.startswith("menu-bar-gear-") and not natural:
+                expected = {"duplicate": "ambiguous", "id": "menu_missing", "label": "menu_missing"}
+                navigate(text, expected.get(task.removeprefix("menu-bar-gear-"), "changed"))
+                check(target_window() == hwnd and state() == (1,0,0,0,0,0,0)
+                      and not panel.work.tree_replay and not panel.work.settings_dialog, "unsafe icon activation")
                 return
             if task in ("menu-duplicate", "menu-toggle", "menu-collision", "menu-bar-duplicate"):
                 navigate(text, "changed" if task == "menu-toggle" else "ambiguous")
@@ -1886,7 +1896,8 @@ def exercise_tree(name, home, job, task):
                 "font size", "text size", "lettering", "text bigger",
                 "buffer size", "audio device", "sample rate", "midi", "synthetic value", "lookahead", "oversampling",
                 "audio output", "output device", "recording device", "playback offset", "playback volume",
-                "hardware acceleration", "graphics processor", "gpu power", "sampling frequency", "audio buffer length")),
+                "hardware acceleration", "graphics processor", "gpu power", "sampling frequency", "audio buffer length",
+                "preferencesbutton", "open application preferences", "open preferences and reset")),
                   "fixture data in audit")
             if task == "menu-pages":
                 unused = panel.work.tree_standby

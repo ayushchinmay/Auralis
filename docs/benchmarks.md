@@ -1,5 +1,23 @@
 # Open Computer Use measurements
 
+## Icon-only toolbar buttons on the Windows development branch
+
+The private WPF fixture in `benchmarks.editor_navigation_lab` uses a real
+Windows toolbar and an owned modal dialog. The lab simulates foreground
+ownership and user interruption. Run `tree/menu-bar-gear` for “Open
+preferences and find the buffer size” or `tree/menu-bar-gear-natural`
+for “Where is the buffer size” with a blank button name. Each request
+opened the audio buffer page. Repeating it left selection unchanged and
+a follow-up opened Audio Devices in the same dialog. Neither flow called
+a model or edited a value.
+
+Other cases in the same fixture covered a toggle, duplicate, incorrect
+ID, conflicting button label, mismatched or missing help text, extra
+instructions, a nested password field, a tooltip change before dispatch
+and cancellation. The fixture checked that no decoy received an action.
+These checks establish the supported control layout only. A third-party
+app supplies its own accessibility metadata.
+
 ## Owner-drawn tabs on the Windows development branch
 
 Run `python -B -m benchmarks.editor_navigation_lab tabs/painted` on a
