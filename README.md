@@ -23,6 +23,17 @@ work without a language model.
 
 ## Features
 
+**Voice shortcut in the 0.219.0 prerelease** · In Ask, leave the window
+picker empty and choose **Voice → Enable Ctrl+Alt+Space for this session**.
+Minimize Ask, press **Ctrl + left Alt + Space**, release the keys and wait
+for **Listening**. Try “Open Task Manager in Chrome”. The shortcut uses
+your current Ask permissions. Press **Esc** to cancel. Live key delivery
+and microphone capture still need testing on an interactive desktop.
+[Download the unsigned prerelease](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.219.0/Open-Computer-Use-0.219.0-Windows-x64-Setup.exe) ·
+[See the controls](docs/voice-card.png) · [Setup and limitations](docs/setup.md#ask-from-another-app)
+
+![One-shot listening prompt on Windows](docs/voice-shortcut.png)
+
 **Windows 0.218.0 preview** · If you stop a browser action with the menu
 still open, you can [ask again from that menu](docs/setup.md#continue-from-an-open-browser-menu).
 Chrome and Edge can continue from **More tools** to Task Manager.

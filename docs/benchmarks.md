@@ -1,5 +1,33 @@
 # Open Computer Use measurements
 
+## Windows 0.219.0 voice shortcut
+
+With Ask minimized, the [installed build](SHA256SUMS-0.219.0.txt) opened
+the listening prompt and recognized a synthetic Zira recording of
+“Open Task Manager in Chrome” using local Windows speech recognition.
+The automatic navigation and launch switches were on. Chrome started
+with a disposable profile. The observer found its Task Manager window,
+Ask stayed minimized and the model router stayed off.
+
+The private desktop supplied the shortcut notification and foreground
+readings. A separate test used real Tk windows and a simulated recognizer
+that returned a valid request even after cancellation. Esc and a focus
+change both discarded it. Pointer input and recognition marked for review
+left a draft. A stale window and cancellation before key release never
+started recognition. Disabling the shortcut and closing Ask both stopped
+the simulated registration.
+
+Windows refused real shortcut registration on a noninteractive window
+station. The registration tests use a simulated Windows message queue.
+These checks do not measure real key delivery, microphone performance or
+the time from a physical keypress to a verified result.
+
+```powershell
+python -B -m benchmarks.voice_shortcut_lab --installed
+python -B -m benchmarks.editor_navigation_lab --installed launch/chrome-shortcut
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.218.0 preview
 
 **Starting partway through a browser menu.** A private desktop fixture
