@@ -77,6 +77,13 @@ match twice. A missing heading, translated label or redirect can leave a
 successful handoff unconfirmed. The audit records a result code only.
 The shared packet reduces it to verified or incomplete.
 
+For Settings and File Explorer, launching can change focus. While waiting
+for confirmation and pipe closure, the controller checks Stop and the
+original Windows input timestamp. New input or an unavailable timestamp
+ends observation and retires only the owned helper. A dispatched request
+can still open a window. Treat its result as uncertain and never retry
+automatically. This observation cannot authorize another action.
+
 ## Windows application startup
 
 An explicit application request with its Open button permits one start

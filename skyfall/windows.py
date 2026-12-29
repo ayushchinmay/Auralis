@@ -395,6 +395,7 @@ def helper_process(program, *args, run=None):
             lines.put(None)
 
         interrupted = False
+        exit_stop = None
 
         def check_stop(cancelled):
             nonlocal interrupted
@@ -403,6 +404,7 @@ def helper_process(program, *args, run=None):
                 raise ProbeError("control_cancelled")
 
         def receive(*, cancelled=None, eof=False):
+            nonlocal exit_stop
             deadline = monotonic() + 10
             while True:
                 check_stop(cancelled)
@@ -419,6 +421,8 @@ def helper_process(program, *args, run=None):
                 raise ProbeError("native_failed")
             if not eof and line is None:
                 raise ProbeError("native_incomplete")
+            if eof and cancelled is not None:
+                exit_stop = cancelled
             return line
 
         reader = Thread(target=read_lines, daemon=True)
@@ -432,7 +436,25 @@ def helper_process(program, *args, run=None):
                 return
             if not process.stdin.closed:
                 process.stdin.close()
-            if process.wait(timeout=5) != 0:
+            # EOF is not proof of exit. A helper can stall in teardown
+            # after closing stdout. Keep the caller's cancellation boundary
+            # through this final wait without extending the original timeout.
+            if exit_stop is None:
+                status = process.wait(timeout=5)
+            else:
+                deadline = monotonic() + 5
+                while True:
+                    check_stop(exit_stop)
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(process.args, 5)
+                    try:
+                        status = process.wait(timeout=min(.01, remaining))
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+                check_stop(exit_stop)
+            if status != 0:
                 raise ProbeError("native_failed")
         finally:
             if process.poll() is None:

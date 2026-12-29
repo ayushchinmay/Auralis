@@ -1,6 +1,7 @@
 from contextlib import redirect_stderr
 from io import StringIO
 from queue import Empty
+from subprocess import TimeoutExpired
 from threading import Event
 import unittest
 from unittest.mock import patch
@@ -73,6 +74,28 @@ class NativeTests(unittest.TestCase):
             with self.assertRaisesRegex(ProbeError, "control_cancelled"):
                 receive(cancelled=stop)
             get.assert_called_once()
+
+    def test_stop_during_helper_teardown_after_eof_discards_success(self):
+        self.enterContext(patch("skyfall.windows.subprocess.CREATE_NO_WINDOW", 0, create=True))
+        process = self.enterContext(patch("skyfall.windows.subprocess.Popen")).return_value.__enter__.return_value
+        self.enterContext(patch("skyfall.windows.Thread"))
+        self.enterContext(patch("skyfall.windows.Queue")).return_value.get.return_value = None
+        stop = Event()
+        process.poll.return_value = None
+
+        def stalled(*, timeout):
+            if process.kill.called:
+                return 1
+            self.assertLessEqual(timeout, .01)
+            stop.set()
+            raise TimeoutExpired("fixture", timeout)
+
+        process.wait.side_effect = stalled
+        with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+            with helper_process("fixture") as (_, receive):
+                receive(cancelled=stop, eof=True)
+        process.kill.assert_called_once_with()
+        self.assertEqual(process.wait.call_count, 2)
 
     def test_input_racing_reply_retires_owned_helper_before_wait_even_when_caught(self):
         self.enterContext(patch("skyfall.windows.subprocess.CREATE_NO_WINDOW", 0, create=True))

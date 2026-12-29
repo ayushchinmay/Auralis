@@ -11,7 +11,7 @@ from uuid import UUID
 
 from . import launch, named_window, target
 from .explorer_goals import Goal, RANKS, safe_name
-from .interruption import DispatchGuard
+from .interruption import DispatchGuard, HandoffStop
 from .ollama import ProbeError
 from .photo_store import Folder
 from .windows import compiled_helper, helper_process
@@ -55,11 +55,11 @@ def outcome(goal, state):
     if state == "verified":
         if goal.order == "folder":
             return "Folder confirmed", f"{goal.folder.title()} is open in File Explorer."
-        return "File selected", f"One file selected in {goal.folder.title()}. I didnâ€™t open the file."
+        return "File selected", f"One file selected in {goal.folder.title()}. I didn’t open the file."
     if state == "accepted":
-        return "Check File Explorer", "Windows accepted the request. I couldnâ€™t confirm the result."
+        return "Check File Explorer", "Windows accepted the request. I couldn’t confirm the result."
     if state == "uncertain":
-        return "Check File Explorer", "The folder may have opened. I wonâ€™t retry automatically."
+        return "Check File Explorer", "The folder may have opened. I won’t retry automatically."
     if state == "cancelled":
         return "Stopped", "Cancelled before the Explorer handoff."
     if state == "changed":
@@ -72,8 +72,8 @@ def outcome(goal, state):
         position = RANKS.get(goal.order, (1, None))[0]
         if position > 1:
             return "File unavailable", f"Fewer than {position} eligible files matched in {goal.folder.title()}."
-        return "File unavailable", "No eligible local file matched in this folder. Subfolders arenâ€™t searched."
-    return "File unavailable", "I couldnâ€™t safely access the local folder or start File Explorer."
+        return "File unavailable", "No eligible local file matched in this folder. Subfolders aren’t searched."
+    return "File unavailable", "I couldn’t safely access the local folder or start File Explorer."
 
 
 def _folder(key):
@@ -191,8 +191,9 @@ def _launch(run, folder, selected, stop, boundary, verify):
             sent = True
             child.stdin.write(f"go {boundary[0]} {boundary[1]}\n".encode("ascii"))
             child.stdin.flush()
-            result = receive()
-            receive(eof=True)
+            waiting = HandoffStop(stop, boundary[0])
+            result = receive(cancelled=waiting)
+            receive(cancelled=waiting, eof=True)
             return result if result in ("verified", "accepted", "cancelled", "failed") else "uncertain"
     except (ProbeError, OSError, TimeoutExpired):
         if sent:

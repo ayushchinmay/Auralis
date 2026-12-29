@@ -5,7 +5,7 @@ import re
 from subprocess import TimeoutExpired
 
 from . import target
-from .interruption import DispatchGuard
+from .interruption import DispatchGuard, HandoffStop
 from .ollama import ProbeError
 from .settings_pages import CHILD_PAGES, PAGES, Page
 from .windows import compiled_helper, helper_process
@@ -53,7 +53,8 @@ def _launch(run, page, stop, boundary, *, follow=False):
                 child.stdin.flush()
             # Launch moves focus. Only the pinned Settings window may receive
             # a second approval, still bound to the original input timestamp.
-            result = receive(cancelled=stop) if follow else receive()
+            waiting = HandoffStop(stop, boundary[0])
+            result = receive(cancelled=waiting)
             parent = re.fullmatch(r"parent ([1-9][0-9]{0,18})", result or "")
             if parent and (not follow or int(parent[1]) >= 2**63 or int(parent[1]) == boundary[1]):
                 raise ProbeError("native_failed")
@@ -66,7 +67,7 @@ def _launch(run, page, stop, boundary, *, follow=False):
                     guard.check()
             if result not in ("verified", "accepted", "cancelled", "failed"):
                 raise ProbeError("native_failed")
-            receive(eof=True)
+            receive(cancelled=waiting, eof=True)
             return result
     except (ProbeError, OSError, TimeoutExpired):
         if sent:

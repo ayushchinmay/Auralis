@@ -8,20 +8,56 @@ from uuid import uuid4
 from .ollama import ProbeError
 
 
+def _tick_reader(user):
+    info = (ctypes.c_uint32 * 2)()
+    info[0] = ctypes.sizeof(info)
+
+    def tick():
+        if not user.GetLastInputInfo(ctypes.byref(info)):
+            raise ProbeError("tabs_input_unavailable")
+        return info[1]
+
+    return tick
+
+
 def input_reader():
     """Sample only the last input timestamp and foreground handle for this session."""
     user = ctypes.WinDLL("user32", use_last_error=True)
     user.GetForegroundWindow.restype = ctypes.c_void_p
-    info = (ctypes.c_uint32 * 2)()
-    info[0] = ctypes.sizeof(info)
+    tick = _tick_reader(user)
 
     def sample():
         foreground = user.GetForegroundWindow()
-        if not foreground or not user.GetLastInputInfo(ctypes.byref(info)):
+        if not foreground:
             raise ProbeError("tabs_input_unavailable")
-        return info[1], foreground
+        return tick(), foreground
 
     return sample
+
+
+class HandoffStop:
+    """Check input while waiting for an OS launch that can itself change focus.
+
+    Only for observing a dispatched request. A subsequent action still needs
+    its own foreground check. Poll on the pipe reader's existing deadline.
+    """
+    def __init__(self, stop, approved_tick):
+        self.stop = stop
+        self.approved_tick = approved_tick
+        self.tick = None
+
+    def is_set(self):
+        if self.stop.is_set():
+            return True
+        try:
+            if self.tick is None:
+                self.tick = _tick_reader(ctypes.WinDLL("user32", use_last_error=True))
+            if self.tick() == self.approved_tick:
+                return self.stop.is_set()
+        except (OSError, ProbeError):
+            pass
+        self.stop.set()
+        return True
 
 
 def input_boundary():

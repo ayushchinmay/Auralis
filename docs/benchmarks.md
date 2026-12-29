@@ -67,6 +67,17 @@ python -B -m benchmarks.editor_navigation_lab --installed setup/cursor vlc/equal
 python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-remaining
 ```
 
+## Windows handoff interruption
+
+Run `python -B -m benchmarks.handoff_stop_lab` on a Windows lab branch.
+In one source run, all 12 trials returned an uncertain result within
+2.36 to 26.91 ms of a simulated Stop or input timestamp change. Both
+Settings and Explorer used the production pipe controller with a disposable
+child that stalled for two seconds before the result, before EOF, or after
+closing stdout. Each trial checked that exactly one helper ran and exited.
+No real folder or Settings page opened. This excludes device input latency
+and does not show that Windows can retract an issued launch.
+
 ## Windows development build: stopping a stalled navigation helper
 
 Three local Windows trials returned cancellation in 86.5, 68.2 and

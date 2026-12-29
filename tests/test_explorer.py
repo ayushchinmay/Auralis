@@ -190,7 +190,8 @@ class ExplorerProtocolTests(TestCase):
 
     def send(self, *responses):
         self.pipe = BytesIO()
-        self.child.return_value = nullcontext((SimpleNamespace(stdin=self.pipe), Mock(side_effect=responses)))
+        self.receive = Mock(side_effect=responses)
+        self.child.return_value = nullcontext((SimpleNamespace(stdin=self.pipe), self.receive))
         return explorer._launch(self.run, self.folder, self.selected, self.stop, (22, 71), self.verify)
 
     def test_private_pipe_success_and_unconfirmed_outcomes(self):
@@ -200,6 +201,14 @@ class ExplorerProtocolTests(TestCase):
             self.child.assert_called_with("trusted-helper", run=self.run)
             self.assertEqual(self.pipe.getvalue(), explorer._prepared(self.folder, self.selected) + b"go 22 71\n")
         self.assertEqual(self.send("ready", "verified", ProbeError("native_failed")), "uncertain")
+
+    def test_stop_after_dispatch_cannot_authorize_a_retry_or_report_success(self):
+        for replies in (("ready",), ("ready", "verified")):
+            self.assertEqual(self.send(*replies, ProbeError("control_cancelled")), "uncertain")
+            waiting = self.receive.call_args.kwargs["cancelled"]
+            self.assertIs(waiting.stop, self.stop)
+            self.assertEqual(waiting.approved_tick, 22)
+            self.assertEqual(self.pipe.getvalue().count(b"go "), 1)
 
     def test_cannot_dispatch_on_stale_shell_wrong_response_or_cancel(self):
         self.assertEqual(self.send("verified"), "unavailable")

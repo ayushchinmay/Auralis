@@ -73,7 +73,10 @@ class SettingsNavigationTests(TestCase):
         self.compile.assert_called_once_with(self.run, "SettingsPage")
         self.helper.assert_called_once_with("verified.exe", "open", "ms-settings:sound", "Sound", run=self.run)
         self.assertEqual(self.pipe.getvalue(), b"go 17 30\n")
-        self.receive.assert_called_with(eof=True)
+        waiting = self.receive.call_args_list[1].kwargs["cancelled"]
+        self.assertIs(waiting.stop, self.stop)
+        self.assertEqual(waiting.approved_tick, 17)
+        self.receive.assert_called_with(cancelled=waiting, eof=True)
 
     def test_no_dispatch_for_foreign_page_or_malformed_approval(self):
         for page in (replace(self.page), replace(self.page, uri="ms-settings:sound?file=foo"), 4):

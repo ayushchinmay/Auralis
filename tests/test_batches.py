@@ -6,10 +6,41 @@ import unittest
 from unittest.mock import Mock, patch
 
 from skyfall.audit import packet, public_row, timings
-from skyfall.interruption import ApprovalStop, DispatchGuard
+from skyfall.interruption import ApprovalStop, DispatchGuard, HandoffStop
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
 from skyfall.tabs import Strip, WinTabs, sequence
+
+
+class HandoffStopTests(unittest.TestCase):
+    def test_focus_may_move_but_input_latches_stop(self):
+        stop = ApprovalStop()
+        api = Mock()
+        def sample(buffer):
+            buffer._obj[1] = tick
+            return True
+        api.GetLastInputInfo.side_effect = sample
+        with patch("skyfall.interruption.ctypes.WinDLL", create=True, return_value=api):
+            tick = 2**32 - 1
+            waiting = HandoffStop(stop, tick)
+            self.assertFalse(waiting.is_set())
+            tick = 0
+            self.assertTrue(waiting.is_set())
+            self.assertTrue(stop.is_set())
+            self.assertTrue(waiting.is_set())
+        api.GetForegroundWindow.assert_not_called()
+        self.assertEqual(api.GetLastInputInfo.call_count, 2)
+
+    def test_missing_input_and_stop_both_end_observation(self):
+        with patch("skyfall.interruption.ctypes.WinDLL", create=True) as load:
+            stop = Event()
+            stop.set()
+            self.assertTrue(HandoffStop(stop, 1).is_set())
+            load.assert_not_called()
+            load.return_value.GetLastInputInfo.return_value = False
+            stop = Event()
+            self.assertTrue(HandoffStop(stop, 1).is_set())
+            self.assertTrue(stop.is_set())
 
 
 class ApprovalStopTests(unittest.TestCase):
