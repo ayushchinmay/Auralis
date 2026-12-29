@@ -1,5 +1,43 @@
 # Open Computer Use measurements
 
+## Windows 0.205.0 preview
+
+The native overlay checks passed at all four speeds. Offscreen renders
+at 100%, 125%, 150%, 175% and 200% Windows scaling verified that the
+mint light falls off towards the edge and that both sparkles remain
+visible. A mid-glide redirect preserved the incoming speed during
+cruise and braking. The [menu animation](cursor-live.gif) uses synthetic
+targets and deliberate pauses. It does not measure display refresh rate.
+
+In a temporary Windows profile the [packaged build](SHA256SUMS-0.205.0.txt)
+passed the first-run tour, Esc, replay and all four Settings previews.
+The tour and preview sent no actions to other applications.
+The upgrade test caught two outdated voice and task renders in the
+documentation. With the samples refreshed, the 0.204.0 to 0.205.0
+upgrade, restart and uninstall all passed. The old application was
+recoverable and the test note, preferences and saved routine survived.
+
+On private desktops, the installed app used local Qwen 3.5 4B to find
+**Soft Wrap** from a description in a WPF test app with unfamiliar menu
+headings. After local AI was turned off and the fixture changed the
+checkmark, repeating the question returned the new state. The two reads
+used one inference call in total. A second matching option in the same
+popup produced an ambiguous result. Synthesized speech found the menu
+and reopened it on request. No trial selected the option or a decoy.
+An exact-label control trial needed no model.
+
+The three cold model loads took 3.68 to 4.72 seconds. The separate JSON
+smoke probes took 138 to 143 ms with no reported VRAM spill. Neither
+measurement represents end-to-end task latency. These trials use test
+windows and synthetic speech. They do not establish results for other
+apps, live microphones or competing assistants.
+
+```powershell
+python -B -m benchmarks.ink_lab --motion
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed setup/cursor tree/menu-uia-path-option-mark-intent-unknown tree/menu-uia-path-option-intent-duplicate tree/menu-uia-path-option-intent-voice tree/menu-uia-path-option-mark-unknown
+```
+
 ## Windows 0.204.0 installer
 
 The [unsigned preview](SHA256SUMS-0.204.0.txt) upgraded a temporary

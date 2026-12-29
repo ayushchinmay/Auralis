@@ -23,22 +23,23 @@ work without a language model.
 
 ## Features
 
+**Windows 0.205.0 preview** · Two mint sparkles and a [soft glow](docs/mint-halo.png)
+identify the assistant. Watch the cursor [move through a menu](docs/cursor-live.gif)
+or [change direction in slow motion](docs/menu-redirect.gif).
+Try **Settings → Cursor & overlays → Preview** to choose a speed.
+The download above points to the public 0.200.0 release.
+
+With local AI enabled, pick a trusted WPF window in **Ask** and try
+**Which menu keeps long lines inside the editor?** Open Computer Use
+can find **Soft Wrap** even if you don't know the label.
+It can also [read the checkmark](docs/setup.md#read-a-menu-checkmark)
+without changing the option.
+
 **Windows 0.204.0 preview** · In **Ask → Pick window**, choose Chrome.
 Try **Show the bookmarks bar and the Home button**. Review the two
 settings and click **Apply 2 settings**. The assistant opens Appearance
 once, changes only what needs changing and verifies the result. Keep
 the tab open to [undo the changes together](docs/setup.md#change-chrome-appearance).
-The download above points to the public 0.200.0 release.
-
-**Windows 0.203.0 preview** · The pointer leans into turns and settles
-on the next menu item. Two small mint sparkles distinguish it from your
-mouse. [Watch at normal speed](docs/cursor-live.gif) or
-[see a mid-flight turn in slow motion](docs/menu-redirect.gif).
-
-In **Ask → Pick window**, choose a trusted app with a standard WPF menu
-and ask **Is Word Wrap on?** Open Computer Use searches the menus and
-[reads the live checkmark](docs/setup.md#read-a-menu-checkmark) without
-changing it.
 
 **Windows 0.202.0 preview** · Pick a trusted WPF app in **Ask** and try
 **Open preferences and find the buffer size**. The assistant can
@@ -216,7 +217,7 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-This sample menu uses the Windows 0.201.0 preview. The tip and both
+This sample menu uses the Windows 0.205.0 preview. The tip and both
 sparkles stay in place as the arrow presses down and releases. On
 wide menu commands the pointer leaves room for the keyboard shortcut.
 The sample pauses on each row. A live command can close a menu in a

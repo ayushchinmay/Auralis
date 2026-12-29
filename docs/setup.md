@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.204.0
+# Install Open Computer Use 0.205.0
 
 ## Install the Windows preview
 
@@ -7,16 +7,16 @@ When recognition takes longer, **Checking speech** indicates that capture
 has ended. With progress enabled, the same pointer shows the current app
 and step count. Move the mouse to interrupt automatic navigation.
 
-Two small mint sparkles identify the assistant pointer. The arrow leans
-slightly as it moves between menus and settles when it reaches the next
-control. Your Windows mouse pointer stays unchanged.
+Two mint sparkles and a soft glow identify the assistant pointer.
+The glow brightens during a glide and settles at the next control.
+Your Windows mouse pointer stays unchanged.
 In **Settings → Cursor & overlays**, choose **Standard** for everyday
 use, **Fast** for shorter glides or **Slow** to follow each step.
 Choose **Instant** to skip animation. Use **Preview** to try the motion
 without sending input to another app.
 
-1. Get **Open-Computer-Use-0.204.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.204.0.txt)
+1. Get **Open-Computer-Use-0.205.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.205.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1228,6 +1228,15 @@ The cursor reads the live checkmark without selecting the row. It shows
 what the menu reports. If the app exposes no clear checkmark, Ask reports
 **Checkmark unavailable**. If the value changes during verification, the
 assistant stops. Asking again always reads a fresh value.
+
+With local AI enabled, try **Which menu keeps long lines inside the editor?**
+or **Is the menu option to wrap long lines checked?** The local model
+receives your description. Windows checks the live menus for names such
+as **Word Wrap**, **Wrap Lines** and **Soft Wrap**. Two matching rows in
+one popup stop the search. If the label is unclear, ask for its exact
+name instead. For two minutes, repeating the same question in the same
+picked window can reuse the last match without another model call.
+The assistant always checks the current row and never caches its checkmark.
 
 Menu requests stop at commands and checkboxes and never activate them.
 If a parent changes, the search stops. Apps can load content as a menu opens.
