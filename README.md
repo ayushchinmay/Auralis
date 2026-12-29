@@ -113,7 +113,8 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
 This preview uses the Windows renderer on a sample menu.
-The compact dark pointer glides to the menu row and presses briefly in place.
+The pointer glides to the menu row, folds into a small dot at the target,
+then opens back into an arrow. The dot marks where the pointer landed.
 A soft mint halo follows the pointer. A trailing dot reveals each caption
 and pulses during longer waits while the words stay still. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the

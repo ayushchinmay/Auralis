@@ -373,7 +373,8 @@ class SettingsDialog:
             nonlocal pointer
             if pointer is None:
                 pointer = Preview(canvas, self.scale)
-            duration = guide_seconds("ring") * MOTION[motion.get()] if animate else 0
+            trace = guide_seconds("ring")
+            duration = (trace + .26) * MOTION[motion.get()] if animate else 0
             w, h = canvas.winfo_width(), canvas.winfo_height()
             cx, cy, scale = w / 2, h * .57, self.scale
             canvas.delete("all")
@@ -393,6 +394,9 @@ class SettingsDialog:
                 path.append(point)
 
             def frame(t):
+                elapsed = t * (trace + .26)
+                pulse = (elapsed - trace) / .26
+                t = min(1, elapsed / trace)
                 travel = 1 - glide(t/.28)
                 length = lengths[-1]*ease((t-.28)/.62)
                 i = next(n for n in range(1, len(path)) if lengths[n] >= length)
@@ -410,7 +414,7 @@ class SettingsDialog:
                                        fill="#69eeca", outline="", tags="ink")
                     canvas.create_text(cx+6*scale, top, text="Button", font=(FONT, 9), fill=theme.TEXT, tags="ink")
                 pointer.draw(x+travel*min(78*scale, max(0, w-x-31*scale)),
-                             y+scale*(18*travel-9*sin(pi*travel)), t < .9)
+                             y+scale*(18*travel-9*sin(pi*travel)), t < .9, pulse)
 
             pointer.play(duration, frame)
 

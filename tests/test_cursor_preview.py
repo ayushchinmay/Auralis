@@ -8,12 +8,13 @@ from skyfall.cursor_preview import glide
 
 
 class CursorPreviewTests(TestCase):
-    def test_tip_aligned_frame_pairs(self):
+    def test_tip_aligned_frames(self):
         self.assertEqual(set(FRAMES), {96, 120, 144, 168, 192})
-        for dpi, (rest, moving) in FRAMES.items():
-            self.assertNotEqual(rest, moving)
+        for dpi, frames in FRAMES.items():
+            self.assertEqual(len(frames), 10)
+            self.assertEqual(len(set(frames)), 10)
             size = ceil(14*dpi/96) + ceil(40*dpi/96)
-            for frame in (rest, moving):
+            for frame in frames:
                 data = b64decode(frame, validate=True)
                 self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
                 self.assertEqual(unpack(">IIBB", data[16:26]), (size, size, 8, 6))

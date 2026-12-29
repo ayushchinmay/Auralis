@@ -193,12 +193,14 @@ internal static class InkDemo
                 float scale = dpi / 96f;
                 int inset = (int)Math.Ceiling(14 * scale);
                 int size = inset + (int)Math.Ceiling(40 * scale);
-                foreach (int glow in new[] { 0, 1 })
+                for (int index = 0; index <= 9; ++index)
                     using (var frame = new Bitmap(size, size))
                     using (var g = Graphics.FromImage(frame)) {
                         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                        Ink.Pointer(g, new PointF(inset, inset), scale, 0, glow: glow);
-                        frame.Save("dart-" + dpi + "-" + glow + ".png", ImageFormat.Png);
+                        float press = Math.Max(0, index - 1) / 8f;
+                        Ink.Pointer(g, new PointF(inset, inset), scale * (1 - .1f * press), 0,
+                                    glow: index == 1 ? 1 : 0, press: press);
+                        frame.Save("dart-" + dpi + "-" + index + ".png", ImageFormat.Png);
                     }
             }
             return;

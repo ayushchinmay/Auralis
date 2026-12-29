@@ -36,9 +36,12 @@ class Preview:
             self.canvas.after_cancel(self.timer)
             self.timer = None
 
-    def draw(self, x, y, moving):
+    def draw(self, x, y, moving, pulse=1):
+        press = ease(pulse / .22) - glide((pulse - .41) / .59)
+        step = round(press * (len(self.images) - 2))
+        index = 1 + step if step else int(moving)
         self.canvas.create_image(round(x)-self.inset, round(y)-self.inset, anchor="nw",
-                                 image=self.images[int(moving)], tags=("ink", "assistant"))
+                                 image=self.images[index], tags=("ink", "assistant"))
 
     def play(self, duration, paint):
         self.stop()
@@ -68,8 +71,8 @@ class Preview:
         c.create_text(w*.75, y, text="More tools", fill=theme.TEXT, font=("Segoe UI", 10))
 
         def paint(t):
-            u = glide((t-.23)/.77)
-            self.draw(w*(.15+.43*u), y-5*s-min(.018*w*.43, 6*s)*4*u*(1-u), 0 < u < 1)
+            u = glide((t-.18)/.56)
+            self.draw(w*(.15+.43*u), y-5*s-min(.018*w*.43, 6*s)*4*u*(1-u), 0 < u < 1, (t-.74)/.26)
 
         # Stretch the one hop for practice. The lesson never advances by itself.
-        self.play(.85 * MOTION[motion], paint)
+        self.play(1.0 * MOTION[motion], paint)

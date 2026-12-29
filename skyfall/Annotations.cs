@@ -912,7 +912,7 @@ internal sealed class Annotations : ApplicationContext
                 glide.Duration(corner, 0, 22) != 0 || glide.Duration(corner, 1.5, 22) != glide.Duration(corner, 1.5) ||
                 glide.Duration(corner, 1, 250) != glide.Duration(corner, 1)) return false;
             glide.Bounds = InkLayer.DrawingBounds(last, area, 1);
-            if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 160) return false;
+            if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 260) return false;
             if (glide.WaitPhase(399, 1) >= 0 || glide.WaitPhase(900, 0) >= 0 ||
                 glide.WaitPhase(900, 1) != .5 || glide.WaitPhase(1150, 1.5) != .5) return false;
             if (glide.Size(0, 1) != 1 || Math.Abs(glide.Size(.42, 1) - 1.025f) > .001 ||
@@ -1018,6 +1018,8 @@ internal sealed class Annotations : ApplicationContext
                 follow.Size(.6, 1) <= 1 || follow.Size(1, 1) != 1) return false;
             var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
             redirected.ContinueFrom(follow, glide.End, .2);
+            if (glide.Press(1, 0) != 0 || glide.Press(1, .32) != 1 || glide.Press(1, 1) != 0 ||
+                follow.Press(0, 1) != 1 || redirected.Press(0, 1) != follow.Press(.2, 1)) return false;
             if (redirected.Size(0, 1) != follow.Size(.2, 1)) return false;
             redirected.ContinueFrom(glide, corner, .6);
             if (redirected.Facing(start, 0) != glide.Facing(corner, .6) ||

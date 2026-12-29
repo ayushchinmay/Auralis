@@ -93,9 +93,28 @@ internal sealed class Ink
         return p;
     }
 
+    // Corresponding cubic segments let the shoulders fold into a round contact
+    // mark at the hotspot without cross-fading two overlapping outlines.
+    static readonly PointF[] Arrow = {
+        new PointF(.2f, 4), new PointF(-.7f, .8f), new PointF(.8f, -.7f), new PointF(4, .2f),
+        new PointF(8, 1.6f), new PointF(13, 3.2f), new PointF(17, 4.6f),
+        new PointF(21, 6), new PointF(20.6f, 10.5f), new PointF(17, 11.4f),
+        new PointF(13, 12.4f), new PointF(12.4f, 13), new PointF(11.4f, 17),
+        new PointF(10.5f, 20.6f), new PointF(6, 21), new PointF(4.6f, 17),
+        new PointF(3.2f, 13), new PointF(1.6f, 8), new PointF(.2f, 4)
+    };
+    static readonly PointF[] Dot = {
+        new PointF(-6, 0), new PointF(-6, -3.31f), new PointF(-3.31f, -6), new PointF(0, -6),
+        new PointF(1.59f, -6), new PointF(3.12f, -5.37f), new PointF(4.24f, -4.24f),
+        new PointF(5.37f, -3.12f), new PointF(6, -1.59f), new PointF(6, 0),
+        new PointF(6, 3.31f), new PointF(3.31f, 6), new PointF(0, 6),
+        new PointF(-1.59f, 6), new PointF(-3.12f, 5.37f), new PointF(-4.24f, 4.24f),
+        new PointF(-5.37f, 3.12f), new PointF(-6, 1.59f), new PointF(-6, 0)
+    };
+
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
                                bool left = false, bool up = false, double glow = 0,
-                               double activity = 0)
+                               double activity = 0, float press = 0)
     {
         var state = g.Save();
         g.TranslateTransform(tip.X, tip.Y);
@@ -106,12 +125,13 @@ internal sealed class Ink
         // Keep the silhouette opaque. A small pool of light behind the heel
         // expands on movement and breathes independently during a wait.
         float breath = (float)Math.Max(0, Math.Min(1, activity));
-        float radius = 16 + 2 * flight + 3 * breath;
+        float center = 10 * (1 - press);
+        float radius = 16 + 2 * flight + 3 * breath - 3 * press;
         int tint = (int)(28 + 42 * flight + 95 * breath);
         using (var haze = new GraphicsPath()) {
-            haze.AddEllipse(10 - radius, 10 - radius, radius * 2, radius * 2);
+            haze.AddEllipse(center - radius, center - radius, radius * 2, radius * 2);
             using (var light = new PathGradientBrush(haze)) {
-                light.CenterPoint = new PointF(10, 10);
+                light.CenterPoint = new PointF(center, center);
                 light.InterpolationColors = new ColorBlend {
                     Positions = new[] { 0f, .28f, .56f, 1f },
                     Colors = new[] {
@@ -126,12 +146,14 @@ internal sealed class Ink
         }
         using (var p = new GraphicsPath())
         {
-            // Continuous rounded shoulders and a shallow concave heel.
-            p.AddBezier(.28f, 5, -.86f, 1.35f, 1.35f, -.86f, 5, .28f);
-            p.AddLine(5, .28f, 16.9f, 4.2f);
-            p.AddBezier(16.9f, 4.2f, 21.4f, 5.7f, 21.1f, 11, 16.8f, 12);
-            p.AddBezier(16.8f, 12, 13.5f, 12.7f, 12.7f, 13.5f, 12, 16.8f);
-            p.AddBezier(12, 16.8f, 11, 21.1f, 5.7f, 21.4f, 4.2f, 16.9f);
+            if (press == 0) p.AddBeziers(Arrow);
+            else {
+                var points = new PointF[Arrow.Length];
+                for (int i = 0; i < points.Length; ++i)
+                    points[i] = new PointF(Arrow[i].X + press * (Dot[i].X - Arrow[i].X),
+                                           Arrow[i].Y + press * (Dot[i].Y - Arrow[i].Y));
+                p.AddBeziers(points);
+            }
             p.CloseFigure();
             g.TranslateTransform(0, 1);
             using (var shadow = new Pen(System.Drawing.Color.FromArgb(31, 4, 15, 22), 3))
@@ -324,7 +346,7 @@ internal sealed class Ink
     }
 
     public PointF Paint(Graphics g, Rectangle screen, float scale, double progress, bool pointer = true,
-                        PointF? approach = null, double busy = -1, float pointerSize = 1)
+                        PointF? approach = null, double busy = -1, float pointerSize = 1, float press = 0)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
@@ -398,7 +420,7 @@ internal sealed class Ink
             Pointer(g, tip, scale * pointerSize, facing - (float)(3 * t),
                     glow: busy >= 0 ? .24 * (1 - Math.Cos(2 * Math.PI * busy)) :
                     Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
-                    activity: busy < 0 ? 0 : .31 * (1 - Math.Cos(2 * Math.PI * busy)));
+                    press: press, activity: busy < 0 ? 0 : .31 * (1 - Math.Cos(2 * Math.PI * busy)));
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
         if (pointer && Verified)
@@ -752,6 +774,14 @@ internal sealed class NavigationPointer : IDisposable
                    - Ink.Ease((fraction - .46) / .54);
         }
 
+        float initialPress;
+        internal float Press(double fraction, double pulse)
+        {
+            if (fraction < 1) return initialPress * (float)(1 - Ink.Ease(fraction / .65));
+            if (pulse <= 0 || pulse >= 1) return 0;
+            return (float)(Ink.Ease(pulse / .22) - Ink.Glide((pulse - .41) / .59));
+        }
+
         float initialSize = 1;
 
         internal float Size(double fraction, double pulse)
@@ -776,6 +806,7 @@ internal sealed class NavigationPointer : IDisposable
 
         internal void ContinueFrom(Move prior, PointF priorStart, double fraction, double pulse = 1)
         {
+            initialPress = prior.Press(fraction, pulse);
             initialSize = prior.Size(fraction, pulse);
             initialFacing = prior.Facing(priorStart, fraction);
             initialGlow = prior.Glow(fraction);
@@ -835,7 +866,7 @@ internal sealed class NavigationPointer : IDisposable
         // A single focus pulse marks the target, independent of action success.
         internal double PulseDuration(double speed)
         {
-            return Bounds.Height > 360 * Scale ? 0 : 160 * speed;
+            return Bounds.Height > 360 * Scale ? 0 : 260 * speed;
         }
 
         // Only a sustained wait at a live target merits activity. Relayed captions
@@ -853,7 +884,7 @@ internal sealed class NavigationPointer : IDisposable
             // changing caption metrics or claiming that an action succeeded.
             float size = Size(fraction, pulse);
             if (caption && fraction >= 1) {
-                Mark.Paint(g, Bounds, Scale, 1, busy: busy, pointerSize: size);
+                Mark.Paint(g, Bounds, Scale, 1, busy: busy, pointerSize: size, press: Press(fraction, pulse));
                 return;
             }
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -862,7 +893,7 @@ internal sealed class NavigationPointer : IDisposable
                 Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction), side: Mark.CaptionSide);
             }
             float angle = Facing(start, fraction) + Tilt(fraction);
-            Ink.Pointer(g, tip, Scale * size, angle, glow: Glow(fraction));
+            Ink.Pointer(g, tip, Scale * size, angle, glow: Glow(fraction), press: Press(fraction, pulse));
         }
     }
 
