@@ -779,8 +779,17 @@ Lookahead and Threshold in preferences?** in a picked settings dialog.
 From the picked main window, try **Open preferences and find Lookahead
 and Threshold**. Both controls must appear together on one page. A
 previous search for either control can put its category first when the
-searches use the same category list. The assistant checks both controls
-again and leaves their values unchanged.
+searches use the same category list. On the Windows development branch,
+this also works in reverse. After finding both controls, switch pages and
+ask **Where is Threshold in preferences?** The assistant tries the shared
+category first if prior matches agree, then verifies the requested control
+again. It leaves values unchanged. Disconnecting clears these session hints.
+
+While you type a supported control search, the app can prepare one helper
+without sending it a window, control name or command. The prepared helper
+can search a directly selected top-level settings window only after the
+usual permission, identity and focus checks. That search cannot open a menu
+or request an audio value reading.
 
 You can also specify the labels directly.
 

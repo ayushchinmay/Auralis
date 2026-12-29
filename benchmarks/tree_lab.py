@@ -499,7 +499,15 @@ def exercise_tree(name, home, job, task):
                     navigate("Find the oversampling setting in preferences", "returned_missing")
                     check(state() == (1,7,4,3,0,1,0) and not panel.work.page_categories, "missing rollback")
                     return
+                if not menu and task.endswith("-duo"):
+                    panel.text.set(text)
+                    panel.preview()
+                    idle = panel.work.tree_standby
+                    check(idle and idle.ready.wait(6) and idle.slot and state() == (1,0,0,0,0,0,0),
+                          "pair preview touched the target or did not prepare")
                 navigate(text, "opened")
+                if not menu and task.endswith("-duo"):
+                    check(not traces[-1], "unexpected cold pair launch")
                 check(state() == (34,4,3,1,0,1,0), "wrong lookahead route "+str(state()))
                 check((7,1) in panel.work.page_categories.values(), "uncached lookahead")
                 if "-duo" in task:
@@ -514,6 +522,21 @@ def exercise_tree(name, home, job, task):
                     with patch.dict(config["safety"], max_batch=2):
                         navigate(text, "opened")
                     check(state() == (34,6,5,1,0,1,0), "cached category not verified")
+                    if task.endswith("-duo"):
+                        navigate("Find the Appearance page in settings", "opened")
+                        pair = dict(panel.work.page_categories)
+                        panel.text.set("Where is Threshold in preferences?")
+                        panel.preview()
+                        idle = panel.work.tree_standby
+                        check(idle and idle.ready.wait(6) and idle.slot, "no passive search helper")
+                        prepared = idle.slot[1][0]
+                        with patch.dict(config["safety"], max_batch=2):
+                            navigate("Where is Threshold in preferences?", "opened")
+                        check(prepared.poll() == 0 and idle.slot is None and not traces[-1],
+                              "prepared channel not consumed")
+                        check(state() == (34,8,7,1,0,1,0) and len(panel.work.page_categories) == 2
+                              and pair.items() <= panel.work.page_categories.items(),
+                              "pair hint did not guide independent search "+str(state()))
                 return
             if "routing-control" in task and not task.endswith("-replay"):
                 text = "Find the playback offset setting in preferences"
@@ -1312,7 +1335,8 @@ def exercise_tree(name, home, job, task):
                         menu = f"menu {pid} {hwnd} {signal.key}\n"
                         for grant in (menu + "locate 2", menu + "dialog", menu + "tree 2 Zm9udHM=", "menu 2", f"{pid} {hwnd} {signal.key} settings", f"{pid} {hwnd} {signal.key}",
                                       locate + "menu 2", locate + "dialog", locate + "discover 2 Zm9udHM=",
-                                      locate + "tree 2 Zm9udHM="):
+                                      locate + "tree 2 Zm9udHM=", f"control {pid} {hwnd} {signal.key}\nmenu 2",
+                                      f"pair {pid} {hwnd} {signal.key}\naudio-0 2 Zm9udHM= Zm9udHM="):
                             with helper_process(program, "standby", run=run) as (child, receive):
                                 check(receive() == "ready", "unexpected standby output")
                                 child.stdin.write((grant + "\n").encode("ascii"))

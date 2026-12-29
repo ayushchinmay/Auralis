@@ -400,7 +400,9 @@ static partial class TreeNav
         Require(line != null && line.Length <= 340);
         // A prepared top-level helper must start in the granted mode.
         // Handoff still requires the ordinary checked menu response and bind.
-        if (firstMode != null) Require(line.StartsWith(firstMode + " ",StringComparison.Ordinal));
+        if (firstMode == "control" || firstMode == "pair")
+            Require(line.StartsWith(firstMode + "-",StringComparison.Ordinal));
+        else if (firstMode != null) Require(line.StartsWith(firstMode + " ",StringComparison.Ordinal));
         if (!kicad && !audacity && line == "dialog") {
             var before = DialogSheet();
             Pause(65);
@@ -519,6 +521,8 @@ static partial class TreeNav
                 if (grant == null) return 0;
                 if (grant.StartsWith("locate ",StringComparison.Ordinal)) firstMode = "locate";
                 else if (grant.StartsWith("menu ",StringComparison.Ordinal)) firstMode = "menu";
+                else if (grant.StartsWith("control ",StringComparison.Ordinal)) firstMode = "control";
+                else if (grant.StartsWith("pair ",StringComparison.Ordinal)) firstMode = "pair";
                 if (firstMode != null) grant = grant.Substring(firstMode.Length + 1);
                 Require(Regex.IsMatch(grant,@"\A[1-9][0-9]{0,9} [1-9][0-9]{0,18} [a-f0-9]{32}\z"));
                 args = grant.Split(' ');
@@ -527,7 +531,7 @@ static partial class TreeNav
             kicad = args.Length == 4 && args[3] == "preferences";
             bool timing = args.Length == 4 && args[3] == "audtiming";
             audacity = timing || (args.Length == 4 && args[3] == "audacity");
-            combined = firstMode != null || (args.Length == 4 && args[3] == "settings");
+            combined = firstMode == "menu" || firstMode == "locate" || (args.Length == 4 && args[3] == "settings");
             Require((args.Length == 3 || kicad || audacity || combined) && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
             window = new IntPtr(long.Parse(args[1]));

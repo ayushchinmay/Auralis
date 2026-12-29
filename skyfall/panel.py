@@ -1531,8 +1531,9 @@ class Panel(RoutinePanel):
         explicit = menu_body(self.text.get(), self.target_image)
         # Only warm the target-free process. The owner, focus and permission
         # checks still run at dispatch, including for a question typed in Ask.
+        passive_search = type(goal) is Search and goal.control and not goal.read_audio
         prepare_search = (self.ai.get() is True if isinstance(goal, PagePurpose)
-                          else explicit or (type(goal) is Search and goal.can_locate))
+                          else explicit or passive_search or (type(goal) is Search and goal.can_locate))
         if (prepare_search and not self.busy and not self.closing
                 and self.target_image.lower() not in ("audacity.exe", "pcbnew.exe", "eeschema.exe")):
             from .tree_standby import prepare

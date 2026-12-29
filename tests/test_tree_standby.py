@@ -75,7 +75,9 @@ class TreeStandbyTests(TestCase):
             for text, ai, expected in (
                 ("Where is the buffer size?", False, True),
                 ("Find the Units page in settings", False, False),
-                ("Find the buffer size setting in preferences", True, False),
+                ("Find the buffer size setting in preferences", True, True),
+                ("Where are Lookahead and Threshold in preferences?", False, True),
+                ("Read sample rate and buffer size in preferences", False, False),
                 ("Where can I adjust audio volume?", False, False),
                 ("Where can I adjust audio volume?", True, True),
                 ("Open preferences", False, True),

@@ -334,6 +334,32 @@ class TreeNavigationTests(TestCase):
         self.assertEqual(hint("sample rate", "buffer size"), (3, 0))
         self.assertEqual(hint("sample rate", "buffer size", read=True), (0, 0))
 
+    def test_overlap_reorders_only_verified_categories_in_same_domain(self):
+        from skyfall.page_goals import Search
+
+        def key(*labels, read=False):
+            return tree_navigation._hint_key(Search(labels, control=True, read_audio=read))
+
+        def route(*labels):
+            goal = Search(labels, control=True)
+            return tree_navigation._route_hint(cache, goal, key(*labels))
+
+        pair = key("sample rate", "buffer size")
+        cache = {pair: (4, 3), "audio": (1, 2),
+                 key("sample rate", "buffer size", read=True): (1, 3)}
+        self.assertEqual(route("sampling frequency"), (4, 0))
+        self.assertEqual(route("buffer length", "playback volume"), (4, 0))
+        self.assertEqual(route("playback volume"), (0, 0))
+        self.assertIn(pair, cache)
+        cache[key("sample rate", "input device")] = (3, 1)
+        self.assertEqual(route("sample rate"), (0, 0))
+        self.assertEqual(route("buffer size", "sample rate"), (4, 3))
+        self.assertNotIn(pair, cache)
+        cache = {key("lookahead", "threshold"): (7, 1)}
+        self.assertEqual(route("threshold"), (7, 0))
+        self.assertEqual(route("lookahead", "buffer size"), (0, 0))
+        self.assertNotIn("lookahead", repr(cache))
+
     def test_only_equivalent_control_searches_share_a_route_priority(self):
         from skyfall.page_goals import Search, _CONTROL_GROUPS
 

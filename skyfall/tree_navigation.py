@@ -77,9 +77,11 @@ def _hint_key(goal):
     # The native navigator ranks categories and tabs from the union of
     # these exact aliases. Order and wording do not change those indexes.
     # Keep value reads, single controls and paired searches independent.
-    groups = tuple(sorted(tuple(sorted(page_goals.control_names(label))) for label in goal.labels))
+    # Per-label hashes let a later request use overlapping evidence without
+    # keeping the original words, or persisting anything across connections.
+    groups = tuple(sorted(hash(tuple(sorted(page_goals.control_names(label)))) for label in goal.labels))
     kind = "audio" if goal.read_audio else "pair" if goal.pair else "control"
-    return kind, hash(groups)
+    return kind, _control_domain(goal), groups
 
 
 # Ranks refer to the ordered lists in PreferenceTabs.ControlCategories.
@@ -95,24 +97,28 @@ _CONTROL_DOMAINS = tuple(frozenset(group.split()) for group in (
 def _control_domain(goal):
     words = {word for label in goal.labels for name in page_goals.control_names(label)
              for word in name.replace("-", " ").split()}
-    return next((group for group in _CONTROL_DOMAINS if words & group), None)
+    return next((index for index, group in enumerate(_CONTROL_DOMAINS) if words & group), None)
 
 
 def _route_hint(cache, goal, key):
-    # A previous single match can only reorder the public search.
     if key in cache:
         return cache.pop(key)
-    if not goal.pair or goal.read_audio:
+    if not goal.control or goal.read_audio:
         return 0, 0
-    domain = _control_domain(goal)
+    # An overlapping request may try a previously verified category first.
+    # The same rank means different things across domains. Even within one
+    # domain the tab order can change (e.g. Playback vs Recording), so only
+    # an exact request may reuse a tab. Never promote this guess to a hit.
+    _, domain, labels = key
+    requested = set(labels)
     candidates = set()
-    for label in goal.labels:
-        single = page_goals.Search((label,), control=True)
-        hint = cache.get(_hint_key(single))
-        if hint and _control_domain(single) == domain:
-            # RelatedTabs can rank Recording first for one label and
-            # Playback first for the pair. Only borrow the outer category.
-            candidates.add(hint[0])
+    for prior, (outer, _) in cache.items():
+        if isinstance(prior, str):  # page topic
+            continue
+        kind, previous_domain, previous_labels = prior
+        if (kind != "audio" and domain == previous_domain
+                and not requested.isdisjoint(previous_labels)):
+            candidates.add(outer)
     return (candidates.pop(), 0) if len(candidates) == 1 else (0, 0)
 
 
@@ -449,15 +455,20 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                 hint = saved.take(workspace, goal) if saved and key not in workspace.page_categories else None
                 outer, inner = hint or _route_hint(workspace.page_categories, goal, key)
                 category = CategoryHint(preferred=outer, preferred_tab=inner)
+            # A directly picked top-level settings surface can use a prepared
+            # helper only for the approved passive search, never a menu or read.
+            direct = (not menu and category is not None and goal.control and not goal.read_audio
+                      and not desktop.owner(picked, 4))
             if channel is not None:
                 verify()
                 _send(channel[0], f"bind {picked}")
             else:
-                if in_dialog and workspace is not None and not (audacity or opening_settings):
+                if direct or (in_dialog and workspace is not None and not (audacity or opening_settings)):
                     channel = _take_standby(workspace, helpers, program, run, stop)
                 verify()
                 if channel is not None:
-                    _send(channel[0], f"{pid} {picked} {guard.signal.key}")
+                    mode = ("pair " if goal.pair else "control ") if direct else ""
+                    _send(channel[0], f"{mode}{pid} {picked} {guard.signal.key}")
                 else:
                     channel = helpers.enter_context(helper_process(
                         program, str(pid), str(picked), guard.signal.key, *extra, run=run))
@@ -485,7 +496,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             if workspace is not None and opening_settings and result in ("opened", "present"):
                 # A hint only. Re-read every identity and menu item next time.
                 workspace.preference_heading = guard.heading
-            if (workspace is not None and (locate or workspace.settings_dialog is not None)
+            if (workspace is not None and (direct or locate or workspace.settings_dialog is not None)
                     and result in ("opened", "present") and not stop.is_set() and workspace.tree_standby is None):
                 prepare_standby(workspace)
             status = "opened" if opening_settings and result == "present" else result
