@@ -23,11 +23,17 @@ work without a language model.
 
 ## Features
 
+**Windows 0.210.0 preview** · Say or type **Go to the installation section
+on this page in Chrome**. Open Computer Use checks for an exact heading,
+scrolls to it and verifies that it stayed in view. A link with the same
+text in the table of contents won’t stop the search. You can also
+[choose a section in another open tab](docs/setup.md#go-to-a-section-in-chrome-or-edge).
+The download above points to the public 0.200.0 release.
+
 **Windows 0.209.0 preview** · Two small mint sparkles identify the
 assistant’s pointer. It glides between controls, then draws a circle,
 arrow or underline. Your Windows pointer stays unchanged. Open **Settings →
 Cursor & overlays** to try **Preview glide** or **Preview drawing**.
-The download above points to the public 0.200.0 release.
 
 ![The assistant moves from Output to Buffer size, draws a circle, then underlines the sample rate](docs/guide-travel.gif)
 
@@ -865,6 +871,11 @@ or **Open the find bar in Edge**. The cursor opens the browser menu and
 verifies the native Find bar. Your browser may show a previous search
 or selected text. The assistant leaves the search field untouched.
 Use this as a standalone request.
+
+To reach a specific heading, try **Go to the installation section in
+the documentation tab in Edge**. If multiple headings match, the agent
+stops before scrolling. Choose **Review undo** to return to the previous
+tab. [See how to name the section](docs/setup.md#go-to-a-section-in-chrome-or-edge).
 
 In Windows 0.191.0, try saying **Find action items in the
 meeting notes tab in Chrome** or **Find shipping details on this page in

@@ -1,5 +1,48 @@
 # Open Computer Use measurements
 
+## Windows 0.210.0 preview
+
+The [section navigation test](setup.md#go-to-a-section-in-chrome-or-edge)
+used offline HTML and disposable Chrome and Edge profiles on inactive
+Windows desktops. The page put an Installation link and paragraph before
+an offscreen heading with the same text. Only a scroll that brought the
+entire heading into view could reveal a second heading, **Reached
+destination**. A separate request confirmed that marker.
+
+The test used synthetic English speech and a simulated input boundary.
+The page changed its title on clicks or typing, which would have failed
+the test. Browser accessibility, scrolling, the overlay and cancellation
+before scroll were real. The page test requested Chromium renderer accessibility.
+The tab-switch test used the browser's normal accessibility settings.
+On the inactive desktop, Chrome initially exposed an empty document
+after a switch. Keeping occluded test windows rendering let the test
+verify the document. The application leaves people's browser settings
+alone and stops when the selected page cannot be verified.
+
+Both browsers passed the [installed build](SHA256SUMS-0.210.0.txt)
+section test. They rejected ambiguous headings and ignored an editable
+heading, a partial name and a paragraph. Removing a heading during
+scrolling prevented a success report. On the first packaged Chrome run,
+the assistant also returned **Section changed** for the expected match.
+The installer upgrade test was running at the same time. Running the
+same installer and fixture alone passed. The cause remains unknown.
+
+In both browsers the installed panel selected Workshop Notes, found
+Conference schedule, confirmed it remained visible after switching back
+and restored the original tab on reviewed undo. A later change to the
+tab strip invalidated an old undo. The separate upgrade from 0.209.0
+preserved a note, settings and a saved routine through restart and
+uninstall. A recovery copy of the previous build remained available.
+
+These tests do not establish live microphone accuracy, behavior on
+arbitrary sites or a speed advantage over another assistant.
+
+```powershell
+python -B -m benchmarks.browser_navigation_lab --installed --sections
+python -B -m benchmarks.tab_title_lab --installed
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.209.0 preview
 
 The [animation](guide-travel.gif) uses the Windows drawing code at
