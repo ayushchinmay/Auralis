@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.183.0/Open-Computer-Use-0.183.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.184.0/Open-Computer-Use-0.184.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.183.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.184.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,11 +26,11 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.183.0** · The mint cursor responds to your voice and changes
-shape while thinking. Try **Where can I change my refresh rate?** If
-Windows opens Display, the assistant can follow the Advanced display link.
-You can also import a screenshot containing a Sudoku grid and review
-the detected clues before solving.
+**New in 0.184.0** · The rounded pointer has a quieter mint glow while moving
+and a fuller bloom while listening. Ask **Are pop-ups blocked in Chrome?**
+or **Is JavaScript enabled in Chrome?** to check the default without
+changing it. Local AI can reconnect after idle time, and step-by-step
+Password Game play handles delayed rules and preserves symbols.
 
 **App inspections** · Try **Open Chrome and show the top three tabs by memory**.
 For a cross-app request, type **Open Chrome and show me where my downloaded
@@ -38,7 +38,7 @@ items land then start VS Code and inspect files with pending Git edits**.
 Choose **Run plan** with local AI enabled. After both views are verified,
 you can replay the plan in the same session without another model call.
 
-The Windows cursor has a slimmer shape, a faster glide and a soft mint glow.
+The rounded black pointer keeps a thin white outline as it glides between controls.
 A dot pulses beside the caption while the assistant waits.
 
 **Tab rankings** · Try **Which three Chrome tabs use the most memory?**
@@ -120,7 +120,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.183.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.184.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
