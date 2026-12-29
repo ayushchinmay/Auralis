@@ -15,8 +15,12 @@ def ease(t):
 def glide(t):
     """Same braking curve as NavigationPointer.Move.Position."""
     t = max(0, min(1, t))
-    t += .32 * t * (1 - t)
-    return t*t*t * (10 + t * (6*t - 15))
+    if .30 <= t <= .50:
+        return (t - .15) / .60
+    ramp = .30 if t < .30 else .50
+    u = (t if t < .30 else 1-t) / ramp
+    travel = ramp * u**3 * (1 - .5*u) / .60
+    return travel if t < .30 else 1 - travel
 
 
 class Preview:

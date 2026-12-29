@@ -26,8 +26,12 @@ class CursorPreviewTests(TestCase):
         self.assertEqual(positions[:2], [0, 0])
         self.assertEqual(positions[-2:], [1, 1])
         self.assertLess(glide(.01), .0001)
-        self.assertAlmostEqual(glide(.5), .64746, places=4)
-        self.assertLess(glide(.5), .7)
+        self.assertAlmostEqual(glide(.5), 7/12)
+        self.assertAlmostEqual(glide(.3), .25)
+        steps = [b-a for a, b in zip(positions, positions[1:])]
+        self.assertLess(max(steps), .0167)
+        for i in range(31, 51):
+            self.assertAlmostEqual(steps[i], 1/60)
         self.assertLess(1-glide(.99), .001)
 
     def test_preview_matches_native_press_and_keeps_the_tip_fixed(self):

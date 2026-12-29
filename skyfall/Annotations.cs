@@ -1047,9 +1047,15 @@ internal sealed class Annotations : ApplicationContext
                 glide.Facing(corner, 1) != 0 || glide.Glow(0) != 0 || glide.Glow(.4) != 1 ||
                 Math.Abs(glide.Glow(1)) > .001) return false;
             // Match the midpoint of the Settings preview and slow down near arrival.
-            if (Math.Abs(Ink.Glide(.5) - .64746) > .0001 || Ink.Glide(.01) >= .0001 ||
+            if (Math.Abs(Ink.Glide(.5) - 7.0/12) > .0001 || Ink.Glide(.01) >= .0001 ||
                 Ink.Glide(.99) < .999) return false;
-            // The glow may clip at a toolbar edge without spinning the pointer.
+            // The peak frame displacement over a fixed duration stays below
+            // 1.67 times the mean, including both transitions into the cruise.
+            for (int i = 1; i <= 100; ++i) {
+                double step = Ink.Glide(i/100.0) - Ink.Glide((i-1)/100.0);
+                if (step < 0 || step > .0167) return false;
+            }
+            // The shadow may clip at a toolbar edge without spinning the pointer.
             if (glide.RestAngle(new PointF(area.Right - 24, 100)) != 0 ||
                 glide.RestAngle(new PointF(area.Right - 8, 100)) != 90) return false;
             // Only an interrupted glide is shortened. Preserve instant and slow modes.
@@ -1097,23 +1103,24 @@ internal sealed class Annotations : ApplicationContext
                 glide.CaptionOpacity(600, 0, false) != 0) return false;
             glide.TemporaryCaption = false;
             if (glide.CaptionOpacity(800, 1, false) != 1 || glide.CaptionDelay(800, 1) != 200) return false;
-            // Mint stays faint even when in flight or listening. The single
-            // glint should remain readable against both desktop themes.
+            // Keep both glints visible. The surrounding pixels stay completely
+            // transparent at rest and at maximum activity, including at 125%.
             using (var sample = new Bitmap(192, 192))
             using (var g = Graphics.FromImage(sample))
-                foreach (float zoom in new[] { 1f, 1.5f, 2f })
-                    foreach (int sign in new[] { -1, 1 }) {
+                foreach (float zoom in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+                    foreach (int sign in new[] { -1, 1 })
+                    foreach (int active in new[] { 0, 1 }) {
                         g.Clear(Color.Transparent);
-                        Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0);
-                        int offset = (int)(16 * sign * zoom);
-                        var mint = sample.GetPixel(96 + offset, 96 + offset);
-                        var spark = sample.GetPixel(96 + (int)(19 * sign * zoom), 96 - (int)(2 * sign * zoom));
-                        if (spark.A < 200 || spark.G < 190 || spark.G <= spark.B || spark.B <= spark.R) return false;
-                        g.Clear(Color.Transparent);
-                        Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, 1, 1, phase: .5);
-                        var flying = sample.GetPixel(96 + offset, 96 + offset);
-                        if (mint.A < 2 || mint.A > 12 || flying.A <= mint.A || flying.A > 17 ||
-                            flying.G <= flying.B || flying.B <= flying.R ||
+                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, active, active, phase: .5);
+                        foreach (var center in new[] { new Point(19, -2), new Point(12, -5) }) {
+                            var spark = sample.GetPixel(96 + (int)Math.Round(center.X * sign * zoom),
+                                                        96 + (int)Math.Round(center.Y * sign * zoom));
+                            if (spark.A < 200 || spark.G < 190 || spark.G <= spark.B || spark.B <= spark.R) return false;
+                        }
+                        int offset = (int)(17 * sign * zoom);
+                        if (sample.GetPixel(96 + offset, 96 + offset).A != 0 ||
+                            sample.GetPixel(96 - (int)(5 * sign * zoom), 96 + (int)(8 * sign * zoom)).A != 0 ||
                             sample.GetPixel(96 + (int)(26 * sign * zoom), 96 + (int)(2 * sign * zoom)).A != 0 ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
                     }
@@ -1171,7 +1178,7 @@ internal sealed class Annotations : ApplicationContext
                         if (pixel.A > 200) pixels++;
                     }
                 if (pixels < 100) return false;
-                // Half a cycle animates the halo and waiting dot, leaving the label still.
+                // Half a cycle animates just the sparkles and the waiting dot.
                 foreach (var frame in new[] { approach, landed })
                     using (var g = Graphics.FromImage(frame)) {
                         g.Clear(Color.Transparent);
@@ -1188,9 +1195,9 @@ internal sealed class Annotations : ApplicationContext
                             var pixel = new Rectangle(x,y,1,1);
                             diff = diff.IsEmpty ? pixel : Rectangle.Union(diff, pixel);
                         }
-                if (changed < 40 || diff.IsEmpty || diff.Width > 18 || diff.Height > 18) return false;
+                if (changed < 8 || changed > 120 || diff.IsEmpty || diff.Width > 18 || diff.Height > 18) return false;
                 // At any waiting phase the first outbound frame must retain
-                // exactly the same tip, glint and diffuse halo.
+                // exactly the same tip and both glints.
                 foreach (double phase in new[] { .0, .25, .5, .82 }) {
                     var depart = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
                     depart.ContinueFrom(glide, start, 1, busy: phase);
@@ -1242,6 +1249,9 @@ internal sealed class Annotations : ApplicationContext
             var along = new PointF(area.Left + 40, sweep.End.Y);
             sweep.Redirect(new PointF(along.X - 32, along.Y), along, 10, 160, 0);
             if (sweep.Position(along, .01).X < along.X + 4.8) return false;
+            // The next 16 ms should preserve the incoming sweep instead of
+            // briefly slowing down and accelerating again.
+            if (sweep.Position(along, .10).X < along.X + 50) return false;
             float priorX = along.X;
             for (int i = 1; i <= 100; ++i) {
                 float x = sweep.Position(along, i / 100.0).X;

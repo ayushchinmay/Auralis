@@ -154,15 +154,14 @@ internal sealed class Ink
     }
 
     static readonly PointF[] Arrow = {
-        new PointF(.2f, 4), new PointF(-.7f, .8f), new PointF(.8f, -.7f), new PointF(4, .2f),
-        new PointF(8, 1.6f), new PointF(13, 3.2f), new PointF(17, 4.6f),
-        new PointF(21, 6), new PointF(20.6f, 10.5f), new PointF(17, 11.4f),
-        new PointF(13, 12.4f), new PointF(12.4f, 13), new PointF(11.4f, 17),
-        new PointF(10.5f, 20.6f), new PointF(6, 21), new PointF(4.6f, 17),
-        new PointF(3.2f, 13), new PointF(1.6f, 8), new PointF(.2f, 4)
+        new PointF(.3f, 4.5f), new PointF(-.8f, .8f), new PointF(.8f, -.8f), new PointF(4.5f, .3f),
+        new PointF(8.5f, 1.4f), new PointF(13, 2.8f), new PointF(17.1f, 4.5f),
+        new PointF(21.4f, 6.3f), new PointF(20.8f, 10.7f), new PointF(17.1f, 11.6f),
+        new PointF(13.1f, 12.6f), new PointF(12.6f, 13.1f), new PointF(11.6f, 17.1f),
+        new PointF(10.7f, 20.8f), new PointF(6.3f, 21.4f), new PointF(4.5f, 17.1f),
+        new PointF(2.8f, 13), new PointF(1.4f, 8.5f), new PointF(.3f, 4.5f)
     };
-    // A small glint keeps the assistant identifiable on both light and dark
-    // surfaces. Its center and the cursor hotspot never move during a pulse.
+    // Keep the mint highlights legible over white as well as dark surfaces.
     static void Spark(Graphics g, float x, float y, float radius)
     {
         var state = g.Save();
@@ -196,31 +195,12 @@ internal sealed class Ink
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
         float flight = (float)Math.Max(0, Math.Min(1, glow));
-        // Keep the light behind the arrow. The glint carries the activity cue
-        // so a long wait or loud syllable cannot turn into a bright disk.
         float breath = (float)Math.Max(0, Math.Min(1, activity));
-        const float radius = 18;
-        using (var disk = new GraphicsPath()) {
-            disk.AddEllipse(8 - radius, 8 - radius, 2 * radius, 2 * radius);
-            using (var light = new PathGradientBrush(disk)) {
-                light.CenterPoint = new PointF(8, 8);
-                int strength = (int)Math.Round(19 + 6 * flight + 3 * breath);
-                light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .22f, .55f, 1f },
-                    Colors = new[] {
-                        System.Drawing.Color.FromArgb(0, 77, 223, 183),
-                        System.Drawing.Color.FromArgb(strength / 8, 77, 223, 183),
-                        System.Drawing.Color.FromArgb(strength * 2 / 3, 94, 232, 189),
-                        System.Drawing.Color.FromArgb(strength, 130, 246, 208)
-                    }
-                };
-                g.FillPath(light, disk);
-            }
-        }
         float twinkle = (float)(.5 - .5 * Math.Cos(phase * 2 * Math.PI));
-        // Pin the light and sparkle to the hotspot. Only the arrow changes
-        // size on contact, with a small glint at the peak of the press.
-        Spark(g, 19, -2, 4.25f + .25f * flight + .8f * breath * twinkle + .45f * press);
+        // Fixed centers, no orbit or flashing. During a wait the small star
+        // yields a little emphasis to its neighbor. Neither covers the tip.
+        Spark(g, 19, -2, 4.05f + .30f * flight + .7f * breath * twinkle + .4f * press);
+        Spark(g, 12, -5, 2.05f + .42f * flight + .4f * breath * (1 - twinkle));
         float bodyScale = lift - .08f * press;
         g.ScaleTransform(bodyScale, bodyScale);
         using (var p = new GraphicsPath())
@@ -228,7 +208,10 @@ internal sealed class Ink
             p.AddBeziers(Arrow);
             p.CloseFigure();
             g.TranslateTransform(0, 1);
-            using (var shadow = new Pen(System.Drawing.Color.FromArgb(27, 4, 15, 22), 2.5f))
+            // A narrow shadow follows the silhouette, even during contact.
+            using (var outer = new Pen(System.Drawing.Color.FromArgb(9, 4, 15, 22), 5f) { LineJoin = LineJoin.Round })
+                g.DrawPath(outer, p);
+            using (var shadow = new Pen(System.Drawing.Color.FromArgb(24, 4, 15, 22), 2.5f))
                 g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1);
             using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 7, 10, 16)))
@@ -408,10 +391,14 @@ internal sealed class Ink
     internal static double Glide(double t)
     {
         t = Math.Max(0, Math.Min(1, t));
-        // A short acceleration and a longer brake. Keep velocity at zero
-        // at both ends so redirections can carry the previous tangent.
-        t += .32 * t * (1 - t);
-        return t*t*t * (10 + t * (6*t - 15));
+        // Integrate a smoothstep velocity ramp over the first 30% and
+        // last 50%. The short cruise spreads travel across more frames
+        // while keeping velocity and acceleration continuous at each join.
+        if (t >= .30 && t <= .50) return (t - .15) / .60;
+        double ramp = t < .30 ? .30 : .50;
+        double u = (t < .30 ? t : 1 - t) / ramp;
+        double travel = ramp * u*u*u * (1 - .5*u) / .60;
+        return t < .30 ? travel : 1 - travel;
     }
 
     internal static double Ease(double fraction)
@@ -911,6 +898,7 @@ internal sealed class NavigationPointer : IDisposable
         }
 
         PointF tangent;
+        double forwardWeight;
         float initialTilt;
         float? initialFacing;
         double initialGlow, initialActivity, initialPhase;
@@ -969,7 +957,7 @@ internal sealed class NavigationPointer : IDisposable
             initialPress = prior.Press(fraction, pulse);
             initialLift = prior.Lift(fraction);
             initialFacing = prior.Facing(priorStart, fraction);
-            // Start from the last painted halo and glint, including a wait
+            // Start from the last painted highlights, including a wait
             // pulse partway through its cycle or an interrupted departure.
             double wave = Ink.WaitWave(busy);
             initialGlow = busy < 0 ? prior.Glow(fraction) : Ink.WaitGlow * wave;
@@ -990,10 +978,10 @@ internal sealed class NavigationPointer : IDisposable
             double forward = Math.Max(0, (vx*dx + vy*dy) / distance2);
             vx -= forward * dx;
             vy -= forward * dy;
-            forward = Math.Min(forward, 2);
-            double limit = Math.Min(120 * Scale, Math.Sqrt(distance2));
+            forwardWeight = Math.Min(forward / 2, 1);
+            double limit = Math.Min(96 * Scale, Math.Sqrt(distance2));
             double factor = Math.Min(1, limit / Math.Max(.001, Math.Sqrt(vx*vx + vy*vy)));
-            tangent = new PointF((float)(forward*dx + vx*factor), (float)(forward*dy + vy*factor));
+            tangent = new PointF((float)(vx*factor), (float)(vy*factor));
             initialTilt = tilt;
         }
 
@@ -1005,14 +993,20 @@ internal sealed class NavigationPointer : IDisposable
         internal PointF Position(PointF start, double fraction)
         {
             if (fraction >= 1) return End;
-            // Front-load travel and brake gently without overshooting the target.
+            // A redirect can arrive at cruising speed. Blend in a braking
+            // trajectory with initial slope 2, preserving forward velocity
+            // without first slowing down and then starting over.
             double t = Ink.Glide(fraction);
+            double coast = fraction * (2 - fraction*fraction * (2 - fraction));
+            double along = t + forwardWeight * (coast - t);
             double dx = End.X - start.X, dy = End.Y - start.Y;
             double bend = 4 * t * (1 - t) * Math.Min(.018, 6 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
-            // Cubic decay matches the brake in Ink.Glide at the endpoint.
-            double carry = fraction * (1 - fraction) * (1 - fraction) * (1 - fraction);
-            return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend + tangent.X*carry)),
-                              (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));
+            // Carry sideways motion around the turn with zero starting
+            // acceleration. The arc and the tangent both vanish at the tip.
+            double rest = 1 - fraction;
+            double carry = fraction * (1 + 4*fraction) * rest*rest*rest*rest;
+            return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*along + dy*bend + tangent.X*carry)),
+                              (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*along - dx*bend + tangent.Y*carry)));
         }
 
         // Anchor the label at the destination during approach. Limit the
