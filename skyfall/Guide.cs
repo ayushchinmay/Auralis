@@ -224,24 +224,22 @@ internal sealed class Ink
         {
             float measured = Math.Max(g.MeasureString(lines[0], font).Width,
                 detail ? g.MeasureString(lines[1], small).Width : 0);
-            float width = Math.Min(bounds.Width - 16, Math.Min(390 * scale, measured + (check < 0 ? 34 : 48) * scale));
+            float width = Math.Min(bounds.Width - 16, Math.Min(390 * scale, measured + (check < 0 ? 40 : 48) * scale));
             float height = (detail ? 58 : 36) * scale;
             var box = CaptionBounds(anchor, bounds, target, width, height, scale, side);
             if (box.IsEmpty) return;
             float x = box.Left;
             float y = box.Top;
-            // Reveal towards the trailing dot without moving or reflowing the words.
-            float fullWidth = width;
-            // Reserve the last few pixels for the dot so it never crosses the
-            // caption's safe rectangle, even on the menu-facing edge.
-            float gutter = check < 0 ? 6 * scale : 0;
-            if (check < 0) width = Math.Min(width, 24 * scale + (width - 24 * scale) * (float)Glide(visibility));
-            // Keep the near edge beside the menu on either side of the screen.
-            if (!target.IsEmpty && box.Right <= target.Left) x = box.Right - width;
-            float dotX = x + width - gutter;
-            float lead = Math.Min(width - 22 * scale, 12 * scale * (float)Math.Sin(Math.PI * visibility));
-            width -= gutter + (check < 0 ? Math.Max(0, lead) : 0);
-            float radius = Math.Min(width / 2, (detail ? 9 : 7) * scale);
+            // Fade the whole caption as one unit. Keep its final width so the
+            // first and last letters are visible together on either side.
+            float dotX = x + 15 * scale;
+            if (check < 0) {
+                float lift = (float)(4 * scale * (1 - visibility));
+                // Approach from the control without leaving the safe rectangle.
+                float offset = !target.IsEmpty && box.Top >= target.Bottom ? -lift : lift;
+                y = Math.Max(bounds.Top + 8, Math.Min(bounds.Bottom - 8 - height, y + offset));
+            }
+            float radius = Math.Min(width / 2, (detail ? 14 : 18) * scale);
             if (check < 0 && ink.ToArgb() == System.Drawing.Color.FromArgb(30, 112, 252).ToArgb())
                 ink = System.Drawing.Color.FromArgb(105, 238, 202);
             for (int n = 5; n >= 1; n--)
@@ -274,18 +272,14 @@ internal sealed class Ink
                     g.DrawPath(pen, mark);
                 }
             }
-            var labelState = g.Save();
-            float inset = (check < 0 ? 10 : 29) * scale;
-            if (check < 0)
-                g.SetClip(new RectangleF(x, y, Math.Max(0, width - 8 * scale), height), CombineMode.Intersect);
+            float inset = (check < 0 ? 26 : 29) * scale;
             using (var title = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 250, 251, 252)))
                 g.DrawString(lines[0], font, title,
-                new RectangleF(x + inset, y, fullWidth - inset - 11 * scale, 36 * scale), fmt);
+                new RectangleF(x + inset, y, width - inset - 11 * scale, 36 * scale), fmt);
             if (detail)
                 using (var hint = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 204, 210, 218)))
                     g.DrawString(lines[1], small, hint,
-                        new RectangleF(x + inset, y + 26 * scale, fullWidth - inset - 11 * scale, 26 * scale), fmt);
-            g.Restore(labelState);
+                        new RectangleF(x + inset, y + 26 * scale, width - inset - 11 * scale, 26 * scale), fmt);
         }
     }
 
@@ -346,7 +340,8 @@ internal sealed class Ink
     }
 
     public PointF Paint(Graphics g, Rectangle screen, float scale, double progress, bool pointer = true,
-                        PointF? approach = null, double busy = -1, float pointerSize = 1, float press = 0)
+                        PointF? approach = null, double busy = -1, float pointerSize = 1, float press = 0,
+                        double captionOpacity = 1)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
@@ -428,7 +423,7 @@ internal sealed class Ink
                  Ease((progress - .48) / .52));
         else if (pointer) {
             double reveal = Follow ? Ease((progress - .82) / .18) : Ease((progress - .67) / .33);
-            Pill(g, Caption, tip, screen, Color, scale, Target, reveal, busy: busy, side: CaptionSide);
+            Pill(g, Caption, tip, screen, Color, scale, Target, reveal * captionOpacity, busy: busy, side: CaptionSide);
         }
         return tip;
     }
@@ -869,6 +864,26 @@ internal sealed class NavigationPointer : IDisposable
             return Bounds.Height > 360 * Scale ? 0 : 260 * speed;
         }
 
+        // No sleeps on the navigation thread. End temporary captions at the
+        // same deadline even if rendering stalls or another target arrives.
+        internal double CaptionOpacity(double elapsed, double speed, bool cold)
+        {
+            if (TemporaryCaption && elapsed >= 600) return 0;
+            if (speed <= 0 || Bounds.Height > 360 * Scale) return 1;
+            double enter = cold ? Ink.Ease(elapsed / (95 * speed)) : 1;
+            double exit = TemporaryCaption ? Ink.Ease((600 - elapsed) / (120 * speed)) : 1;
+            return Math.Min(enter, exit);
+        }
+
+        internal int CaptionDelay(double elapsed, double speed)
+        {
+            if (!TemporaryCaption) return 200;
+            double remaining = 600 - elapsed;
+            if (remaining <= 0) return 0;
+            double fade = speed <= 0 || Bounds.Height > 360 * Scale ? 0 : 120 * speed;
+            return (int)Math.Ceiling(remaining > fade ? Math.Min(200, remaining - fade) : Math.Min(16, remaining));
+        }
+
         // Only a sustained wait at a live target merits activity. Relayed captions
         // expire between applications and must never imply the old app is still busy.
         internal double WaitPhase(double settledMs, double speed)
@@ -878,19 +893,20 @@ internal sealed class NavigationPointer : IDisposable
         }
 
         internal void Draw(Graphics g, PointF start, PointF tip, double fraction, bool caption = true,
-                           double pulse = 1, double busy = -1)
+                           double pulse = 1, double busy = -1, double opacity = 1)
         {
             // Press into the target and release without moving the hotspot,
             // changing caption metrics or claiming that an action succeeded.
             float size = Size(fraction, pulse);
             if (caption && fraction >= 1) {
-                Mark.Paint(g, Bounds, Scale, 1, busy: busy, pointerSize: size, press: Press(fraction, pulse));
+                Mark.Paint(g, Bounds, Scale, 1, busy: busy, pointerSize: size, press: Press(fraction, pulse),
+                           captionOpacity: opacity);
                 return;
             }
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (caption && Reveal(tip, fraction) > 0) {
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction), side: Mark.CaptionSide);
+                Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction) * opacity, side: Mark.CaptionSide);
             }
             float angle = Facing(start, fraction) + Tilt(fraction);
             Ink.Pointer(g, tip, Scale * size, angle, glow: Glow(fraction), press: Press(fraction, pulse));
@@ -988,10 +1004,11 @@ internal sealed class NavigationPointer : IDisposable
             double duration = 0, lastMs = 0, frameMs = 0, fraction = 1;
             PointF previous = PointF.Empty;
             var clock = new Stopwatch();
-            bool moving = false, caption = true, firstLabel = false, pulsing = false;
+            bool moving = false, caption = true, firstLabel = false, pulsing = false, cold = false;
             double pulseMs = 0, pulse = 1, busy = -1;
             var signals = new Threads.WaitHandle[] { cancel, wake };
-            while (Threads.WaitHandle.WaitAny(signals, firstLabel ? 0 : moving ? 10 : pulsing ? 16 : busy >= 0 ? 50 : 200) != 0) {
+            while (Threads.WaitHandle.WaitAny(signals, firstLabel ? 0 : moving ? 10 : pulsing ? 16 : busy >= 0 ? 50 :
+                    move != null && caption ? move.CaptionDelay(clock.Elapsed.TotalMilliseconds, speed) : 200) != 0) {
                 Application.DoEvents();
                 bool repaint = pulsing;
                 lock (gate) {
@@ -1014,7 +1031,8 @@ internal sealed class NavigationPointer : IDisposable
                         if (moving && clock.Elapsed.TotalMilliseconds - lastMs < 50)
                             pending.Redirect(previous, start, frameMs, duration, move.Tilt(fraction));
                         repaint = false;
-                        pulseMs = move == null || move.Screen != pending.Screen || duration > 0
+                        cold = move == null || move.Screen != pending.Screen;
+                        pulseMs = cold || duration > 0
                             ? pending.PulseDuration(speed) : 0;
                         move = pending;
                         pending = null;
@@ -1024,8 +1042,8 @@ internal sealed class NavigationPointer : IDisposable
                     } else if (!moving && !firstLabel && !pulsing) {
                         if (move == null || !caption) continue;
                         if (move.TemporaryCaption) {
-                            if (clock.ElapsedMilliseconds < 600) continue;
-                            caption = false;
+                            if (clock.ElapsedMilliseconds >= 600) caption = false;
+                            else if (move.CaptionOpacity(clock.Elapsed.TotalMilliseconds, speed, cold) >= 1) continue;
                         } else if (move.WaitPhase(clock.Elapsed.TotalMilliseconds - duration, speed) < 0) {
                             continue;
                         }
@@ -1053,7 +1071,8 @@ internal sealed class NavigationPointer : IDisposable
                 pulse = moving || pulseMs <= 0 ? 1 : (now - duration) / pulseMs;
                 pulsing = !firstLabel && pulse < 1;
                 busy = moving || firstLabel || !caption ? -1 : move.WaitPhase(now - duration, speed);
-                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption && !firstLabel, pulse, busy));
+                double opacity = move.CaptionOpacity(now, speed, cold);
+                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption && !firstLabel, pulse, busy, opacity));
                 if (first) {
                     // Never block a UIA post on a Windows display call.
                     if (closed || cancel.WaitOne(0)) return;

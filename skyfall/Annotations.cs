@@ -919,7 +919,18 @@ internal sealed class Annotations : ApplicationContext
                 glide.Size(.85, 1) >= glide.Size(.42, 1) || glide.Size(1, 1) != 1) return false;
             glide.TemporaryCaption = true;
             if (glide.WaitPhase(900, 1) >= 0) return false;
+            foreach (double speed in new[] { .5, 1, 1.5 }) {
+                if (glide.CaptionOpacity(0, speed, true) != 0 ||
+                    glide.CaptionOpacity(95 * speed, speed, true) != 1 ||
+                    glide.CaptionOpacity(0, speed, false) != 1 ||
+                    Math.Abs(glide.CaptionOpacity(600 - 60 * speed, speed, false) - .5) > .001 ||
+                    glide.CaptionOpacity(600, speed, false) != 0 ||
+                    glide.CaptionDelay(598, speed) != 2 || glide.CaptionDelay(600, speed) != 0) return false;
+            }
+            if (glide.CaptionOpacity(0, 0, true) != 1 || glide.CaptionOpacity(599, 0, false) != 1 ||
+                glide.CaptionOpacity(600, 0, false) != 0) return false;
             glide.TemporaryCaption = false;
+            if (glide.CaptionOpacity(800, 1, false) != 1 || glide.CaptionDelay(800, 1) != 200) return false;
             // The resting dart has a transparent mint halo, even without motion.
             using (var sample = new Bitmap(192, 192))
             using (var g = Graphics.FromImage(sample))
@@ -1112,11 +1123,19 @@ internal sealed class Annotations : ApplicationContext
                     using (var sample = new Bitmap(crop.Width, crop.Height))
                     using (var g = Graphics.FromImage(sample)) {
                         g.TranslateTransform(-crop.Left, -crop.Top);
+                        int firstWidth = 0;
                         foreach (double reveal in new[] { .5, 1.0 }) {
                             g.Clear(Color.Transparent);
                             Ink.Pill(g, mark.Caption, mark.Path[0], crop, mark.Color, zoom, row, reveal, side: -side);
                             int edge = (side < 0 ? row.Left : row.Right) - crop.Left;
                             int mid = (int)(label.Top + label.Height / 2) - crop.Top;
+                            // The whole label should be visible even halfway through
+                            // its fade, with no horizontal text clipping or reflow.
+                            int visibleWidth = 0;
+                            for (int x = 0; x < sample.Width; x++)
+                                if (sample.GetPixel(x, mid).A >= 100) visibleWidth++;
+                            if (firstWidth == 0) firstWidth = visibleWidth;
+                            if (firstWidth < 90 * zoom || Math.Abs(firstWidth - visibleWidth) > 4 * zoom) return 39;
                             int inside = edge + side * 18 * zoom;
                             if (sample.GetPixel(inside, mid).A < 100 ||
                                 sample.GetPixel(edge + side * 9 * zoom, mid).A > 80 ||

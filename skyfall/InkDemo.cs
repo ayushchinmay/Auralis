@@ -135,7 +135,8 @@ internal static class InkDemo
                 }
                 bool turn = redirect && i == 1;
                 int pulseFrames = (int)Math.Ceiling(move.PulseDuration(1) / 10);
-                int end = turn ? frames / 2 : frames + pulseFrames;
+                move.TemporaryCaption = realtime && i < 2;
+                int end = turn ? frames / 2 : move.TemporaryCaption ? 60 : frames + pulseFrames;
                 PointF tip = start;
                 for (int n = 0; n <= end; ++n)
                 {
@@ -167,12 +168,13 @@ internal static class InkDemo
                             g.DrawString("Reading mode", body, muted, 414, 244);
                             g.DrawString(labels[2], body, Brushes.White, 414, 297);
                         }
-                        move.Draw(g, start, tip, t, true, pulseFrames == 0 ? 1 : (double)(n - frames) / pulseFrames);
+                        move.Draw(g, start, tip, t, true, pulseFrames == 0 ? 1 : (double)(n - frames) / pulseFrames,
+                                  opacity: move.CaptionOpacity(n * 10, 1, i == 0));
                     }
                     if (!redirect && !realtime && n == frames / 2) frame.Save("glide-" + i + ".png", ImageFormat.Png);
                     if (!redirect && !realtime && n == end) frame.Save("menu-" + i + ".png", ImageFormat.Png);
                     if (!realtime || n % 2 == 0 || n == end)
-                        MenuFrame(file, frame, (ushort)(!turn && n == end ? (realtime && i < 2 ? 58 : 110) :
+                        MenuFrame(file, frame, (ushort)(!turn && n == end ? (move.TemporaryCaption ? 18 : 110) :
                             realtime ? 2 : 4), canvas);
                 }
                 prior = move;
