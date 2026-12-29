@@ -177,7 +177,10 @@ when navigation is still in progress.
 Open Search in VS Code, then say
 **Now show me compiler warnings** to open Problems. For less familiar
 requests, review the local AI suggestion in Ask. You can reuse verified
-views in the same window with AI turned off. [Try a follow-up](docs/setup.md).
+views in the same window with AI turned off. On the Windows development
+branch, you can repeat the app name too. Try **In VS Code, show me files
+with pending edits**, then repeat it with **then open Output** and choose
+**Reuse views**. [Try a follow-up](docs/setup.md).
 
 After opening Search in VS Code, say
 **Now open Extensions**. After checking Chrome tab CPU usage, ask

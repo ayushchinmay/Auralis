@@ -362,9 +362,16 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                         check(not panel.automatic_action(), "unexpected automatic grant")
                         panel.open_button.invoke()
                         result(["scm", "output"])
+                        panel.text.set("In VS Code, show me unresolved compiler warnings then open Search")
+                        check(panel.navigation_action() == "Reuse views", "explicit name lost the verified choice")
+                        panel.preview()
+                        wait()
+                        check(not panel.automatic_action(), "explicit repeat granted automatic action")
+                        panel.open_button.invoke()
+                        result(["problems", "find"])
                     panel.checkbox.invoke()
                     wait()
-                    panel.text.set("Now show me files with pending edits then show me the shortcut keys for commands")
+                    panel.text.set("In VS Code, show me files with pending edits then show me the shortcut keys for commands")
                     with (patch.object(goal_views, "_choose", wraps=goal_views._choose) as choose,
                           foreground(desk, name, hwnd, root.winfo_id())):
                         panel.open_button.invoke()
@@ -372,7 +379,17 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                         check(choose.call_count == 1 and [p.phrase for p in choose.call_args.args[1]]
                               == ["the shortcut keys for commands"], "repeated inference")
                     check(not panel.work.pid and not panel.work.writable and not panel.work.check, "leaked target")
-                    options = dict(verified=rows, model=model, reused_with_ai_off=True, new_questions=1)
+                    panel.text.set("In VS Code, show me files with pending edits")
+                    wait()
+                    check(panel.navigation_action() == "Reuse views", "repeat not offered")
+                    with (patch("skyfall.navigation.monotonic", return_value=panel.work.tool_context.created+121),
+                          patch.object(session, "model_call", side_effect=AssertionError("expired inference")),
+                          patch.object(panel.work, "navigate_named", side_effect=AssertionError("expired navigation"))):
+                        panel.open_button.invoke()
+                        wait()
+                        check(panel.summary.cget("text") == "Follow-up expired", "stale repeat button")
+                    options = dict(verified=rows, model=model, reused_with_ai_off=True, new_questions=1,
+                                   expired_repeat_blocked=True)
                 elif named:
                     from skyfall.voice import named_commands
                     panel.text.set("Open settings")

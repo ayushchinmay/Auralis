@@ -10,7 +10,7 @@ from threading import Thread
 import tkinter as tk
 
 from . import theme, workspace_plan
-from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup
+from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
 from .editors import IMAGES as EDITOR_IMAGES, NAMES as EDITOR_NAMES
@@ -216,6 +216,15 @@ class TopicOffer:
     @property
     def can_preview(self):
         return self.saved and not self.retired
+
+
+def _follow_tool(panel, text):
+    if continuing(text):
+        return True
+    if (os.name != "nt" or not panel.ask_mode.get() or panel.work.pid is not None
+            or panel.target_image or panel.pid_text.get().strip()):
+        return False
+    return bool(repeated_goals(panel.work.tool_context, text, ai=panel.ai.get()))
 
 
 class Panel(RoutinePanel):
@@ -616,6 +625,7 @@ class Panel(RoutinePanel):
             self.entry.configure(validate="key", validatecommand=(self.entry.register(self.on_edit), "%d"))
         self.entry.pack(side="left", fill="x", expand=True, padx=12, ipady=12)
         self.button(field, "Preview", self.preview, theme.PRIMARY, theme.ON_PRIMARY, x=16, y=12).pack(side="right")
+        self.repeat_context = None
         self.open_button = self.button(field, "Open", self.open_destination, theme.SELECTED, theme.ACCENT, y=12)
         self.auto_toggle = tk.Checkbutton(outer, text="Open browser tools or switch tabs by title on Enter or voice",
                                           selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
@@ -976,7 +986,7 @@ class Panel(RoutinePanel):
             prompt("review")
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return
-        if continuing(draft.text) and not self.named_app() and not tree_request(draft.text, self.target_image):
+        if _follow_tool(self, draft.text) and not self.named_app() and not tree_request(draft.text, self.target_image):
             prompt("scope")
             return self.preview_request()
         if workspace_plan.follow_metric(draft.text) and not self.app_steps():
@@ -1022,7 +1032,7 @@ class Panel(RoutinePanel):
         if action in ("Switch tab", "Restore tab", "Locate text", "Find in tab"):
             self.preview_tab_switch()
             return
-        if action == "Reuse views" or (action == "Open with AI" and continuing(draft.text)):
+        if action == "Reuse views" or (action == "Open with AI" and _follow_tool(self, draft.text)):
             return self.preview_request()
         if action in ("Open", "Open with AI", "Open app"):
             self.message("Review what I heard", "Choose Open to navigate or Preview to check the request.")
@@ -1079,7 +1089,7 @@ class Panel(RoutinePanel):
 
     def automatic_action(self):
         action = self.navigation_action()
-        if action == "Open with AI" and continuing(self.text.get()):
+        if action == "Open with AI" and _follow_tool(self, self.text.get()):
             return False
         if action == "Run tools" and any(s.when and s.purposes for s in self.app_steps()):
             return False
@@ -1114,7 +1124,7 @@ class Panel(RoutinePanel):
                 not self.target_image and not self.pid_text.get().strip()):
             from .launch import request
             from .navigation import named_app
-            if continuing(self.text.get()):
+            if _follow_tool(self, self.text.get()):
                 routes = next_tool(self.work.tool_context, self.text.get())
                 if routes:
                     return routes[0][0]
@@ -1199,7 +1209,7 @@ class Panel(RoutinePanel):
     def forget_plan(self):
         if self.busy or self.closing:
             return
-        if continuing(self.text.get()) and self.work.tool_context:
+        if _follow_tool(self, self.text.get()) and self.work.tool_context:
             from dataclasses import dataclass, replace
             self.work.tool_context = replace(self.work.tool_context, choices=(), views=())
             self.work.app_replay = None
@@ -1226,7 +1236,7 @@ class Panel(RoutinePanel):
         from .tab_titles import request as by_title
         from .websites import request as website
         if os.name == "nt" and self.ask_mode.get():
-            if continuing(self.text.get()):
+            if _follow_tool(self, self.text.get()):
                 if tree_request(self.text.get(), self.target_image):
                     return "Open page" if _tree_window(self) else None
                 if not self.named_app():
@@ -1801,11 +1811,20 @@ class Panel(RoutinePanel):
         self.dispatch(lambda: self.work.open_windows_settings(text, boundary=boundary, stop=self.stop, ai=ai), done)
 
     def open_destination(self, *, preview=False, automatic=False, origin=None):
-        if self.busy or self.closing or not (action := self.navigation_action()):
+        if self.busy or self.closing:
+            return
+        # A stale button must never change a same-window repeat into a fresh
+        # named request with inference or application startup privileges.
+        expected = getattr(self, "repeat_context", None)
+        if expected is not None and (expected is not self.work.tool_context or
+                                     not _follow_tool(self, self.text.get())):
+            self.reset()
+            return self.message("Follow-up expired", "Review the request again. No app was opened.")
+        if not (action := self.navigation_action()):
             return
         if action == "Open" and (preview or (automatic and not self.automatic_action())):
             return self.preview_request()
-        if action in ("Open with AI", "Reuse views") and continuing(self.text.get()) and (preview or automatic):
+        if action in ("Open with AI", "Reuse views") and _follow_tool(self, self.text.get()) and (preview or automatic):
             return self.preview_request()
         if action == "Run routine":
             if preview or automatic:
@@ -1867,7 +1886,10 @@ class Panel(RoutinePanel):
             return
         if origin is None:
             self.stop.clear()
-        if not continuing(text):
+        follow = _follow_tool(self, text)
+        if expected is not None and not follow:
+            return self.message("Follow-up expired", "Review the request again. No app was opened.")
+        if not follow:
             self.work.tool_context = None
         if not workspace_plan.follow_metric(text):
             self.work.tab_context = None
@@ -2000,7 +2022,9 @@ class Panel(RoutinePanel):
                      else "Opening tool…", "Move the mouse or press Esc to stop.")
         named = self.named_app()
         navigate = self.work.navigate_named if named else self.work.navigate
-        options = {"allow_start": not continuing(text) and (self.allow_start.get() or action == "Open app")} if named else {}
+        options = {"allow_start": not follow and (self.allow_start.get() or action == "Open app")} if named else {}
+        if named and follow and not continuing(text):
+            options["repeat"] = True
 
         def show_tool(result):
             detail = result.detail
@@ -2148,7 +2172,10 @@ class Panel(RoutinePanel):
         self.launch_toggle.configure(state=state)
         self.site_toggle.configure(state=state)
         self.sudoku_toggle.configure(state=state)
+        self.repeat_context = None
         if action := self.navigation_action():
+            if action in ("Reuse views", "Open with AI") and not continuing(self.text.get()) and _follow_tool(self, self.text.get()):
+                self.repeat_context = self.work.tool_context
             if app := self.named_app():
                 from .launch import CATALOG
                 label = {"Open": "Open in ", "Open app": "Open "}.get(action)
@@ -2217,7 +2244,7 @@ class Panel(RoutinePanel):
         else:
             self.plan_button.pack_forget()
         if ((action == "Run plan" and self.work.plan_memory.prefill(self.app_steps()))
-                or (action in ("Open with AI", "Reuse views") and continuing(self.text.get())
+                or (action in ("Open with AI", "Reuse views") and _follow_tool(self, self.text.get())
                     and self.work.tool_context and self.work.tool_context.choices)):
             self.forget_plan_button.pack(after=self.detail, anchor="w", pady=(0, 7))
         else:
@@ -2904,7 +2931,7 @@ class Panel(RoutinePanel):
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
-        if continuing(text) and not self.named_app() and not tree_request(text, self.target_image):
+        if _follow_tool(self, text) and not self.named_app() and not tree_request(text, self.target_image):
             if check := permission_followup(text):
                 return self.message("Check Chrome permissions", f'Try "{check} in Chrome". Follow up within two minutes.')
             if text.lower() == PREVIOUS_VIEW.lower():
@@ -2945,7 +2972,7 @@ class Panel(RoutinePanel):
         if app := self.named_app():
             from .launch import CATALOG, request as start_request
             from .navigation import device_preview, plan, preview_path
-            if continuing(text):
+            if _follow_tool(self, text):
                 routes = next_tool(self.work.tool_context, text)
                 if routes and (check := permission_followup(text)):
                     self.detail.configure(height=0)

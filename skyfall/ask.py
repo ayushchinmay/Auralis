@@ -725,17 +725,18 @@ class Workspace:
             self.plan_memory.remember(steps, self.app_replay)
         return result
 
-    def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False):
+    def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False, repeat=False):
         """Grant only this request. Never connect the discovered app to other tools."""
         from . import launch
         from .interruption import DispatchGuard
         from .navigation import (ToolContext, continuing, cost, named_app, next_goals, next_tool,
-                                 device_report, permission_followup, preference_page, recent_tool)
+                                 device_report, permission_followup, preference_page, recent_tool, repeated_goals)
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 boundary is None or stop is None):
             raise ProbeError("tabs_window")
-        routes = goals = ()
-        prior = self.tool_context if continuing(text) else None
+        routes = ()
+        goals = repeated_goals(self.tool_context, text, ai=ai)
+        prior = self.tool_context if continuing(text) or goals else None
         self.tool_context = self.tab_context = None
         if continuing(text):
             routes = next_tool(prior, text)
@@ -744,6 +745,11 @@ class Workspace:
                 return Review("navigation", "Name the app", "No matching recent tool. Include the app name.", "abstain")
             explicit, allow_start = None, False
             app, command = prior.app, permission_followup(text) or text.strip()[4:]
+        elif goals:
+            explicit, allow_start = None, False
+            app, command = prior.app, text
+        elif repeat:
+            raise ProbeError("named_changed")
         else:
             explicit = launch.request(text)
             app, command = explicit or (named_app(text, ai=ai), text)

@@ -1547,6 +1547,19 @@ views are verified, switch off AI and enter **Now show me files with
 pending edits then open Output**. Choose **Reuse views**. If you change
 the window or wait more than two minutes, name the app again.
 
+On the Windows development branch, you can name the same app again.
+After the two VS Code views above are verified, enter **In VS Code,
+show me unresolved compiler warnings then open Search** and choose
+**Reuse views**. The agent checks the same window, opens Problems and
+then Search, and verifies the result without starting an app or running
+the model. If the button expires, review the request again.
+
+To mix a remembered description with a new one, enable local AI and try
+**In VS Code, show me files with pending edits then show me the shortcut
+keys for commands**. Choose **Open with AI**. Only the new description
+goes to the model. The previous choice is eligible only when the app,
+description and candidate menu still match.
+
 The last verified window keeps up to eight choices in memory using
 phrase and candidate-list fingerprints. Follow up within two minutes
 of the last successful request. Changing windows, a failed navigation

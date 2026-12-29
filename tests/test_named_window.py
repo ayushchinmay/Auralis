@@ -350,6 +350,38 @@ class NamedWindowTests(TestCase):
         self.assertFalse(next_goals(saved, mixed, ai=False))
         self.assertEqual([p.exact for p in next_goals(saved, mixed, ai=True)], ["scm", ""])
 
+    def test_explicit_app_reuses_only_current_verified_descriptions(self):
+        from dataclasses import replace
+        from skyfall.navigation import ToolContext, next_goals, repeated_goals
+        ctx = ToolContext("chrome", 99, 501)
+        first = "Show me the toolbar themes in Chrome"
+        goals = next_goals(ctx, "Now show me the toolbar themes", ai=True)
+        saved = ctx.after_success(99, 501, goals, (("chrome", "appearance"),))
+        self.assertEqual(repeated_goals(saved, first, ai=False)[0].exact, "appearance")
+        mixed = "In Chrome, show me the toolbar themes then show me how to reduce battery usage"
+        self.assertEqual([p.exact for p in repeated_goals(saved, mixed, ai=True)], ["appearance", ""])
+        self.assertFalse(repeated_goals(saved, mixed, ai=False))
+        for other in ("Show me the toolbar themes", "Show me the toolbar themes in Edge",
+                      "Open Chrome then show me the toolbar themes", "Open appearance in Chrome",
+                      "Show me the toolbar themes in Chrome then open Search in VS Code",
+                      "Where can I change toolbar themes in Chrome?"):
+            self.assertFalse(repeated_goals(saved, other, ai=True), other)
+        with (self.windows(), patch("skyfall.launch.start") as start,
+              patch("skyfall.navigation.navigate_many", return_value=["present"]) as native):
+            def replay(context):
+                self.work.tool_context = context
+                return self.work.navigate_named(first, boundary=(77, 900), stop=self.signal,
+                                                ai=True, repeat=True, allow_start=True)
+            self.assertIn("Reused", replay(saved).detail)
+            for invalid in (None, replace(saved, choices=()), replace(saved, created=saved.created-121),
+                            replace(saved, handle=502), replace(saved, pid=100)):
+                with self.assertRaisesRegex(ProbeError, "named_changed"):
+                    replay(invalid)
+                self.assertIsNone(self.work.tool_context)
+            native.assert_called_once()
+            start.assert_not_called()
+            self.session.model_call.assert_not_called()
+
     def test_reuse_checks_window_again_and_expires_on_failure(self):
         from skyfall.navigation import ToolContext, next_goals
         text = "Now show me the toolbar themes"

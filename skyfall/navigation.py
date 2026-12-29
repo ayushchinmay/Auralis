@@ -296,10 +296,28 @@ def recent_tool(context):
             and 0 <= monotonic() - context.created < 120)
 
 
+def repeated_goals(context, text, *, ai):
+    """An explicit app name can repeat verified descriptions in that same window."""
+    if (type(text) is not str or continuing(text) or not text.isprintable() or len(text) > 240
+            or not recent_tool(context) or not context.choices):
+        return ()
+    from . import goal_views, launch
+    # Never reinterpret an app launch, fixed command or settings question as
+    # a cached follow-up. Require explicit scope even when only one app is open.
+    if launch.request(text):
+        return ()
+    group = goal_views.descriptive_group(text, context.app + ".exe")
+    if not group:
+        return ()
+    narrowed = reuse_goals(group, dict(context.choices), ai=ai)
+    return narrowed if narrowed != group else ()
+
+
 def next_goals(context, text, *, ai):
     """Ground descriptive follow-ups only in the previously verified app."""
-    if (not recent_tool(context) or type(text) is not str
-            or not text.strip().lower().startswith("now show me ")):
+    if not continuing(text):
+        return repeated_goals(context, text, ai=ai)
+    if not recent_tool(context) or not text.strip().lower().startswith("now show me "):
         return ()
     from .goal_views import groups
     plans = groups(text.strip()[4:], picked=context.app) if text.isprintable() and len(text) <= 240 else ()
