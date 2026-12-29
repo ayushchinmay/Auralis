@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.182.0/Open-Computer-Use-0.182.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.183.0/Open-Computer-Use-0.183.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.182.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.183.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,7 +26,13 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.182.0** · Try **Open Chrome and show the top three tabs by memory**.
+**New in 0.183.0** · The mint cursor responds to your voice and changes
+shape while thinking. Try **Where can I change my refresh rate?** If
+Windows opens Display, the assistant can follow the Advanced display link.
+You can also import a screenshot containing a Sudoku grid and review
+the detected clues before solving.
+
+**App inspections** · Try **Open Chrome and show the top three tabs by memory**.
 For a cross-app request, type **Open Chrome and show me where my downloaded
 items land then start VS Code and inspect files with pending Git edits**.
 Choose **Run plan** with local AI enabled. After both views are verified,
@@ -103,12 +109,18 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
+![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
+
+The mint surround responds to voice level while listening and breathes while
+thinking. The step counter appears during execution. This preview uses simulated
+microphone levels and task states.
+
 The mint halo gently pulses during longer waits. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.182.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.183.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -188,13 +200,13 @@ The cursor briefly compresses as it lands. A green
 check confirms a verified result. VS Code Settings and Keyboard Shortcuts
 now work in a single visible editor tab strip as well as the default dialog.
 
-**Cursor feedback** - Thinking dots, progress and the verification
+**Cursor feedback** - The thinking indicator, progress and the verification
 checkmark follow your animation speed. Voice prompts tell you when to
 review a request in Ask without displaying the transcript by the cursor.
 
 **Cursor activity** · Follow voice input, local AI activity and app
-navigation beside your cursor. The listening meter pulses with the mic
-on. A progress ring shows which app is active during a sequence. Choose
+navigation beside your cursor. The mint surround responds to your voice while
+listening. A progress ring shows which app is active during a sequence. Choose
 **Instant** in **Cursor & overlays** for still indicators.
 
 ![Listening, thinking and app progress in the Windows renderer](docs/activity.gif)
