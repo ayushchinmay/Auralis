@@ -9,6 +9,7 @@ using System.Drawing.Text;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Microsoft.Win32.SafeHandles;
 using Threads = System.Threading;
 
 internal sealed class Ink
@@ -169,9 +170,9 @@ internal sealed class Ink
                 star.AddBezier(dx, dy, dx*.28f, dy*.28f, -dy*.28f, dx*.28f, -dy, dx);
             }
             star.CloseFigure();
-            using (var rim = new Pen(System.Drawing.Color.FromArgb(205, 8, 83, 80), 1.55f / radius)
+            using (var rim = new Pen(System.Drawing.Color.FromArgb(202, 7, 82, 71), 1.18f / radius)
                     { LineJoin = LineJoin.Round })
-            using (var fill = new SolidBrush(System.Drawing.Color.FromArgb(146, 255, 218))) {
+            using (var fill = new SolidBrush(System.Drawing.Color.FromArgb(125, 244, 207))) {
                 g.DrawPath(rim, star);
                 g.FillPath(fill, star);
             }
@@ -189,42 +190,42 @@ internal sealed class Ink
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
         float flight = (float)Math.Max(0, Math.Min(1, glow));
-        // Keep the tip anchored. Only the diffuse light moves while listening.
+        // Keep the light behind the arrow. The glint carries the activity cue
+        // so a long wait or loud syllable cannot turn into a bright disk.
         float breath = (float)Math.Max(0, Math.Min(1, activity));
-        float radius = 19 + 3 * flight + 3 * breath - press;
+        const float radius = 18;
         using (var disk = new GraphicsPath()) {
             disk.AddEllipse(8 - radius, 8 - radius, 2 * radius, 2 * radius);
             using (var light = new PathGradientBrush(disk)) {
                 light.CenterPoint = new PointF(8, 8);
-                int strength = (int)(65 + 41 * flight + 46 * breath + 12 * press);
+                int strength = (int)Math.Round(26 + 9 * flight + 5 * breath);
                 light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .28f, .65f, 1f },
+                    Positions = new[] { 0f, .22f, .55f, 1f },
                     Colors = new[] {
-                        System.Drawing.Color.FromArgb(0, 38, 210, 182),
-                        System.Drawing.Color.FromArgb(strength / 7, 38, 221, 179),
-                        System.Drawing.Color.FromArgb(strength * 3 / 4, 81, 249, 193),
-                        System.Drawing.Color.FromArgb(strength, 168, 255, 223)
+                        System.Drawing.Color.FromArgb(0, 77, 223, 183),
+                        System.Drawing.Color.FromArgb(strength / 8, 77, 223, 183),
+                        System.Drawing.Color.FromArgb(strength * 2 / 3, 94, 232, 189),
+                        System.Drawing.Color.FromArgb(strength, 130, 246, 208)
                     }
                 };
                 g.FillPath(light, disk);
             }
         }
         float twinkle = (float)(.5 - .5 * Math.Cos(phase * 2 * Math.PI));
-        Spark(g, 20, -3, 4.1f + .5f * flight + .85f * breath * twinkle);
-        Spark(g, 26, 2, 2.15f + .4f * breath * (1 - twinkle));
-        float bodyScale = 1 - .08f * press;
+        Spark(g, 19, -2, 4.25f + .25f * flight + .8f * breath * twinkle);
+        float bodyScale = 1 - .02f * press;
         g.ScaleTransform(bodyScale, bodyScale);
         using (var p = new GraphicsPath())
         {
             p.AddBeziers(Arrow);
             p.CloseFigure();
             g.TranslateTransform(0, 1);
-            using (var shadow = new Pen(System.Drawing.Color.FromArgb(31, 4, 15, 22), 3))
+            using (var shadow = new Pen(System.Drawing.Color.FromArgb(27, 4, 15, 22), 2.5f))
                 g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1);
-            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 15, 19, 38)))
+            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 7, 10, 16)))
                 g.FillPath(body, p);
-            using (var edge = new Pen(System.Drawing.Color.FromArgb(235, 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(247, 255, 255, 255), 1.15f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -780,6 +781,38 @@ internal class InkLayer : Form
 // built-in captions. No automation objects cross to the rendering thread.
 internal sealed class NavigationPointer : IDisposable
 {
+    // A private one-shot timer keeps a short glide off the coarse Windows
+    // sleep tick. Do not change system timer resolution or spin between paints.
+    sealed class FrameTimer : Threads.WaitHandle
+    {
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        static extern SafeWaitHandle CreateWaitableTimerExW(IntPtr attributes, IntPtr name, uint flags, uint access);
+        [DllImport("kernel32.dll")]
+        static extern bool SetWaitableTimer(SafeWaitHandle timer, ref long due, int period,
+                                             IntPtr callback, IntPtr state, bool resume);
+        readonly Threads.WaitHandle[] ordinary, precise;
+
+        internal FrameTimer(Threads.WaitHandle cancel, Threads.WaitHandle wake, bool animate)
+        {
+            ordinary = new[] { cancel, wake };
+            if (!animate) return;
+            // HIGH_RESOLUTION, SYNCHRONIZE | TIMER_MODIFY_STATE. Older
+            // Windows versions can reject this flag. Keep the normal wait.
+            SafeWaitHandle = CreateWaitableTimerExW(IntPtr.Zero, IntPtr.Zero, 2, 0x100002);
+            if (!SafeWaitHandle.IsInvalid) precise = new Threads.WaitHandle[] { cancel, wake, this };
+        }
+
+        internal int Wait(double ms, bool active)
+        {
+            if (active && precise != null && ms > 0) {
+                long due = -(long)Math.Ceiling(ms * 10000);
+                if (SetWaitableTimer(SafeWaitHandle, ref due, 0, IntPtr.Zero, IntPtr.Zero, false))
+                    return WaitAny(precise);
+            }
+            return WaitAny(ordinary, (int)Math.Ceiling(ms));
+        }
+    }
+
     readonly object gate = new object();
     readonly Threads.WaitHandle cancel;
     readonly Threads.AutoResetEvent wake = new Threads.AutoResetEvent(false);
@@ -803,7 +836,9 @@ internal sealed class NavigationPointer : IDisposable
             double dx = End.X - start.X, dy = End.Y - start.Y;
             double distance = Math.Sqrt(dx * dx + dy * dy) / Scale;
             if (distance < 4 || !Screen.Contains(Point.Round(start))) return 0;
-            double normal = speed * Math.Min(158, 76 + .22 * distance);
+            // Allow longer flights enough frames to be legible. This clock
+            // belongs only to the overlay, never to the automation thread.
+            double normal = speed * Math.Min(228, 72 + 6 * Math.Sqrt(distance));
             // A submenu may open within a single refresh. Leave the overlay
             // several frames to turn without holding up the actual action.
             if (speed > 1 || redirectedAfterMs >= normal) return normal;
@@ -880,7 +915,7 @@ internal sealed class NavigationPointer : IDisposable
             initialPress = prior.Press(fraction, pulse);
             initialSize = prior.Size(fraction, pulse);
             initialFacing = prior.Facing(priorStart, fraction);
-            // Start from the last painted halo and stars, including a wait
+            // Start from the last painted halo and glint, including a wait
             // pulse partway through its cycle or an interrupted departure.
             double wave = Ink.WaitWave(busy);
             initialGlow = busy < 0 ? prior.Glow(fraction) : Ink.WaitGlow * wave;
@@ -888,16 +923,23 @@ internal sealed class NavigationPointer : IDisposable
             initialPhase = busy < 0 ? prior.initialPhase : busy;
         }
 
-        // Blend the last displayed velocity into the next curve. The Hermite
-        // tangent term peaks at 4/27, so even a reversal has bounded drift.
+        // Carry forward velocity through a moving target. Bound sideways and
+        // reverse momentum separately so a fast turn cannot overshoot a row.
         internal void Redirect(PointF previous, PointF start, double frameMs, double duration, float tilt)
         {
             if (duration <= 0 || frameMs < 1 || frameMs > 50) return;
-            double vx = start.X - previous.X, vy = start.Y - previous.Y;
+            double vx = (start.X - previous.X) * duration / frameMs;
+            double vy = (start.Y - previous.Y) * duration / frameMs;
             double dx = End.X - start.X, dy = End.Y - start.Y;
-            double limit = Math.Min(120 * Scale, Math.Sqrt(dx * dx + dy * dy));
-            double factor = Math.Min(duration / frameMs, limit / Math.Max(.001, Math.Sqrt(vx*vx + vy*vy)));
-            tangent = new PointF((float)(vx * factor), (float)(vy * factor));
+            double distance2 = dx*dx + dy*dy;
+            if (distance2 < 1) return;
+            double forward = Math.Max(0, (vx*dx + vy*dy) / distance2);
+            vx -= forward * dx;
+            vy -= forward * dy;
+            forward = Math.Min(forward, 2);
+            double limit = Math.Min(120 * Scale, Math.Sqrt(distance2));
+            double factor = Math.Min(1, limit / Math.Max(.001, Math.Sqrt(vx*vx + vy*vy)));
+            tangent = new PointF((float)(forward*dx + vx*factor), (float)(forward*dy + vy*factor));
             initialTilt = tilt;
         }
 
@@ -913,7 +955,8 @@ internal sealed class NavigationPointer : IDisposable
             double t = Ink.Glide(fraction);
             double dx = End.X - start.X, dy = End.Y - start.Y;
             double bend = 4 * t * (1 - t) * Math.Min(.018, 6 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
-            double carry = fraction * (1 - fraction) * (1 - fraction);
+            // Cubic decay matches the brake in Ink.Glide at the endpoint.
+            double carry = fraction * (1 - fraction) * (1 - fraction) * (1 - fraction);
             return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend + tangent.X*carry)),
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));
         }
@@ -1091,16 +1134,16 @@ internal sealed class NavigationPointer : IDisposable
             var clock = new Stopwatch();
             bool moving = false, caption = true, firstLabel = false, pulsing = false, cold = false;
             double pulseMs = 0, pulse = 1, busy = -1;
-            var signals = new Threads.WaitHandle[] { cancel, wake };
+            using (var timer = new FrameTimer(cancel, wake, speed > 0))
             while (true) {
                 // Include composition time in each frame budget. Keep Stop
                 // live during the wait, even if the next target is queued.
-                int interval = moving ? 10 : pulsing ? 12 : busy >= 0 ? 24 : 0;
+                double interval = moving ? 1000.0 / 120 : pulsing ? 1000.0 / 60 : busy >= 0 ? 30 : 0;
                 double elapsed = clock.Elapsed.TotalMilliseconds;
-                int delay = firstLabel ? 0 : interval > 0 ?
-                    (int)Math.Max(0, Math.Ceiling(interval - (elapsed - lastMs))) :
+                double delay = firstLabel ? 0 : interval > 0 ?
+                    Math.Max(0, interval - (elapsed - lastMs)) :
                     move != null && caption ? move.CaptionDelay(elapsed, speed) : 200;
-                int signal = Threads.WaitHandle.WaitAny(signals, delay);
+                int signal = timer.Wait(delay, moving || pulsing);
                 if (signal == 0 || closed) return;
                 // During a glide, consume the newest target at the next frame
                 // boundary. Cold starts and Instant mode still paint at once.

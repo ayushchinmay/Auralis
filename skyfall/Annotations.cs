@@ -987,20 +987,24 @@ internal sealed class Annotations : ApplicationContext
                 glide.CaptionOpacity(600, 0, false) != 0) return false;
             glide.TemporaryCaption = false;
             if (glide.CaptionOpacity(800, 1, false) != 1 || glide.CaptionDelay(800, 1) != 200) return false;
-            // The resting dart has a transparent mint halo, even without motion.
+            // Mint stays faint even when in flight or listening. The single
+            // glint should remain readable against both desktop themes.
             using (var sample = new Bitmap(192, 192))
             using (var g = Graphics.FromImage(sample))
                 foreach (float zoom in new[] { 1f, 1.5f, 2f })
                     foreach (int sign in new[] { -1, 1 }) {
                         g.Clear(Color.Transparent);
                         Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0);
-                        int offset = (int)(18 * sign * zoom);
+                        int offset = (int)(16 * sign * zoom);
                         var mint = sample.GetPixel(96 + offset, 96 + offset);
+                        var spark = sample.GetPixel(96 + (int)(19 * sign * zoom), 96 - (int)(2 * sign * zoom));
+                        if (spark.A < 200 || spark.G < 190 || spark.G <= spark.B || spark.B <= spark.R) return false;
                         g.Clear(Color.Transparent);
-                        Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, 1);
+                        Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, 1, 1, phase: .5);
                         var flying = sample.GetPixel(96 + offset, 96 + offset);
-                        if (mint.A < 4 || mint.A > 155 || flying.A < mint.A + 8 || flying.A > 85 ||
+                        if (mint.A < 3 || mint.A > 16 || flying.A <= mint.A || flying.A > 24 ||
                             flying.G <= flying.B || flying.B <= flying.R ||
+                            sample.GetPixel(96 + (int)(26 * sign * zoom), 96 + (int)(2 * sign * zoom)).A != 0 ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
                     }
             // The landing press shrinks the body while the tip stays put.
@@ -1075,7 +1079,7 @@ internal sealed class Annotations : ApplicationContext
                         }
                 if (changed < 40 || diff.IsEmpty || diff.Width > 18 || diff.Height > 18) return false;
                 // At any waiting phase the first outbound frame must retain
-                // exactly the same tip, both sparkles and the diffuse halo.
+                // exactly the same tip, glint and diffuse halo.
                 foreach (double phase in new[] { .0, .25, .5, .82 }) {
                     var depart = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
                     depart.ContinueFrom(glide, start, 1, busy: phase);
@@ -1122,6 +1126,19 @@ internal sealed class Annotations : ApplicationContext
                 var point = turn.Position(start, i / 100.0);
                 if (point.X > start.X + 18 || !area.Contains(Point.Round(point))) return false;
             }
+            // Continue a fast horizontal sweep without slamming on the brakes
+            // when a more distant destination arrives during a glide.
+            var sweep = new NavigationPointer.Move { Mark = right, Screen = area, Scale = 1 };
+            var along = new PointF(area.Left + 40, sweep.End.Y);
+            sweep.Redirect(new PointF(along.X - 32, along.Y), along, 10, 160, 0);
+            if (sweep.Position(along, .01).X < along.X + 4.8) return false;
+            float priorX = along.X;
+            for (int i = 1; i <= 100; ++i) {
+                float x = sweep.Position(along, i / 100.0).X;
+                if (x < priorX || x > sweep.End.X) return false;
+                priorX = x;
+            }
+            if (priorX != sweep.End.X) return false;
             bool instant = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION")) == 0;
             IntPtr handle = IntPtr.Zero;
             bool valid = true;

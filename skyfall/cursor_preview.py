@@ -49,11 +49,16 @@ class Preview:
 
         def frame():
             self.timer = None
-            t = min(1, (monotonic()-start)/duration) if duration else 1
+            elapsed = monotonic()-start
+            t = min(1, elapsed/duration) if duration else 1
             self.canvas.delete("ink")
             paint(t)
             if t < 1 and self.canvas.winfo_ismapped():
-                self.timer = self.canvas.after(16, frame)
+                # Aim at the next frame boundary. Charging the draw time on
+                # top of every 16 ms wait makes the ring visibly stutter.
+                now = monotonic()-start
+                due = min(duration, (int(now*60) + 1) / 60)
+                self.timer = self.canvas.after(max(1, ceil(1000*(due-now))), frame)
         frame()
 
     def practice(self, motion):
