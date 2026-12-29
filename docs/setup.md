@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.195.0
+# Install Open Computer Use 0.196.0
 
 ## Install the Windows preview
 
@@ -15,8 +15,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.195.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.195.0.txt)
+1. Get **Open-Computer-Use-0.196.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.196.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -543,7 +543,7 @@ app. Type “Where is the buffer size?” Check **Preview**,
 then choose **Open page**. To act on speech or Enter, enable **Open tabs,
 menus or settings pages on Enter or voice** for this connection.
 
-On the Windows development branch, the assistant can start the local
+In Windows 0.196.0, the assistant can start the local
 menu and settings helper while you speak. Try “Which menu has Dark Mode?”
 in a supported WPF app. The helper starts only after **Listening** appears
 for a command with automatic navigation enabled. Waiting for the wake
@@ -739,7 +739,7 @@ leave a menu open. Review the current window before continuing.
 
 ### Find a setting by describing it
 
-On the Windows development branch, open **Ask**, pick a trusted app or its
+In Windows 0.196.0, open **Ask**, pick a trusted app or its
 Preferences window, then say or type one of these questions.
 
 - “Where can I make the text bigger?”
@@ -1088,6 +1088,12 @@ then **Open the Color Themes submenu**. If the menus close, say
 **Open that menu again** within two minutes. Each follow-up checks the same
 window and retraces the last verified path. Type paths outside the voice
 vocabulary. The path can include up to four levels within your action limit.
+
+Windows 0.196.0 can open common headings such as View, Appearance and
+Color Themes without waiting for a focus change at each level. It checks
+the heading again before opening it and verifies the submenu afterward.
+If the heading becomes a command or checkbox, navigation stops. Other
+headings still use the standard Windows accessibility expansion action.
 
 **Find a menu without knowing the path** in Windows 0.194.0.
 Choose **Open menu** after typing **Where is the Color Themes menu?** or

@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.195.0/Open-Computer-Use-0.195.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.196.0/Open-Computer-Use-0.196.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.195.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.196.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,14 @@ work without a language model.
 
 ## Features
 
-**New in 0.195.0** Ask **Which menu has Dark Mode?** in a picked WPF
+**New in 0.196.0** Pick a supported Windows app in **Ask** and try
+**Where can I make the text bigger?** The assistant opens Preferences
+and finds the size control without changing it. With automatic navigation
+enabled, it can prepare while you speak. Common WPF submenus open faster,
+and the pointer’s faint mint glow and two sparkles ease into motion
+after a pause. [Try a settings request](docs/setup.md#find-a-setting-by-describing-it).
+
+**In 0.195.0** Ask **Which menu has Dark Mode?** in a picked WPF
 app. The assistant opens the menu and checks the option without selecting
 it. The cursor keeps moving through rapid changes of direction. During a
 Sudoku solve, a progress ring stays beside the board.
@@ -139,7 +146,7 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-This preview uses the Windows development build’s renderer on a sample menu.
+This preview uses the Windows 0.196.0 renderer on a sample menu.
 Watch the two sparkles beside the menu button. The glow carries through
 from the waiting pulse into the first glide.
 The pointer glides to the menu row and presses down briefly. Its tip stays fixed as the arrow returns to full size.
@@ -312,12 +319,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.195.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.196.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.195.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.196.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -447,7 +454,7 @@ ask **Which menu has Dark Mode?** or **Open the menu containing Grid Lines**.
 The cursor opens the menu and points to the verified option. It leaves the
 setting unchanged. Choose **Open that menu again** to return to the menu.
 
-**Find a setting by describing it.** On the Windows development branch,
+**Find a setting by describing it.** In Windows 0.196.0,
 pick a supported app and ask “Where can I make the text bigger?” The cursor
 opens Preferences if needed, follows the sidebar and tabs, and checks for a
 Font Size or Text Size control. It leaves the value unchanged. This works

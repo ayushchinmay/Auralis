@@ -9596,3 +9596,35 @@ so its startup time can differ.
 
 To repeat on a Windows lab branch, run
 `python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-cold-spoken tree/menu-uia-path-option-spoken tree/sidebar-lettering-cold-spoken tree/sidebar-lettering-spoken`.
+
+## Windows 0.196.0
+
+With helper preparation enabled in both source runs, changing how the
+assistant opens verified WPF headings reduced the three-level menu time
+from 9,007 ms to 3,243 ms. The first cursor appeared at 245 ms in the
+second run. This is a single before-and-after observation.
+
+The following results come from the checksum-pinned Windows x64 installer
+on a private desktop. Each row is one paced synthetic speech trial with
+simulated foreground and input signals. Time starts when recognition
+returns the command. Neither trial called a language model.
+
+| Spoken request | First visible cursor | Verified result | What opened |
+| --- | ---: | ---: | --- |
+| Which menu has Dark Mode? | 262 ms | 2,844 ms | Three nested submenus at 293, 934 and 1,497 ms |
+| Where can I make the text bigger? | 325 ms | 1,537 ms | Preferences, a category and the tab containing the size control |
+
+The theme and size stayed unchanged. In two separate trials the menu
+heading became a command or a checkbox before dispatch. Both searches
+stopped without activating the replacement.
+
+The installed tour passed all four motion modes, Esc and replay without
+external actions. In three simulated stalls with interruption enabled,
+dismissing the overlay took 5.9 to 6.2 ms. Cancelling a separate blocked
+lookup took 12.5 to 29.3 ms. These measurements cover different operations.
+They exclude microphone latency and do not compare products.
+
+The installer checks covered a clean installation, a 0.195.0 upgrade,
+recovery, tamper refusal and uninstall. The test note, preferences and
+routine survived. See the [Windows fixture workflow](workflow.md#windows-x64-installer)
+for the isolated test commands.
