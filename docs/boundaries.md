@@ -1303,6 +1303,20 @@ stop during an unverified write, may prevent restoration.
   Moving the pointer during speech leaves a draft. Focus loss cancels
   capture. The prompt never grants a second microphone turn, background
   wake listening, website access or app launch permission on its own.
+- For a shortcut in Chrome, Edge or VS Code, “here” means the foreground
+  window observed at shortcut delivery. Capture checks the handle twice,
+  retains the non-elevated same-user process and checks its window class,
+  thread, visibility, owner and expected executable location. It does
+  not read page text, titles, URLs or document names. The prompt displays
+  only a fixed app name and fixed tool labels. During a manual review the
+  prompt must keep focus. The Open click supplies the new input timestamp.
+- The worker checks the locked executable's publisher and product offline
+  and verifies the original window again before handoff. Only enumerated
+  navigation routes can run. A direct tool request naming the same app
+  can use this path too. No app search, restart, inference or replay
+  substitutes for a lost target. A tab or document can change within
+  that window. Reuse of an identical handle by the same live process,
+  class and thread between observations can go undetected.
 - Default voice assumes a trusted, installed US English Windows desktop recognizer, the
   64-bit .NET Framework and a default input device supporting mono 16 kHz
   PCM. Do not install voices, start an always-on listener or change system

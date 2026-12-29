@@ -131,6 +131,12 @@ def main():
             elif app == "launch":
                 from benchmarks.launch_lab import exercise_start
                 result = exercise_start(name, home, job, task)
+            elif app == "here" and task == "code":
+                from benchmarks.voice_code_here_lab import exercise as exercise_code_here
+                result = exercise_code_here(name, home, job, task)
+            elif app == "here":
+                from benchmarks.voice_here_lab import exercise as exercise_here
+                result = exercise_here(name, home, job, task)
             elif app == "vlc":
                 from benchmarks.vlc_lab import exercise_vlc
                 result = exercise_vlc(name, home, job, task, audio)

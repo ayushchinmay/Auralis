@@ -362,7 +362,7 @@ def title_commands(browser):
             "Switch to " + site + " tab" + suffix for suffix in suffixes for site in sites}
 
 
-def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
+def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=None):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
     if browser == "folder-answer":
         # Never reuse the broad command grammar or accept dictation for a clarification.
@@ -669,6 +669,13 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 for topic in ("task manager", "find on page", "find bar", "extensions", "browser settings", "downloads", "favorites", "bookmark manager", "bookmarks", "history", "browsing history"):
                     if intent("Open " + topic, browser):
                         phrases["open " + topic] = "Open " + topic
+    # A puzzle also uses the named grammar, but has its own target binding.
+    if here_app is not None and ask is True and not finder and browser == "named" and not continuing:
+        from .here_commands import commands
+        scoped = commands(here_app)
+        if phrases.keys() & scoped.keys():
+            raise ProbeError("voice_engine")
+        phrases.update(scoped)
     return phrases
 
 
@@ -841,11 +848,11 @@ def microphone(program, focus, stop, update, badge=None):
 
 
 def transcribe(program, source, finder, settings, stop, *, ask=False, browser=None, routine_names=(), pack_base=None,
-               run=None):
+               run=None, here_app=None):
     """Feed the same frames to the endpoint and local recognizer while capture is active."""
     if browser == "folder-answer" and (ask or finder or routine_names):
         raise ProbeError("voice_cancelled")
-    phrases = vocabulary(finder, ask=ask, browser=browser, routine_names=routine_names)
+    phrases = vocabulary(finder, ask=ask, browser=browser, routine_names=routine_names, here_app=here_app)
     detector = Endpoint(silence_ms=settings["silence_ms"])
     detected = Event()
     natural = settings.get("vosk") is True
@@ -856,7 +863,7 @@ def transcribe(program, source, finder, settings, stop, *, ask=False, browser=No
         try:
             with compiled_helper(run, "SpeechBridge") as bridge:
                 return transcribe(bridge, lambda: nullcontext(iter(replay)), finder, dict(settings, vosk=False),
-                                  stop, ask=ask, browser=browser, routine_names=routine_names).text
+                                  stop, ask=ask, browser=browser, routine_names=routine_names, here_app=here_app).text
         except (ProbeError, OSError, subprocess.SubprocessError):
             check(stop)
             return None
@@ -965,7 +972,7 @@ def await_wake(program, phrase, focus, stop, update, badge=None):
 
 
 def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False, ask=False, browser=None,
-           routine_names=(), progress=None, origin=None):
+           routine_names=(), progress=None, origin=None, here_app=None):
     settings = config.get("voice", DEFAULTS)
     if (approved is not True or settings["activation"] != "once" or settings["device"] != "cpu"
             or (browser == "folder-answer" and (wake or ask or finder or routine_names))
@@ -1001,7 +1008,8 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
                         pending.enter_context(progress.recognizing(origin))
 
                 result = transcribe(engine, lambda: microphone(device, focus, stop, stage, badge), finder, settings, stop,
-                                    ask=ask, browser=browser, routine_names=routine_names, pack_base=pack_base, run=run)
+                                    ask=ask, browser=browser, routine_names=routine_names, pack_base=pack_base,
+                                    run=run, here_app=here_app)
         check(stop)
     except (OSError, subprocess.SubprocessError, ProbeError) as error:
         if stop.is_set() or str(error) == "voice_cancelled":

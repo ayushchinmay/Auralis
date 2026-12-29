@@ -4,10 +4,11 @@ The shortcut only opens a prompt. Audio still needs the ordinary one-use
 grant for a foreground window owned by this process.
 """
 
+from contextlib import closing
 import time
 import tkinter as tk
 
-from . import theme
+from . import here_commands, theme, voice_target
 from .interruption import input_boundary
 from .ollama import ProbeError
 from .voice_popup import VoicePopup
@@ -16,6 +17,7 @@ from .voice_shortcut import VoiceShortcut, bring_forward, ready_for_voice
 
 class QuickVoice:
     voice_shortcut = shortcut_popup = shortcut_timer = shortcut_release = None
+    shortcut_target = shortcut_deadline = None
 
     def shortcut_scope(self):
         return (not self.closing and self.ask_mode.get() and not self.find_mode.get()
@@ -75,7 +77,10 @@ class QuickVoice:
         if not self.shortcut_scope() or not shortcut.active:
             self.stop_voice_shortcut()
             return
-        if self.shortcut_popup is not None and not self.voice_open:
+        if self.shortcut_deadline is not None:
+            if not self.here_review_current():
+                self.cancel()
+        elif self.shortcut_popup is not None and not self.voice_open:
             # Get the topmost prompt out of the way after navigation brings
             # up its target. No subsequent step may raise the panel over it.
             try:
@@ -109,6 +114,12 @@ class QuickVoice:
             if input_boundary()[1] != hwnd:
                 self.cancel()
                 return
+            if not self.work.sudoku_target:
+                self.shortcut_target = voice_target.capture(hwnd)
+                if input_boundary()[1] != hwnd:
+                    return self.cancel()
+                if self.shortcut_target is not None:
+                    popup.here_app = self.shortcut_target.app
             popup.show()
             if self.shortcut_popup is not popup:
                 return
@@ -145,6 +156,8 @@ class QuickVoice:
             self.cancel()
 
     def finish_shortcut(self, *, review=False):
+        self.shortcut_deadline = None
+        self.release_shortcut_target()
         if self.shortcut_release is not None:
             self.root.after_cancel(self.shortcut_release)
             self.shortcut_release = None
@@ -163,3 +176,70 @@ class QuickVoice:
             pass
         finally:
             popup.close()
+
+    def release_shortcut_target(self):
+        target, self.shortcut_target = self.shortcut_target, None
+        if target is not None:
+            target.close()
+
+    def here_review_current(self):
+        popup = self.shortcut_popup
+        try:
+            return (self.shortcut_deadline is not None and time.monotonic() < self.shortcut_deadline
+                    and self.shortcut_scope() and self.shortcut_target is not None
+                    and self.voice_shortcut is not None and self.voice_shortcut.active
+                    and not self.stop.is_set() and popup is not None and popup.visible()
+                    and input_boundary()[1] == popup.hwnd())
+        except (OSError, ProbeError, tk.TclError, RuntimeError):
+            return False
+
+    def open_here(self, text, origin):
+        """Resolve 'here' only during the shortcut turn that captured it."""
+        from .navigation import LABELS, cost
+        popup, target = self.shortcut_popup, self.shortcut_target
+        routes = here_commands.for_window(target.app, text) if target is not None else ()
+        if (not routes or not origin or not self.shortcut_scope() or not popup or not popup.visible()
+                or not self.voice_shortcut or not self.voice_shortcut.active or self.stop.is_set()
+                or input_boundary() != origin or origin[1] != popup.hwnd()):
+            self.message("Window unavailable", "Press the shortcut again in a supported window.")
+            return
+        if cost(routes) > self.session.config["safety"]["max_batch"]:
+            self.message("Batch limit", "Try one tool at a time.")
+            return
+        if self.auto_open.get() is True:
+            return self.run_here(text, origin)
+        # The prompt remains in front for an explicit click. No microphone
+        # is open and neither a new utterance nor a timer can approve a move.
+        detail = " → ".join(LABELS[key] for _, key in routes)
+        popup.review(detail, lambda: self.confirm_here(popup, text))
+        self.shortcut_deadline = time.monotonic() + 30
+        self.busy = self.voice_open = True
+        self.message("Waiting for approval", detail + ". Choose Open in the prompt or press Esc.")
+
+    def confirm_here(self, popup, text):
+        if self.shortcut_popup is not popup or self.shortcut_deadline is None:
+            return
+        if not self.here_review_current() or self.text.get() != text:
+            return self.cancel()
+        try:
+            origin = input_boundary()
+            if origin[1] != popup.hwnd():
+                return self.cancel()
+        except (OSError, ProbeError, tk.TclError, RuntimeError):
+            return self.cancel()
+        self.shortcut_deadline = None
+        self.busy = self.voice_open = False
+        self.run_here(text, origin)
+
+    def run_here(self, text, origin):
+        self.shortcut_popup.stage("working")
+        self.message("Opening in the same window", "Move the mouse or press Esc to stop.")
+        # The popup retires on focus handoff. Give sole ownership of the
+        # process handle to the worker until the destination is verified.
+        target, self.shortcut_target = self.shortcut_target, None
+
+        def navigate():
+            with closing(target):
+                return self.work.navigate_here(text, target, boundary=origin, stop=self.stop)
+
+        self.dispatch(navigate, lambda result: self.message(result.title, result.detail), cancellable=True)

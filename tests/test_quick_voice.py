@@ -1,9 +1,14 @@
 """An out-of-panel request still needs a fresh foreground grant."""
 
 import time
+from contextlib import nullcontext
+from threading import Event
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+from skyfall.ask import Workspace
+from skyfall.ollama import ProbeError
 from skyfall.panel import Panel
 from skyfall.quick_voice import QuickVoice
 
@@ -14,6 +19,8 @@ class ShortcutGrantTests(TestCase):
         p.busy = p.voice_open = p.closing = p.drawing = False
         p.voice_focus = p.countdown = p.review_frame = None
         p.root = Mock()
+        p.work = Mock(sudoku_target=None)
+        self.capture = self.enterContext(patch("skyfall.quick_voice.voice_target.capture", return_value=None))
         p.root.grab_current.return_value = None
         p.voice_shortcut = Mock(active=True)
         p.ask_mode, p.find_mode, p.view_mode = Mock(), Mock(), Mock()
@@ -59,7 +66,7 @@ class ShortcutGrantTests(TestCase):
         p.start_voice.assert_not_called()
 
     def test_foreign_focus_after_mapping_never_try_to_reclaim(self):
-        self.sample.side_effect = [(2, 51), (3, 51), (4, 83)]
+        self.sample.side_effect = [(2, 51), (3, 51), (4, 51), (4, 83)]
         self.p.shortcut_pressed(51)
         self.front.assert_not_called()
         self.p.cancel.assert_called_once()
@@ -106,3 +113,78 @@ class ShortcutGrantTests(TestCase):
         popup.close.assert_called_once()
         p.root.deiconify.assert_not_called()
         p.start_voice.assert_not_called()
+
+    def test_capture_race_closes_the_process_before_showing_the_prompt(self):
+        p = self.p
+        target = self.capture.return_value = Mock(app="chrome")
+        p.cancel.side_effect = p.finish_shortcut
+        self.sample.side_effect = [(4, 51), (4, 51), (4, 83)]
+        p.shortcut_pressed(51)
+        target.close.assert_called_once()
+        self.prompt.return_value.show.assert_not_called()
+        self.assertIsNone(p.shortcut_target)
+        p.start_voice.assert_not_called()
+
+    def test_wrong_app_or_changed_input_never_runs_a_scoped_command(self):
+        p = self.p
+        p.shortcut_popup = self.prompt.return_value
+        p.shortcut_target = Mock(app="code")
+        p.auto_open, p.stop, p.message, p.run_here = Mock(), Event(), Mock(), Mock()
+        p.auto_open.get.return_value = True
+        self.sample.return_value = (4, 72)
+        p.open_here("Open Downloads here", (4, 72))
+        p.open_here("Open Search here", (3, 72))
+        p.open_here("Open Search here", (4, 31))
+        p.stop.set()
+        p.open_here("Open Search here", (4, 72))
+        p.run_here.assert_not_called()
+        self.prompt.return_value.review.assert_not_called()
+
+    def test_lease_follows_worker_past_prompt_teardown_even_on_failure(self):
+        p = self.p
+        p.shortcut_popup = self.prompt.return_value
+        target = p.shortcut_target = Mock(app="code")
+        p.message, p.dispatch, p.stop = Mock(), Mock(), Event()
+        p.work.navigate_here.side_effect = ProbeError("named_changed")
+        p.run_here("Open Search here", (4, 72))
+        p.finish_shortcut()
+        target.close.assert_not_called()
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            p.dispatch.call_args.args[0]()
+        target.close.assert_called_once()
+
+
+class HereWindowTests(TestCase):
+    def setUp(self):
+        self.enterContext(patch("skyfall.ask.os", SimpleNamespace(name="nt")))
+        self.work = Mock(pid=None, check=None)
+        self.work.session.config = {"safety": {"max_batch": 8}}
+        self.target = Mock(app="chrome", pid=70, handle=52)
+        self.target.trusted_image.return_value = nullcontext()
+        self.stop = Event()
+        self.launch = self.enterContext(patch("skyfall.launch.acquire", side_effect=AssertionError))
+
+    def perform(self, text):
+        return Workspace.navigate_here(self.work, text, self.target, boundary=(77, 32), stop=self.stop)
+
+    def test_bounded_batch_uses_one_window_and_the_initial_dispatch_clock(self):
+        self.perform("Open Extensions then open Task Manager here")
+        self.target.trusted_image.assert_called_once_with(self.stop)
+        self.work._navigate.assert_called_once_with(
+            ((("chrome", "extensions"), ("chrome", "tasks")), False), 70, 52, self.target.verify,
+            (77, 32), self.stop, self.target.focus, spare=2)
+        self.assertIsNone(self.work.app_replay)
+        self.assertIsNone(self.work.tool_context)
+        self.launch.assert_not_called()
+
+    def test_no_implicit_app_start_or_fallback_after_rejection(self):
+        self.work.session.config["safety"]["max_batch"] = 5
+        self.assertEqual(self.perform("Open Extensions then open Task Manager here").outcome, "abstain")
+        with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            self.perform("Open Chrome")
+        self.stop.set()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.perform("Open Settings here")
+        self.target.trusted_image.assert_not_called()
+        self.work._navigate.assert_not_called()
+        self.launch.assert_not_called()

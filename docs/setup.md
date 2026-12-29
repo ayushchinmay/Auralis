@@ -3562,6 +3562,42 @@ If another app owns the shortcut, use **Listen once**. On keyboards
 that use AltGr for typing, Windows may reserve AltGr+Space too. Leave
 the shortcut off if that interferes with typing. Right Alt cannot activate it.
 
+### Open a tool in the window you are using
+
+In Chrome, Edge or VS Code, use the [voice shortcut](#ask-from-another-app).
+When you see the app name beside **Listening**, say one of these requests.
+
+| Start in | What to say |
+| --- | --- |
+| Chrome | “Where are my downloads in this browser?” |
+| Edge | “Open extensions here” |
+| Chrome or Edge | “Open Task Manager in this window” |
+| VS Code | “Open Source Control then open Problems here” |
+
+With automatic navigation off, check the app and destination in the
+prompt. Click **Open** within 30 seconds. **Esc**, **Cancel** or
+switching windows dismisses it. The microphone is off during review.
+
+![The confirmation prompt for Downloads in the original Chrome window](voice-here.png)
+
+With automatic navigation on, the assistant goes straight to the tool.
+These requests use the window where you pressed the shortcut, even
+with two windows of the same browser. A supported single tool request
+that names the same app, such as “Open downloads in Chrome” while
+using Chrome, also uses that window. If the window closes during
+recognition, the assistant stops. **Start apps if needed** cannot
+replace it. A request that names a different program uses the usual
+Ask permissions.
+
+The words “here” and “in this window” apply to this shortcut turn only.
+Use the main Ask field or **Pick window** for a typed request.
+Browser commands include Downloads, Extensions, History, Find on page,
+Settings, Task Manager and either Bookmarks in Chrome or Favorites in
+Edge. VS Code commands include Search, Source Control, Extensions,
+Settings, Keyboard Shortcuts, Problems and Output. Supported pairs
+include “Open Extensions then open Task Manager here” in a browser
+and “Open Problems then open Output here” in VS Code.
+
 ## Optional Windows voice activation
 
 Open Settings → Voice, choose a phrase such as “Hey cursor” or “Hello studio”,

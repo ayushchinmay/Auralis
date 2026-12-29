@@ -9,7 +9,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import chrome_intent, chrome_status, display_turn, menu_intent, menu_path, theme, workspace_plan
+from . import chrome_intent, chrome_status, display_turn, here_commands, menu_intent, menu_path, theme, workspace_plan
 from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
@@ -777,8 +777,8 @@ class Panel(RoutinePanel, QuickVoice):
                 activebackground=theme.HOVER, activeforeground=theme.TEXT, cursor="hand2",
                 relief="flat", padx=8, pady=5, font=(FONT, 10, "bold"))
             self.shortcut_toggle.pack(fill="x")
-            self.label(self.shortcut_row, "Listen once from any app using your Ask permissions.",
-                       9, theme.MUTED, wraplength=375).pack(pady=(3, 0))
+            self.label(self.shortcut_row, "Listen once. “Here” uses your current Chrome, Edge or VS Code window.",
+                       9, theme.MUTED, wraplength=550).pack(pady=(3, 0))
             # Begin on release so the activating keystroke cannot invalidate the turn.
             armed_key = None
 
@@ -899,10 +899,13 @@ class Panel(RoutinePanel, QuickVoice):
         self.stop.clear()
         self.voice_updates = SimpleQueue()
         self.busy = False
+        here = {}
+        if shortcut_origin is not None and self.shortcut_target is not None and browser == "named":
+            here["here_app"] = self.shortcut_target.app
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
                                      finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake, ask=ask,
                                      progress=self.session.task_badge, origin=origin,
-                                     browser=browser, routine_names=routine_names),
+                                     browser=browser, routine_names=routine_names, **here),
                       lambda draft: self.voice_draft(draft, origin=origin, follow=follow), cancellable=True)
 
     def listen_for_folder(self, original, origin):
@@ -1064,6 +1067,13 @@ class Panel(RoutinePanel, QuickVoice):
             prompt("review")
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return
+        target = getattr(self, "shortcut_target", None)
+        if origin is not None and getattr(self, "shortcut_popup", None) is not None:
+            if (draft.text.lower().endswith((" here", " in this window"))
+                    or (target is not None and here_commands.for_window(target.app, draft.text))):
+                return self.open_here(draft.text, origin)
+        if target is not None:
+            self.release_shortcut_target()
         if _follow_tool(self, draft.text) and not self.named_app() and not tree_request(draft.text, self.target_image):
             prompt("scope")
             return self.preview_request()

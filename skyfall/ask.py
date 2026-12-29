@@ -831,6 +831,28 @@ class Workspace:
         note = "Local AI matched your question to these settings." if choice.inferred else "Rechecked without a model call."
         return replace(result, inferred=choice.inferred, detail=f"{result.detail} {note}")
 
+    def navigate_here(self, text, window, *, boundary, stop):
+        """Use only the originating window. There is no discovery or launch fallback."""
+        from . import here_commands
+        from .navigation import cost
+
+        if (os.name != "nt" or self.pid is not None or self.check is not None
+                or not boundary or not stop or stop.is_set() or not window):
+            raise ProbeError("tabs_cancelled")
+        routes = here_commands.for_window(window.app, text)
+        if not routes or any(owner != window.app for owner, _ in routes):
+            raise ProbeError("tabs_invalid_request")
+        spare = self.session.config["safety"]["max_batch"] - cost(routes)
+        if spare < 0:
+            return Review("navigation", "Batch limit", "Try one tool at a time.", "abstain")
+        with window.trusted_image(stop):
+            self.discard()
+            self.last_menu = self.tool_context = self.tab_context = self.app_replay = None
+            # The native helper and DispatchGuard retain the original input clock
+            # over the popup-to-app handoff and each verified step of the batch.
+            return self._navigate((routes, False), window.pid, window.handle, window.verify,
+                                  boundary, stop, window.focus, spare=spare)
+
     def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False, repeat=False,
                        replay_context=None):
         """Grant only this request. Never connect the discovered app to other tools."""

@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 from time import monotonic, sleep
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from benchmarks import chrome_lab as lab
@@ -155,7 +155,8 @@ def exercise(desk, name, home):
                     pump(lambda: key.posted is None)
                     opts = microphone.call_args.kwargs
                     check(opts["origin"] == origin and opts["focus"] == popup and opts["approved"] and
-                          opts["ask"] and not opts.get("wake") and opts["browser"] == "named", "wrong speech scope")
+                          opts["ask"] and not opts.get("wake") and opts["browser"] == "named"
+                          and opts.get("here_app") is None, "wrong speech scope")
                     if mode == "escape":
                         target = root.focus_get()
                         check(target is not None and handle(target) == popup, "popup did not own Tk focus")
@@ -181,6 +182,70 @@ def exercise(desk, name, home):
                         check(root.state() == "iconic", "cancellation restored the panel")
                     check(not prompt.visible() and panel.shortcut_popup is None, "popup survived the turn")
                     check(not panel.work.pid and not session.router, "unexpected window or model")
+            # Only these turns pretend that the lab window is verified Chrome.
+            # Keep the real Tk callbacks and the normal worker handoff.
+            panel.auto_open.set(False)
+            phrase = "Open Downloads here"
+            dispatch.reset_mock()
+            stale = None
+            with (patch.object(quick.voice_target, "capture") as capture,
+                  patch.object(panel.work, "navigate_here", return_value=Mock(title="Done", detail="Lab")) as navigate):
+                for mode in ("cancel", "blur", "expiry", "open"):
+                    capture.reset_mock()
+                    capture.return_value = target = Mock(spec=quick.voice_target.Target, app="chrome", handle=source)
+                    microphone.reset_mock()
+                    started.clear()
+                    release.clear()
+                    panel.text.set("")
+                    tick += 1
+                    root.iconify()
+                    focus(source)
+                    pump()
+                    key.posted = source
+                    pump(lambda: started.is_set() and panel.shortcut_popup._stage == "listening")
+                    prompt = panel.shortcut_popup
+                    capture.assert_called_once_with(source)
+                    check(microphone.call_args.kwargs.get("here_app") == "chrome", "missing source grammar")
+                    release.set()
+                    pump(lambda: prompt._stage == "review")
+                    check(panel.busy and panel.voice_open and panel.voice_focus is None and
+                          panel.shortcut_target is target and panel.here_review_current() and
+                          root.state() == "iconic" and prompt._title.cget("text") == "Open in Chrome?" and
+                          prompt._detail.cget("text") == "Downloads", "wrong confirmation")
+                    for widget in (prompt._title, prompt._detail, prompt._open, prompt._button):
+                        check(widget.winfo_ismapped() and widget.winfo_width() >= widget.winfo_reqwidth() and
+                              widget.winfo_height() >= widget.winfo_reqheight(), "clipped review control")
+                    # Repeated presses must be consumed without approving or
+                    # creating another microphone grant during the review.
+                    key.posted = prompt.hwnd()
+                    pump(lambda: key.posted is None)
+                    microphone.assert_called_once()
+                    target.close.assert_not_called()
+                    navigate.assert_not_called()
+                    if mode == "cancel":
+                        stale = prompt
+                        prompt._button.invoke()
+                    elif mode == "blur":
+                        focus(source)
+                    elif mode == "expiry":
+                        panel.shortcut_deadline = monotonic() - 1
+                    else:
+                        panel.confirm_here(stale, phrase)
+                        check(panel.here_review_current(), "stale approval affected new turn")
+                        navigate.assert_not_called()
+                        tick += 1
+                        click = sample()
+                        prompt._open.invoke()
+                        focus(source)
+                    pump(lambda: not panel.busy)
+                    if mode == "open":
+                        navigate.assert_called_once_with(phrase, target, boundary=click, stop=panel.stop)
+                    else:
+                        navigate.assert_not_called()
+                    dispatch.assert_not_called()
+                    target.close.assert_called_once_with()
+                    check(not prompt.visible() and panel.shortcut_popup is None and panel.shortcut_target is None and
+                          panel.shortcut_deadline is None and not panel.voice_open, "review survived the turn")
             panel.offer_voice()
             panel.toggle_voice_shortcut()
             check(not key.active and panel.shortcut_timer is None, "disable did not release shortcut")
@@ -193,7 +258,8 @@ def exercise(desk, name, home):
         check(not key.active, "shortcut survived panel close")
     run.finish(False)
     return dict(stale_rejected=True, release_cancel=True, escape=True, focus_loss=True,
-                motion=True, review=True, origin=True, microphone=False, app_actions=0)
+                motion=True, review=True, origin=True, here_cancel=True, here_blur=True, here_expiry=True,
+                here_click=True, stale_approval_rejected=True, microphone=False, app_actions=0)
 
 
 def main():

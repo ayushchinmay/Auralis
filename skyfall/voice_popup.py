@@ -16,6 +16,11 @@ _STAGES = {
     "working": ("Opening your request", "Move the mouse or press Esc to stop."),
     "cancelling": ("Stopping…", "Cancelling this voice request."),
 }
+_HERE = {
+    "chrome": ("Chrome", "Open downloads here"),
+    "msedge": ("Edge", "Open downloads here"),
+    "code": ("VS Code", "Open Source Control here"),
+}
 
 
 class _MonitorInfo(c.Structure):
@@ -49,6 +54,7 @@ class VoicePopup:
         self._root, self._cancel = root, cancel
         self._stage = "release"
         self._closed = False
+        self.here_app = self._open = None
         self.win = None
 
     def show(self):
@@ -121,7 +127,16 @@ class VoicePopup:
         detail = font.Font(root=self.win, family="Segoe UI", size=-px(13))
         # Size once for every stage so the Cancel target never shifts.
         width = max(max(title.measure(t), detail.measure(d)) for t, d in _STAGES.values()) + px(4)
-        text = tk.Frame(body, bg=surface, width=width,
+        if self.here_app in _HERE:
+            # Leave room for a deliberate click without moving Cancel under
+            # the mouse. Only display fixed app names and tool labels.
+            self._open = tk.Button(body, text="Open", takefocus=True, font=("Segoe UI", -px(13), "bold"),
+                                   bg=theme.PRIMARY, fg=theme.ON_PRIMARY, relief="flat", bd=0,
+                                   padx=px(13), pady=px(7), cursor="hand2")
+            width = max(width, detail.measure("Extensions → Browser Task Manager") + px(10))
+            self._readable = width
+            width += self._open.winfo_reqwidth() + px(8)
+        text = self._copy = tk.Frame(body, bg=surface, width=width,
                         height=title.metrics("linespace") + detail.metrics("linespace") + px(6))
         text.pack(side="left")
         text.pack_propagate(False)
@@ -135,9 +150,14 @@ class VoicePopup:
         if self._closed or self._stage == "cancelling" and name != "cancelling":
             return
         title, detail = _STAGES[name]
+        if name == "listening" and self.here_app in _HERE:
+            app, example = _HERE[self.here_app]
+            title, detail = f"Listening · {app}", f"Try “{example}”"
         self._stage = name
         if self.win is None:
             return
+        if self._open is not None:
+            self._open.pack_forget()
         live = name == "listening"
         tint = "#ffa88a" if live else theme.MUTED
         self._icon.itemconfigure("disc", fill="#482f2d" if live else theme.FIELD)
@@ -147,6 +167,17 @@ class VoicePopup:
         self._detail.configure(text=detail)
         if name == "cancelling":
             self._button.configure(state="disabled")
+
+    def review(self, detail, approve):
+        """Present one bounded destination after the microphone has closed."""
+        if (self._closed or self._stage != "working" or self._open is None
+                or self._fonts[1].measure(detail) > self._readable):
+            raise ValueError("Voice review unavailable")
+        self._stage = "review"
+        self._title.configure(text="Open in " + _HERE[self.here_app][0] + "?")
+        self._detail.configure(text=detail)
+        self._open.configure(command=approve)
+        self._open.pack(side="right", before=self._copy)
 
     def _stop(self, event=None):
         if not self._closed and self._stage != "cancelling":
