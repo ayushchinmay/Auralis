@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.181.0/Open-Computer-Use-0.181.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.182.0/Open-Computer-Use-0.182.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.181.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.182.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,12 +26,14 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.181.0** · Ask **Where can I make the code easier to read in VS Code?**
-The assistant opens Settings and finds Editor Font Size without changing it.
-It can locate eight individual controls, including Format On Save and Auto
-Save Delay. In a picked preferences dialog, try **Where are Lookahead and
-Threshold in preferences?** to find both controls together. The Windows
-cursor now has a broader shape, a softer mint glow and a smoother landing.
+**New in 0.182.0** · Try **Open Chrome and show the top three tabs by memory**.
+For a cross-app request, type **Open Chrome and show me where my downloaded
+items land then start VS Code and inspect files with pending Git edits**.
+Choose **Run plan** with local AI enabled. After both views are verified,
+you can replay the plan in the same session without another model call.
+
+The Windows cursor has a slimmer shape, a faster glide and a soft mint glow.
+A dot pulses beside the caption while the assistant waits.
 
 **Tab rankings** · Try **Which three Chrome tabs use the most memory?**
 or **Which three Edge tabs use the most CPU?** Ask shows up to three
@@ -48,7 +50,7 @@ choose **Review remaining steps** to see what hasn't started. Review
 the destinations and choose **Open** to continue. Verified steps stay
 out of the new request.
 
-**Cursor motion** · A rounded black pointer with a white edge glides
+**Cursor motion** · A compact black pointer with a white edge glides
 between controls. The mint glow brightens in motion and softens on
 arrival. Standard and Fast adapt to quick submenu changes. Choose
 **Slow** to follow the longer glide or **Instant** for a steady cursor.
@@ -99,14 +101,14 @@ say or type **Finish puzzle opening**, then click **Finish opening**.
 The agent replaces the verified partial entry in one edit and stops at
 Rule 10 for human verification. Tested with offline puzzle fixtures.
 
-![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
+![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
 The mint halo gently pulses during longer waits. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.181.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.182.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
