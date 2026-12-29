@@ -158,15 +158,18 @@ static partial class BrowserNav
 
     // Chromium headings can be Text controls without their own TextPattern.
     // Scope the document range to this child and exclude rich edit content.
-    static TextPatternRange HeadingHit(AutomationElement doc, AutomationElement node, string phrase)
+    static TextPatternRange HeadingHit(AutomationElement doc, AutomationElement node, string[] labels,
+                                       out string phrase)
     {
+        phrase = null;
         var c = node.Current;
         if (c.ProcessId != pid || c.IsPassword || !c.IsEnabled ||
             (c.ControlType != ControlType.Text && c.ControlType != ControlType.Group)) return null;
         var range = ((TextPattern)doc.GetCurrentPattern(TextPattern.Pattern)).RangeFromChild(node);
-        if (range == null || !Object.Equals(range.GetAttributeValue(TextPattern.IsReadOnlyAttribute), true) ||
-            !String.Equals(node.Current.Name, phrase, StringComparison.OrdinalIgnoreCase)) return null;
-        return range.FindText(phrase, false, true);
+        if (range == null || !Object.Equals(range.GetAttributeValue(TextPattern.IsReadOnlyAttribute), true)) return null;
+        string name = node.Current.Name;
+        phrase = labels.FirstOrDefault(x => String.Equals(x, name, StringComparison.OrdinalIgnoreCase));
+        return phrase == null ? null : range.FindText(phrase, false, true);
     }
 
     static bool StaticHeading(AutomationElement doc, AutomationElement node)
@@ -187,8 +190,9 @@ static partial class BrowserNav
 
     // Match the heading level and complete accessible name in the provider.
     // Resolve only the resulting identities in the same mounted document.
-    static AutomationElement FindHeading(AutomationElement doc, string phrase)
+    static AutomationElement FindHeading(AutomationElement doc, string[] labels, out string matched)
     {
+        matched = null;
         const int headingLevel = 30173, first = 80051, last = 80059, ignoreCase = 1;
         var api = PassiveClient();
         var id = api.CreatePropertyCondition(AutomationElement.RuntimeIdProperty.Id, doc.GetRuntimeId());
@@ -199,7 +203,10 @@ static partial class BrowserNav
         var levels = api.CreatePropertyCondition(headingLevel, first);
         for (int level = first + 1; level <= last; ++level)
             levels = api.CreateOrCondition(levels, api.CreatePropertyCondition(headingLevel, level));
-        var label = api.CreatePropertyConditionEx(AutomationElement.NameProperty.Id, phrase, ignoreCase);
+        var label = api.CreatePropertyConditionEx(AutomationElement.NameProperty.Id, labels[0], ignoreCase);
+        for (int i = 1; i < labels.Length; ++i)
+            label = api.CreateOrCondition(label,
+                api.CreatePropertyConditionEx(AutomationElement.NameProperty.Id, labels[i], ignoreCase));
         var safe = api.CreatePropertyCondition(AutomationElement.IsPasswordProperty.Id, false);
         Check();
         var list = mounted.FindAll((int)TreeScope.Descendants,
@@ -213,9 +220,11 @@ static partial class BrowserNav
             var filter = new PropertyCondition(AutomationElement.RuntimeIdProperty, key);
             var node = doc.FindFirst(TreeScope.Descendants, filter);
             Require(node != null && node.GetRuntimeId().SequenceEqual(key));
-            if (!StaticHeading(doc, node) || HeadingHit(doc, node, phrase) == null) continue;
+            string phrase;
+            if (!StaticHeading(doc, node) || HeadingHit(doc, node, labels, out phrase) == null) continue;
             if (match != null) throw new DuplicateHeading();
             match = node;
+            matched = phrase;
         }
         return match;
     }
@@ -287,12 +296,13 @@ static partial class BrowserNav
     static string LocateText(TabView selected)
     {
         var line = Console.ReadLine();
-        Require(line != null && line.Length >= 6 && line.Length <= 247 && line[1] == ' ');
+        Require(line != null && line.Length >= 6 && line.Length <= (line[0] == 'M' ? 261 : 247) && line[1] == ' ');
         bool follow = line[0] == 'N' || line[0] == 'P';
-        bool heading = line[0] == 'H';
+        bool topic = line[0] == 'M';
+        bool heading = line[0] == 'H' || topic;
         var fields = line.Substring(2).Split(' ');
         int offset = follow ? 2 : 0;
-        Require(fields.Length == offset + 1 || fields.Length == offset + 2);
+        Require(topic ? fields.Length <= 4 : fields.Length == offset + 1 || fields.Length == offset + 2);
         int prior = 0, ordinal;
         if (follow) {
             Require(selected == null && Int32.TryParse(fields[0], out prior) && prior >= 1 && prior <= 64 &&
@@ -300,14 +310,17 @@ static partial class BrowserNav
             ordinal = prior + (line[0] == 'N' ? 1 : -1);
             Require(ordinal >= 1 && ordinal <= 64);
         } else if (heading) {
-            Require(fields.Length == 1);
+            Require(topic || fields.Length == 1);
             ordinal = 1;
         } else {
             Require(line[0] == 'L' || (line[0] >= '1' && line[0] <= '5'));
             ordinal = line[0] == 'L' ? -1 : line[0] - '0';
         }
-        string phrase = SearchPhrase(fields[offset]);
-        string after = fields.Length == offset + 2 ? SearchPhrase(fields[offset + 1]) : null;
+        var labels = heading ? fields.Select(SearchPhrase).ToArray() : null;
+        if (topic) Require(labels.Distinct(StringComparer.OrdinalIgnoreCase).Count() == labels.Length &&
+            labels.All(x => x.Length <= 48 && System.Text.RegularExpressions.Regex.IsMatch(x, @"\A[a-z]+(?:[ -][a-z]+){0,4}\z")));
+        string phrase = heading ? labels[0] : SearchPhrase(fields[offset]);
+        string after = !heading && fields.Length == offset + 2 ? SearchPhrase(fields[offset + 1]) : null;
         Check();
         string title = Title(root);
         Require(title.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(title,
@@ -352,7 +365,7 @@ static partial class BrowserNav
         AutomationElement anchor = null;
         AutomationElement item;
         if (heading) {
-            try { item = FindHeading(doc, phrase); }
+            try { item = FindHeading(doc, labels, out phrase); }
             catch (DuplicateHeading) { return "ambiguous"; }
         } else item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local, out position);
         string prefix = anchor != null && anchor == item ? after : null;
@@ -367,8 +380,9 @@ static partial class BrowserNav
         Action verifyOrder = () => {
             verifyTab();
             if (heading) {
-                var label = FindHeading(doc, phrase);
-                Require(label != null && Automation.Compare(label, item));
+                string matched;
+                var label = FindHeading(doc, labels, out matched);
+                Require(label != null && Automation.Compare(label, item) && matched == phrase);
                 verify();
                 return;
             }
@@ -382,8 +396,13 @@ static partial class BrowserNav
             Require(current != null && Automation.Compare(item, current) && currentIndex == local);
         };
         Func<TextPatternRange> currentHit = () => {
+            if (heading) {
+                string matched;
+                var range = HeadingHit(doc, item, labels, out matched);
+                return matched == phrase ? range : null;
+            }
             int index = local;
-            return heading ? HeadingHit(doc, item, phrase) : TextHit(item, phrase, ref index, prefix);
+            return TextHit(item, phrase, ref index, prefix);
         };
         bool scroll = item.Current.IsOffscreen;
         if (scroll) {
@@ -424,7 +443,7 @@ static partial class BrowserNav
             (float)match.X, (float)match.Y, (float)match.Width, (float)match.Height));
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
         Require(screen.Contains(box));
-        var mark = Ink.ForControl("pen", box, screen, heading ? "Section" :
+        var mark = Ink.ForControl("pen", box, screen, topic ? "Possible match" : heading ? "Section" :
             ordinal == -1 ? "Last match" : ordinal == 1 ? "Text found" : "Match " + ordinal);
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
         // Keep the underline only while the same range is in the same place.

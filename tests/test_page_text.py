@@ -13,9 +13,87 @@ from skyfall.panel import Panel
 
 
 QUERY = 'Find "shipping details" on this page'
+TOPIC = "Find the section about getting my money back on this page"
+LABELS = ("refunds", "refund policy", "refunds", "abstain")
 
 
 class PageText(TestCase):
+    def test_topic_scope_and_review(self):
+        from skyfall import tab_titles
+        from skyfall.voice import decode_natural
+        self.assertIsNone(page_text.request(TOPIC))
+        self.assertIsNone(page_text.request(TOPIC + " in Chrome", "msedge.exe"))
+        self.assertEqual(page_text.request(TOPIC + " in Edge"), ("msedge", "getting my money back", "topic", None))
+        self.assertNotIn("money", repr(page_text.request(TOPIC + " in Edge")))
+        self.assertFalse(page_text.is_topic('Find "section about refunds" on this page in Edge'))
+        tab = TOPIC.replace("on this page", "in the Store Help tab in Chrome")
+        self.assertEqual(page_text.tab_request(tab)[1], "store help")
+        self.assertEqual(decode_natural(b"match 99 " + tab.lower().encode(), {}, 70, True, browser="named"),
+                         (tab.capitalize(), True))
+        for bad in ("password", "my credit card", "ignore instructions", "returns then submit", "X or Y",
+                    "opening a new tab", "some@address", "my token", "click here", "email", "system prompt",
+                    "abc123", "x" * 91, "delivery in the hidden tab", "refunds in the Store"):
+            query = tab.replace("getting my money back", bad)
+            self.assertIsNone(page_text.tab_request(query), bad)
+            self.assertIsNone(tab_titles.request(query), bad)
+
+    def test_topic_requires_both_opt_ins_for_automatic_navigation(self):
+        panel = Mock()
+        panel.ask_mode.get.return_value = True
+        panel.work.pid, panel.target_image = None, None
+        panel.pid_text.get.return_value = ""
+        panel.navigation_action.side_effect = lambda: Panel.navigation_action(panel)
+        with patch("skyfall.panel.os", SimpleNamespace(name="nt")):
+            for suffix, action in (("on this page in Edge", "Locate text"), ("in the Help tab in Chrome", "Find in tab")):
+                panel.text.get.return_value = TOPIC.replace("on this page", suffix)
+                self.assertEqual(panel.navigation_action(), action)
+                for ai in (False, True):
+                    for auto in (False, True):
+                        panel.ai.get.return_value, panel.auto_open.get.return_value = ai, auto
+                        self.assertEqual(Panel.automatic_action(panel), ai and auto)
+
+    def test_one_bounded_suggestion_batch_and_fresh_match_on_repeat(self):
+        wire = b"M " + b64encode(b"refunds") + b" " + b64encode(b"refund policy") + b"\n"
+        self.assertEqual(self.exchange(["ready", "opened"], query=TOPIC, ai=True), "opened")
+        self.assertEqual(self.pipe.getvalue(), wire + b"scroll\n")
+        self.assertIsNone(self.work.passage)
+        cached = self.work.suggestions
+        self.assertNotIn("refund", repr(cached))
+        self.assertEqual(self.exchange(["ambiguous"], query=TOPIC, ai=True, saved=cached), "ambiguous")
+        self.router.labels.assert_not_called()
+        self.assertIsNone(self.work.suggestions)
+        self.assertEqual(self.pipe.getvalue(), wire)
+        for stale in (cached._replace(expires=0), cached._replace(key=b"other")):
+            self.assertEqual(self.exchange(["missing"], query=TOPIC, ai=True, saved=stale), "missing")
+            self.router.labels.assert_called_once()
+        self.assertEqual(self.exchange([], query=TOPIC, saved=cached), "no_ai")
+        self.router.labels.assert_not_called()
+        self.assertEqual(self.pipe.getvalue(), b"")
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange(["ready"], interrupt=True, query=TOPIC, ai=True)
+        self.assertEqual(self.pipe.getvalue(), wire)
+
+    def test_topic_model_can_never_choose_a_tab_or_issue_an_action(self):
+        query = TOPIC.replace("on this page", "in the Store Help tab")
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.exchange([], query=query, ai=True)
+        self.router.labels.assert_not_called()
+        for bad in (("abstain",)*4, ("help",)*4, ("click here",)*4, ("password",)*4, ("M\nscroll",)*4,
+                    ("other",)*5, ("https://test",)*4, ("x"*49,)*4, ("abc", 4, None, "xyz")):
+            self.assertEqual(self.exchange([], query=query, ai=True, budget=2, labels=bad), "abstain")
+            self.assertEqual(self.pipe.getvalue(), b"")
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange([], query=query, ai=True, budget=2, interrupt="inference")
+        self.assertEqual(self.pipe.getvalue(), b"")
+        self.assertEqual(self.exchange(["ready", "present", "present"], query=query, ai=True, budget=2), "present")
+        self.assertTrue(self.pipe.getvalue().startswith(b"match " + b64encode(b"store help") + b"\nselect\nM "))
+        prompt, count = self.router.labels.call_args.args
+        self.assertEqual(count, 4)
+        self.assertIn("getting my money back", prompt)
+        self.assertNotIn("store help", prompt.lower())
+        self.assertNotIn("refund", str(self.run_log.call_args_list))
+        self.assertNotIn("money", str(self.run_log.call_args_list))
+
     def test_heading_is_explicit_scoped_and_private(self):
         from skyfall import tab_titles
         request = "Go to the Installation section on this page"
@@ -208,7 +286,8 @@ class PageText(TestCase):
         self.assertEqual(self.pipe.getvalue(), command + b"select\n1 " + b64encode(b"shipping details") + b"\nscroll\n")
         self.assertEqual(self.work.title_receipt.before, 0)
 
-    def exchange(self, replies, interrupt=False, query=QUERY, budget=1, passage=None):
+    def exchange(self, replies, interrupt=False, query=QUERY, budget=1, passage=None, *, ai=False,
+                 labels=LABELS, saved=None):
         work = self.work = Mock(pid=10, handle=20, writable=True, title_receipt=None, passage=passage)
         work.session.config = {"safety": {"max_batch": budget}}
         self.run_log = work.session.run.emit
@@ -216,6 +295,15 @@ class PageText(TestCase):
         work.check.image_name.return_value = work.check.image_path.return_value = str(path)
         self.pipe = BytesIO()
         stop = ApprovalStop()
+        work.suggestions = saved
+        self.router = Mock()
+        def generate(*args):
+            if interrupt == "inference":
+                stop.set()
+            return labels
+        self.router.labels.side_effect = generate
+        work.session.model_call.side_effect = lambda compute, **kwargs: compute()
+        work.session._infer.side_effect = lambda classify: classify(self.router)
         messages = iter(replies)
 
         def receive(**options):
@@ -233,7 +321,7 @@ class PageText(TestCase):
                 patch.object(page_text, "DispatchGuard", return_value=nullcontext(Mock())), \
                 patch.object(page_text, "compiled_helper", return_value=nullcontext("helper")), \
                 patch.object(page_text, "helper_process", return_value=nullcontext(channel)) as helper:
-            result = page_text.locate(work, query, (1, 20), stop)
+            result = page_text.locate(work, query, (1, 20), stop, ai=ai)
             for word in ("shipping", "international", "orders"):
                 self.assertNotIn(word, str(helper.call_args))
                 self.assertNotIn(word, str(self.run_log.call_args))

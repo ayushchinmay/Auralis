@@ -1160,7 +1160,10 @@ class Panel(RoutinePanel):
             goal = _desktop_goal(self)
             return (goal is not None and not goal.painted and self.auto_open.get() is True
                     and (not goal.inferred or self.ai.get() is True))
-        return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab", "Locate text", "Find in tab"))
+        if action in ("Locate text", "Find in tab"):
+            from .page_text import is_topic
+            return self.auto_open.get() is True and (not is_topic(self.text.get()) or self.ai.get() is True)
+        return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab"))
                 or (action in ("Open site", "Find topic") and self.auto_sites.get() is True)
                 or (action in ("Open both", "Switch or open") and self.auto_sites.get() is True and self.auto_open.get() is True)
                 or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
@@ -1574,10 +1577,14 @@ class Panel(RoutinePanel):
         self.message(title, plan + " No buttons will be pressed.")
 
     def preview_tab_switch(self):
-        from .page_text import is_heading
+        from .page_text import is_heading, is_topic
         if self.navigation_action() in ("Find in tab", "Locate text") and is_heading(self.text.get()):
             tab = self.navigation_action() == "Find in tab"
-            self.message("Go to section", ("Select the requested tab. " if tab else "") +
+            topic = is_topic(self.text.get())
+            if topic and not self.ai.get():
+                return self.message("Describe a section", "Enable local AI for unfamiliar phrases or give the exact heading.")
+            self.message("Go to section", ("Local AI uses only your description to suggest headings. " if topic else "") +
+                         ("Select the requested tab. " if tab else "") +
                          "Find a unique read-only heading and scroll once if needed. No links will be opened." +
                          (" Undo restores the tab selection only." if tab else ""))
             return
@@ -2140,7 +2147,7 @@ class Panel(RoutinePanel):
                         if getattr(self.work.passage, "expires", None) == saved:
                             self.work.passage = None
                     self.root.after(120000, expire)
-            self.dispatch(lambda: self.work.locate_text(text, boundary=boundary, stop=self.stop),
+            self.dispatch(lambda: self.work.locate_text(text, boundary=boundary, stop=self.stop, ai=ai),
                           show_passage, cancellable=True)
             return
         if action in ("Switch tab", "Restore tab"):
@@ -2845,6 +2852,7 @@ class Panel(RoutinePanel):
         self.resume_on_insert = False
         if not self.ai.get():
             self.work.clear_tab_hints()
+            self.work.suggestions = None
             self.work.page_meanings.clear()
             self.work.windows_meanings.clear()
             self.work.view_meanings.clear()

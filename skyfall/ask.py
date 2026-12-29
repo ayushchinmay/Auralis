@@ -148,6 +148,7 @@ class Workspace:
         self.rule_receipt = None
         self.title_receipt = None
         self.passage = None
+        self.suggestions = None
 
     @property
     def can_undo(self):
@@ -231,6 +232,7 @@ class Workspace:
         self.rule_receipt = None
         self.title_receipt = None
         self.passage = None
+        self.suggestions = None
         self.pid = self.handle = self.check = None
         self.writable = False
         try:
@@ -486,10 +488,21 @@ class Workspace:
         }[state]
         return Review("navigation", title, detail, state)
 
-    def locate_text(self, text, *, boundary, stop):
-        from .page_text import is_heading, locate
+    def locate_text(self, text, *, boundary, stop, ai=False):
+        from .page_text import is_heading, is_topic, locate
         self.discard()
-        state = locate(self, text, boundary, stop)
+        state = locate(self, text, boundary, stop, ai=ai)
+        if is_topic(text):
+            result = {
+                "no_ai": ("Describe a section", "Enable local AI for unfamiliar phrases or give the exact heading."),
+                "abstain": ("No clear suggestion", "Try a shorter description or give the exact heading."),
+                "opened": ("Possible section found", "Scrolled to the only matching heading. Check the underlined text."),
+                "present": ("Possible section in view", "Check the underlined heading for the topic you meant."),
+                "missing": ("No matching heading", "Try a different description or give the exact heading."),
+                "ambiguous": ("Several possible sections", "No scrolling. Try a more specific topic or an exact heading."),
+            }.get(state)
+            if result:
+                return Review("navigation", *result, state)
         if is_heading(text):
             section = {
                 "opened": ("Section found", "Scrolled to the heading and verified it stayed in view."),

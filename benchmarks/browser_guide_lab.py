@@ -149,7 +149,17 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                 decoys += ('<div role="search" class="FindBarView"><input aria-label="Find on page">'
                            '<span role="status" class="FindBarMatchCountLabel">1</span>'
                            '<button role="menuitem">Find... Ctrl+F</button></div>')
-            if paths == 2 and os.environ.get("OCU_SECTION_TRIAL") == "1":
+            if paths == 2 and os.environ.get("OCU_TOPIC_TRIAL") == "1":
+                page_html = PAGE.replace('<div style=', '<h1>Help library</h1>'
+                    '<a href="#target">Refund policy</a><p>Refund policy</p><div style=').replace(
+                    "</div>", '</div><h3>Delivery times</h3><h2>Shipping fees</h2>'
+                    '<input type="password" value="Refund policy">'
+                    '<div contenteditable="true"><h2>Refund policy</h2></div>'
+                    '<div style="height:1900px"></div><main><h2 id="target">Refund policy</h2>'
+                    '<h4 id="confirmed" hidden>Destination visible</h4><div style="height:1900px"></div></main>'
+                    '<script>addEventListener("scroll",()=>{const r=document.getElementById("target").getBoundingClientRect();'
+                    'if(r.top>=0 && r.bottom<=innerHeight)document.getElementById("confirmed").hidden=false;})</script>', 1)
+            elif paths == 2 and os.environ.get("OCU_SECTION_TRIAL") == "1":
                 page_html = PAGE.replace('<div style=', '<h1>Handbook</h1><a href="#target">Installation</a>'
                                          '<p>Installation</p><div style=').replace("</div>", '</div>'
                     '<h3>Installation notes</h3><input type="password" value="Installation">'
@@ -416,7 +426,8 @@ def trial(app, installed=None, compact=False, spoken=False, address_voice=False,
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app,
                     str(int(compact) + mode)]
             with lab.launch(desk, name, args, Path.cwd()) as reader:
-                check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice or paths in (3, 4, 6, 7) else 70000) == 0,
+                long_trial = spoken or address_voice or paths in (3, 4, 6, 7) or os.environ.get("OCU_TOPIC_TRIAL") == "1"
+                check(lab.kernel.WaitForSingleObject(reader.process, 150000 if long_trial else 70000) == 0,
                       "observer timeout")
                 if (home/"error").exists():
                     raise RuntimeError((home/"error").read_text())

@@ -49,6 +49,31 @@ def text_trial(desk, name, pid, hwnd, window, app):
                     yield child, intercept
 
             lab.isolated(desk, name)
+            if os.environ.get("OCU_TOPIC_TRIAL") == "1":
+                command = "Find the section about getting my money back on this page in " + app
+
+                def search(query, expected, ai=True):
+                    lab.isolated(desk, name)
+                    result = work.locate_text(query, boundary=boundary, stop=ApprovalStop(), ai=ai)
+                    check(result.outcome == expected, f"{app} topic expected {expected} got {result.outcome}")
+                    check(window() == [(hwnd, pid)] and work.passage is None, "unexpected interaction")
+                    states.append(result.outcome)
+
+                search(command, "no_ai", False)
+                with patch.object(page_text, "suggest", return_value=("shipping fees", "delivery times")):
+                    search(command.replace("getting my money back", "shipping"), "ambiguous")
+                check(not session.router, "early inference")
+                search(command, "opened")
+                with patch.object(session, "model_call", side_effect=AssertionError("unnecessary inference")):
+                    search(command, "present")
+                    search("Go to the destination visible heading on this page", "present", False)
+                search(command.replace("getting my money back", "how long delivery takes"), "opened")
+                search("Go to the delivery times heading on this page", "present", False)
+                check(not any(word in str(run.events).lower() for word in
+                              ("money back", "refund", "help library", "shipping", "destination visible", "delivery")), "text in audit")
+                model = session.router.row["selected_model"]
+                run.finish(False)
+                return [app, model, states]
             if os.environ.get("OCU_SECTION_TRIAL") == "1":
                 request = "Go to the Installation section on this page"
                 with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
@@ -507,7 +532,9 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.210.0") if "--installed" in sys.argv else None
-        if any(flag in sys.argv for flag in ("--text", "--occurrences", "--context", "--sections")):
+        if any(flag in sys.argv for flag in ("--text", "--occurrences", "--context", "--sections", "--topics")):
+            if "--topics" in sys.argv:
+                os.environ["OCU_TOPIC_TRIAL"] = "1"
             if "--sections" in sys.argv:
                 os.environ["OCU_SECTION_TRIAL"] = "1"
             if "--context" in sys.argv:
