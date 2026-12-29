@@ -8948,6 +8948,14 @@ LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
 the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
 lab branch. The Windows version runs only the generated offscreen test.
 
+## Local AI field selection on Windows
+
+Run `python -B -m benchmarks.editor_navigation_lab code/field-ai` on a Windows
+lab branch. In an isolated VS Code profile, qwen3.5:4b selected Editor Font
+Size and Auto Save Delay from descriptions. Both repeats verified the same
+controls with inference disabled. Four checks used two model calls after
+probing. This is a navigation check, with no comparison to another product.
+
 ## VS Code individual fields on Windows
 
 Run the following from a Windows lab branch.

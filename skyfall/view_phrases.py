@@ -101,6 +101,11 @@ _RULES["msedge"] = _RULES["chrome"]
 
 def destination(app, clause):
     """No model, UI strings or live application data enter the matcher."""
+    # Keep this exact, local-only wording separate from the broad sensitive
+    # word filter for "code". Never pass it through to a model.
+    if app == "code" and re.fullmatch(
+            r"(?:please )?where (?:can|do) i make (?:the |my )?code easier to read", clause):
+        return "codefontsize"
     if app == "pcbnew":
         clause = re.sub(r"\b3d\b", "three d", clause.replace("three-dimensional", "three dimensional"))
     if app == "audacity":

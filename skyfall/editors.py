@@ -168,6 +168,18 @@ def code_category(path, *aliases):
     return Destination(path[-1] + " Settings", " → ".join((root, *path)), aliases)
 
 
+CODE_FIELDS = {
+    "codefontsize": code_field("Font", "Editor Font Size", "font size"),
+    "codefamily": code_field("Font", "Editor Font Family", "font family"),
+    "codefmtsave": code_field("Formatting", "Format On Save"),
+    "codefmtpaste": code_field("Formatting", "Format On Paste"),
+    "codefmttype": code_field("Formatting", "Format On Type"),
+    "codefmtmode": code_field("Formatting", "Format On Save Mode"),
+    "codeautosave": code_field("Files", "Auto Save", "auto save settings"),
+    "codedelay": code_field("Files", "Auto Save Delay"),
+}
+
+
 DESTINATIONS = {
     **{app: ribbon_destinations(app) for app in OFFICE},
     "audacity": AUDACITY,
@@ -186,14 +198,7 @@ DESTINATIONS = {
         "palette": menu(CODE_MENUS, "Command palette", "commands"),
         "quick": menu(CODE_MENUS, "Quick open", "go to file", "find file", "file picker"),
         "codetext": code_category(("Text Editor",), "editor settings", "indentation settings"),
-        "codefontsize": code_field("Font", "Editor Font Size", "font size"),
-        "codefamily": code_field("Font", "Editor Font Family", "font family"),
-        "codefmtsave": code_field("Formatting", "Format On Save"),
-        "codefmtpaste": code_field("Formatting", "Format On Paste"),
-        "codefmttype": code_field("Formatting", "Format On Type"),
-        "codefmtmode": code_field("Formatting", "Format On Save Mode"),
-        "codeautosave": code_field("Files", "Auto Save", "auto save settings"),
-        "codedelay": code_field("Files", "Auto Save Delay"),
+        **CODE_FIELDS,
         "codefont": code_category(("Text Editor", "Font"), "editor font settings"),
         "codeformat": code_category(("Text Editor", "Formatting"), "formatting preferences"),
         "codeminimap": code_category(("Text Editor", "Minimap"), "minimap preferences"),
@@ -313,6 +318,9 @@ def question(text, app):
 
 def select(router, app, goal):
     menu = DESTINATIONS[app]
+    if app == "code":
+        # Only exact commands or cue-filtered choices may target individual fields.
+        menu = {key: item for key, item in menu.items() if key not in CODE_FIELDS}
     options = "\n".join(f"{key}: {item.title} ({', '.join(item.aliases)})" for key, item in menu.items())
     prompt = ("Select the single matching view in " + NAMES[app] + ". Only opening a view is possible. "
               "For ambiguity, unrelated requests, changes or running commands choose abstain.\n" +

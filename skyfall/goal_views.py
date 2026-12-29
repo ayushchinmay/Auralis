@@ -163,6 +163,33 @@ def permission_choices(phrase):
     return topics or (("siteprefs", "overview of site permissions and content settings"),)
 
 
+def code_setting_choices(phrase):
+    """Limit indirect settings questions to related, read-only UIA destinations."""
+    words = set(phrase.split())
+    typography = bool(words & {"font", "fonts", "text", "letters", "typeface", "characters", "monospace", "monospaced"})
+    size = bool(words & {"larger", "bigger", "smaller", "tiny", "size", "readable", "readability", "enlarge",
+                         "shrink"}) or "easier to read" in phrase
+    family = bool(words & {"typeface", "family", "monospace", "monospaced"})
+    saving = "autosave" in words or (words & {"automatically", "automatic", "auto"} and
+                                    words & {"saved", "saving", "saves"})
+    if (saving and (size or family)) or (typography and (size or family) and
+                                        words & {"window", "sidebar", "minimap", "zoom", "file", "cursor"}):
+        return ()
+    if saving:
+        return (("codeautosave", "Auto Save, when VS Code automatically saves modified files"),
+                ("codedelay", "Auto Save Delay, how long to wait before automatically saving edits"))
+    if typography and (size or family):
+        choices = []
+        if size:
+            choices.append(("codefontsize", "Editor Font Size, make code text larger or smaller for readability"))
+        if family:
+            choices.append(("codefamily", "Editor Font Family, choose the typeface used for code"))
+        if not size and "family" not in words:
+            choices.append(("codefont", "Font Settings, general typography options"))
+        return tuple(choices)
+    return None
+
+
 def _options(app, phrase):
     words = set(phrase.split())
     if app == "audacity" and words.intersection(
@@ -188,6 +215,9 @@ def _options(app, phrase):
             old, extra = views["system"]
             views["system"] = old + " or " + desc, terms + " " + extra
     elif app == "code":
+        fields = code_setting_choices(phrase)
+        if fields is not None:
+            return fields
         views = _CODE
     else:
         views = {k: v for k, v in _OTHER.items() if k in editors.DESTINATIONS[app]}

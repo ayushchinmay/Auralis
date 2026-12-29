@@ -24,6 +24,7 @@ class PlainNavigation(TestCase):
             ("In VS Code, help me find project files then show me the build errors", "code", "explorer problems"),
             ("In VS Code, show me Git changes then open Output", "code", "scm output"),
             ("Where can I change the editor font size in VS Code?", "code", "codefontsize"),
+            ("Where can I make the code easier to read in VS Code?", "code", "codefontsize"),
             ("Where can I change format on save in VS Code?", "code", "codefmtsave"),
             ("Where can I change auto save settings in VS Code?", "code", "codeautosave"),
             ("Where can I change Auto Save Delay in VS Code?", "code", "codedelay"),

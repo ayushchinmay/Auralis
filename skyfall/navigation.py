@@ -346,6 +346,11 @@ def settings_question(text, image):
 def navigation_question(text, image):
     if isinstance(image, str) and image.lower() in editors.IMAGES:
         query = editors.question(text, editors.IMAGES[image.lower()])
+        if query and query[0] == "code":
+            from .goal_views import code_setting_choices
+            # Use the same constrained planner and verified replay as picked requests.
+            if code_setting_choices(query[1]) is not None:
+                return None
         return query if query and not PRIVATE_OR_COMPOUND.search(query[1]) else None
     return settings_question(text, image)
 

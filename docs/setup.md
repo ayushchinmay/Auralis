@@ -1788,6 +1788,12 @@ Auto Save Delay in VS Code**. The agent leaves the values alone.
 | Formatting | Format On Save, Format On Paste, Format On Type, Format On Save Mode |
 | Files | Auto Save, Auto Save Delay |
 
+On the development branch, "Where can I make the code easier to read in VS Code?"
+opens Editor Font Size offline. With local AI enabled, a typed description like
+"Show me the delay for automatically saving edits" in a picked VS Code window
+can also find the field. Repeating a verified request rechecks the control
+without another inference. Navigation leaves the value alone.
+
 The route reserves one extra move for scrolling a partially visible
 control into view. If the control is absent, entirely offscreen, disabled
 or ambiguous, navigation can stop at the category without confirming

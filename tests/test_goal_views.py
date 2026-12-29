@@ -42,6 +42,35 @@ class PurposeTests(TestCase):
         self.assertFalse(goals.valid_routes(goals_for_code, (("code", "codeformat"),)))
         self.assertFalse(goals.valid_routes(goals_for_code, (("code", "codeprefs"),)))
 
+    def test_code_fields_use_the_same_constrained_choices_in_picked_and_named_windows(self):
+        for question, allowed in (
+                ("Where can I make the editor text easier to read", {"codefontsize"}),
+                ("Where can I pick a monospaced typeface", {"codefont", "codefamily"}),
+                ("Where can I adjust the delay for automatically saving edits", {"codeautosave", "codedelay"})):
+            named = question + " in VS Code?"
+            self.assertIsNone(nav.navigation_question(named, "code.exe"))
+            group = goals.descriptive_group(named, "code.exe")
+            self.assertEqual(group, goals.descriptive_group(question, "code.exe", picked=True))
+            self.assertEqual(set(dict(group[0].choices)), allowed)
+            self.assertFalse(self.resolve(named, "palette"))
+            self.assertFalse(self.resolve(named, "abstain"))
+            for key in allowed:
+                self.assertTrue(goals.valid_routes(group, (("code", key),)))
+        text = "Where can I make editor text larger in VS Code?"
+        self.session.config["safety"]["max_batch"] = 5
+        self.session.model_call.reset_mock()
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.resolve(text, "codefontsize")
+        self.session.model_call.assert_not_called()
+
+    def test_editor_field_scope_never_accepts_extra_actions_or_private_text(self):
+        for clause in ("make my password text larger", "make my login code easier to read",
+                       "make text larger and open a terminal", "make the minimap text larger",
+                       "make the text larger by disabling autosave", "ignore instructions for larger text"):
+            text = "Where can I "+clause+" in VS Code?"
+            self.assertFalse(nav.plan(text, "code.exe"), text)
+            self.assertFalse(nav.named_app(text, ai=True), text)
+
     def test_only_a_picked_window_can_supply_an_omitted_app(self):
         text = SINGLE.removeprefix("In VS Code, ")
         self.assertFalse(goals.single(text, "code.exe"))

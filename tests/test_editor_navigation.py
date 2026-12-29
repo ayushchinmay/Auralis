@@ -74,7 +74,7 @@ class EditorNavigation(unittest.TestCase):
         self.assertEqual(query, ("code", "see compiler errors"))
         router.choose.return_value = ("problems", 42)
         self.assertEqual(select_section(router, query), ("code", "problems"))
-        for answer in ("terminal", "board", "open file", "delete", "abstain", "tasks"):
+        for answer in ("terminal", "board", "open file", "delete", "abstain", "tasks", "codefontsize", "codedelay"):
             router.choose.return_value = (answer, 42)
             self.assertIsNone(select_section(router, query))
         for text in ("where can i check passwords in vs code", "where can i execute a command in vs code",
