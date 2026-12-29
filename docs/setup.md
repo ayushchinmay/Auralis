@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.180.0
+# Install Open Computer Use 0.181.0
 
 ## Install the Windows preview
 
@@ -8,8 +8,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.180.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.180.0.txt)
+1. Get **Open-Computer-Use-0.181.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.181.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -729,7 +729,7 @@ menu or toolbar. It searches for both controls on one page and leaves
 their values alone. Preview shows the possible menu step. Other supported
 pairs are **input device and output device**, **font size and line spacing**
 and **playback offset and playback volume**. These questions work offline.
-For custom labels on the Windows development branch, type **Where are
+For custom labels on Windows, type **Where are
 Lookahead and Threshold in preferences?** in a picked settings dialog.
 From the picked main window, try **Open preferences and find Lookahead
 and Threshold**. Both controls must appear together on one page. A
@@ -737,7 +737,7 @@ previous search for either control can put its category first when the
 searches use the same category list. The assistant checks both controls
 again and leaves their values unchanged.
 
-Use the explicit commands below for custom labels on Windows 0.180.0.
+You can also specify the labels directly.
 
 In a picked settings dialog, try “Find both sample rate and buffer size
 settings in preferences”. From a picked main window, use “Open
@@ -1768,16 +1768,14 @@ group and the English interface. The assistant checks the built-in page
 controls and leaves an already open page in place. A file named Settings
 does not count as the Settings page.
 
-In Windows 0.180.0, ask **Where can I change the editor
-font size in VS Code?** The assistant opens Settings, selects Text Editor
-and then Font, and checks that the Font heading appears in the settings
-pane. You can also ask for **Formatting Settings**, **Minimap Settings**,
+In VS Code, ask **Open Font Settings in VS Code** to find the category.
+You can also ask for **Formatting Settings**, **Minimap Settings**,
 **Cursor Settings**, **Files Settings**, **Text Editor Settings**,
 **Workbench Settings** or **Window Settings**. Use the English interface
 with the settings contents list visible. A filtered list or hidden category
 can stop navigation. The assistant leaves the setting values unchanged.
 
-On the Windows development branch, a question such as **Where can I
+In Windows 0.181.0, a question such as **Where can I
 change the editor font size in VS Code?** takes the pointer to the exact
 control. You can also type **Open Format On Save in VS Code** or **Open
 Auto Save Delay in VS Code**. The agent leaves the values alone.
@@ -1788,7 +1786,7 @@ Auto Save Delay in VS Code**. The agent leaves the values alone.
 | Formatting | Format On Save, Format On Paste, Format On Type, Format On Save Mode |
 | Files | Auto Save, Auto Save Delay |
 
-On the development branch, "Where can I make the code easier to read in VS Code?"
+"Where can I make the code easier to read in VS Code?"
 opens Editor Font Size offline. With local AI enabled, a typed description like
 "Show me the delay for automatically saving edits" in a picked VS Code window
 can also find the field. Repeating a verified request rechecks the control

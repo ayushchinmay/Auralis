@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.180.0/Open-Computer-Use-0.180.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.181.0/Open-Computer-Use-0.181.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.180.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.181.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,11 +23,12 @@ work without a language model.
 
 ## Features
 
-**New in 0.180.0** · Try **Where can I change the editor font size in VS Code?**
-The assistant opens Settings, selects Text Editor and Font, and checks the
-heading. Your font size stays unchanged. In Chrome, the updated pointer
-catches up when a submenu opens mid-glide. Sudoku hints can now show why
-a candidate fails without typing any trial digits.
+**New in 0.181.0** · Ask **Where can I make the code easier to read in VS Code?**
+The assistant opens Settings and finds Editor Font Size without changing it.
+It can locate eight individual controls, including Format On Save and Auto
+Save Delay. In a picked preferences dialog, try **Where are Lookahead and
+Threshold in preferences?** to find both controls together. The Windows
+cursor now has a broader shape, a softer mint glow and a smoother landing.
 
 **Tab rankings** · Try **Which three Chrome tabs use the most memory?**
 or **Which three Edge tabs use the most CPU?** Ask shows up to three
@@ -246,12 +247,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.180.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.181.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.180.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.181.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -366,7 +367,7 @@ Preferences, the follow-up stops without opening another window.
 preferences and find the playback offset setting”. Substitute the exact
 control label. The cursor can follow a settings sidebar and nested tabs
 to the matching control without changing its value or calling a model.
-On the Windows development branch, labels without a clear category
+On Windows, labels without a clear category
 also work. Try **Open preferences and find Lookahead**. The search can
 check Audio and its Playback tab even when the request gives no path.
 While connected it tries the last verified category and tab first
