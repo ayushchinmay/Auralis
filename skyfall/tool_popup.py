@@ -3,11 +3,11 @@
 import tkinter as tk
 from tkinter import font
 
-from . import navigation, theme, tool_choices
+from . import editors, navigation, theme, tool_choices
 from .voice_popup import VoicePopup
 
 
-_APPS = {"chrome": "Chrome", "msedge": "Edge", "code": "VS Code"}
+_APPS = {app: navigation.APP_NAMES[app] for app in tool_choices.APPS}
 _LIMIT = 5
 _LOCKS = 0x02 | 0x10  # Caps Lock and Num Lock
 _BUTTON1 = 0x100
@@ -33,8 +33,10 @@ class ToolPopup(VoicePopup):
         self._selected = self._pressed = self._held = None
         self._query = ""
         self.plan_request = self.can_plan = self.recall = None
+        self.prepare_request = None
         self._proposal = self._reused = False
         self._costs = {}
+        self._paths = {}
 
     def _build(self, scale):
         def px(n):
@@ -79,7 +81,7 @@ class ToolPopup(VoicePopup):
                                      font=face, bd=0, padx=0, pady=0, cursor="xterm")
         self._placeholder.bind("<Button-1>", lambda _: entry.focus_set())
         self._height = px(37)
-        width = px(584 if self.plan_request and self.can_plan else 444)
+        width = px(584 if self._app in tool_choices.SINGLE_APPS or self.plan_request and self.can_plan else 444)
         self._list = tk.Frame(body, bg=surface, height=self._height * _LIMIT, width=width)
         self._list.pack(fill="x")
         self._list.pack_propagate(False)
@@ -107,7 +109,7 @@ class ToolPopup(VoicePopup):
         self._hint = tk.Label(body, bg=surface, fg=theme.MUTED, font=("Segoe UI", -px(13)),
                               bd=0, anchor="w", padx=px(4), pady=0, width=1)
         self._hint.pack(fill="x")
-        entry.configure(validate="key", validatecommand=(entry.register(self._edit), "%P"))
+        entry.configure(validate="key", validatecommand=(entry.register(self._edit), "%P", "%d"))
         entry.bind("<FocusOut>", self._disarm)
         entry.bind("<KeyPress>", self._disarm)
         for key in ("Return", "KP_Enter"):
@@ -168,7 +170,7 @@ class ToolPopup(VoicePopup):
             self._costs[command] = navigation.cost(steps)
         return self._costs[command] <= self.max_batch
 
-    def _edit(self, query):
+    def _edit(self, query, action=None):
         # Validate the entire new entry, including a paste, before offering a
         # match. A rejected edit also clears any previously armed selection.
         if self._stage not in ("release", "ready"):
@@ -187,6 +189,10 @@ class ToolPopup(VoicePopup):
             if cached and self._fits(cached[1]):
                 self._items = (cached,)
                 self._proposal = self._reused = True
+            elif action == "1" and self.prepare_request:
+                # Let Tk apply the edit first. Never send the typed text
+                # to the synthetic model loader.
+                self.win.after_idle(self._prepare)
         shown = query if valid else self.entry.get()
         if shown:
             self._placeholder.place_forget()
@@ -195,6 +201,11 @@ class ToolPopup(VoicePopup):
         self._layout(_OVER_BUDGET if matches else
                      "No matching tools" if valid else "Use one line of up to 120 characters.")
         return valid
+
+    def _prepare(self):
+        if (not self._closed and self._stage == "ready" and self.prepare_request
+                and self._items in ((_FIND,), (_OPEN,)) and self.entry.get() == self._query):
+            self.prepare_request()
 
     def _label(self, title):
         steps = title.split(" → ")
@@ -225,6 +236,21 @@ class ToolPopup(VoicePopup):
             self.win.geometry(f"{self._width}x{self._frame_height + height}")
         self._paint()
 
+    def _route_hint(self):
+        if self._selected is None or self._app not in tool_choices.SINGLE_APPS:
+            return None
+        command = self._items[self._selected][1]
+        if not command:
+            return None
+        # Show the actual menu path before approval. This comes from the
+        # fixed editor manifest, never a model response or document title.
+        if command not in self._paths:
+            steps = tool_choices.routes(self._app, command)
+            if len(steps) != 1:
+                return None
+            self._paths[command] = editors.DESTINATIONS[self._app][steps[0][1]].path
+        return self._paths[command]
+
     def _paint(self, hover=None):
         active = self._stage == "ready"
         for i, row in enumerate(self.rows):
@@ -234,11 +260,15 @@ class ToolPopup(VoicePopup):
         if active:
             hint = ("Press Enter to open matching tools in this window." if self._items == (_OPEN,) else
                     "Press Enter to find a tool. You can review it before opening." if self._items == (_FIND,) else
-                    "Verified earlier. Press Enter or click to open again." if self._reused else
+                    "Reused tool matches. Press Enter or click to open." if self._reused else
                     "Local AI suggestion. Press Enter or click to open." if self._proposal else
                     "Press Enter or click to open." if self._selected is not None else
                     "Use ↑ ↓ to select, then press Enter or click a result." if self._items else
                     "Try a different tool name.")
+            path = self._route_hint()
+            if path:
+                prefix = "Verified earlier" if self._reused else "Local AI suggestion" if self._proposal else "Enter to open"
+                hint = prefix + "   ·   " + path
             self._hint.configure(text=hint)
 
     def _disarm(self, event=None):

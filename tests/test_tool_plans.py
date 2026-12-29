@@ -77,6 +77,25 @@ class QuickPlanTests(TestCase):
             self.assertIsNone(self.suggest(QUESTION), invalid)
         self.window.focus.assert_not_called()
 
+    def test_indirect_editor_questions_only_reach_a_single_current_menu(self):
+        for app, query, key in (
+                ("winword", "Show me the options for landscape printing", "menuorientation"),
+                ("excel", "Show me where to flag repeated values", "menuhighlightcellsrules"),
+                ("powerpnt", "Show me the controls to distribute objects evenly", "menualign"),
+                ("pcbnew", "Show me which design rules are broken", "drc"),
+                ("eeschema", "Show me the place to inspect circuit waveforms", "simulator")):
+            with self.subTest(app=app):
+                self.window.app = app
+                self.router.choose.return_value = key, 12
+                self.assertEqual(self.suggest(query), tool_choices.row_for(app, ((app, key),)))
+                self.router.choose.return_value = "scm", 12
+                self.assertIsNone(self.suggest(query))
+                self.session.model_call.reset_mock()
+                for extra in (" then output", " then " + query, " then delete a file", " in Chrome"):
+                    self.assertIsNone(self.suggest(query + extra))
+                self.session.model_call.assert_not_called()
+        self.window.focus.assert_not_called()
+
     def test_private_or_invalid_queries_never_start_local_ai(self):
         for app, query in (
                 ("chrome", "show me sites with microphone permissions"),
@@ -137,3 +156,21 @@ class QuickPlanTests(TestCase):
             self.assertIsNone(tool_plans.recalled(hint, Mock(app="code", pid=pid, handle=hwnd), QUESTION, 8))
         with patch("skyfall.navigation.choice_key", return_value=b"different candidates"):
             self.assertIsNone(tool_plans.recalled(hint, w, QUESTION, 8))
+
+    def test_reuse_individual_matches_without_carrying_over_the_old_sequence(self):
+        w = Mock(app="code", pid=45, handle=11)
+        changes, errors = QUESTION.split(" then ")
+        hint = tool_plans.candidate(w, QUESTION, "Open Source Control then open Problems", 8)
+        for query, expected in (
+                (changes, "Open Source Control"),
+                (errors, "Open Problems"),
+                (changes + " then output", "Open Source Control then open Output"),
+                (errors + " then " + changes, "Open Problems then open Source Control"),
+                ("output then " + QUESTION, "Open Output then open Source Control then open Problems")):
+            self.assertEqual(tool_plans.recalled(hint, w, query, 8)[1], expected)
+        for query in ("settings then " + errors, "git then " + changes, errors + " then out",
+                      changes + " then show me files for my project", changes + " then delete files",
+                      changes.removeprefix("Show me "), changes + " in Chrome", QUESTION + "\n"):
+            self.assertIsNone(tool_plans.recalled(hint, w, query, 8), query)
+        self.assertIsNone(tool_plans.recalled(hint, w, changes + " then output", 1))
+        self.session.model_call.assert_not_called()

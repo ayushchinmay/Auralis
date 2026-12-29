@@ -2,11 +2,11 @@ from itertools import permutations
 import unittest
 from unittest.mock import patch
 
-from skyfall import navigation
-from skyfall.tool_choices import _TOOLS, choices, resolve, routes, row_for
+from skyfall import editors, navigation
+from skyfall.tool_choices import APPS, SINGLE_APPS, _TOOLS, choices, resolve, routes, row_for
 
 
-APPS = ("chrome", "msedge", "code")
+BROWSERS = ("chrome", "msedge")
 
 
 class ToolChoiceTests(unittest.TestCase):
@@ -59,7 +59,7 @@ class ToolChoiceTests(unittest.TestCase):
         self.assertEqual(choices("chrome", "downloads"), (("Downloads", "Open Downloads"),))
 
     def test_whole_commands_and_keywords_with_local_scope(self):
-        for app in APPS[:2]:
+        for app in BROWSERS:
             for text in ("task", "Where is Task Manager?", "where's the task manager here?",
                          " Open the   browser TASK manager  ", "Where is the Task Manager in this browser?"):
                 self.assertDestination(app, text, "tasks")
@@ -81,7 +81,7 @@ class ToolChoiceTests(unittest.TestCase):
                   "Accessibility": "accessibility", "Download settings": "downloadprefs",
                   "Default browser": "defaultbrowser", "Privacy": "privacy", "Startup": "startup",
                   "System": "system"}
-        for app in APPS[:2]:
+        for app in BROWSERS:
             for text, key in shared.items():
                 self.assertDestination(app, text, key)
         for text, key in {"Performance": "performance", "Search engine": "search",
@@ -97,8 +97,86 @@ class ToolChoiceTests(unittest.TestCase):
         }.items():
             self.assertDestination("code", text, key)
 
+    def test_office_and_kicad_catalog_round_trip(self):
+        counts = {"winword": 22, "excel": 17, "powerpnt": 15, "pcbnew": 21, "eeschema": 21}
+        self.assertEqual(SINGLE_APPS, frozenset(counts))
+        self.assertEqual(APPS, SINGLE_APPS | {"chrome", "msedge", "code"})
+        for app, count in counts.items():
+            self.assertEqual(len(_TOOLS[app]), count)
+            self.assertEqual(set(_TOOLS[app]), set(editors.DESTINATIONS[app]))
+            for key, item in editors.DESTINATIONS[app].items():
+                with self.subTest(app=app, key=key):
+                    label, command = row_for(app, ((app, key),))
+                    self.assertEqual(label, item.title + (" menu" if key.startswith("menu") else ""))
+                    self.assertEqual(command, "Open " + label)
+                    self.assertLessEqual(navigation.cost(((app, key),)), 8)
+                    self.assertDestination(app, item.title, key)
+                    for alias in item.aliases:
+                        if alias != "bulk edit symbol fields":
+                            self.assertEqual(resolve(app, alias), command, alias)
+
+    def test_ribbon_scope_and_nested_gallery_names(self):
+        for app, query, key in (
+            ("winword", "Open the Layout tab in Word", "tablayout"),
+            ("winword", "Where are page margins in Microsoft Word?", "menumargins"),
+            ("winword", "Page Number Page Margins", "menupagemargins"),
+            ("winword", "Open page number top of page", "menutopofpage"),
+            ("excel", "Where is Excel's highlight cells rules menu?", "menuhighlightcellsrules"),
+            ("excel", "Please open data bars in Microsoft Excel", "menudatabars"),
+            ("excel", "Freeze panes options", "menufreezepanes"),
+            ("powerpnt", "Where is layout in power point?", "menulayout"),
+            ("powerpnt", "Microsoft PowerPoint slide show ribbon", "tabslideshow"),
+            ("powerpnt", "Align", "menualign"),
+        ):
+            self.assertDestination(app, query, key)
+        self.assertIn(("Page Number Top of Page menu", "Open Page Number Top of Page menu"),
+                      choices("winword", "page number t"))
+        self.assertIsNone(resolve("winword", "page number t"))
+        self.assertGreater(len(choices("excel", "dat")), 1)
+        self.assertIsNone(resolve("excel", "dat"))
+
+    def test_kicad_scoped_dialogs_and_preferences(self):
+        for app, query, key in (
+            ("pcbnew", "Open DRC in KiCad PCB Editor", "drc"),
+            ("pcbnew", "Show board statistics", "stats"),
+            ("pcbnew", "Where is the 3D Viewer in KiCad?", "viewer"),
+            ("pcbnew", "Open routing settings here", "routersettings"),
+            ("pcbnew", "PCB Editor hotkeys", "hotkeys"),
+            ("pcbnew", "Keyboard shortcut settings in this editor", "prefbindings"),
+            ("eeschema", "Open ERC in Schematic Editor", "erc"),
+            ("eeschema", "Open KiCad Schematic Editor settings", "preferences"),
+            ("eeschema", "Open symbol fields table in this window", "fields"),
+            ("eeschema", "Symbol browser in KiCad", "symbolbrowser"),
+            ("eeschema", "simulation settings", "prefsimulation"),
+        ):
+            self.assertDestination(app, query, key)
+        self.assertGreater(len(choices("eeschema", "symbol")), 1)
+        self.assertIsNone(resolve("eeschema", "symbol"))
+
+    def test_single_step_bars_reject_compounds_cross_app_scopes_and_edit_requests(self):
+        for app in SINGLE_APPS:
+            first, second = tuple(_TOOLS[app])[:2]
+            self.assertIsNone(row_for(app, ((app, first), (app, second))))
+            left, right = _TOOLS[app][first][0], _TOOLS[app][second][0]
+            self.assertRejected(app, f"Open {left} then open {right}")
+            self.assertRejected(app, f"Open {left} in this browser")
+            self.assertRejected(app, f"Open {left} in Chrome")
+            self.assertRejected(app, f"Open {left} then save")
+        for app, query in (
+            ("winword", "Open Layout in PowerPoint"), ("winword", "Open Insert then open Review"),
+            ("winword", "Insert page number"), ("winword", "apply narrow margins"),
+            ("excel", "open shapes in Word"), ("excel", "apply conditional formatting"),
+            ("excel", "freeze the first row"), ("excel", "format A1 as table"),
+            ("powerpnt", "start slide show"), ("powerpnt", "rotate clockwise"),
+            ("pcbnew", "Open KiCad Schematic Editor preferences"), ("pcbnew", "open ERC"),
+            ("pcbnew", "run design rules checker"), ("pcbnew", "edit board setup"),
+            ("eeschema", "Open page settings in PCB editor"), ("eeschema", "Open DRC"),
+            ("eeschema", "bulk edit symbol fields"), ("eeschema", "start simulator"),
+        ):
+            self.assertRejected(app, query)
+
     def test_whole_terms_compose_in_order_with_explicit_then(self):
-        for app in APPS[:2]:
+        for app in BROWSERS:
             self.assertDestination(app, "Downloads then Extensions", "downloads", "extensions")
             self.assertDestination(app, "Open extensions, then open Task Manager here", "extensions", "tasks")
             self.assertDestination(app, "open extensions then open settings", "extensions", "settings")
@@ -186,7 +264,7 @@ class ToolChoiceTests(unittest.TestCase):
                           "install extensions", "disable extensions", "delete settings", "launch Chrome",
                           "open user@example.com", "Open Windows Settings", "ask", "tensions", "robl"):
                 self.assertRejected(app, query)
-        for app in (None, [], "Chrome", "chrome.exe", "edge", "vscode", "winword"):
+        for app in (None, [], "Chrome", "chrome.exe", "edge", "vscode", "word", "ppt", "kicad"):
             self.assertRejected(app, "Open Extensions")
             self.assertRejected(app, "")
 

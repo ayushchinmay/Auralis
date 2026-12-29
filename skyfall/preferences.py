@@ -374,7 +374,7 @@ class SettingsDialog:
                     "Load a model when I enable local AI in the panel. Uses memory until release.")
         tk.Frame(box, bg=theme.LINE, height=1).pack(fill="x", pady=14)
         self.toggle(box, "prepare_after_idle", "Prepare AI again after idle",
-                    "If local AI is on, reload on the next edit after idle release. Uses GPU memory.")
+                    "Reload while typing in Ask or describing unfamiliar tools in Quick bar. Uses GPU memory.")
         if os.name == "nt":
             tk.Frame(box, bg=theme.LINE, height=1).pack(fill="x", pady=14)
             self.toggle(box, "prepare_on_voice", "Prepare AI while I speak",

@@ -30,8 +30,9 @@ LABEL = "Source Control → Problems"
 
 def exercise(name, home, job, task, *, typed=False):
     lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), name)
-    ai = typed and task in ("code-ai", "code-ai-auto")
+    ai = typed and task in ("code-ai", "code-ai-auto", "code-ai-ready")
     auto = ai and task == "code-ai-auto"
+    ready = ai and task == "code-ai-ready"
     check((task == "code" or ai) and branch().startswith("lab/") and job and home.name == name and home.resolve() == home
           and home.parent.parent == Path("artifacts/runs").resolve() and not any(home.iterdir()), "blank lab required")
     if ai:
@@ -54,39 +55,44 @@ def exercise(name, home, job, task, *, typed=False):
 
         verify_fixture()
         run = Run(home)
-        proposal_ms, reuse_ms = _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, ai=ai, auto=auto)
-        _observe(verify_fixture, pid, hwnd)
+        proposal_ms, reuse_ms, prep_ms = _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture,
+                                                   ai=ai, auto=auto, ready=ready)
+        recombined = ai and not auto
+        _observe(verify_fixture, pid, hwnd, ("scm", "output") if recombined else EXPECTED)
         run.finish(False)
         result = dict(verified=EXPECTED, same_window=True, speech=not typed, keyboard=typed,
                       microphone=False, inference=ai)
         if ai:
             selected = [e for e in run.events if e["event"] == "probe" and e.get("selected_model")]
-            check(len(selected) == 1 and selected[0]["role"] == "reflex_router" and
-                  selected[0]["vram_spill"] is False, "expected one resident router")
-            row = selected[0]
+            check(len(selected) == 1 + int(ready) and all(e["role"] == "reflex_router" and
+                  e["vram_spill"] is False for e in selected), "unexpected router admission")
+            row = selected[-1]
             result.update(model=row["selected_model"], inferences=1, reviewed=not auto, draft_preserved=True,
                           probe_ms=row["probe_ms"], load_ms=row["load_ms"], vram_spill=row["vram_spill"])
             if auto:
                 result.update(automatic=True, enter_presses=1)
             else:
-                result.update(proposal_ms=proposal_ms, reuse_display_ms=reuse_ms, reused_after_unload=True)
+                result.update(proposal_ms=proposal_ms, reuse_display_ms=reuse_ms, reused_after_unload=True,
+                              recombined=["scm", "output"])
+                if ready:
+                    result.update(after_idle=True, background_preparation_ms=prep_ms)
         return result
 
     return code_menu_lab.measure(name, home, "nested", exercise=turn)
 
 
-def _observe(verify_fixture, pid, hwnd):
-    # Opening Problems must leave Source Control selected in the same editor.
-    for key in EXPECTED:
+def _observe(verify_fixture, pid, hwnd, expected=EXPECTED):
+    # Opening the bottom panel must leave Source Control selected in the same editor.
+    for key in expected:
         verify_fixture()
         check_code(hwnd, pid, key)
     verify_fixture()
 
 
-def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto):
+def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto, ready):
     config = load_config(Path("config.yaml"))
-    config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False,
-                            prepare_after_idle=False, prepare_on_voice=False)
+    config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=ready,
+                            prepare_after_idle=ready, prepare_on_voice=False)
     config["overlay"]["task_badge"] = False
     if ai:
         check(config["ollama"]["url"] == "http://127.0.0.1:11434" and config["hardware"]["vram_mib"] <= 6144
@@ -97,7 +103,7 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto):
     tick, foreground = 70, hwnd
     listening, release = Event(), Event()
     transfers, errors, heard = [], [], []
-    proposal_ms = reuse_ms = None
+    proposal_ms = reuse_ms = prep_ms = None
     transcribe = voice.transcribe
 
     def recognize(*args, **kwargs):
@@ -175,13 +181,13 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto):
         return [(e.get("editor"), e.get("action"), e["status"]) for e in run.events
                 if e["event"] in ("application", "browser_navigation", "editor_navigation")]
 
-    def proposal(previous=None):
+    def proposal(previous=None, label=LABEL):
         statuses = [e["status"] for e in run.events if e["event"] == "probe"]
         check(not transfers and panel.shortcut_popup is popup and panel.shortcut_target is target
               and actions() == (previous or []),
               "acted before confirmation")
         check(panel.text.get() == "Open Output in VS Code" and root.state() == "iconic", "changed Ask draft")
-        check([row.cget("text") for row in popup.rows if row.winfo_ismapped()] == [LABEL]
+        check([row.cget("text") for row in popup.rows if row.winfo_ismapped()] == [label]
               and popup._selected == 0, "wrong proposal, router statuses " + str(statuses))
         verify_fixture()
         if previous is None:
@@ -200,7 +206,7 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto):
         else:
             device.assert_called_once()
             check(heard == [True], "wrong local transcript")
-        prepare.assert_not_called()
+        check(prepare.call_count == (2 if ready else 0), "wrong preparation count")
         check(infer.call_count == choose.call_count == int(ai), "unexpected inference count")
         check(transfers == [hwnd] and foreground == hwnd and root.state() == "iconic", "wrong handoff")
         check(not panel.shortcut_popup and not panel.shortcut_target and not panel.work.pid
@@ -211,7 +217,8 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto):
           patch.object(session, "model_call", wraps=session.model_call,
                        side_effect=None if ai else AssertionError("unexpected inference")) as infer,
           patch.object(goal_views, "_choose", wraps=goal_views._choose) as choose,
-          patch.object(session, "prepare_model", side_effect=AssertionError("unexpected prewarm")) as prepare,
+          patch.object(session, "prepare_model", wraps=session.prepare_model,
+                       side_effect=None if ready else AssertionError("unexpected prewarm")) as prepare,
           patch.object(named_window, "Desktop", return_value=desktop),
           patch.object(interruption, "input_reader", return_value=lambda: (tick, foreground)),
           patch.object(quick_voice, "VoiceShortcut", return_value=key),
@@ -228,7 +235,16 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto):
             root.update()
             if audio is None:
                 panel.text.set("Open Output in VS Code")
-                if ai:
+                if ready:
+                    panel.checkbox.invoke()
+                    wait(lambda: session.router is not None and not session.models.busy)
+                    check(panel.ai.get() and prepare.call_count == 1, "missing initial load")
+                    # Advance only the idle deadline. Let the real panel evict
+                    # and release the previous router before any new request.
+                    session.release_at = monotonic() - 1
+                    wait(lambda: panel.resume_on_insert and panel.release_job is None
+                         and not session.router and not session.models.busy)
+                elif ai:
                     panel.ai.set(True)
                 if auto:
                     panel.auto_toggle.invoke()
@@ -244,13 +260,23 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto):
             root.update()
             popup, target = open_prompt()
             if audio is None:
-                popup.entry.insert(0, QUERY if ai else "git then errors")
+                if ready:
+                    prefix = QUERY.split(" then ")[0]
+                    start = perf_counter()
+                    popup.entry.insert(0, prefix)
+                    wait(lambda: prepare.call_count == 2 and session.router is not None and not session.models.busy)
+                    prep_ms = round(1000 * (perf_counter() - start), 1)
+                    check(not choose.called and not infer.called and not transfers, "premature request")
+                    prepare.assert_called_with(allow_wait=True)
+                    popup.entry.insert("end", QUERY[len(prefix):])
+                else:
+                    popup.entry.insert(0, QUERY if ai else "git then errors")
                 root.update()
                 row = popup.rows[0]
                 if ai:
                     label = "Find and open with local AI" if auto else "Find with local AI"
                     check(row.winfo_ismapped() and row.cget("text") == label and not infer.called
-                          and not transfers and not actions() and not session.router, "unexpected AI request")
+                          and not transfers and not actions() and bool(session.router) == ready, "unexpected AI request")
                     if auto:
                         check_code(hwnd, pid, "scm-tab", absent=EXPECTED)
                         enter()  # A single press and release must complete both steps.
@@ -299,8 +325,24 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto):
                 check([(app, action) for app, action, _ in repeat] == [("code", key) for key in EXPECTED]
                       and all(status in ("present", "opened") for _, _, status in repeat)
                       and session.router is None, "unverified repeat " + str(repeat))
+                _observe(verify_fixture, pid, hwnd)
+                # Only the first meaning is common. A different ending must
+                # neither reopen Problems nor require another model load.
+                transfers.clear()
+                tick += 1
+                popup, target = open_prompt()
+                tick += 1
+                popup.entry.insert(0, QUERY.split(" then ")[0] + " then output")
+                root.update()
+                proposal(first + repeat, "Source Control → Output")
+                enter()
+                completed()
+                revised = actions()[len(first)+len(repeat):]
+                check([(a, k) for a, k, _ in revised] == [("code", "scm"), ("code", "output")]
+                      and all(status in ("present", "opened") for _, _, status in revised)
+                      and session.router is None, "wrong recombination " + str(revised))
         finally:
             release.set()
             panel.close()
     check(session.router is None, "router retained on close")
-    return proposal_ms, reuse_ms
+    return proposal_ms, reuse_ms, prep_ms

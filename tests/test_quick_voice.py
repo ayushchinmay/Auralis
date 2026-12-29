@@ -282,6 +282,40 @@ class ShortcutGrantTests(TestCase):
         p.dispatch.call_args.args[1](Mock(outcome="uncertain"))
         self.assertIsNone(p.verified_tools)
 
+    def test_opted_in_quick_bar_can_prepare_once_after_an_idle_release(self):
+        p = self.p
+        p.ai.get.return_value = p.resume_on_insert = True
+        p.session.config["ollama"] = {"prepare_after_idle": True}
+        p.release_job = p.session.release_at = p.preparing = None
+        p.session.models.busy = False
+        p.session.models.failed.is_set.return_value = False
+        p.start_preparation = lambda: Panel.start_preparation(p)
+        p.model_controls = Mock()
+        self._show_tools("code")
+        reload = p.shortcut_popup.prepare_request
+        p.session.config["ollama"]["prepare_after_idle"] = False
+        reload()
+        p.session.config["ollama"]["prepare_after_idle"] = True
+        p.release_job = Mock()
+        reload()
+        p.release_job = None
+        self.sample.return_value = (44, 99)
+        reload()
+        self.sample.return_value = (44, 72)
+        p.ai.get.return_value = False
+        reload()
+        p.ai.get.return_value = True
+        p.session.prepare_model.assert_not_called()
+        reload()
+        reload()
+        p.session.prepare_model.assert_called_once_with(allow_wait=True)
+        self.assertFalse(p.resume_on_insert)
+        p.dispatch.assert_not_called()
+        p.finish_shortcut()
+        p.session.prepare_model.return_value.cancel.assert_called_once()
+        reload()
+        p.session.prepare_model.assert_called_once()
+
     def test_explicit_find_and_open_keeps_original_input_grant(self):
         p = self.p
         p.auto_open.get.return_value = True

@@ -131,7 +131,8 @@ def main():
             elif app == "launch":
                 from benchmarks.launch_lab import exercise_start
                 result = exercise_start(name, home, job, task)
-            elif (app, task) in (("here", "code"), ("tools", "code"), ("tools", "code-ai"), ("tools", "code-ai-auto")):
+            elif ((app, task) == ("here", "code") or app == "tools" and
+                  task in ("code", "code-ai", "code-ai-auto", "code-ai-ready")):
                 from benchmarks.voice_code_here_lab import exercise as exercise_code_here
                 result = exercise_code_here(name, home, job, task, typed=app == "tools")
             elif app == "here":
@@ -298,6 +299,9 @@ if(HIDDEN_VALUE){
 
 
 def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
+    if app in ("pcb", "schematic") and task == "tools":
+        from benchmarks.kicad_tree_lab import exercise_tools
+        return exercise_tools(desk, name, pid, hwnd, app, home)
     import tkinter as tk
     from contextlib import nullcontext
     from threading import Event

@@ -10,9 +10,22 @@ from .editors import DESTINATIONS
 _ADJUST = r"(?:change|set|adjust|choose) (?:the )?"
 _ORIENTATION = r"(?:page orientation|(?:portrait|landscape) (?:mode|orientation))"
 _SIZE = r"(?:paper|page) (?:size|dimensions)"
-_SLIDE = r"slide (?:size|dimensions|aspect ratio)"
+_SLIDE = r"(?:slide (?:size|dimensions|aspect ratio)|(?:size|aspect ratio) of (?:the |my )?slides)"
 _ROWS = r"(?:the )?(?:rows|columns|(?:first|top|header) row|first column|(?:column )?headers)"
 _SHAPES = (r"shapes(?: menu| gallery)?", r"(?:add|insert|draw) (?:a shape|shapes)")
+_OBJECTS = r"(?:the )?(?:selected |multiple |two )?(?:objects|shapes)(?: on (?:a|the) slide)?"
+_BOARD_VIEW = r"(?:the |my )?(?:board|pcb) in (?:three dimensions|three d|3d)"
+
+
+def _page_numbers(position):
+    label = r"(?:a page number|page numbers?) " + position
+    return label, r"(?:add|insert|put|place) " + label
+
+
+def _cell_rule(style):
+    return style, rf"(?:use|add|apply) {style}(?: (?:to|in) (?:the |my )?cells)?"
+
+
 _KICAD = {
     "hotkeys": (r"(?:list of )?(?:keyboard shortcuts|hotkeys)|hotkey list", r"list (?:keyboard shortcuts|hotkeys)"),
     "kicadpaths": (r"(?:library |environment )?paths|path settings",
@@ -51,14 +64,16 @@ _ROUTES = {
                     r"(?:edit|remap|set|change|customize) (?:the )?(?:keyboard shortcuts|key bindings|shortcuts|hotkeys)"),
     },
     "winword": {
-        "menutopofpage": (r"page numbers? (?:at the top|in the header)", r"(?:add|insert) page numbers? (?:at the top|in the header)"),
-        "menubottomofpage": (r"page numbers? (?:at the bottom|in the footer)", r"(?:add|insert) page numbers? (?:at the bottom|in the footer)"),
+        "menutopofpage": _page_numbers(r"(?:at the top(?: of (?:the|each|every) page)?|in the header)"),
+        "menubottomofpage": _page_numbers(r"(?:at the bottom(?: of (?:the|each|every) page)?|in the footer)"),
+        "menupagemargins": _page_numbers(r"in the (?:page )?margins"),
+        "menucurrentposition": _page_numbers(r"at the current (?:cursor )?position"),
         "menuorientation": (_ORIENTATION, _ADJUST + _ORIENTATION + rf"|use {_ORIENTATION}"
                             r"|(?:switch|set the page) to (?:landscape|portrait)"),
         "menusize": (_SIZE, _ADJUST + _SIZE),
         "menumargins": (r"(?:page |document )?margins", _ADJUST + r"(?:page |document )?margins"),
         "menucolumns": (r"text columns|column layout", r"(?:split|divide|put) (?:the )?text into columns"),
-        "menupagenumber": (r"page (?:numbers?|numbering)", r"(?:insert|add) page numbers|number (?:the )?pages"),
+        "menupagenumber": (r"page (?:numbers?|numbering)", r"(?:insert|add) (?:a page number|page numbers)|number (?:the )?pages"),
         "menutableofcontents": (r"table of contents|list of document headings",
                                 r"(?:create|insert|add) (?:a |the )?table of contents"),
         "menubullets": (r"bullet points|bulleted lists?", r"(?:add|insert) bullet points|create a bulleted list"),
@@ -67,8 +82,12 @@ _ROUTES = {
     },
     "excel": {
         "menufreezepanes": (r"freeze panes(?: menu| options)?",
-                            rf"(?:keep {_ROWS} (?:visible|fixed|pinned)|freeze {_ROWS})(?: (?:when|while) scrolling)?"),
+                            rf"(?:keep {_ROWS} (?:visible|fixed|pinned)|freeze {_ROWS})"
+                            r"(?: (?:(?:when|while) scrolling|(?:as|when|while) i scroll)(?: down| right)?)?"),
         "menuhighlightcellsrules": (r"highlight cells rules|duplicate values", r"highlight duplicate values"),
+        "menudatabars": _cell_rule(r"data bars"),
+        "menucolorscales": _cell_rule(r"colou?r scales"),
+        "menuiconsets": _cell_rule(r"icon sets"),
         "menuconditionalformatting": (r"conditional formatting(?: rules)?",
                                       r"(?:highlight|color|format) cells (?:based on|according to|by) (?:their )?values?"
                                       r"|(?:use|apply) conditional formatting"),
@@ -79,8 +98,8 @@ _ROUTES = {
     "powerpnt": {
         "menuslidesize": (_SLIDE, _ADJUST + _SLIDE + r"|(?:use|choose) widescreen slides|make slides widescreen"),
         "menulayout": (r"slide layouts?|slide placeholder (?:layout|arrangement)", _ADJUST + r"slide layout"),
-        "menualign": (r"object alignment|alignment options", r"align (?:the )?(?:objects|shapes)"),
-        "menurotate": (r"rotation options", r"(?:rotate|flip) (?:the )?(?:objects|shapes)"),
+        "menualign": (r"object alignment|alignment options", r"(?:align|line up) " + _OBJECTS),
+        "menurotate": (r"rotation options", r"(?:rotate|flip) " + _OBJECTS),
         "menuarrange": (r"object order|arrange menu",
                         r"(?:arrange|group|reorder) (?:the )?(?:objects|shapes)|change the order of objects"),
         "menushapes": _SHAPES,
@@ -89,26 +108,28 @@ _ROUTES = {
         **_KICAD,
         "board": (r"board setup|board settings", _ADJUST + r"board settings"),
         "stats": (r"board stat(?:s|istics)|(?:number|count) of (?:pads|vias|components|footprints)"
-                  r"|(?:pad|via|component|footprint) counts?|how many (?:pads|vias|components|footprints) are on the board",
-                  r"count (?:pads|vias|components|footprints)"),
+                  r"|(?:pad|via|component|footprint) counts?|how many (?:pads|vias|components|footprints) are on (?:the|my) board",
+                  r"count (?:the )?(?:pads|vias|components|footprints)(?: on (?:the|my) board)?"),
         "footprints": (r"footprint (?:libraries|library manager|library table)",
                        r"manage (?:my |the )?footprint libraries"),
-        "footbrowser": (r"footprint (?:library )?browser", r"browse (?:the |my )?footprints"),
+        "footbrowser": (r"footprint (?:library )?browser", r"browse (?:the |my )?(?:footprints|footprint libraries)"),
         "routersettings": (r"(?:interactive )?(?:router|routing) settings", _ADJUST + r"(?:interactive )?router settings"),
         "zones": (r"zone manager|zones", r"manage (?:the )?zones"),
         "ruleeditor": (r"(?:(?:drc|design) )?rule editor", r"edit (?:the )?(?:drc|design) rules"),
-        "drc": (r"design rules? (?:checker|checks|violations)|drc", r"check (?:the )?design rules"),
+        "drc": (r"design rules? (?:checker|checks|violations)|drc",
+                r"check (?:the )?design rules|check (?:my|the) (?:board|pcb) for design rule violations"),
         "viewer": (r"(?:three[ -]dimensional|three d|3d) (?:board )?(?:preview|viewer|view)"
-                   r"|board in (?:three dimensions|three d|3d)", r"preview (?:the )?board in (?:three dimensions|three d|3d)"),
+                   rf"|{_BOARD_VIEW}", r"preview " + _BOARD_VIEW),
     },
     "eeschema": {
         **_KICAD,
         "schematicsetup": (r"schematic (?:setup|settings)", _ADJUST + r"schematic settings"),
         "symbollibs": (r"symbol (?:libraries|library manager|library table)", r"manage (?:the |my )?symbol libraries"),
-        "symbolbrowser": (r"symbol (?:library )?browser", r"browse (?:the |my )?symbols"),
+        "symbolbrowser": (r"symbol (?:library )?browser", r"browse (?:the |my )?(?:symbols|symbol libraries)"),
         "preffields": (r"field (?:name )?templates", r"(?:edit|change) (?:the )?field (?:name )?templates"),
         "prefsimulation": (r"simulat(?:ion|or) settings", _ADJUST + r"simulat(?:ion|or) (?:settings|preferences)"),
-        "erc": (r"electrical rules? (?:checker|checks|violations)|erc", r"check (?:the )?electrical rules"),
+        "erc": (r"electrical rules? (?:checker|checks|violations)|erc",
+                r"check (?:the )?electrical rules|check (?:my|the) schematic for electrical (?:errors|rule violations)"),
         "bus": (r"bus syntax(?: help)?", r"check (?:the )?bus syntax"),
         "fields": (r"symbol fields(?: table)?", r"edit (?:the )?symbol fields"),
         "simulator": (r"(?:circuit|spice) simulat(?:or|ion)", r"simulate (?:the |a )?circuit"),

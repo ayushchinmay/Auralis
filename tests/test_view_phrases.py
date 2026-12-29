@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from skyfall import app_sequence, goal_views, launch, navigation, voice
+from skyfall import app_sequence, editors, goal_views, launch, navigation, tool_choices, voice
 from skyfall.ask import Workspace
 from skyfall.interruption import ApprovalStop
 from skyfall.ollama import ProbeError
@@ -58,6 +58,51 @@ class PlainNavigation(TestCase):
                     self.assertEqual(option, (expected, False))
                 self.assertFalse(goal_views.groups(text))
         self.session.model_call.assert_not_called()
+
+    def test_editor_questions_reach_the_same_tool_in_ask_and_quick_bar(self):
+        for app, key, question in (
+            ("excel", "menufreezepanes", "How do I keep the first row visible when scrolling?"),
+            ("excel", "menufreezepanes", "How can I keep the headers fixed as I scroll down?"),
+            ("excel", "menudatabars", "Where can I add data bars to cells?"),
+            ("excel", "menucolorscales", "How do I apply color scales?"),
+            ("excel", "menuiconsets", "Where can I find icon sets?"),
+            ("winword", "menubottomofpage", "Where can I insert page numbers at the bottom of the page?"),
+            ("winword", "menutopofpage", "How do I put page numbers at the top of every page?"),
+            ("winword", "menupagemargins", "How can I place page numbers in the margins?"),
+            ("winword", "menucurrentposition", "Where can I add a page number at the current position?"),
+            ("powerpnt", "menualign", "How do I align two shapes on a slide?"),
+            ("powerpnt", "menuslidesize", "How can I change the size of my slides?"),
+            ("pcbnew", "viewer", "How do I preview my board in 3D?"),
+            ("pcbnew", "stats", "Where can I see how many vias are on my board?"),
+            ("pcbnew", "drc", "How do I check my board for design rule violations?"),
+            ("pcbnew", "footbrowser", "Where can I browse footprint libraries?"),
+            ("eeschema", "erc", "How do I check my schematic for electrical errors?"),
+            ("eeschema", "symbolbrowser", "Where can I browse my symbol libraries?"),
+        ):
+            with self.subTest(question=question):
+                named = question[:-1] + " in " + editors.NAMES[app] + "?"
+                self.assertEqual(navigation.named_app(named), app)
+                steps = ((app, key),)
+                for text in (question, named):
+                    self.assertEqual(self.work._plan_navigation(text, app + ".exe", (1, 2), self.stop, True),
+                                     (steps, False))
+                    command = tool_choices.resolve(app, text)
+                    self.assertEqual(tool_choices.routes(app, command), steps)
+        self.session.model_call.assert_not_called()
+
+    def test_editor_questions_never_match_edit_commands_or_partial_goals(self):
+        for app, text in (
+            ("excel", "Keep the first row visible when scrolling"),
+            ("excel", "How do I keep the first row visible then delete a column?"),
+            ("excel", "How do I apply color scales in Word?"),
+            ("winword", "Insert page numbers at the bottom of the page"),
+            ("winword", "Where can I add a page number and save?"),
+            ("powerpnt", "Do not show me how to align two shapes"),
+            ("pcbnew", "How do I run DRC and fix all violations?"),
+            ("eeschema", "How do I preview my board in 3D?"),
+        ):
+            self.assertFalse(navigation.plan(text, app + ".exe"), text)
+            self.assertFalse(tool_choices.choices(app, text), text)
 
     def test_incomplete_and_unsafe_requests_never_start_an_app(self):
         for text in ("Where can I find the default search engine in Edge?",

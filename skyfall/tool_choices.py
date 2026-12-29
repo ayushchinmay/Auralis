@@ -9,6 +9,53 @@ from . import editors, navigation
 # Keep destinations explicit. Adding a voice phrase, model route, permission
 # page or editable field elsewhere must not grant it to the keyboard popup.
 # The first five destinations in each app are the empty-query shortcuts.
+_KICAD_SHARED = (
+    "preferences", "page", "hotkeys", "kicadpaths", "blocklibs", "prefbindings", "prefcommon",
+    "prefdisplay", "prefcolors", "prefgrids", "prefediting", "preftoolbars",
+)
+_SINGLE = {
+    "winword": (
+        "tabinsert", "menumargins", "menupagenumber", "menutableofcontents", "tabreview",
+        "tabhome", "tabdraw", "tabdesign", "tablayout", "tabreferences", "tabmailings", "tabview",
+        "menuorientation", "menusize", "menucolumns", "menushapes", "menubullets", "menunumbering",
+        "menutopofpage", "menubottomofpage", "menupagemargins", "menucurrentposition",
+    ),
+    "excel": (
+        "tabdata", "tabformulas", "menuconditionalformatting", "menufreezepanes", "tabinsert",
+        "tabhome", "tabdraw", "tabpagelayout", "tabreview", "tabview", "menuformatastable",
+        "menucellstyles", "menushapes", "menuhighlightcellsrules", "menudatabars", "menucolorscales",
+        "menuiconsets",
+    ),
+    "powerpnt": (
+        "menulayout", "menuarrange", "tabanimations", "tabtransitions", "menuslidesize",
+        "tabhome", "tabinsert", "tabdraw", "tabdesign", "tabslideshow", "tabreview", "tabview",
+        "menushapes", "menualign", "menurotate",
+    ),
+    "pcbnew": (
+        "board", "drc", "stats", "viewer", "footbrowser", "footprints", "routersettings", "zones",
+        "ruleeditor", *_KICAD_SHARED,
+    ),
+    "eeschema": (
+        "schematicsetup", "erc", "symbolbrowser", "symbollibs", "simulator", "bus", "fields",
+        "preffields", "prefsimulation", *_KICAD_SHARED,
+    ),
+}
+
+
+def _editor_tools(app, keys):
+    # Reuse the same labels as the native route manifest. A ribbon gallery
+    # such as Freeze Panes can only be expanded, never applied to the sheet.
+    tools = {}
+    for key in keys:
+        item = editors.DESTINATIONS[app].get(key)
+        if item is None:
+            continue
+        label = item.title + " menu" if key.startswith("menu") else item.title
+        aliases = (name for name in item.aliases if name != "bulk edit symbol fields")
+        tools[key] = (label, item.title, *aliases)
+    return tools
+
+
 _BROWSER = {
     "tasks": ("Task Manager", "task", "tasks", "browser task manager"),
     "downloads": ("Downloads", "download history", "download list"),
@@ -25,6 +72,7 @@ _BROWSER = {
     "startup": ("Startup", "startup settings", "on startup", "startup pages"),
 }
 _TOOLS = {
+    **{app: _editor_tools(app, keys) for app, keys in _SINGLE.items()},
     "chrome": {
         **_BROWSER,
         "bookmarks": ("Bookmark Manager", "bookmarks", "bookmarks manager"),
@@ -64,10 +112,17 @@ _TOOLS = {
         "codewindow": ("Window Settings", "window preferences"),
     },
 }
+SINGLE_APPS = frozenset(_SINGLE)
+APPS = frozenset(_TOOLS)
 _NAMES = {
     "chrome": ("google chrome", "chrome"),
     "msedge": ("microsoft edge", "edge"),
     "code": ("visual studio code", "vs code", "vscode"),
+    "winword": ("microsoft word", "word"),
+    "excel": ("microsoft excel", "excel"),
+    "powerpnt": ("microsoft powerpoint", "microsoft power point", "powerpoint", "power point"),
+    "pcbnew": ("kicad pcb editor", "pcb editor", "pcbnew", "kicad"),
+    "eeschema": ("kicad schematic editor", "schematic editor", "eeschema", "kicad"),
 }
 _LEAD = re.compile(
     r"^(?:please )?(?:(?:open|show(?: me)?|go to|bring up|take me to|navigate to|"
@@ -84,18 +139,20 @@ class _Tool(NamedTuple):
 
 @cache
 def _catalog(app):
-    # Cache only the three fixed catalogs, never user input or permutations.
+    # Cache only fixed catalogs, never user input or permutations.
     catalog = {}
     for key, names in _TOOLS[app].items():
         command = "Open " + names[0]
         if navigation.plan(command, app + ".exe") == ((app, key),):
-            catalog[key] = _Tool((names[0], command), tuple(name.lower() for name in names))
+            catalog[key] = _Tool((names[0], command), tuple(dict.fromkeys(name.lower() for name in names)))
     return catalog
 
 
 def row_for(app, steps):
     """Render only a complete, independently verified plan for one window."""
     if type(app) is not str or app not in _TOOLS or type(steps) is not tuple or not 1 <= len(steps) <= 3:
+        return None
+    if app in SINGLE_APPS and len(steps) != 1:
         return None
     catalog = _catalog(app)
     keys = []
@@ -137,7 +194,11 @@ def _parts(app, text):
     # One matching scope at most. Unrecognized qualifiers remain part of
     # the phrase and prevent a match, including a different app's name.
     names = _NAMES[app]
-    scopes = (" here", " in this window") + (() if app == "code" else (" in this browser",))
+    scopes = (" here", " in this window")
+    if app in ("chrome", "msedge"):
+        scopes += (" in this browser",)
+    elif app in ("pcbnew", "eeschema", "code"):
+        scopes += (" in this editor",)
     for suffix in (*scopes, *(" in " + name for name in names)):
         if text.endswith(suffix):
             return tuple(_THEN.split(text[:-len(suffix)]))

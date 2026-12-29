@@ -9,6 +9,15 @@ from skyfall import named_window, voice_target
 from skyfall.ollama import ProbeError
 
 
+EDITORS = (
+    ("winword", "OpusApp", r"Microsoft Office\root\Office16\WINWORD.EXE"),
+    ("excel", "XLMAIN", r"Microsoft Office\root\Office16\EXCEL.EXE"),
+    ("powerpnt", "PPTFrameClass", r"Microsoft Office\root\Office16\POWERPNT.EXE"),
+    ("pcbnew", "wxWindowNR", r"KiCad\10.0\bin\pcbnew.exe"),
+    ("eeschema", "wxWindowNR", r"KiCad\10.0\bin\eeschema.exe"),
+)
+
+
 class VoiceTargetTests(unittest.TestCase):
     def setUp(self):
         self.pid, self.hwnd, self.thread = 80, 501, 17
@@ -55,8 +64,8 @@ class VoiceTargetTests(unittest.TestCase):
         finally:
             self.released()
 
-    def capture(self):
-        lease = voice_target.capture(self.hwnd)
+    def capture(self, *, tools=False):
+        lease = voice_target.capture(self.hwnd, tools=tools)
         self.assertIsNotNone(lease)
         self.addCleanup(lease.close)
         return lease
@@ -82,11 +91,122 @@ class VoiceTargetTests(unittest.TestCase):
         self.focus.assert_not_called()
 
     def test_only_well_formed_windows_handles(self):
+        for tools in (None, 1, "yes", []):
+            self.assertIsNone(voice_target.capture(self.hwnd, tools=tools))
         for hwnd in (0, -1, True, "501", 501.0, None, 2**64):
             self.assertIsNone(voice_target.capture(hwnd))
         voice_target.os.name = "posix"
         self.assertIsNone(voice_target.capture(self.hwnd))
         voice_target.named_window.Desktop.assert_not_called()
+
+    def test_typed_only_editors_require_their_own_class_path_and_publisher(self):
+        for app, self.category, relative in EDITORS:
+            for root in (r"C:\Program Files", r"C:\Program Files (x86)"):
+                with self.subTest(app=app, root=root):
+                    path = root + "\\" + relative
+                    self.check.image_path.return_value = path
+                    self.assertIsNone(voice_target.capture(self.hwnd))
+                    lease = self.capture(tools=True)
+                    self.assertEqual((lease.app, lease.handle, lease.pid), (app, self.hwnd, self.pid))
+                    kicad = app in ("pcbnew", "eeschema")
+                    publisher = "KICAD SERVICES CORPORATION" if kicad else "Microsoft Corporation"
+                    product = "kicad eda" if kicad else "microsoft office"
+                    with (patch("skyfall.win_trust.locked_image") as lock,
+                          patch("skyfall.win_trust.publisher", return_value=publisher) as signed,
+                          patch("skyfall.win_trust.version_identity", return_value=(app + ".exe", product))):
+                        with lease.trusted_image(self.guard.stop):
+                            image, = lock.call_args.args
+                            self.assertEqual(str(image), path.lower())
+                            signed.assert_called_once_with(image, lock.return_value.__enter__.return_value)
+                            lease.focus(self.guard)
+                            lock.return_value.__exit__.assert_not_called()
+                        lock.return_value.__exit__.assert_called_once()
+                    lease.close()
+        self.assertEqual(self.released.call_count, 10)
+        self.desktop.roots.assert_not_called()
+        self.desktop.enum.assert_not_called()
+
+    def test_typed_capture_rejects_mismatched_class_shared_wx_and_untrusted_paths(self):
+        for _, category, relative in EDITORS:
+            with self.subTest(relative=relative):
+                self.check.image_path.return_value = "C:\\Program Files\\" + relative
+                self.category = "XLMAIN" if category != "XLMAIN" else "OpusApp"
+                self.assertIsNone(voice_target.capture(self.hwnd, tools=True))
+                self.category = category
+                self.check.image_path.return_value = "C:\\Lab\\AppData\\Local\\" + relative
+                self.assertIsNone(voice_target.capture(self.hwnd, tools=True))
+        self.category = named_window.WX
+        self.check.image_path.return_value = r"C:\Program Files\Audacity\Audacity.exe"
+        self.assertIsNone(voice_target.capture(self.hwnd, tools=True))
+        self.assertEqual(self.released.call_count, 11)
+
+    def test_typed_class_is_pinned_across_capture_verification_and_focus(self):
+        self.category = "OpusApp"
+        word = r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE"
+        self.check.image_path.side_effect = lambda: setattr(self, "category", "XLMAIN") or word
+        self.assertIsNone(voice_target.capture(self.hwnd, tools=True))
+        self.check.image_path.side_effect = None
+        self.check.image_path.return_value = word
+        self.category = "OpusApp"
+        lease = self.capture(tools=True)
+        self.focus.side_effect = lambda *_: setattr(self, "category", "PPTFrameClass")
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            lease.focus(self.guard)
+        self.assertEqual(self.released.call_count, 2)
+
+    def test_typed_signer_and_original_file_are_both_required(self):
+        self.category = named_window.WX
+        self.check.image_path.return_value = r"C:\Program Files\KiCad\10.0\bin\pcbnew.exe"
+        lease = self.capture(tools=True)
+        with (patch("skyfall.win_trust.locked_image"),
+              patch("skyfall.win_trust.publisher", return_value="Microsoft Corporation") as publisher,
+              patch("skyfall.win_trust.version_identity", return_value=("pcbnew.exe", "kicad eda")) as version):
+            with self.assertRaisesRegex(ProbeError, "launch_untrusted"), lease.trusted_image(self.guard.stop):
+                self.fail("wrong publisher")
+            publisher.return_value = "KICAD SERVICES CORPORATION"
+            version.return_value = ("eeschema.exe", "kicad eda")
+            with self.assertRaisesRegex(ProbeError, "launch_untrusted"), lease.trusted_image(self.guard.stop):
+                self.fail("wrong editor")
+        self.focus.assert_not_called()
+
+    def test_only_a_post_focus_kicad_check_can_tolerate_an_owned_modal(self):
+        self.category = named_window.WX
+        self.check.image_path.return_value = r"C:\Program Files\KiCad\10.0\bin\eeschema.exe"
+        child = 662
+        modal = SimpleNamespace(pid=self.pid, thread=self.thread, category="#32770", owner=self.hwnd)
+
+        def identity(hwnd, pid):
+            if hwnd != child:
+                return self.identity(hwnd, pid)
+            pid._obj.value = modal.pid
+            return modal.thread
+
+        def window_class(hwnd, name, size):
+            if hwnd != child:
+                return self.window_class(hwnd, name, size)
+            name.value = modal.category
+            return len(modal.category)
+
+        self.desktop.identity.side_effect = identity
+        self.desktop.window_class.side_effect = window_class
+        self.desktop.owner.side_effect = lambda h, op: {(self.hwnd, 6): child, (child, 4): modal.owner}.get((h, op), 0)
+        before = self.capture(tools=True)
+        for name, invalid in (("thread", 99), ("pid", 99), ("category", named_window.WX), ("owner", 0)):
+            with self.subTest(change=name):
+                lease = self.capture(tools=True)
+                lease.focus(self.guard)
+                with patch.object(self.desktop, "enabled", side_effect=lambda h: h == child):
+                    lease.verify(None)
+                    with patch.object(modal, name, invalid), self.assertRaisesRegex(ProbeError, "named_changed"):
+                        lease.verify(None)
+        lease = self.capture(tools=True)
+        lease.focus(self.guard)
+        with patch.object(self.desktop, "enabled", side_effect=lambda h: h == child):
+            self.assertIsNone(voice_target.capture(self.hwnd, tools=True))
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                before.verify(None)
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                lease.verify(self.guard.stop)
 
     def test_reject_missing_identity_wrong_class_and_unavailable_process(self):
         for self.pid, self.thread, self.category in (

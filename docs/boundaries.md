@@ -1293,8 +1293,9 @@ stop during an unverified write, may prevent restoration.
   observing Escape, Shift, a Windows key or Right Alt cancels the press.
   Only the activating keys can delay it. A brief key press entirely
   between samples can be missed before the prompt gets focus.
-- Quick bar searches a fixed list for the original Chrome, Edge or VS Code
-  window. Prefixes can show suggestions. Only a complete unambiguous match
+- Quick bar searches a fixed list for the original Chrome, Edge, VS Code,
+  Word, Excel, PowerPoint, KiCad PCB or KiCad Schematic Editor window.
+  Prefixes can show suggestions. Only a complete unambiguous match
   is preselected. The entry accepts up to 120 printable ASCII characters.
   Normal searches stay in the popup. Query text is never passed to a
   native tool as an instruction.
@@ -1306,7 +1307,13 @@ stop during an unverified write, may prevent restoration.
   window identity, signature, input and batch checks. It cannot change a
   setting, run a terminal command, start an app or grant microphone access.
   Opening a tool such as History may reveal private information on screen.
-- For up to three destinations, a complete match must round-trip through
+- Office and KiCad accept one destination at a time. Ribbon tabs can
+  be selected and menus expanded. A gallery choice that edits a document
+  is outside this grant. KiCad can open a modal that disables the editor.
+  Entering Preferences requires the helper's dispatch event and exact
+  dialog handle, as well as independent title, owner and thread checks.
+  KiCad can resave its own defaults while opening a dialog.
+- For up to three Chrome, Edge or VS Code destinations, a complete match must round-trip through
   the navigation parser in order and fit the current action budget. The
   assistant checks every result before proceeding. It does not undo a
   navigation already completed if a later step fails.
@@ -1320,10 +1327,16 @@ stop during an unverified write, may prevent restoration.
   opening in Ask, **Find and open with local AI** approves one plan on
   selection. The assistant rechecks the permissions, window and original
   input timestamp after inference. New input or a focus change can stop
-  the handoff. Typing alone never requests inference.
+  the handoff. Typing alone never submits user text. With **Prepare AI
+  again after idle** enabled, an eligible edit can start a synthetic local
+  probe after a completed automatic release. A prefix can start preparation
+  even if the final question has a known answer. Escape cancels an
+  in-progress reload. An admitted model keeps the normal idle timer.
 - One verified AI result may be reused in memory. This stores the
   process and window identifiers, app, tool IDs, and fingerprints of the
-  normalized question and candidate menus. There is no saved permission.
+  individual clauses and candidate menus. An exact match may be reused
+  alone, reordered or combined with other matches and fully specified
+  steps. All clauses must resolve. There is no saved permission.
   Matching a fingerprint still requires checking the grammar, cost,
   window identity and a fresh selection. Turning off Quick bar or local
   AI clears it. A failed replay does not renew it.

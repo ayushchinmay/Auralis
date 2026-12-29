@@ -18,16 +18,19 @@ _OUTSIDE_BAR = re.compile(
     r"ignore|instructions?|prompt|override|json|never|not|without|instead|unless|except)\b")
 
 
+def _clauses(query):
+    return re.split(r",? (?:and )?then ", " ".join(query.lower().split()))
+
+
 def purposes(app, query, limit):
     """Local eligibility check only. No inference, title reads or query cache."""
-    if (type(app) is not str or app not in ("chrome", "msedge", "code")
+    if (type(app) is not str or app not in tool_choices.APPS
             or type(query) is not str or not 4 <= len(query) <= 120
             or not query.isascii() or not query.isprintable()
             or type(limit) is not int or limit <= 0 or tool_choices.choices(app, query)):
         return ()
-    raw = " ".join(query.lower().split())
-    parts = re.split(r",? (?:and )?then ", raw)
-    if not 1 <= len(parts) <= 3:
+    parts = _clauses(query)
+    if not 1 <= len(parts) <= (1 if app in tool_choices.SINGLE_APPS else 3):
         return ()
     normalized = []
     for part in parts:
@@ -83,15 +86,15 @@ def suggest(session, window, query, boundary, stop):
 
 @dataclass(frozen=True, repr=False)
 class VerifiedTools:
-    """One session hint. It carries neither the words nor an action grant."""
+    """Only the last verified plan's local matches. No text or authority."""
     scope: tuple
-    question: bytes
-    menus: tuple
-    steps: tuple
+    matches: tuple
 
 
-def _question(query):
-    return sha256(" ".join(query.lower().split()).encode()).digest()
+def _key(clause, purpose):
+    # Preserve the speaker's whole clause, even the question prefix which
+    # the goal parser normally removes. choice_key includes the live menu.
+    return sha256(clause.encode("ascii")).digest(), navigation.choice_key(purpose)
 
 
 def candidate(window, query, command, limit):
@@ -100,16 +103,36 @@ def candidate(window, query, command, limit):
     steps = tool_choices.routes(window.app, command)
     if not group or not goal_views.valid_routes(group, steps) or navigation.cost(steps) > limit:
         return None
-    return VerifiedTools((window.app, window.pid, window.handle), _question(query),
-                         tuple(navigation.choice_key(item) for item in group), steps)
+    matches = tuple((_key(clause, item), route) for clause, item, route in
+                    zip(_clauses(query), group, steps, strict=True) if not item.exact)
+    return VerifiedTools((window.app, window.pid, window.handle), matches)
 
 
 def recalled(hint, window, query, limit):
-    """Offer a previously verified row for fresh approval in the same app window."""
+    """Rebuild a complete suggestion for fresh approval in the same window."""
     if (type(hint) is not VerifiedTools or not window or type(query) is not str or len(query) > 120
-            or hint.scope != (window.app, window.pid, window.handle) or hint.question != _question(query)):
+            or hint.scope != (window.app, window.pid, window.handle)):
         return None
-    row = tool_choices.row_for(window.app, hint.steps)
-    if row and candidate(window, query, row[1], limit) == hint:
-        return row
+    group = purposes(window.app, query, limit)
+    if not group:
+        return None
+    known = dict(hint.matches)
+    steps = []
+    for clause, item in zip(_clauses(query), group, strict=True):
+        if item.exact:
+            # A new deterministic step must also be an exact Quick bar
+            # command. Never promote a prefix or a wider Ask-only alias.
+            command = tool_choices.resolve(window.app, clause)
+            if tool_choices.routes(window.app, command) != ((window.app, item.exact),):
+                return None
+            steps.append((window.app, item.exact))
+        else:
+            route = known.get(_key(clause, item))
+            if not route:
+                return None
+            steps.append(route)
+    routes = tuple(steps)
+    if goal_views.valid_routes(group, routes) and navigation.cost(routes) <= limit:
+        return tool_choices.row_for(window.app, routes)
+    return None
     return None

@@ -20,6 +20,7 @@ class QuickVoice:
     shortcut_target = shortcut_deadline = None
     shortcut_kind = "voice"
     verified_tools = None
+    tool_preparation = None
 
     def shortcut_scope(self):
         return (not self.closing and self.ask_mode.get() and not self.find_mode.get()
@@ -63,8 +64,8 @@ class QuickVoice:
             self.message("Shortcut unavailable", "Windows couldn’t reserve Ctrl+Alt+Space. Another app may use it.")
             return
         self.tool_toggle.configure(text="Quick bar · On", bg=theme.PRIMARY, fg=theme.ON_PRIMARY)
-        self.message("Quick bar on for this session", "In Chrome, Edge or VS Code, press Ctrl + left Alt + Space. "
-                     "Type a tool name and press Enter to open the highlighted result. Esc cancels.")
+        self.message("Quick bar on for this session", "Press Ctrl + left Alt + Space in Chrome, Edge, VS Code, "
+                     "Word, Excel, PowerPoint or a KiCad editor. Type a tool and press Enter. Esc cancels.")
 
     def toggle_voice_shortcut(self):
         if (not self.voice_open or self.voice_focus is not None or self.shortcut_popup is not None
@@ -149,14 +150,15 @@ class QuickVoice:
                 self.cancel()
                 return
             if not self.work.sudoku_target:
-                self.shortcut_target = voice_target.capture(hwnd)
+                self.shortcut_target = voice_target.capture(hwnd, tools=self.shortcut_kind == "type")
                 if input_boundary()[1] != hwnd:
                     self.release_shortcut_target()
                     return self.cancel()
             if self.shortcut_kind == "type":
                 if self.shortcut_target is None:
                     self.cancel()
-                    self.message("Quick bar unavailable", "Try a regular Chrome, Edge or VS Code window.")
+                    self.message("Quick bar unavailable", "Try Chrome, Edge, VS Code, Word, Excel, PowerPoint "
+                                 "or a KiCad PCB or Schematic Editor window. Close any dialogs first.")
                     return
                 from . import tool_plans
                 from .tool_popup import ToolPopup
@@ -172,6 +174,8 @@ class QuickVoice:
                     popup.plan_request = lambda query: self.plan_tools(popup, query)
                     popup.recall = lambda query: tool_plans.recalled(
                         self.verified_tools, self.shortcut_target, query, popup.max_batch)
+                    if getattr(self, "resume_on_insert", False) is True:
+                        popup.prepare_request = lambda: self.prepare_tools(popup)
             else:
                 popup = VoicePopup(self.root, self.cancel)
                 if self.shortcut_target is not None:
@@ -221,6 +225,9 @@ class QuickVoice:
             self.cancel()
 
     def finish_shortcut(self, *, review=False):
+        if self.tool_preparation is not None:
+            self.tool_preparation.cancel()
+            self.tool_preparation = None
         self.shortcut_deadline = None
         self.release_shortcut_target()
         if self.shortcut_release is not None:
@@ -257,6 +264,20 @@ class QuickVoice:
                     and input_boundary()[1] == popup.hwnd())
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return False
+
+    def prepare_tools(self, popup):
+        """Share one opted-in synthetic reload after automatic idle eviction."""
+        if (self.shortcut_popup is not popup or self.shortcut_kind != "type"
+                or self.resume_on_insert is not True or not self.busy or not self.voice_open
+                or self.ai.get() is not True or not self.here_review_current()
+                or self.session.config["ollama"].get("prepare_after_idle") is not True
+                or self.release_job is not None or self.session.release_at is not None
+                or self.session.models.busy or self.session.models.failed.is_set()
+                or self.preparing is not None or self.tool_preparation is not None):
+            return
+        self.resume_on_insert = False
+        self.start_preparation()
+        self.tool_preparation = self.preparing
 
     def plan_tools(self, popup, query):
         """Plan in the foreground and honor the opening mode shown at selection."""

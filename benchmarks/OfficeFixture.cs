@@ -28,6 +28,14 @@ static class OfficeFixture
     static string desk;
     static Ribbon ribbon;
     static readonly List<RibbonMenuButton> menus = new List<RibbonMenuButton>();
+    // Fixed cases independent of the catalog embedded in the actual helper.
+    // A Quick bar selection supplies only an app and route ID, never a label.
+    static readonly string[][] tools = {
+        new[]{"winword", "menutopofpage", "Insert", "Header & Footer", "Page Number", "Top of Page"},
+        new[]{"excel", "menuhighlightcellsrules", "Home", "Styles", "Conditional Formatting", "Highlight Cells Rules"},
+        new[]{"powerpnt", "menualign", "Home", "Drawing", "Arrange", "Align"},
+    };
+    static string[] tool;
     static int clicks;
     static readonly Stopwatch timer = Stopwatch.StartNew();
 
@@ -76,16 +84,19 @@ static class OfficeFixture
 
     static void Fill(string tab, string group, string label)
     {
+        bool quick = tool != null && tab == tool[2];
+        if (quick) { group = tool[3]; label = tool[4]; }
         var page = new RibbonTab {Header = tab};
         var section = new RibbonGroup {Header = group};
-        RibbonMenuButton button = label == "Conditional Formatting" && nested ?
+        RibbonMenuButton button = quick || (label == "Conditional Formatting" && nested) ?
             new MenuHost {Label = label} : new RibbonMenuButton {Label = label};
         AutomationProperties.SetName(button, label);
         var item = new RibbonMenuItem {Header = "Never choose"};
         item.Click += delegate { clicks++; };
         button.Items.Add(item);
         if (button is MenuHost) {
-            foreach (string name in new[]{"Highlight Cells Rules","Color Scales","Color Scales","Data Bars","Icon Sets"}) {
+            foreach (string name in quick ? new[]{tool[5]} :
+                     new[]{"Highlight Cells Rules","Color Scales","Color Scales","Data Bars","Icon Sets"}) {
                 if (name == "Data Bars") {
                     var command = new RibbonMenuItem {Header = name};
                     AutomationProperties.SetName(command, name);
@@ -134,6 +145,32 @@ static class OfficeFixture
             catch (InvalidOperationException) { return; }
             throw new Exception("not refused");
         };
+        if (task == "tools") {
+            int index = tool[2] == "Home" ? 0 : 1;
+            observe(1-index, false);
+            var target = new OfficeRibbon(root, pid, tool[0], Check, point);
+            Action<bool> submenu = expanded => ribbon.Dispatcher.Invoke(new Action(() => {
+                var sub = menus[index].Items.OfType<Flyout>().Single();
+                Require(sub.IsExpanded == expanded && ((Button)sub.Content).IsVisible == expanded, "submenu");
+            }));
+            Require(target.Navigate(tool[1], null) == "opened", "open");
+            observe(index, true);
+            submenu(true);
+            Require(target.Navigate(tool[1], null) == "present", "repeat");
+            Require(points.SequenceEqual(new[]{tool[2],tool[4],tool[5]}), "unexpected ribbon path");
+            ribbon.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => {
+                menus[index].Items.OfType<Flyout>().Single().IsExpanded = false;
+            }));
+            close();
+            bool cancelled = false;
+            var stop = new OfficeRibbon(root, pid, tool[0], () => { Check(); Require(!cancelled, "stop"); },
+                (node, caption) => { cancelled = caption == tool[5]; });
+            refuse(() => stop.Navigate(tool[1], null));
+            Require(cancelled, "missing stop");
+            observe(index, true);
+            submenu(false);
+            return "ok " + tool[1];
+        }
         observe(0, false);
         if (task == "tabs") {
             Require(word.Navigate("tabhome", null) == "present", "home");
@@ -214,8 +251,13 @@ static class OfficeFixture
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Length != 2 || !Regex.IsMatch(args[0],@"\AOCU-[a-f0-9]{32}\z") ||
+        if (args.Length < 2 || !Regex.IsMatch(args[0],@"\AOCU-[a-f0-9]{32}\z") ||
             new DirectoryInfo(Environment.CurrentDirectory).Name != args[0]) return 1;
+        if (args[1] == "tools") {
+            if (args.Length != 4) return 1;
+            tool = tools.SingleOrDefault(t => t[0] == args[2] && t[1] == args[3]);
+            if (tool == null) return 1;
+        } else if (args.Length != 2) return 1;
         desk = args[0];
         desktop = GetThreadDesktop(GetCurrentThreadId());
         Check();
@@ -227,13 +269,15 @@ static class OfficeFixture
         Fill("Design", "Customize", "Slide Size");
         Fill("Review", "Comments", "Show");
         Fill("View", "Window", "Freeze Panes");
-        ribbon.SelectedIndex = 0;
+        ribbon.SelectedIndex = tool != null && tool[2] == "Home" ? 1 : 0;
         var panel = new StackPanel();
         panel.Children.Add(ribbon);
         var password = new PasswordBox();
-        AutomationProperties.SetName(password, "Shapes");
+        string decoy = tool == null ? "Shapes" : tool[5];
+        AutomationProperties.SetName(password, decoy);
+        password.PasswordChanged += delegate { clicks++; };
         panel.Children.Add(password);
-        var outside = new Button { Content = "Shapes" };
+        var outside = new Button { Content = decoy };
         outside.Click += delegate { clicks++; };
         panel.Children.Add(outside);
         var window = new Window {Width=1050, Height=340, Left=45, Top=40, Content=panel, ShowActivated=false};
@@ -247,7 +291,7 @@ static class OfficeFixture
                 text = Exercise(args[1]);
                 Require(clicks == 0, "unexpected click");
             } catch (Exception e) { text = e.GetType().Name+" "+e.Message; }
-            using (var f = new FileStream("result.txt", FileMode.CreateNew))
+            using (var f = new FileStream(tool == null ? "result.txt" : tool[0]+".txt", FileMode.CreateNew))
             using (var w = new StreamWriter(f)) w.Write(text);
             ui.BeginInvokeShutdown(DispatcherPriority.Normal);
         });

@@ -104,6 +104,13 @@ _RULES["msedge"] = _RULES["chrome"]
 
 def destination(app, clause):
     """No model, UI strings or live application data enter the matcher."""
+    if app in ("winword", "excel", "powerpnt", "pcbnew", "eeschema"):
+        # The Quick bar can supply a whole question including its app name.
+        # Preserve Ask's explicit scope and keep this grammar local to these editors.
+        scope, body = goal_views.split_scope(clause)
+        if scope and scope != app:
+            return None
+        clause = re.sub(r"^(?:please )?how (?:do|can) i ", "show me how to ", body)
     # Keep this exact, local-only wording separate from the broad sensitive
     # word filter for "code". Never pass it through to a model.
     if app == "code" and re.fullmatch(

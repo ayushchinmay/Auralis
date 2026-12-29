@@ -3412,7 +3412,9 @@ and leaves existing servers and GPU environment settings alone.
    an automatic release. In the Windows development build, a paste or
    insertion during automatic release also counts. The panel waits for
    release to succeed before starting the next load. Esc cancels pending
-   preparation. Loading uses GPU memory.
+   preparation. In Quick bar, an unfamiliar description can also start
+   this reload when an AI action appears. Preparation uses GPU memory
+   and a synthetic check. Your words still wait for your selection.
    Windows 0.166.0 also offers **Prepare AI while I speak**.
    Save and reopen the app, enable local AI and choose Listen once or use
    your wake phrase. The router can start loading at **Listening** even
@@ -3536,7 +3538,8 @@ Keep these files private.
 
 In **Ask**, leave the window picker empty and choose **Quick bar**.
 If you already use the voice shortcut, turn it off in **Voice** first.
-You can minimize Ask. The Quick bar works with Chrome, Edge and VS Code.
+You can minimize Ask. Quick bar works with Chrome, Edge, VS Code,
+Word, Excel, PowerPoint and the KiCad PCB and Schematic editors.
 
 1. In the window to use, hold **Ctrl + left Alt + Space** until the
    bar appears. Release the keys. Check the app name at the top.
@@ -3546,9 +3549,29 @@ You can minimize Ask. The Quick bar works with Chrome, Edge and VS Code.
    A partial search needs **↑** or **↓** to choose a result before Enter.
    You can browse the first five tools with the field empty.
 
+### Open an Office menu or KiCad tool
+
+Start in the editor with any dialogs closed. Choose one destination
+per request. The bar shows the menu path below the selected result.
+
+| Window | Try typing | What opens |
+| --- | --- | --- |
+| Word | Where can I insert page numbers at the bottom of the page? | Insert → Page Number → Bottom of Page |
+| Excel | How do I keep the first row visible when scrolling? | View → Freeze Panes |
+| PowerPoint | How can I align two shapes on a slide? | Home → Arrange → Align |
+| KiCad PCB Editor | Grid settings | Preferences → PCB Editor → Grids |
+| KiCad Schematic Editor | Field name templates | Preferences → Schematic Editor → Field Name Templates |
+
+These requests work without a model. The assistant stops at the requested
+gallery, menu or settings page. You choose whether to insert a number,
+freeze a row or apply a setting. Use the desktop Office apps with the
+English ribbon and standalone KiCad 10 editors in their standard locations.
+Custom ribbons, compact layouts and other versions can prevent verification.
+
 ### Combine tools in one window
 
-Join up to three tools with **then**. In Chrome, try **history then
+In Chrome, Edge and VS Code, join up to three tools with **then**.
+In Chrome, try **history then
 downloads then extensions**. In VS Code, try **git then errors then
 output**. Check the whole list before opening. An unsupported step,
 duplicate tool or over-budget request stops the whole plan before it
@@ -3586,10 +3609,11 @@ document content or images for this step. Common requests such as
 without a model. The assistant opens the relevant views for inspection.
 It does not edit your files or terminate processes.
 
-After every step succeeds, the same request in the same window can
-show **Verified earlier** without calling the model again. You still
-choose whether to open the tools. Only the latest successful AI plan
-is remembered. Turn off local AI or Quick bar to clear it.
+After the steps succeed, try **Show me which files I changed then
+output** in the same VS Code window. The bar can reuse the first match
+and replace Problems with Output without asking the model. Check the
+new list and press Enter. Only matches from the latest successful AI
+plan are remembered. Turn off local AI or Quick bar to clear them.
 
 ### Stop a request
 

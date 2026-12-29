@@ -155,6 +155,29 @@ class ToolPopupTests(TestCase):
         self.choose.assert_called_once_with(self.proposal[1])
         self.assertEqual(p.approved_question(), self.query)
 
+    def test_synthetic_reload_only_on_insertion_of_an_unresolved_description(self):
+        p = self.popup
+        p.prepare_request = Mock()
+        p.can_plan, p.plan_request = Mock(return_value=True), Mock()
+        p._edit("git", "1")
+        p._edit(self.query, "0")
+        p._edit(self.query, "-1")
+        p.recall = Mock(return_value=self.proposal)
+        p._edit(self.query, "1")
+        p.win.after_idle.assert_not_called()
+        p.recall.return_value = None
+        p._edit(self.query, "1")
+        callback, = p.win.after_idle.call_args.args
+        self.edit("git")
+        callback()
+        p.prepare_request.assert_not_called()
+        p._edit(self.query, "1")
+        p.entry.get.return_value = self.query
+        p.win.after_idle.call_args.args[0]()
+        p.prepare_request.assert_called_once_with()
+        p.plan_request.assert_not_called()
+        self.choose.assert_not_called()
+
     def test_direct_activation_must_match_the_displayed_permission(self):
         p = self.popup
         p.can_plan, p.plan_request = Mock(return_value=True), Mock()
