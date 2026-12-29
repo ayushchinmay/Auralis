@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.194.0
+# Install Open Computer Use 0.195.0
 
 ## Install the Windows preview
 
@@ -15,8 +15,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.194.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.194.0.txt)
+1. Get **Open-Computer-Use-0.195.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.195.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1069,7 +1069,7 @@ duplicate at the same level stops the search. Ask shows the path after
 verification. For two minutes, a repeated search in the same window
 tries the verified headings first and checks their current layout.
 
-**Find an option inside a menu** on the Windows development branch.
+**Find an option inside a menu** in Windows 0.195.0.
 In a picked WPF app, type **Which menu has Dark Mode?** or **Open the menu
 containing Grid Lines**. Choose **Open menu**. The cursor opens the first
 matching menu and points to the row without selecting it. Ask shows the
@@ -2142,7 +2142,7 @@ Choose **Puzzle** for a draft, or type one of these requests.
 | Next Sudoku move | Fill one cell and show why that digit fits |
 | Solve this Sudoku in Chrome | Check the visible puzzle in one running Chrome window and solve it |
 
-In the Windows development build, multi-cell edits show a stationary
+In Windows 0.195.0, multi-cell edits show a stationary
 progress ring outside the grid. Each step counts a change confirmed by
 the browser. Ask reports completion after checking the whole board.
 If there is no room for the ring, follow progress in Ask. Single moves

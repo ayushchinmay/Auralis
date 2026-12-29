@@ -1,5 +1,32 @@
 # Open Computer Use measurements
 
+## Windows 0.195.0 installed checks
+
+The [Windows installer](SHA256SUMS-0.195.0.txt) passed a clean install,
+upgrade from 0.194.0, recovery inspection, restart, tamper rejection and
+uninstall in temporary profiles. The upgrade and uninstall preserved
+preferences, a saved routine and a test note.
+
+In a disposable WPF app, synthesized speech located Dark Mode under
+three headings and reopened the menu after dismissal. Another layout
+required backtracking. Both repeats found the option, including after
+the menu closed. Swapping the option for a same-named row after the
+first match stopped verification. These runs used simulated foreground
+transitions and recorded zero commands selected and zero model calls.
+
+On an offline practice board, a synthesized voice request filled 51 cells
+and verified the board in 2.026 seconds in Chrome and 1.701 seconds in
+Edge. Each time covers dispatch of the recognized request through the
+panel result in a running browser. These are single trials. Both browsers
+passed separate checks for a stop after eight cells, undo, corrections
+and rejection of a modified board with a password field.
+
+In the source overlay test, a new target arrived at every paint for
+12 consecutive updates. The original renderer stalled in Standard mode.
+With the change, the cursor advanced during the stream and reached the
+last target in Standard, Slow and Fast modes. Instant mode also reached
+the target. This offscreen check measures progress, not display frame rate.
+
 ## Windows 0.194.0 installed checks
 
 Clean installation, upgrade from 0.193.0, recovery inspection, restart,

@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.194.0/Open-Computer-Use-0.194.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.195.0/Open-Computer-Use-0.195.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.194.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.195.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,12 @@ work without a language model.
 
 ## Features
 
-**New in 0.194.0** Try **Where are the footprint libraries in KiCad?**
+**New in 0.195.0** Ask **Which menu has Dark Mode?** in a picked WPF
+app. The assistant opens the menu and checks the option without selecting
+it. The cursor keeps moving through rapid changes of direction. During a
+Sudoku solve, a progress ring stays beside the board.
+
+**In 0.194.0** Try **Where are the footprint libraries in KiCad?**
 to open the library manager in PCB Editor. In a trusted WPF app,
 ask **Where is the Color Themes menu?** to find and open that menu
 without giving its path. Neither request needs a language model.
@@ -305,12 +310,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.194.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.195.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.194.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.195.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -435,7 +440,7 @@ menu?** without giving the path. The assistant checks common headings in
 the selected app, backs out of dead ends, opens the first verified match
 and shows the path in Ask. You can type other exact menu names.
 
-**Know the option but not its menu?** On the Windows development branch,
+**Find a menu by its contents.** In Windows 0.195.0,
 ask **Which menu has Dark Mode?** or **Open the menu containing Grid Lines**.
 The cursor opens the menu and points to the verified option. It leaves the
 setting unchanged. Choose **Open that menu again** to return to the menu.
@@ -691,7 +696,7 @@ in Chrome” and choose **Open and solve**. The cursor opens an offline
 board, checks every digit and leaves the solution visible. For a different
 puzzle each time, try “Open a new Sudoku in Chrome” or “Open and solve
 a hard Sudoku in Edge”. Each generated puzzle has one verified solution.
-On the Windows development branch, a mint progress ring stays beside
+In Windows 0.195.0, a mint progress ring stays beside
 the board as the cursor moves between cells. **Review undo** lets you
 restore the starting entries, even after stopping and resuming
 on an unchanged board. Try “Next Sudoku move” for a single explained
