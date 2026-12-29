@@ -157,6 +157,12 @@ AUDACITY_CAPTIONS = frozenset("Preferences: " + page.path.rsplit(" → ", 1)[1]
                               for page in AUDACITY.values() if page.preference_path)
 
 
+def code_field(category, title, *aliases):
+    # Reserve one move to reveal a partially clipped field.
+    path = code_category(("Text Editor", category)).path
+    return Destination(title, path + " → " + title, aliases)
+
+
 def code_category(path, *aliases):
     root = menu(CODE_MENUS, "Settings").path
     return Destination(path[-1] + " Settings", " → ".join((root, *path)), aliases)
@@ -180,11 +186,19 @@ DESTINATIONS = {
         "palette": menu(CODE_MENUS, "Command palette", "commands"),
         "quick": menu(CODE_MENUS, "Quick open", "go to file", "find file", "file picker"),
         "codetext": code_category(("Text Editor",), "editor settings", "indentation settings"),
-        "codefont": code_category(("Text Editor", "Font"), "editor font size", "font size", "editor font settings"),
-        "codeformat": code_category(("Text Editor", "Formatting"), "format on save", "formatting preferences"),
+        "codefontsize": code_field("Font", "Editor Font Size", "font size"),
+        "codefamily": code_field("Font", "Editor Font Family", "font family"),
+        "codefmtsave": code_field("Formatting", "Format On Save"),
+        "codefmtpaste": code_field("Formatting", "Format On Paste"),
+        "codefmttype": code_field("Formatting", "Format On Type"),
+        "codefmtmode": code_field("Formatting", "Format On Save Mode"),
+        "codeautosave": code_field("Files", "Auto Save", "auto save settings"),
+        "codedelay": code_field("Files", "Auto Save Delay"),
+        "codefont": code_category(("Text Editor", "Font"), "editor font settings"),
+        "codeformat": code_category(("Text Editor", "Formatting"), "formatting preferences"),
         "codeminimap": code_category(("Text Editor", "Minimap"), "minimap preferences"),
         "codecursor": code_category(("Text Editor", "Cursor"), "editor cursor settings"),
-        "codefiles": code_category(("Text Editor", "Files"), "auto save settings", "file settings"),
+        "codefiles": code_category(("Text Editor", "Files"), "file settings"),
         "codebench": code_category(("Workbench",), "workbench preferences"),
         "codewindow": code_category(("Window",), "window preferences"),
         "codeprefs": menu(CODE_MENUS, "Settings", "user settings", "preferences"),

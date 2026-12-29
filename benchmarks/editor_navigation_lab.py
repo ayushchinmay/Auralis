@@ -125,6 +125,8 @@ def main():
                 layout = task.removeprefix("layout-") if task.startswith("layout-") else None
                 if task.startswith("layout-categories-"):
                     layout = task.removeprefix("layout-categories-")
+                if task.startswith("layout-fields-"):
+                    layout = task.removeprefix("layout-fields-")
                 if task == "layout-stop":
                     layout = "compact"
                 if app == "code" and (task == "options" or task.startswith("options-")):
@@ -194,6 +196,20 @@ foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendant
             $seen=@{'Font'='codefont';'Text Editor'='codetext';'Window'='codewindow';'Workbench'='codebench';
                     'Minimap'='codeminimap';'Files'='codefiles';'Formatting'='codeformat';'Cursor'='codecursor'}[$category]
         }
+    }
+    if($type -eq 'Tree' -and $c.ClassName.Split(' ') -contains 'settings-editor-tree'){
+        $viewport=$c.BoundingRectangle
+    }
+    if($viewport -and $c.ClassName.Split(' ') -contains 'setting-control-focus-target' -and
+       !$c.BoundingRectangle.IsEmpty -and $viewport.Contains($c.BoundingRectangle)){
+        if($category -ceq 'Font' -and $type -eq 'Spinner' -and $c.Name -ceq 'editor.fontSize'){"codefontsize"}
+        if($category -ceq 'Font' -and $type -eq 'Edit' -and $c.Name -ceq 'editor.fontFamily'){"codefamily"}
+        if($category -ceq 'Formatting' -and $type -eq 'CheckBox' -and $c.Name -ceq 'editor.formatOnSave'){"codefmtsave"}
+        if($category -ceq 'Formatting' -and $type -eq 'CheckBox' -and $c.Name -ceq 'editor.formatOnPaste'){"codefmtpaste"}
+        if($category -ceq 'Formatting' -and $type -eq 'CheckBox' -and $c.Name -ceq 'editor.formatOnType'){"codefmttype"}
+        if($category -ceq 'Formatting' -and $type -eq 'ComboBox' -and $c.Name -ceq 'editor.formatOnSaveMode'){"codefmtmode"}
+        if($category -ceq 'Files' -and $type -eq 'ComboBox' -and $c.Name -ceq 'files.autoSave'){"codeautosave"}
+        if($category -ceq 'Files' -and $type -eq 'Spinner' -and $c.Name -ceq 'files.autoSaveDelay'){"codedelay"}
     }
     # VS Code exposes the search placeholder as Text in a fresh profile.
     if($type -eq 'Window' -and $c.Name -eq 'Settings'){$settings=$true}
@@ -398,6 +414,30 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     def events():
                         return [r for r in run.events if r["event"] == "editor_navigation"]
 
+                    if task.startswith("layout-fields-"):
+                        settings = home/"profile/User/settings.json"
+                        baseline = json.loads(settings.read_text(encoding="utf-8-sig"))
+                        for title, key in (
+                                ("Editor Font Size", "codefontsize"),
+                                ("Editor Font Family", "codefamily"),
+                                ("Format On Save", "codefmtsave"),
+                                ("Format On Paste", "codefmtpaste"),
+                                ("Format On Type", "codefmttype"),
+                                ("Format On Save Mode", "codefmtmode"),
+                                ("Auto Save", "codeautosave"),
+                                ("Auto Save Delay", "codedelay"),
+                        ):
+                            request("Where can I change the "+title+" in VS Code?")
+                            result([key])
+                            if key == "codedelay":
+                                request("Open Auto Save Delay")
+                                check(events()[-1]["status"] == "present", "repeat moved the page")
+                                result([key])
+                            after = json.loads(settings.read_text(encoding="utf-8-sig"))
+                            check(after == baseline or (baseline.get("extensions.autoUpdate") is False and
+                                  after == dict(baseline, **{"extensions.autoUpdate": "off"})), "settings changed")
+                        check(not session.router, "unexpected inference")
+                        return dict(verified=rows, unchanged=True)
                     if task.startswith("layout-categories-"):
                         for title, key in (("Font", "codefont"), ("Formatting", "codeformat"),
                                            ("Minimap", "codeminimap"), ("Cursor", "codecursor"),

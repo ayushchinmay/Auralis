@@ -446,25 +446,126 @@ static partial class EditorNav
             .SingleOrDefault(n => Visible(n) && Has(n,"monaco-list-row"));
     }
 
-    static bool SelectedCategory(AutomationElement page, string title)
+    static bool SelectedRow(AutomationElement page, string title)
     {
         var row = Category(page,title);
-        if (row == null || !Has(row,"selected") ||
-            !((SelectionItemPattern)row.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected)
-            return false;
+        return row != null && Has(row,"selected") &&
+            ((SelectionItemPattern)row.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected;
+    }
+
+    static bool SelectedCategory(AutomationElement page, string title)
+    {
+        if (!SelectedRow(page,title)) return false;
         var pane = Children(page,ControlType.Tree,"Settings")
             .SingleOrDefault(n => Visible(n) && Has(n,"settings-editor-tree") && Has(n,"monaco-list"));
         return pane != null && Children(pane,ControlType.TreeItem,title)
             .Any(n => Visible(n) && Has(n,"monaco-list-row"));
     }
 
-    static string OpenCategory(string[] path, string previous, bool alternate, bool overflow)
+    sealed class SettingField
+    {
+        internal readonly string category, name, caption;
+        internal readonly ControlType role;
+        internal SettingField(string category, string name, ControlType role, string caption)
+        {
+            this.category = category;
+            this.name = name;
+            this.role = role;
+            this.caption = caption;
+        }
+    }
+
+    static readonly Dictionary<string,SettingField> Fields = new Dictionary<string,SettingField> {
+        {"codefontsize",new SettingField("codefont","editor.fontSize",ControlType.Spinner,"Font Size")},
+        {"codefamily",new SettingField("codefont","editor.fontFamily",ControlType.Edit,"Font Family")},
+        {"codefmtsave",new SettingField("codeformat","editor.formatOnSave",ControlType.CheckBox,"Format On Save")},
+        {"codefmtpaste",new SettingField("codeformat","editor.formatOnPaste",ControlType.CheckBox,"Format On Paste")},
+        {"codefmttype",new SettingField("codeformat","editor.formatOnType",ControlType.CheckBox,"Format On Type")},
+        {"codefmtmode",new SettingField("codeformat","editor.formatOnSaveMode",ControlType.ComboBox,"Format On Save Mode")},
+        {"codeautosave",new SettingField("codefiles","files.autoSave",ControlType.ComboBox,"Auto Save")},
+        {"codedelay",new SettingField("codefiles","files.autoSaveDelay",ControlType.Spinner,"Auto Save Delay")},
+    };
+
+    static AutomationElement Field(AutomationElement page, SettingField field, bool partial = false)
+    {
+        var pane = Children(page,ControlType.Tree,"Settings")
+            .SingleOrDefault(n => Visible(n) && Has(n,"settings-editor-tree") && Has(n,"monaco-list"));
+        if (pane == null) return null;
+        // Match only the built-in identifier and role. Never query the value,
+        // focus an editor, open a dropdown or invoke a checkbox.
+        var nodes = pane.FindAll(TreeScope.Descendants,new AndCondition(
+            Automation.ControlViewCondition,
+            new PropertyCondition(AutomationElement.ProcessIdProperty,pid),
+            new PropertyCondition(AutomationElement.IsPasswordProperty,false),
+            new PropertyCondition(AutomationElement.ControlTypeProperty,field.role),
+            new PropertyCondition(AutomationElement.NameProperty,field.name)));
+        if (nodes.Count == 0) return null;
+        Require(nodes.Count == 1);
+        var node = nodes[0];
+        if (!Visible(node) || !Has(node,"setting-control-focus-target")) return null;
+        var rect = node.Current.BoundingRectangle;
+        var viewport = pane.Current.BoundingRectangle;
+        if (rect.IsEmpty || viewport.IsEmpty || !viewport.IntersectsWith(rect) ||
+            (!partial && !viewport.Contains(rect))) return null;
+        var parent = TreeWalker.ControlViewWalker.GetParent(node);
+        for (int depth = 0; parent != null && depth < 12; depth++) {
+            Check();
+            if (!Visible(parent) || Automation.Compare(parent,pane)) return null;
+            if (parent.Current.ControlType == ControlType.TreeItem) {
+                if (!Has(parent,"monaco-list-row") ||
+                    !Automation.Compare(TreeWalker.ControlViewWalker.GetParent(parent),pane)) return null;
+                return node;
+            }
+            parent = TreeWalker.ControlViewWalker.GetParent(parent);
+        }
+        return null;
+    }
+
+    static string OpenField(SettingField field, string previous, bool alternate, bool overflow)
+    {
+        var path = Categories[field.category];
+        string status = OpenCategory(path,previous,alternate,overflow,field);
+        if (status == "budget") return status;
+        stage = "verify";
+        var work = Workbench();
+        var page = SettingsPage(work);
+        Require(page != null && SelectedRow(page,path.Last()));
+        var node = WaitFor(() => Field(page,field,true),900);
+        var visible = Field(page,field);
+        if (visible != null) Require(Automation.Compare(node,visible));
+        else {
+            // Compact settings windows can clip the bottom of a control.
+            // Scroll only the already identified, partially visible field.
+            var scroll = (ScrollItemPattern)node.GetCurrentPattern(ScrollItemPattern.Pattern);
+            Require(Automation.Compare(page,SettingsPage(work)) && SelectedCategory(page,path.Last()) &&
+                    Automation.Compare(node,Field(page,field,true)));
+            Check();
+            scroll.ScrollIntoView();
+            Require(Automation.Compare(node,WaitFor(() => Field(page,field),750)));
+        }
+        var box = Bounds(node);
+        Check();
+        PointAt(box,field.caption);
+        // Keep the final pointer visible while the approval guard is live.
+        Require(!cancel.WaitOne(520));
+        Check();
+        // The section heading can scroll out of the virtualized content
+        // tree. Recheck the selected contents row and the exact field.
+        Require(Automation.Compare(page,SettingsPage(work)) && SelectedRow(page,path.Last()));
+        var current = Field(page,field);
+        Require(current != null && Automation.Compare(node,current) && box == Bounds(current));
+        Check();
+        return status;
+    }
+
+    static string OpenCategory(string[] path, string previous, bool alternate, bool overflow, SettingField field = null)
     {
         string result = Code("codeprefs",previous,alternate,overflow);
         if (result == "budget") return result;
         stage = "verify";
         var work = WaitFor(Workbench,1200);
         var page = WaitFor(() => SettingsPage(work),1200);
+        if (field != null && SelectedRow(page,path.Last()) && Field(page,field) != null) return result;
         if (SelectedCategory(page,path.Last())) return result;
         foreach (string title in path) {
             // Selecting an already expanded parent can collapse its children.
@@ -485,6 +586,7 @@ static partial class EditorNav
 
     static string Code(string action, string previous, bool alternate, bool overflow)
     {
+        if (Fields.ContainsKey(action)) return OpenField(Fields[action],previous,alternate,overflow);
         if (Categories.ContainsKey(action)) return OpenCategory(Categories[action],previous,alternate,overflow);
         Require(Activity.ContainsKey(action) || CodePaths.ContainsKey(action));
         stage = "window";

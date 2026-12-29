@@ -86,7 +86,7 @@ static partial class EditorNav
     {
         try {
             bool overflow = (args.Length == 6 || args.Length == 7) && args[2] == "code" &&
-                args.Last() == "allow-overflow" && (Activity.ContainsKey(args[3]) || CodePaths.ContainsKey(args[3]) || Categories.ContainsKey(args[3]));
+                args.Last() == "allow-overflow" && (Activity.ContainsKey(args[3]) || CodePaths.ContainsKey(args[3]) || Categories.ContainsKey(args[3]) || Fields.ContainsKey(args[3]));
             bool view = (args.Length == 6 || args.Length == 7) && args[2] == "code" &&
                 args.Last() == "allow-view" && Activity.ContainsKey(args[3]);
             int count = args.Length - (view || overflow ? 1 : 0);

@@ -40,6 +40,17 @@ class EditorNavigation(unittest.TestCase):
                        "Open Font Settings then change font size"):
             self.assertFalse(plan(phrase, "code.exe"), phrase)
 
+    def test_code_fields_reserve_one_scroll_and_do_not_allow_writes(self):
+        for field, key, parent in (("Font Size", "codefontsize", "Font"),
+                                   ("Auto Save Delay", "codedelay", "Files"),
+                                   ("Format On Save Mode", "codefmtmode", "Formatting")):
+            route = plan(f"Open {field} in VS Code", "Code.exe")
+            self.assertEqual(route, (("code", key),))
+            self.assertEqual(cost(route), 1 + cost(plan(f"Open {parent} Settings", "Code.exe")))
+            for command in (f"Set {field} to 22", f"Open {field} then Output", f"Enable {field}",
+                            f"Open {field} in Chrome", f"Open {field} and change it"):
+                self.assertFalse(plan(command, "Code.exe"), command)
+
     def test_known_actions_and_no_ambiguous_scope(self):
         self.assertEqual(plan("Please open VS Code settings", "Code.exe"), (("code", "codeprefs"),))
         self.assertEqual(plan("Where is the DRC in KiCad?", "pcbnew.exe"), (("pcbnew", "drc"),))

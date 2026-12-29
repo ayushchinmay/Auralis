@@ -1777,6 +1777,23 @@ pane. You can also ask for **Formatting Settings**, **Minimap Settings**,
 with the settings contents list visible. A filtered list or hidden category
 can stop navigation. The assistant leaves the setting values unchanged.
 
+On the Windows development branch, a question such as **Where can I
+change the editor font size in VS Code?** takes the pointer to the exact
+control. You can also type **Open Format On Save in VS Code** or **Open
+Auto Save Delay in VS Code**. The agent leaves the values alone.
+
+| Settings category | Individual controls |
+| --- | --- |
+| Font | Editor Font Size, Editor Font Family |
+| Formatting | Format On Save, Format On Paste, Format On Type, Format On Save Mode |
+| Files | Auto Save, Auto Save Delay |
+
+The route reserves one extra move for scrolling a partially visible
+control into view. If the control is absent, entirely offscreen, disabled
+or ambiguous, navigation can stop at the category without confirming
+the field. An English settings editor with the contents list visible
+is required.
+
 Going through **View** for a missing sidebar tab costs one extra
 action. Opening the compact menu costs one more. The cursor reserves
 the actions for later steps and app launches first. If there is no
