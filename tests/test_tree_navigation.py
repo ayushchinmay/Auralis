@@ -293,6 +293,47 @@ class TreeNavigationTests(TestCase):
         self.assertEqual(self.commands()[0].split()[0], b"control-7-1")
         self.assertEqual((hint.verified, hint.verified_tab), (7, 1))
 
+    def test_neutral_pair_hint_is_order_independent_and_cannot_authorize_reading(self):
+        goal = tree_goals.request("Where are lookahead and threshold in preferences?")
+        reverse = tree_goals.request("Find threshold and lookahead in settings")
+        self.assertEqual(tree_navigation._hint_key(goal), tree_navigation._hint_key(reverse))
+        hint = tree_navigation.CategoryHint(7, preferred_tab=1)
+        self.assertEqual(self.exchange(["visit 1", "inspect 2", "reached 7 1"], goal=goal,
+                                       limit=4, category=hint), "opened")
+        self.assertEqual(self.commands()[0].split()[0], b"pair-7-1")
+        self.assertEqual((hint.verified, hint.verified_tab), (7, 1))
+        for line in ("present 16", "present 7 6", "present 7 1 audio 48000 256", "select 1"):
+            self.child.stdin = BytesIO()
+            with self.assertRaises(ProbeError):
+                self.exchange([line], goal=reverse, category=hint)
+            self.assertNotIn(b"go", self.commands())
+        with self.assertRaises(ProbeError):
+            self.exchange([], goal=goal, category=tree_navigation.CategoryHint(16))
+
+    def test_pair_borrows_only_agreeing_single_category_ranks(self):
+        from skyfall.page_goals import Search
+
+        def key(*labels):
+            return tree_navigation._hint_key(Search(labels, control=True))
+
+        def hint(*labels, read=False):
+            goal = Search(labels, control=True, read_audio=read)
+            return tree_navigation._route_hint(cache, goal, tree_navigation._hint_key(goal))
+
+        cache = {key("lookahead"): (7, 2)}
+        self.assertEqual(hint("threshold", "lookahead"), (7, 0))
+        self.assertEqual(hint("lookahead", "buffer size"), (0, 0))
+        cache[key("threshold")] = (4, 1)
+        self.assertEqual(hint("lookahead", "threshold"), (0, 0))
+        cache[key("threshold")] = (7, 1)
+        self.assertEqual(hint("lookahead", "threshold"), (7, 0))
+        cache[key("threshold", "lookahead")] = (8, 3)
+        self.assertEqual(hint("lookahead", "threshold"), (8, 3))
+        self.assertEqual(cache, {key("lookahead"): (7, 2), key("threshold"): (7, 1)})
+        cache = {key("sampling frequency"): (3, 1)}
+        self.assertEqual(hint("sample rate", "buffer size"), (3, 0))
+        self.assertEqual(hint("sample rate", "buffer size", read=True), (0, 0))
+
     def test_only_equivalent_control_searches_share_a_route_priority(self):
         from skyfall.page_goals import Search, _CONTROL_GROUPS
 

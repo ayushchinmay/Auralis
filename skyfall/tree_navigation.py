@@ -82,6 +82,40 @@ def _hint_key(goal):
     return kind, hash(groups)
 
 
+# Ranks refer to the ordered lists in PreferenceTabs.ControlCategories.
+# Include aliases and use the same precedence as the Windows helper.
+_CONTROL_DOMAINS = tuple(frozenset(group.split()) for group in (
+    "audio sound playback recording midi buffer latency volume microphone sample output input",
+    "mouse scroll wheel keyboard touchpad pointer shortcut",
+    "video graphics render renderer resolution quality frame",
+    "font color colour text theme contrast",
+))
+
+
+def _control_domain(goal):
+    words = {word for label in goal.labels for name in page_goals.control_names(label)
+             for word in name.replace("-", " ").split()}
+    return next((group for group in _CONTROL_DOMAINS if words & group), None)
+
+
+def _route_hint(cache, goal, key):
+    # A previous single match can only reorder the public search.
+    if key in cache:
+        return cache.pop(key)
+    if not goal.pair or goal.read_audio:
+        return 0, 0
+    domain = _control_domain(goal)
+    candidates = set()
+    for label in goal.labels:
+        single = page_goals.Search((label,), control=True)
+        hint = cache.get(_hint_key(single))
+        if hint and _control_domain(single) == domain:
+            # RelatedTabs can rank Recording first for one label and
+            # Playback first for the pair. Only borrow the outer category.
+            candidates.add(hint[0])
+    return (candidates.pop(), 0) if len(candidates) == 1 else (0, 0)
+
+
 def _remember(cache, key, hint):
     cache[key] = (hint.verified, hint.verified_tab)
     if len(cache) > 32:
@@ -111,7 +145,7 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
     mode = "control" if control else "discover" if discovering else "tree"
     if control and goal.pair:
         mode = "audio" if goal.read_audio else "pair"
-    max_rank = 6 if control and goal.pair else 15
+    max_rank = 6 if control and goal.pair and _control_domain(goal) is not None else 15
     if category is not None:
         if (not nested_ok or type(category) is not CategoryHint
                 or type(category.preferred) is not int or not 0 <= category.preferred <= max_rank
@@ -412,7 +446,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             if (workspace is not None and not (kicad or audacity) and
                     type(goal) is page_goals.Search and (goal.control or len(goal.labels) > 1)):
                 key = _hint_key(goal)
-                outer, inner = workspace.page_categories.pop(key, (0, 0))
+                outer, inner = _route_hint(workspace.page_categories, goal, key)
                 category = CategoryHint(preferred=outer, preferred_tab=inner)
             if channel is not None:
                 verify()

@@ -729,7 +729,15 @@ menu or toolbar. It searches for both controls on one page and leaves
 their values alone. Preview shows the possible menu step. Other supported
 pairs are **input device and output device**, **font size and line spacing**
 and **playback offset and playback volume**. These questions work offline.
-Use the explicit commands below for custom labels.
+For custom labels on the Windows development branch, type **Where are
+Lookahead and Threshold in preferences?** in a picked settings dialog.
+From the picked main window, try **Open preferences and find Lookahead
+and Threshold**. Both controls must appear together on one page. A
+previous search for either control can put its category first when the
+searches use the same category list. The assistant checks both controls
+again and leaves their values unchanged.
+
+Use the explicit commands below for custom labels on Windows 0.180.0.
 
 In a picked settings dialog, try “Find both sample rate and buffer size
 settings in preferences”. From a picked main window, use “Open

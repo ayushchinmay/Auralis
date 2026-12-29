@@ -51,6 +51,21 @@ class PageGoalTests(TestCase):
         for phrase in ("Now open Search", "Now show me Lookahead", "Now find Lookahead"):
             self.assertIsNone(tree_goals.request(phrase, "Mixer.exe"))
 
+    def test_two_literal_controls_require_explicit_preference_scope(self):
+        goal = Search(("lookahead", "threshold"), control=True)
+        for text in ("Where are Lookahead and Threshold in preferences?",
+                     "Where can I find the lookahead and the threshold in settings?",
+                     "Open preferences and find Lookahead and Threshold", goal.command()):
+            self.assertEqual(tree_goals.request(text, "Mixer.exe"), goal)
+        for text in ("Where are Lookahead and Threshold?", "Now find Lookahead and Threshold",
+                     "Find Lookahead and Threshold and Ratio in settings",
+                     "Find Lookahead and password in settings", "Find Lookahead and click apply in settings",
+                     "Find sample rate and sampling frequency in preferences",
+                     "Find Lookahead and reset Threshold in preferences"):
+            self.assertIsNone(tree_goals.request(text, "Mixer.exe"), text)
+        for image in ("chrome.exe", "cmd.exe", "audacity.exe", "keeper.exe"):
+            self.assertIsNone(tree_goals.request("Where are Lookahead and Threshold in settings?", image))
+
     def test_pair_requires_two_distinct_plain_settings_on_one_page(self):
         pair = Search(("playback offset", "playback volume"), control=True)
         self.assertTrue(pair.pair)

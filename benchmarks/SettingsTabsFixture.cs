@@ -164,7 +164,7 @@ static class SettingsTabsFixture
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
                         (mode != "menu-uia" && mode != "menu-uia-deep" && mode != "menu-uia-deeper" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
                          mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing" &&
-                         mode != "menu-uia-sidebar-routing-control-neutral" &&
+                         mode != "menu-uia-sidebar-routing-control-neutral" && mode != "menu-uia-sidebar-routing-control-neutral-duo" &&
                          mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair" &&
                          mode != "menu-uia-sidebar-routing-control-pair-aliases-read")) {
                         ++actions; report(); return;
@@ -443,16 +443,16 @@ static class SettingsTabsFixture
                     if (mode.EndsWith("-duplicate")) player.Children.Add(output);
                 } else if (mode != "sidebar-routing-missing" && !mode.EndsWith("-replay"))
                     player.Children.Add(output);
-                if (mode.Contains("-pair") && !mode.EndsWith("-split") && !mode.EndsWith("-pair-direct")) {
+                if ((mode.Contains("-pair") || mode.Contains("-duo")) && !mode.EndsWith("-split") && !mode.EndsWith("-pair-direct")) {
                     var volume = new Slider { Height = 24, Width = 180, Maximum = mode.Contains("-aliases-") ? 192 : 10,
                                               Value = mode.EndsWith("-read") || mode.EndsWith("-unreadable") ? 48 : 4 };
                     volume.ValueChanged += delegate { ++changes; window.Title = "changed"; };
-                    AutomationProperties.SetName(volume,aliases ? "Sampling frequency (kHz):" : "Playback volume (dB)");
+                    AutomationProperties.SetName(volume,mode.Contains("-duo") ? "Threshold (dB)" : aliases ? "Sampling frequency (kHz):" : "Playback volume (dB)");
                     player.Children.Add(volume);
                 }
-                if (mode.EndsWith("-aliases-duplicate") || mode.EndsWith("-pair-duplicate") || mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate" || mode == "sidebar-routing-control-tree-duplicate") {
+                if (mode.EndsWith("-duo-duplicate") || mode.EndsWith("-aliases-duplicate") || mode.EndsWith("-pair-duplicate") || mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate" || mode == "sidebar-routing-control-tree-duplicate") {
                     var other = new Slider { Height = 28, Width = 110 };
-                    AutomationProperties.SetName(other,aliases ? "Buffer size" : exact ? "Playback offset" : "Playback device");
+                    AutomationProperties.SetName(other,mode.Contains("-duo") ? "Threshold" : aliases ? "Buffer size" : exact ? "Playback offset" : "Playback device");
                     player.Children.Add(other);
                 }
             };
@@ -534,9 +534,9 @@ static class SettingsTabsFixture
         list.SelectedIndex = 0;
         if (mode == "sidebar-multiple") list.SelectionMode = SelectionMode.Multiple;
         var start = new StackPanel();
-        if (mode.Contains("-pair")) {
+        if (mode.Contains("-pair") || mode.Contains("-duo")) {
             var partial = new Slider { Height = 24, Width = 180, Value = 2 };
-            AutomationProperties.SetName(partial,"Playback volume");
+            AutomationProperties.SetName(partial,mode.Contains("-duo") ? "Threshold" : "Playback volume");
             partial.ValueChanged += delegate { ++changes; window.Title = "changed"; };
             start.Children.Add(partial);
         }

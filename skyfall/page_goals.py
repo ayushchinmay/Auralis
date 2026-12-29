@@ -233,13 +233,15 @@ def request(text, image=None, *, literal=True):
         return Search(_TOPICS[topic])
     # An explicit preferences scope allows a literal caption even if the user
     # omits "setting". Preserve all known topics and action exclusions above.
-    if literal and scoped and controls_allowed and (match := re.fullmatch(
-            r"(?:find|where is|where can i find) (?:the )?([a-z][a-z -]+)", body)):
-        label = match[1]
-        if not re.search(r"\b(?:settings?|preferences?|options?|menu|dialog|my|your|find|how|"
-                         r"read|make|set|adjust|configure|use|launch|please|check|toggle|switch)\b", label):
+    if literal and scoped and controls_allowed:
+        pair = re.fullmatch(r"(?:where are|where can i find|find) (?:the )?([a-z][a-z -]+?) and "
+                            r"(?:the )?([a-z][a-z -]+)", body)
+        match = pair or re.fullmatch(r"(?:find|where is|where can i find) (?:the )?([a-z][a-z -]+)", body)
+        if match and not re.search(r"\b(?:settings?|preferences?|options?|menu|dialog|my|your|find|how|"
+                                   r"read|make|set|adjust|configure|use|launch|please|check|toggle|switch)\b",
+                                   " ".join(match.groups())):
             try:
-                return Search((label,), control=True)
+                return Search(match.groups(), control=True)
             except ValueError:
                 return None
     from .page_intent import question

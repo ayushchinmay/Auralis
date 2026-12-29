@@ -8962,6 +8962,28 @@ The separate `python -B -m benchmarks.voice_catalog_lab` test matched
 the editor font size question using synthetic Zira and David speech.
 It does not measure microphone accuracy.
 
+## Finding two unfamiliar controls in Windows preferences
+
+The disposable WPF fixture includes a Lookahead dropdown, a password field
+and a button with the same label, and a Threshold slider. Starting from
+the main window, the agent opened preferences, selected four pages and
+found both controls in Audio under Playback. With a duplicate slider or
+the controls on separate pages, the agent returned to its starting page.
+Neither failure produced a replay route.
+
+After a separate lookup of Lookahead and a detour to Appearance, the
+paired search found both controls with one category selection in 2.06 s
+including the pointer display. The same two-move budget on the split
+fixture used its second move to return to Appearance. These isolated
+runs recorded zero decoy actions and zero model calls. They cover the
+synthetic app only. Run on a Windows lab branch with disposable profiles.
+
+```text
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-sidebar-routing-control-neutral-duo tree/sidebar-routing-control-neutral-duo
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-neutral-duo-split tree/sidebar-routing-control-neutral-duo-duplicate
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-neutral-duo-follow tree/sidebar-routing-control-neutral-duo-follow-split
+```
+
 ## Finding a setting without a category clue on Windows
 
 On a private Windows desktop, the synthetic WPF app exposed a Lookahead

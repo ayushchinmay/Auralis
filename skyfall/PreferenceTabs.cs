@@ -709,8 +709,7 @@ static partial class TreeNav
             return new[]{"appearance","display","interface","fonts","editor"};
         // A literal caption can be domain-neutral. Search only built-in
         // navigation categories, still reserving a return path on each move.
-        if (!Pair) return NeutralCategories;
-        return new[]{"general","editor","display","appearance","interface","advanced"};
+        return NeutralCategories;
     }
 
     static readonly string[] NeutralCategories = {

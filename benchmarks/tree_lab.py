@@ -110,6 +110,9 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control-aliases-replay",
                    "menu-uia-sidebar-routing-control-neutral", "sidebar-routing-control-neutral", "sidebar-routing-control-neutral-budget",
                    "sidebar-routing-control-neutral-missing", "sidebar-routing-control-neutral-tree",
+                   "menu-uia-sidebar-routing-control-neutral-duo", "sidebar-routing-control-neutral-duo",
+                   "sidebar-routing-control-neutral-duo-split", "sidebar-routing-control-neutral-duo-duplicate",
+                   "sidebar-routing-control-neutral-duo-follow", "sidebar-routing-control-neutral-duo-follow-split",
                    "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
                    "sidebar-routing-dedicated-input", "sidebar-routing-dedicated-output",
@@ -441,7 +444,32 @@ def exercise_tree(name, home, job, task):
                 check(state() == (34,2,1,1,0,1,0), "pair replay moved")
                 return
             if "control-neutral" in task:
-                text = "Open preferences and find Lookahead" if menu else "Where is Lookahead in preferences?"
+                target = "Lookahead and Threshold" if "-duo" in task else "Lookahead"
+                question = "Where are " if "-duo" in task else "Where is "
+                text = "Open preferences and find " + target if menu else question + target + " in preferences?"
+                if "-duo-follow" in task:
+                    navigate("Where is Lookahead in preferences?", "opened")
+                    single = dict(panel.work.page_categories)
+                    check(len(single) == 1 and (7,1) in single.values(), "missing first route")
+                    navigate("Find the Appearance page in settings", "opened")
+                    check(state() == (6,5,4,1,0,1,0), "wrong detour")
+                    with patch.dict(config["safety"], max_batch=2):
+                        if task.endswith("-split"):
+                            navigate(text, "returned_limit")
+                            check(state() == (6,7,6,1,0,1,0) and panel.work.page_categories == single
+                                  and not panel.work.tree_replay, "single mistaken for pair "+str(state()))
+                        else:
+                            navigate(text, "opened")
+                            check(state() == (34,6,5,1,0,1,0) and len(panel.work.page_categories) == 2
+                                  and panel.summary.cget("text") == "Both settings found", "uncached pair")
+                    return
+                if task.endswith(("-duo-split", "-duo-duplicate")):
+                    duplicate = task.endswith("-duplicate")
+                    navigate(text, "returned_ambiguous" if duplicate else "returned_missing")
+                    check(state() == (1,6 if duplicate else 7,4,2 if duplicate else 3,0,1,0)
+                          and not panel.work.page_categories and not panel.work.tree_replay,
+                          "partial or ambiguous pair "+str(state()))
+                    return
                 if task.endswith("-budget"):
                     with patch.dict(config["safety"], max_batch=5):
                         navigate(text, "returned_limit")
@@ -454,6 +482,8 @@ def exercise_tree(name, home, job, task):
                 navigate(text, "opened")
                 check(state() == (34,4,3,1,0,1,0), "wrong lookahead route "+str(state()))
                 check((7,1) in panel.work.page_categories.values(), "uncached lookahead")
+                if "-duo" in task:
+                    check(panel.summary.cget("text") == "Both settings found", "missed second control")
                 navigate(panel.work.tree_replay, "present")
                 check(state() == (34,4,3,1,0,1,0), "repeat moved")
                 if not menu:
