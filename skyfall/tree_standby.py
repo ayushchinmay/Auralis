@@ -7,6 +7,17 @@ from .ollama import ProbeError
 from .windows import compiled_helper, helper_process, tree_image_digest
 
 
+def prepare(workspace):
+    """One target-free helper at a time. Never wait for startup on the UI thread."""
+    idle = workspace.tree_standby
+    if idle is not None and idle.worker.is_alive():
+        return
+    try:
+        workspace.tree_standby = TreeStandby(workspace.session.run).start()
+    except RuntimeError:
+        workspace.tree_standby = None
+
+
 class TreeStandby:
     # Idle preparation receives no PID, window handle, input signal or request.
     # Only the normal foreground dispatcher can take ownership of its pipes.

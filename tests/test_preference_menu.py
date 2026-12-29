@@ -217,7 +217,7 @@ class MenuController(TestCase):
         self.assertEqual(steps, ["Checking Edit", "Opening Preferences"])
         self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"menu 6", b"go", b"go"])
 
-    def test_native_submenu_must_be_a_single_settings_category(self):
+    def test_native_submenu_with_one_settings_category(self):
         steps = []
         self.assertEqual(self.exchange(["inspect file preferences", "invoke settings", "dispatched"],
                                        limit=3, progress=lambda n, _, label: steps.append(label)), (None, 1))
@@ -225,8 +225,18 @@ class MenuController(TestCase):
         self.assertEqual(self.guard.command, "settings")
         self.assertIsNone(self.guard.heading)
 
+    def test_two_native_categories_need_only_one_inspection_and_one_invocation(self):
+        steps = []
+        result = self.exchange(["inspect file preferences options", "invoke settings", "dispatched"],
+                               limit=3, progress=lambda n, _, label: steps.append(label))
+        self.assertEqual(result, (None, 1))
+        self.assertEqual(steps, ["Checking File → Preferences → Options", "Opening Settings"])
+        self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"menu 3", b"go", b"go"])
+
     def test_invalid_action_receives_no_approval(self):
         for lines, allowed in ((["invoke preferences"], 0), (["dispatched"], 0), (["inspect file"], 0),
+                               (["inspect file options options"], 0), (["inspect edit options settings preferences"], 0),
+                               (["inspect toolbar preferences settings"], 0), (["inspect tools preferences document"], 0),
                                (["inspect file document"], 0), (["inspect file preferences tools"], 0),
                                (["inspect toolbar preferences"], 0), (["inspect file preferences", "invoke save"], 1),
                                (["inspect tools", "invoke apply"], 1), (["inspect tools", "inspect edit"], 1),

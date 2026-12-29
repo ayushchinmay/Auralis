@@ -46,6 +46,30 @@ class TreeStandbyTests(TestCase):
         self.process.stdin.write.assert_not_called()
         return idle
 
+    def test_repeated_preview_reuses_one_target_free_helper_and_replaces_expired_one(self):
+        work = SimpleNamespace(session=SimpleNamespace(run=self.run), tree_standby=None)
+        with patch.object(tree_standby.TreeStandby, "delay_seconds", 0):
+            tree_standby.prepare(work)
+            first = work.tree_standby
+            self.addCleanup(first.close)
+            self.assertTrue(first.ready.wait(3))
+            tree_standby.prepare(work)
+            self.assertIs(first, work.tree_standby)
+            self.receive.assert_called_once()
+            first.close()
+            tree_standby.prepare(work)
+            second = work.tree_standby
+            self.addCleanup(second.close)
+            self.assertIsNot(first, second)
+            self.assertTrue(second.ready.wait(3))
+            self.process.stdin.write.assert_not_called()
+
+    def test_preparation_failure_leaves_normal_launch_available(self):
+        work = SimpleNamespace(session=SimpleNamespace(run=self.run), tree_standby=None)
+        with patch.object(tree_standby.TreeStandby, "start", side_effect=RuntimeError):
+            tree_standby.prepare(work)
+        self.assertIsNone(work.tree_standby)
+
     def test_transfer_once_keeps_locks_until_foreground_dispatch_finishes(self):
         idle = self.prepare()
         self.assertIs(idle.take(self.owner, "verified", self.run, self.stop), self.channel)

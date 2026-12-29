@@ -8948,6 +8948,21 @@ LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
 the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
 lab branch. The Windows version runs only the generated offscreen test.
 
+## Native Windows settings menus with two submenus
+
+Run `python -B -m benchmarks.editor_navigation_lab tree/menu-nested-deep tree/handoff tree/menu-nested-deep-stale tree/menu-nested-deep-stop tree/menu-nested-deep-duplicate tree/menu-nested-deep-disabled tree/menu-nested-deep-repeat`
+on a Windows lab branch. The disposable fixture exposes a standard File
+menu with Preferences, Options and a Settings command. The panel found
+Buffer Size, checked the same page on replay and followed up to Audio
+Devices. Invalid grants, a changed intermediate label, interruption, a
+second matching command, a disabled branch and repeated categories all
+left the test window on its starting page. No decoy commands fired.
+
+In two separate source runs the initial Open through verification took
+3004 ms with ordinary startup and 1054 ms after Preview had prepared
+the helper. The second measurement excludes background preparation.
+These single observations do not estimate installed or competitor speed.
+
 ## Chained VS Code controls on Windows
 
 Run `python -B -m benchmarks.editor_navigation_lab code/layout-chain-compact code/layout-chain-tabs`

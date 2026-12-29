@@ -1515,6 +1515,10 @@ class Panel(RoutinePanel):
             self.message("Continue in preferences", f"Find {target} in the same dialog. No menus will open.")
             return
         explicit = menu_body(self.text.get(), self.target_image)
+        if (explicit and not self.busy and not self.closing
+                and (not isinstance(goal, PagePurpose) or self.ai.get() is True)):
+            from .tree_standby import prepare
+            prepare(self.work)
         if explicit == "dialog":
             self.detail.configure(height=0)
             self.message("Open app preferences", "Verify the settings dialog without changing pages or values.")

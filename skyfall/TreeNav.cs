@@ -393,14 +393,14 @@ static partial class TreeNav
         return Navigate(limit - menuMoves, same);
     }
 
-    static string Navigate(int pageBudget = 0, bool existingSurface = false, bool locateOnly = false)
+    static string Navigate(int pageBudget = 0, bool existingSurface = false, string firstMode = null)
     {
         Check();
         string line = Console.ReadLine();
         Require(line != null && line.Length <= 340);
-        // A prepared top-level helper must start with discovery. Handoff
-        // still requires the ordinary checked menu response and bind.
-        if (locateOnly) Require(line.StartsWith("locate ",StringComparison.Ordinal));
+        // A prepared top-level helper must start in the granted mode.
+        // Handoff still requires the ordinary checked menu response and bind.
+        if (firstMode != null) Require(line.StartsWith(firstMode + " ",StringComparison.Ordinal));
         if (!kicad && !audacity && line == "dialog") {
             var before = DialogSheet();
             Pause(65);
@@ -510,15 +510,16 @@ static partial class TreeNav
         string reply;
         try {
             bool standby = args.Length == 1 && args[0] == "standby";
-            bool locateOnly = false;
+            string firstMode = null;
             if (standby) {
                 // No target lookup or UIA work before a fresh foreground grant.
                 Console.WriteLine("ready");
                 Console.Out.Flush();
                 string grant = Console.ReadLine();
                 if (grant == null) return 0;
-                locateOnly = grant.StartsWith("locate ",StringComparison.Ordinal);
-                if (locateOnly) grant = grant.Substring(7);
+                if (grant.StartsWith("locate ",StringComparison.Ordinal)) firstMode = "locate";
+                else if (grant.StartsWith("menu ",StringComparison.Ordinal)) firstMode = "menu";
+                if (firstMode != null) grant = grant.Substring(firstMode.Length + 1);
                 Require(Regex.IsMatch(grant,@"\A[1-9][0-9]{0,9} [1-9][0-9]{0,18} [a-f0-9]{32}\z"));
                 args = grant.Split(' ');
                 age.Restart();
@@ -526,12 +527,12 @@ static partial class TreeNav
             kicad = args.Length == 4 && args[3] == "preferences";
             bool timing = args.Length == 4 && args[3] == "audtiming";
             audacity = timing || (args.Length == 4 && args[3] == "audacity");
-            combined = locateOnly || (args.Length == 4 && args[3] == "settings");
+            combined = firstMode != null || (args.Length == 4 && args[3] == "settings");
             Require((args.Length == 3 || kicad || audacity || combined) && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
             window = new IntPtr(long.Parse(args[1]));
             owner = GetWindow(window,4);
-            if (locateOnly) Require(owner == IntPtr.Zero);
+            if (firstMode != null) Require(owner == IntPtr.Zero);
             else if (standby) Require(owner != IntPtr.Zero && !IsWindowEnabled(owner) && GetWindow(owner,6) == window);
             int pid;
             thread = GetWindowThreadProcessId(window,out pid);
@@ -540,7 +541,7 @@ static partial class TreeNav
             using (stop = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[2],EventWaitHandleRights.Synchronize)) {
                 Require(app.SessionId == Process.GetCurrentProcess().SessionId);
                 started = app.StartTime.Ticks;
-                try { reply = Navigate(locateOnly: locateOnly); }
+                try { reply = Navigate(firstMode: firstMode); }
                 finally { ClearPointer(); }
                 if (audacity && (reply == "opened" || reply == "present")) {
                     Check();

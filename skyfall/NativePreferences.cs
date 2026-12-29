@@ -50,18 +50,19 @@ static partial class TreeNav
 
     sealed class NativeRoute
     {
-        public IntPtr bar, group, branch;
-        public int heading, index, middle;
-        public string parent, command, category, title;
-        public string Path { get { return category == null ? parent : parent + " " + category; } }
+        public IntPtr bar;
+        // Each segment records its child handle, position in the parent and exact label.
+        public Tuple<IntPtr,int,string>[] segments;
+        public int index;
+        public string command, title;
+        public string Path { get { return String.Join(" ",segments.Select(s => s.Item3)); } }
         public uint id;
         public Rectangle box;
 
         public bool Same(NativeRoute other)
         {
-            return bar == other.bar && group == other.group && parent == other.parent &&
-                branch == other.branch && middle == other.middle && category == other.category && title == other.title &&
-                heading == other.heading && index == other.index && command == other.command &&
+            return bar == other.bar && segments.SequenceEqual(other.segments) &&
+                title == other.title && index == other.index && command == other.command &&
                 id == other.id && box == other.box;
         }
     }
@@ -110,10 +111,12 @@ static partial class TreeNav
         return info;
     }
 
-    static void InspectGroup(IntPtr bar, int heading, string parent, IntPtr group, int middle,
-                             IntPtr branch, string category, ref NativeRoute route, ref int capacity)
+    static void InspectGroup(IntPtr bar, Tuple<IntPtr,int,string>[] segments,
+                             ref NativeRoute route, ref int capacity)
     {
         Check();
+        var root = segments[0];
+        var branch = segments.Last().Item1;
         int count = CountItems(branch);
         capacity -= count;
         Require(capacity >= 0);
@@ -123,24 +126,27 @@ static partial class TreeNav
             if (key == null) continue;
             IntPtr child = GetSubMenu(branch,j);
             if (child != IntPtr.Zero) {
-                // One exact settings category only. Never descend into documents or arbitrary folders.
-                Require(category == null && title == key && child != group && child != bar,"changed");
+                // Follow at most two distinct, exact settings categories. Refuse
+                // deeper branches instead of overlooking a competing command.
+                Require(segments.Length < 3 && title == key && child != bar &&
+                        !segments.Any(s => s.Item1 == child) &&
+                        !segments.Skip(1).Any(s => s.Item3 == key),"changed");
                 PlainMenuItem(branch,j,child);
-                InspectGroup(bar,heading,parent,group,j,child,key,ref route,ref capacity);
+                var path = segments.Concat(new[] { Tuple.Create(child,j,key) }).ToArray();
+                InspectGroup(bar,path,ref route,ref capacity);
                 continue;
             }
-            if (parent == "file" && category == null) continue;
+            if (root.Item3 == "file" && segments.Length == 1) continue;
             Require(route == null,"ambiguous");
-            PlainMenuItem(bar,heading,group);
+            PlainMenuItem(bar,root.Item2,root.Item1);
             var leaf = PlainMenuItem(branch,j,IntPtr.Zero);
-            Require((GetMenuState(bar,heading,0x400) & 0xff) == 0x10 && leaf.id > 15 && leaf.id < 0xf000,"changed");
+            Require((GetMenuState(bar,root.Item2,0x400) & 0xff) == 0x10 && leaf.id > 15 && leaf.id < 0xf000,"changed");
             MenuRect rect;
-            Require(GetMenuItemRect(window,bar,heading,out rect));
+            Require(GetMenuItemRect(window,bar,root.Item2,out rect));
             var box = Rectangle.FromLTRB(rect.left,rect.top,rect.right,rect.bottom);
             Require(box.Width > 0 && box.Height > 0 && box.Width < 1024 && box.Height < 200 &&
                 WindowFromPoint(new Point(box.Left+box.Width/2,box.Top+box.Height/2)) == window);
-            route = new NativeRoute { bar = bar, group = group, heading = heading, index = j, parent = parent,
-                middle = middle, branch = branch, category = category, title = title,
+            route = new NativeRoute { bar = bar, segments = segments, index = j, title = title,
                 command = key, id = leaf.id, box = box };
         }
     }
@@ -165,7 +171,7 @@ static partial class TreeNav
             Require(parents.Add(parent),"ambiguous");
             IntPtr group = GetSubMenu(bar,i);
             if (group != IntPtr.Zero)
-                InspectGroup(bar,i,parent,group,-1,group,null,ref route,ref capacity);
+                InspectGroup(bar,new[] { Tuple.Create(group,i,parent) },ref route,ref capacity);
         }
         if (route == null) return null;
         int budget = 1024;

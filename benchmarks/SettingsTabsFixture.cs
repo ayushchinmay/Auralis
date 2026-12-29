@@ -99,7 +99,7 @@ static class SettingsTabsFixture
             // Like a normal unowned main window, on the inactive desktop only.
             window.ShowInTaskbar = true;
             window.ShowActivated = true;
-            host = new Window { Title = mode == "menu-wrong" ? "Document Options" : mode == "menu-nested" ? "Settings" : "Preferences",
+            host = new Window { Title = mode == "menu-wrong" ? "Document Options" : mode.StartsWith("menu-nested",StringComparison.Ordinal) ? "Settings" : "Preferences",
                 Width = 605, Height = 390, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             int invoked = 0;
             var decoyButton = new Button { Content = "Preferences" };
@@ -238,23 +238,30 @@ static class SettingsTabsFixture
                 var editMenu = CreatePopupMenu();
                 var bar = CreateMenu();
                 bool nested = mode.StartsWith("menu-nested",StringComparison.Ordinal);
+                bool deep = mode.StartsWith("menu-nested-deep",StringComparison.Ordinal);
                 var category = nested ? CreatePopupMenu() : IntPtr.Zero;
+                var innerMenu = deep ? CreatePopupMenu() : category;
+                if (deep && !AppendMenu(category,mode == "menu-nested-deep-disabled" ? 0x13u : 0x10u,
+                        innerMenu,mode == "menu-nested-deep-repeat" ? "&Preferences" : "&Options"))
+                    throw new InvalidOperationException();
                 if (!(AppendMenu(bar,0x10,editMenu,nested ? "&File" : "&Edit") && AppendMenu(bar,0x10,tools,"&Tools") &&
                       AppendMenu(tools,0,new IntPtr(mode == "menu-collision" ? 100 : 101),"Reset Settings") &&
                       AppendMenu(editMenu,0,new IntPtr(102),"Save") &&
                       (nested ? AppendMenu(editMenu,mode == "menu-nested-disabled" ? 0x13u : 0x10u,category,"&Preferences") &&
-                          AppendMenu(category,0,new IntPtr(100),"&Settings...") &&
+                          AppendMenu(innerMenu,0,new IntPtr(100),"&Settings...") &&
+                          (mode != "menu-nested-deep-duplicate" || AppendMenu(category,0,new IntPtr(104),"Preferences...")) &&
                           (mode != "menu-nested-duplicate" || AppendMenu(tools,0,new IntPtr(103),"Options...")) :
                           AppendMenu(editMenu,mode == "menu-toggle" ? 8u : 0u,new IntPtr(100),"&Preferences\u2026\tCtrl+,")) &&
                       (mode != "menu-duplicate" || AppendMenu(tools,0,new IntPtr(103),"Options...")) &&
                       SetMenu(source.Handle,bar))) throw new InvalidOperationException();
-                if (mode == "menu-stale" || mode == "menu-nested-stale") {
+                if (mode == "menu-stale" || mode == "menu-nested-stale" || mode == "menu-nested-deep-stale") {
                     var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                     rename.Tick += delegate {
                         var folder = AppDomain.CurrentDomain.BaseDirectory;
                         if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
                         rename.Stop();
-                        if (nested ? ModifyMenu(editMenu,1,0x410,category,"Document") :
+                        if (deep ? ModifyMenu(category,0,0x410,innerMenu,"Settings") :
+                            nested ? ModifyMenu(editMenu,1,0x410,category,"Document") :
                             ModifyMenu(editMenu,1,0x400,new IntPtr(100),"Save As..."))
                             System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"renamed.flag"),"");
                     };
@@ -264,7 +271,7 @@ static class SettingsTabsFixture
                     if (msg != 0x111) return IntPtr.Zero;
                     handled = true;
                     if (!isolated() || invoked > 0 || w.ToInt64() != 100 || l != IntPtr.Zero ||
-                        (mode != "menu-nested" && mode != "menu-pages" && mode != "menu-path" && mode != "menu-ai" && mode != "menu-wrong" && mode != "menu-natural")) {
+                        (mode != "menu-nested" && mode != "menu-nested-deep" && mode != "menu-pages" && mode != "menu-path" && mode != "menu-ai" && mode != "menu-wrong" && mode != "menu-natural")) {
                         ++actions; report(); return IntPtr.Zero;
                     }
                     ++invoked;

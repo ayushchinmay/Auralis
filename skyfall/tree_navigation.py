@@ -12,7 +12,7 @@ from . import launch, named_window, page_goals, tree_goals
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 from .windows import compiled_helper, helper_process
-from .tree_standby import TreeStandby
+from .tree_standby import prepare as prepare_standby
 
 
 OUTCOMES = {
@@ -411,11 +411,12 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                     if workspace is not None:
                         guard.preferred = workspace.preference_heading
                         workspace.preference_heading = None
-                    if locate and workspace is not None:
+                    if (locate or explicit_dialog) and workspace is not None:
                         channel = _take_standby(workspace, helpers, program, run, stop)
                     if channel is not None:
                         verify()
-                        _send(channel[0], f"locate {pid} {handle} {guard.signal.key}")
+                        mode = "locate" if locate else "menu"
+                        _send(channel[0], f"{mode} {pid} {handle} {guard.signal.key}")
                     elif not audacity:
                         channel = helpers.enter_context(helper_process(
                             program, str(pid), str(handle), guard.signal.key, "settings", run=run))
@@ -486,10 +487,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                 workspace.preference_heading = guard.heading
             if (workspace is not None and (locate or workspace.settings_dialog is not None)
                     and result in ("opened", "present") and not stop.is_set() and workspace.tree_standby is None):
-                try:
-                    workspace.tree_standby = TreeStandby(run).start()
-                except RuntimeError:
-                    pass  # Optional preparation must never turn success into a retry.
+                prepare_standby(workspace)
             status = "opened" if opening_settings and result == "present" else result
             return AudioReading(status, reading.hz, reading.samples) if reading else status
         except (ProbeError, OSError, TimeoutExpired):

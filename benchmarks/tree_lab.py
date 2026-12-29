@@ -91,6 +91,8 @@ def exercise_tree(name, home, job, task):
         task = task.removesuffix("-question") + ("" if task.startswith("menu-") else "-aliases")
     check(os.name == "nt" and branch().startswith("lab/") and
           task in ("navigation", "discover", "stalled", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
+                   "menu-nested-deep", "menu-nested-deep-disabled", "menu-nested-deep-duplicate",
+                   "menu-nested-deep-stale", "menu-nested-deep-stop", "menu-nested-deep-repeat",
                    "menu-nested", "menu-nested-disabled", "menu-nested-duplicate", "menu-nested-stale",
                    "menu-dialog", "menu-dialog-ai", "menu-uia-dialog", "menu-dialog-wrong",
                    "menu-pages", "menu-path", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
@@ -1001,8 +1003,9 @@ def exercise_tree(name, home, job, task):
                 navigate(text, "budget")
                 check((natural or not focus) and target_window() == hwnd and state() == (1,0,0,0,0,0,0),
                       "insufficient budget dispatched an action")
-            if task in ("menu-nested-disabled", "menu-nested-duplicate"):
-                navigate(text, "changed" if task.endswith("disabled") else "ambiguous")
+            if task in ("menu-nested-disabled", "menu-nested-duplicate", "menu-nested-deep-disabled",
+                        "menu-nested-deep-repeat", "menu-nested-deep-duplicate"):
+                navigate(text, "ambiguous" if task.endswith("duplicate") else "changed")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "unsafe nested command")
                 return
             if task == "menu-uia-busy":
@@ -1038,12 +1041,12 @@ def exercise_tree(name, home, job, task):
                 return
             if task in ("menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
                         "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
-                        "menu-nested-stale", "menu-uia-stop", "menu-uia-stale"):
+                        "menu-nested-stale", "menu-nested-deep-stop", "menu-nested-deep-stale", "menu-uia-stop", "menu-uia-stale"):
                 focus.clear()
                 stop, steps = ApprovalStop(), []
                 def interrupt(index, total, label):
                     steps.append(label)
-                    if label != ("Opening Settings" if task == "menu-nested-stale" else "Opening Preferences"):
+                    if label != ("Opening Settings" if task.startswith("menu-nested") else "Opening Preferences"):
                         return
                     if task.endswith("-stop"):
                         stop.set()
@@ -1056,7 +1059,9 @@ def exercise_tree(name, home, job, task):
                         time.sleep(.02)
                 review = panel.work.navigate_tree(text, boundary=(70,origin), stop=stop, progress=interrupt)
                 expected = "interrupted" if task.endswith("-stop") else "changed"
-                if task.startswith("menu-uia-deeper"):
+                if task.startswith("menu-nested-deep"):
+                    check(steps == ["Checking File → Preferences → Options", "Opening Settings"], f"wrong route {steps}")
+                elif task.startswith("menu-uia-deeper"):
                     check(steps == ["Opening Tools", "Opening Tools → Options",
                                     "Opening Tools → Options → Settings", "Opening Preferences"],
                           f"wrong submenu path {steps}")
@@ -1086,6 +1091,13 @@ def exercise_tree(name, home, job, task):
                 navigate(text, "interrupted")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "wrong modal accepted")
                 return
+            if task == "menu-nested-deep":
+                panel.preview()
+                idle = panel.work.tree_standby
+                check(idle is not None and idle.ready.wait(6) and idle.slot, "no prepared helper")
+                prepared_child = idle.slot[1][0]
+                panel.preview()
+                check(panel.work.tree_standby is idle and state() == (1,0,0,0,0,0,0), "preview acted")
             panel.auto_toggle.invoke()
             if ai:
                 words = "open preferences to adjust buffering for audio recordings"
@@ -1120,6 +1132,8 @@ def exercise_tree(name, home, job, task):
             else:
                 navigate(text, "opened", mode="enter")
             popup = target_window()
+            if task == "menu-nested-deep":
+                check(prepared_child.poll() == 0 and not traces[-1], "did not consume prepared helper")
             check(popup != hwnd and state() == (32,2,1,1,0,1,0), "wrong modal page")
             replay = panel.work.tree_replay
             check(replay and replay.lower() == ("where can i change buffer size in preferences?" if natural
@@ -1255,7 +1269,8 @@ def exercise_tree(name, home, job, task):
                     signal = StopSignal()
                     try:
                         locate = f"locate {pid} {hwnd} {signal.key}\n"
-                        for grant in ("menu 2", f"{pid} {hwnd} {signal.key} settings", f"{pid} {hwnd} {signal.key}",
+                        menu = f"menu {pid} {hwnd} {signal.key}\n"
+                        for grant in (menu + "locate 2", menu + "dialog", menu + "tree 2 Zm9udHM=", "menu 2", f"{pid} {hwnd} {signal.key} settings", f"{pid} {hwnd} {signal.key}",
                                       locate + "menu 2", locate + "dialog", locate + "discover 2 Zm9udHM=",
                                       locate + "tree 2 Zm9udHM="):
                             with helper_process(program, "standby", run=run) as (child, receive):

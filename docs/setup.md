@@ -534,10 +534,19 @@ an explicit path through an already expanded category.
 
 The cursor looks for **Preferences**, **Options** or **Settings** in a
 standard Windows menu, a supported WPF menu bar or an accessible toolbar.
-For standard Windows menus it can also follow one extra level such as
-**File → Preferences → Settings**. It reads the menu without expanding it,
-checks that the command is unique and enabled, then invokes it directly.
-If the path changes before dispatch, it stops.
+For standard Windows menus, the development branch can follow two nested
+categories, such as **File → Preferences → Options → Settings**. Each
+category must be named Preferences, Options or Settings, without repeating
+a category. The assistant inspects the menu without expanding it and invokes
+the unique enabled command directly. Inspection and invocation use two moves
+at either depth. Leave at least one more move for the destination page.
+If the path changes before dispatch, the assistant stops.
+
+When you preview an explicit request to open app preferences, the panel
+can prepare one local Windows helper in the background. It receives no
+window, process ID or command during preparation. It expires after 20
+seconds of waiting. You can choose Open immediately. If the helper is
+not ready, navigation starts normally.
 With WPF it can open Tools, Edit, Settings or File, close a menu with
 no match and try another. Each opened or closed heading costs one step.
 
