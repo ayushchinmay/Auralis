@@ -30,9 +30,9 @@ public sealed class VlcTools
     const int Invisible = 0x8000, Unsafe = 1 | 0x10000 | 0x20000000; // disabled, offscreen, protected
     const string Frame = "Qt5QWindowIcon", Tool = "Qt5QWindowToolSaveBits";
     sealed class Route {
-        public readonly string label, title, tab;
-        public Route(string label, string title, string tab = null)
-        { this.label = label; this.title = title; this.tab = tab; }
+        public readonly string label, title, tab, page;
+        public Route(string label, string title, string tab = null, string page = null)
+        { this.label = label; this.title = title; this.tab = tab; this.page = page; }
     }
     static readonly Dictionary<string,Route> Routes = new Dictionary<string,Route> {
         {"vlcprefs", new Route("Preferences Ctrl+P","Simple Preferences")},
@@ -43,6 +43,23 @@ public sealed class VlcTools
         {"vlccodec", new Route("Codec Information Ctrl+J","Current Media Information","Codec Alt+d")},
         {"vlctoolbars", new Route("Customize Interface... Alt+z","Toolbars Editor","Main Toolbar")}
     };
+    static readonly string[] Outer = { "Audio Effects", "Video Effects", "Synchronization" };
+    static readonly string[] Audio = { "Equalizer", "Compressor", "Spatializer", "Stereo Widener", "Advanced" };
+    static readonly string[] Video = { "Essential", "Crop", "Colors", "Geometry", "Overlay", "Advanced" };
+    static VlcTools()
+    {
+        Routes.Add("vlcequalizer", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Audio Effects", "Equalizer"));
+        Routes.Add("vlccompressor", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Audio Effects", "Compressor"));
+        Routes.Add("vlcspatializer", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Audio Effects", "Spatializer"));
+        Routes.Add("vlcwidener", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Audio Effects", "Stereo Widener"));
+        Routes.Add("vlcaudioadvanced", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Audio Effects", "Advanced"));
+        Routes.Add("vlcessential", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Video Effects", "Essential"));
+        Routes.Add("vlccrop", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Video Effects", "Crop"));
+        Routes.Add("vlccolors", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Video Effects", "Colors"));
+        Routes.Add("vlcgeometry", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Video Effects", "Geometry"));
+        Routes.Add("vlcoverlay", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Video Effects", "Overlay"));
+        Routes.Add("vlcvideoadvanced", new Route("Effects and Filters Ctrl+E", "Adjustments and Effects", "Video Effects", "Advanced"));
+    }
     readonly IntPtr root;
     readonly int pid;
     readonly uint thread;
@@ -148,42 +165,65 @@ public sealed class VlcTools
         return bar.get_accName(0) == route.tab && Children(bar,Tab).Count(n => n.get_accName(0) == route.tab) == 1;
     }
 
-    IAccessible VideoTab(IntPtr window, out Rectangle box)
+    // Follow only the visible Qt tab strips. Do not visit the controls on an effects page.
+    IAccessible EffectTab(IntPtr window, Route route, bool nested, out Rectangle box, out string selected)
     {
-        // Only the outer tab strip of the player's owned Qt effects window.
-        // The nested controls can alter playback or persist preferences.
-        Require(At(window, Routes["vlceffects"]) || At(window, Routes["vlcsync"]));
-        var bar = Children(ClientObject(window), Client).SelectMany(n => Children(n, Tabs)).Single();
+        Require(OtherWindows().Single() == window);
+        if (nested) Require(At(window, route));
+        else Require(At(window, Routes["vlceffects"]) || At(window, Routes["vlcsync"]) ||
+                     At(window, Routes["vlcvideo"]));
+        var containers = Children(ClientObject(window), Client);
+        if (nested)
+            foreach (int role in new[] {16, Client, Client})
+                containers = containers.Where(n => n.accChildCount > 0).SelectMany(n => Children(n, role)).ToArray();
+        var bar = containers.Where(n => n.accChildCount > 0).SelectMany(n => Children(n, Tabs)).Single();
+        var names = !nested ? Outer : route.tab == "Audio Effects" ? Audio : Video;
         var tabs = Children(bar, Tab).ToArray();
-        Require(tabs.Select(n => n.get_accName(0)).SequenceEqual(
-            new[] {"Audio Effects", "Video Effects", "Synchronization"}));
-        var tab = tabs[1];
+        Require(tabs.Select(n => n.get_accName(0)).SequenceEqual(names));
+        selected = bar.get_accName(0);
+        Require(names.Contains(selected));
+        var tab = tabs[Array.IndexOf(names, nested ? route.page : route.tab)];
         Require(tab.accChildCount == 0 && tab.get_accDefaultAction(0) == "Press");
-        box = Bounds(tab);
-        Require(Bounds(bar).Contains(box));
+        // Qt can clip the last tab horizontally. Only the overlay uses the
+        // rectangle. Press targets the verified accessible object, never pixels.
+        var strip = Bounds(bar);
+        var full = Bounds(tab);
+        box = Rectangle.Intersect(strip, full);
+        Require(box.Height == full.Height && (nested ? box.Width > 0 : box == full));
         return tab;
     }
 
-    string ShowVideo(IntPtr window)
+    string SelectEffect(IntPtr window, Route route, bool nested)
     {
         Check();
-        if (At(window, Routes["vlcvideo"])) return "present";
         Rectangle box, latest;
-        VideoTab(window, out box);
+        string original, current;
+        string target = nested ? route.page : route.tab;
+        EffectTab(window, route, nested, out box, out original);
+        if (original == target) return "present";
         Check();
-        point(box, "Video Effects");
-        var tab = VideoTab(window, out latest);
-        Require(box == latest && OtherWindows().Single() == window);
+        point(box, target);
+        var tab = EffectTab(window, route, nested, out latest, out current);
+        Require(box == latest && current == original && OtherWindows().Single() == window);
         Check();
         tab.accDoDefaultAction(0);
         long until = clock.ElapsedMilliseconds + 1200;
         do {
             Check();
-            if (OtherWindows().Single() != window) return "changed";
-            if (At(window, Routes["vlcvideo"])) return "opened";
+            EffectTab(window, route, nested, out latest, out current);
+            if (current == target) return "opened";
+            if (current != original) return "changed";
             Thread.Sleep(30);
         } while (clock.ElapsedMilliseconds < until);
         return "verify";
+    }
+
+    string ShowEffects(IntPtr window, Route route, bool opened)
+    {
+        string outer = SelectEffect(window, route, false);
+        if (outer != "present" && outer != "opened") return outer;
+        string inner = route.page == null ? "present" : SelectEffect(window, route, true);
+        return inner == "present" && (opened || outer == "opened") ? "opened" : inner;
     }
 
     public string Open(string key)
@@ -194,9 +234,9 @@ public sealed class VlcTools
             Check();
             var before = OtherWindows();
             if (before.Count != 0) {
-                if (before.Count == 1 && key == "vlcvideo") {
+                if (before.Count == 1 && route.title == "Adjustments and Effects") {
                     stage = "changed";
-                    return ShowVideo(before[0]);
+                    return ShowEffects(before[0],route,false);
                 }
                 return before.Count == 1 && At(before[0],route) ? "present" : "window";
             }
@@ -211,8 +251,8 @@ public sealed class VlcTools
             Check();
             stage = "verify";
             item.accDoDefaultAction(0);
-            // A modal can disable the root and take focus. No further input
-            // is permitted. Observe only the new dialog on the player thread.
+            // Only an owned effects tool permits subsequent tab actions.
+            // Other dialogs are observed without further input.
             long until = clock.ElapsedMilliseconds + 3000;
             do {
                 if (!Window(root,Frame)) break;
@@ -221,17 +261,19 @@ public sealed class VlcTools
                 if (now.Count == 1) {
                     // A new Qt window can become visible before the tab
                     // provider is ready. Retry only the read, never the Press.
-                    bool audio = false;
+                    bool effectsReady = false;
                     try {
-                        if (At(now[0],route)) return "opened";
-                        audio = key == "vlcvideo" && At(now[0],Routes["vlceffects"]);
+                        if (At(now[0],route) && route.page == null) return "opened";
+                        effectsReady = route.title == "Adjustments and Effects" &&
+                            (At(now[0],Routes["vlceffects"]) || At(now[0],Routes["vlcvideo"]) ||
+                             At(now[0],Routes["vlcsync"]));
                     }
                     catch (InvalidOperationException) {}
                     catch (COMException) {}
                     // Keep the second action outside the read retry block.
-                    if (audio) {
+                    if (effectsReady) {
                         stage = "changed";
-                        return ShowVideo(now[0]);
+                        return ShowEffects(now[0],route,true);
                     }
                 }
                 Thread.Sleep(35);

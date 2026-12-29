@@ -89,6 +89,7 @@ static class SpeechBridge
                         case '!': expanded.Add("open " + suffix); break;
                         case '@': expanded.Add("where are " + suffix); break;
                         case '+': expanded.Add("switch to " + suffix); break;
+                        case '#': expanded.Add("if free ram exceeds " + suffix); break;
                         default: expanded.Add(entry); break;
                     }
                     if (expanded.Count > 4096) return 2;

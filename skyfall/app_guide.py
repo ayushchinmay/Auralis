@@ -112,8 +112,19 @@ FL_MENUS = (
     ("MP3 export", "File → Export → mp3 file", "Ctrl+Shift+R", "export mp3|mp3 file"),
     ("MIDI export", "File → Export → MIDI file", "Ctrl+Shift+M", "export midi|midi file"),
 )
-# English Windows menu registrations in VS Code 1.143.1. The menu bar can
-# be hidden or rendered by Electron without exposing a native menu tree.
+VLC_EFFECT_PAGES = {
+    "vlcequalizer": ("Equalizer", "Audio Effects", "Equalizer", "audio equalizer|graphic equalizer"),
+    "vlccompressor": ("Compressor", "Audio Effects", "Compressor", "audio compressor"),
+    "vlcspatializer": ("Spatializer", "Audio Effects", "Spatializer", "audio spatializer"),
+    "vlcwidener": ("Stereo Widener", "Audio Effects", "Stereo Widener", "audio stereo widener"),
+    "vlcaudioadvanced": ("Advanced Audio Effects", "Audio Effects", "Advanced", "advanced audio|advanced audio settings"),
+    "vlcessential": ("Essential Video Effects", "Video Effects", "Essential", "video essential|basic video effects"),
+    "vlccrop": ("Video Crop", "Video Effects", "Crop", "crop|crop settings|video cropping"),
+    "vlccolors": ("Video Colors", "Video Effects", "Colors", "color adjustment|video colours|video color settings"),
+    "vlcgeometry": ("Video Geometry", "Video Effects", "Geometry", "geometry|video rotation|rotation settings"),
+    "vlcoverlay": ("Video Overlay", "Video Effects", "Overlay", "overlay|video overlay settings"),
+    "vlcvideoadvanced": ("Advanced Video Effects", "Video Effects", "Advanced", "advanced video|advanced video settings"),
+}
 VLC_TOOLS = (
     ("Preferences", "Tools → Preferences", "settings|player settings"),
     ("Effects and Filters", "Tools → Effects and Filters", "effects|filters|audio effects|adjustments and effects"),
@@ -123,7 +134,11 @@ VLC_TOOLS = (
     ("Media Information", "Tools → Media Information", "media info|current media information"),
     ("Codec Information", "Tools → Codec Information", "codec info|codecs|codec details"),
     ("Customize Interface", "Tools → Customize Interface", "toolbars editor|toolbar editor|toolbar layout"),
+    *((title, f"Tools → Effects and Filters → {group} → {tab}", aliases)
+      for title, group, tab, aliases in VLC_EFFECT_PAGES.values()),
 )
+# English Windows menu registrations in VS Code 1.143.1. The menu bar can
+# be hidden or rendered by Electron without exposing a native menu tree.
 CODE_MENUS = (
     ("Command palette", "View → Command Palette", "Ctrl+Shift+P", "commands"),
     ("Quick open", "Go → Go to File", "Ctrl+P", "go to file|find file"),

@@ -587,7 +587,8 @@ def grammar_frame(phrases):
         def compress(word):
             for prefix, marker in (("where is the ", "~"), ("where are the ", "^"),
                                    ("where is ", "?"), ("open ", "!"),
-                                   ("where are ", "@"), ("switch to ", "+")):
+                                   ("where are ", "@"), ("switch to ", "+"),
+                                   ("if free ram exceeds ", "#")):
                 if word.startswith(prefix):
                     return marker + word[len(prefix):]
             return word

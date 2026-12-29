@@ -1986,6 +1986,21 @@ same navigation component against only the signed lab copy.
 python -B -m benchmarks.editor_navigation_lab vlc/video-voice vlc/video-existing vlc/video-stop vlc/sync vlc/workspace
 ```
 
+## Windows source build · VLC effects pages
+
+The private desktop fixture used a blank portable VLC player, simulated focus
+and the production tab navigator in a test host. An independent MSAA reader
+checked the selected group and page after each request across all five audio
+and six video pages. Switching groups reused one window. Repeating Equalizer
+returned `present`. Stopping immediately before Geometry left Video Effects
+on Essential with no replay. A synthesized "Open Equalizer in V L C" reached
+Equalizer without a model. The production launcher rejected the portable copy.
+These checks do not measure live microphone accuracy or physical input latency.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab vlc/nested vlc/audio-tabs vlc/nested-stop vlc/equalizer-voice
+```
+
 ## Windows source build · Workspace requests across apps
 
 With empty profiles and blank projects, a single local qwen3.5:4b

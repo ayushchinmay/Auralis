@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import re
 
-from .app_guide import CODE_MENUS, PCB_MENUS, SCHEMATIC_MENUS, VLC_TOOLS
+from .app_guide import CODE_MENUS, PCB_MENUS, SCHEMATIC_MENUS, VLC_EFFECT_PAGES, VLC_TOOLS
 
 
 @dataclass(frozen=True)
@@ -161,6 +161,7 @@ DESTINATIONS = {
     **{app: ribbon_destinations(app) for app in OFFICE},
     "audacity": AUDACITY,
     "vlc": {
+        **{key: player_tool(item[0]) for key, item in VLC_EFFECT_PAGES.items()},
         "vlcprefs": player_tool("Preferences"),
         "vlceffects": player_tool("Effects and Filters"),
         "vlcvideo": player_tool("Video Effects"),

@@ -734,7 +734,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
         device_pair(routes) or (len(routes) == 1 and routes[0][0] == "chrome" and routes[0][1] in PERMISSION_NAMES))
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
-    video = tuple(routes) == (("vlc", "vlcvideo"),)
+    effects = (len(routes) == 1 and routes[0][0] == "vlc" and
+               (routes[0][1] in editors.VLC_EFFECT_PAGES or routes[0][1] in ("vlcvideo", "vlceffects", "vlcsync")))
     task = routes[-1] in (("chrome", "tasks"), ("msedge", "tasks"))
     hubs = {("msedge", "downloads"), ("msedge", "favorites"), ("msedge", "history")}.intersection(routes)
     if any(key == "tasks" for _, key in routes[:-1]):
@@ -745,7 +746,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
           ExitStack() as notices,
           (_TaskGuard(boundary, stop, handle, pid, dispatched) if task else
            _HubGuard(boundary, stop, handle, pid) if hubs else
-           _VlcVideoGuard(boundary, stop, handle, pid) if video else
+           _VlcVideoGuard(boundary, stop, handle, pid) if effects else
            DispatchGuard(boundary, stop, target_focus=handle)) as guard,
           pointer_batch(run, stop, len(routes)),
           checked_image(routes, pid, handle),
@@ -773,7 +774,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             elif alternate:
                 args.append("allow-view")
             via_menu = None
-            if video:
+            if effects:
                 guard.opening = True
             stream = pointer_stream(run, stop)
             env = dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard"))

@@ -84,6 +84,9 @@ def exercise_vlc(name, home, job, task, audio):
         from skyfall.windows import compiled_helper
 
         choices = {
+            "nested": ("Open video geometry in VLC", "vlcgeometry", "Adjustments and Effects", "Geometry"),
+            "equalizer-voice": ("Open Equalizer in VLC", "vlcequalizer", "Adjustments and Effects", "Equalizer"),
+            "audio-tabs": ("Where can I find the equalizer in VLC?", "vlcequalizer", "Adjustments and Effects", "Equalizer"),
             "prefs": ("Open preferences in VLC", "vlcprefs", "Simple Preferences", None),
             "workspace": ("Help me inspect audio timing for subtitles in VLC", "vlcsync",
                           "Adjustments and Effects", "Synchronization"),
@@ -98,7 +101,7 @@ def exercise_vlc(name, home, job, task, audio):
             "media": ("Open Media Information in VLC", "vlcinfo", "Current Media Information", "General Alt+G"),
             "custom": ("Open toolbar editor in VLC", "vlctoolbars", "Toolbars Editor", "Main Toolbar"),
         }
-        choice = {"stop": "sync", "video-stop": "video", "video-existing": "sync"}.get(task, task)
+        choice = {"stop": "sync", "nested-stop": "nested", "video-stop": "video", "video-existing": "sync"}.get(task, task)
         command, key, title, page = choices[choice]
         run = Run()
         with compiled_helper(run, "EditorNav") as program:
@@ -154,6 +157,8 @@ def exercise_vlc(name, home, job, task, audio):
                                   (65, requested[-1] if requested else origin)))
         if task == "stop":
             (home/"stop-before-action").touch(exist_ok=False)
+        if task == "nested-stop":
+            (home/"stop-before-page").touch(exist_ok=False)
         if task == "video-stop":
             (home/"stop-before-tab").touch(exist_ok=False)
         wait()
@@ -173,7 +178,7 @@ def exercise_vlc(name, home, job, task, audio):
                 check(calls.call_count == 1 and session.router, "model selection " + panel.detail.cget("text"))
                 model = session.router.row["selected_model"]
             panel.checkbox.invoke()
-        elif task in ("player-voice", "video-voice", "delay-voice"):
+        elif task in ("player-voice", "video-voice", "equalizer-voice", "delay-voice"):
             from threading import Event
             from benchmarks.installed_voice_lab import speech_only
             from benchmarks.voice_lab import chunks
@@ -182,7 +187,8 @@ def exercise_vlc(name, home, job, task, audio):
                 speech_only(engine)
                 draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                    Event(), ask=True, browser="named",
-                                   routine_names=tuple("a"*31+c for c in "abcdefghijkl") if task == "delay-voice" else ())
+                                   routine_names=tuple("a"*31+c for c in "abcdefghijkl") if task == "delay-voice" else
+                                   tuple("a"*13+c for c in "abcdefghijkl") if task == "equalizer-voice" else ())
             check(draft.text == command, "speech mismatch")
             panel.auto_toggle.invoke()
             panel.voice_draft(draft)
@@ -199,6 +205,11 @@ def exercise_vlc(name, home, job, task, audio):
         check(not session.router and not panel.work.pid and not panel.work.check, "leaked connection")
         lab.isolated(desk, name)
         windows = [(h,t) for h,t in lab.windows(desk,child.pid) if h != hwnd]
+        if task == "nested-stop":
+            check(rows[0]["status"] == "changed" and not panel.work.app_replay and len(windows) == 1
+                  and set(inspect_tabs(windows[0][0], child.pid)) == {"Video Effects", "Essential"},
+                  "nested interruption " + str(rows))
+            return dict(stopped=True, page="Essential")
         if task == "video-stop":
             check(rows[0]["status"] == "changed" and not panel.work.app_replay and len(windows) == 1
                   and "Audio Effects" in inspect_tabs(windows[0][0], child.pid), "tab interruption " + str(rows))
@@ -208,6 +219,29 @@ def exercise_vlc(name, home, job, task, audio):
             return dict(stopped=True, dialogs=0)
         check(rows[0]["status"]=="opened" and panel.work.app_replay, "status "+str(rows))
         check(len(windows)==1 and windows[0][1]==title, "wrong dialog")
+        if task in ("nested", "audio-tabs"):
+            from skyfall.editors import VLC_EFFECT_PAGES
+            group = VLC_EFFECT_PAGES[key][1]
+            check(set(inspect_tabs(windows[0][0], child.pid)) == {group, page}, "initial page")
+            (home/"existing-dialog").touch(exist_ok=False)
+            tested = [key]
+            for other, (label, parent, leaf, _) in VLC_EFFECT_PAGES.items():
+                if task == "audio-tabs" and parent != group:
+                    continue
+                requested.clear()
+                panel.text.set("Open " + label + " in VLC")
+                panel.open_button.invoke()
+                wait()
+                result = [e for e in run.events if e["event"] == "editor_navigation"][-1]
+                check(result["action"] == other and result["status"] in ("opened", "present")
+                      and requested == [hwnd] and panel.work.app_replay and not session.router
+                      and windows == [(h,t) for h,t in lab.windows(desk,child.pid) if h != hwnd]
+                      and set(inspect_tabs(windows[0][0], child.pid)) == {parent, leaf},
+                      "incorrect effects tab " + other + " " + str(result))
+                if other == tested[-1]:
+                    check(result["status"] == "present", "repeated tab action")
+                tested.append(other)
+            return dict(verified=tested, model=None)
         if task == "video-existing":
             check("Synchronization" in inspect_tabs(windows[0][0], child.pid), "missing initial tab")
             (home/"existing-dialog").touch(exist_ok=False)
@@ -240,7 +274,7 @@ def exercise_vlc(name, home, job, task, audio):
             # page but must not toggle it or switch to another tool.
             signal = StopSignal()
             try:
-                for action, expected in ((key, b"present"), ("vlceffects", b"window")):
+                for action, expected in ((key, b"present"), ("vlcprefs", b"window")):
                     lab.isolated(desk, name)
                     result = subprocess.run([host, str(child.pid), str(hwnd), "vlc", action, signal.key],
                                             capture_output=True, timeout=12, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -273,7 +307,7 @@ public static class DialogDetails {
  }
  static int budget=460;
  static void Walk(IAccessible obj,string prefix) {
-    if(--budget<0 ||prefix.Length>12)return;
+    if(--budget<0 ||prefix.Length>16)return;
     int count=obj.accChildCount;
     int role=(int)obj.get_accRole(0);
     int state=(int)obj.get_accState(0);

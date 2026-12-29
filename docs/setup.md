@@ -1034,13 +1034,21 @@ agent leaves the dialog open for you. It does not change playback,
 read media tags or save settings. A different language, customized menu,
 advanced preferences layout or floating window can prevent verification.
 
-In the Windows preview, say “Open video effects in VLC” or type
-“Open video filters in VLC”. The cursor opens **Tools → Effects and Filters**,
-selects **Video Effects** and checks the selected tab. It can use an
-existing Adjustments and Effects dialog on Audio Effects or Synchronization.
-A repeat leaves Video Effects selected. It does not enable a filter.
-Close the dialog before requesting other tools. If you interrupt after
-the menu action, the dialog may remain open on Audio Effects.
+The Windows source build also opens individual effects pages. Try
+**Where can I find the equalizer in VLC?** or **Open video geometry in VLC**.
+With automatic navigation enabled, the assistant selects and verifies both
+the effects group and the page. Otherwise, review the path and choose **Open**.
+
+| Group | Pages |
+| --- | --- |
+| Audio Effects | Equalizer, Compressor, Spatializer, Stereo Widener, Advanced |
+| Video Effects | Essential, Crop, Colors, Geometry, Overlay, Advanced |
+
+Specify **Advanced Audio Effects** or **Advanced Video Effects** to distinguish
+the two Advanced pages. The assistant can reuse the same Adjustments and Effects
+dialog and leaves a matching page selected. Close it before requesting unrelated
+tools. Interruption can leave the dialog on the last page reached. No effect
+is enabled and no slider is moved.
 
 ## Use several apps in one request
 

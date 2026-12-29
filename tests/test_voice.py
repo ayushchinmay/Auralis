@@ -253,7 +253,7 @@ class VoiceTests(unittest.TestCase):
 
     def test_article_encoding_never_adds_or_reorders_a_command(self):
         # Include reversed, separated, similar and unpaired forms.
-        entries = ["where is display", "where is the display", "where are the menus",
+        entries = ["if free ram exceeds eight gigabytes run setup", "where is display", "where is the display", "where are the menus",
                    "open settings", "where are menus", "where is the tab", "where is tabs"]
         for i in range(1300):
             name = str(i).translate(str.maketrans("0123456789", "abcdefghij"))
