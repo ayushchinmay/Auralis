@@ -13,6 +13,7 @@ from .interruption import DispatchGuard
 from .inference import ModelWait
 from .local import panel_client
 from .ollama import ProbeError, check_model_stop
+from .probe import ModelFootprints
 from .router import elapsed, router_session
 from .safety import BargeIn
 from .tabs import Strip, direction, execute, sequence, windows_tabs
@@ -64,6 +65,7 @@ class Session:
         self.config, self.run = config, run
         self.app, self.inference = ExitStack(), ExitStack()
         self.models = ModelWait()
+        self.footprints = ModelFootprints()
         self.helpers = None
         self.ink = Annotations(run)
         self.task_badge = (TaskBadge(run) if os.name == "nt"
@@ -257,7 +259,7 @@ class Session:
                 preferred, self._preferred_cuda = self._preferred_cuda, None
                 self.router = self.inference.enter_context(router_session(
                     None, self.config, self.run.directory.parent, self.run.emit, stop,
-                    source=panel_client(self.config["ollama"], preferred=preferred)))
+                    source=panel_client(self.config["ollama"], preferred=preferred), footprints=self.footprints))
                 library = self.router.client.private_cuda
                 if library in ("cuda_v12", "cuda_v13") and self.router.row["vram_spill"] is False:
                     self._preferred_cuda = library
@@ -481,7 +483,8 @@ class Session:
                     check_cancelled(cancelled)
                     readings = []
                     match = ground(None, self.config, self.run, turn, cancelled, grid,
-                                   source=panel_client(self.config["ollama"]), readings=readings)
+                                   source=panel_client(self.config["ollama"]), readings=readings,
+                                   footprints=self.footprints)
                     # Only publish after the model has been successfully evicted.
                     return match, readings[0] if readings else None
                 point, keep = self.model_call(vision, cancelled)

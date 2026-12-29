@@ -12,6 +12,7 @@ from skyfall.audit import Run, packet, timings
 from skyfall.config import load_config, validate_config
 from skyfall.finder import Match, WindowsFinder
 from skyfall.ollama import ProbeError
+from skyfall.probe import MIB
 from skyfall.session import Session
 from skyfall.vision import Crop, Grid, decode_point, ground, vision_candidates
 from tests.test_probes import CONFIG, FakeOllama
@@ -124,6 +125,33 @@ class VisionTests(unittest.TestCase):
         text = packet(self.run.events) + (self.run.directory / "run.jsonl").read_text()
         for item in ("private-pixels", "workshop", "No desktop pixels captured"):
             self.assertNotIn(item, text)
+
+    def test_vision_peak_skips_oversized_reload_before_sharing_a_new_crop(self):
+        first, second = self.config["roles"]["roi_grounder"]["candidates"][:2]
+        original = self.model.call
+
+        def grow(endpoint, body=None):
+            result = original(endpoint, body)
+            if endpoint == "generate" and body.get("images") == ["private-pixels"] and body["model"] == first:
+                self.model.running[first].update(size=4500*MIB, size_vram=4500*MIB)
+            return result
+
+        self.model.call = grow
+        with patch("skyfall.session.panel_client", return_value=nullcontext(self.model)):
+            self.model.free_vram = 5400*MIB
+            self.session.analyze_crop(self.review(), approved=True, ai=True)
+            self.assertEqual([c["model"] for c in self.model.crop_calls()], [first])
+            self.assertFalse(self.model.running)
+            self.model.calls.clear()
+            self.model.free_vram = 4100*MIB
+            self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual([c["model"] for c in self.model.crop_calls()], [second])
+        self.assertFalse(any(b["model"] == first for op, b in self.model.calls if op == "generate"))
+        self.assertFalse(self.model.running)
+        rejected, accepted = [e for e in self.run.events if e["event"] == "probe"][-2:]
+        self.assertEqual(rejected["status"], "vram_budget")
+        self.assertEqual(rejected["prior_resident_bytes"], 4500*MIB)
+        self.assertTrue(accepted["evicted"])
 
     def test_retag_before_crop_blocks_image_and_preserves_replacement(self):
         original = self.model.call

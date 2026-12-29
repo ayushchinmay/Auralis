@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from skyfall.config import load_config
 from skyfall.ollama import Ollama, ProbeError, probe_lock
-from skyfall.probe import MIB, smoke_ok, sweep
+from skyfall.probe import MIB, ModelFootprints, smoke_ok, sweep
 
 CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
@@ -64,6 +64,34 @@ class TestProbes(unittest.TestCase):
 
     def sweep(self, **kwargs):
         return sweep(self.client, self.config, self.events.append, **kwargs)
+
+    def test_footprint_is_short_lived_and_never_lowers_the_manifest_floor(self):
+        memory = ModelFootprints()
+        row = dict(role="reflex_router", candidate="local:4b", num_ctx=2048,
+                   resident_bytes=4200*MIB, vram_bytes=4200*MIB)
+        digest = self.client.digest
+
+        def required(key=digest, disk=3000, **changes):
+            return memory.required(self.client, dict(row, **changes), key, disk*MIB) // MIB
+
+        with patch("skyfall.probe.time.monotonic", return_value=50) as clock:
+            memory.observe(self.client, row, digest)
+            self.assertEqual(required(), 4200)
+            self.assertEqual(required(disk=4500), 4500)
+            self.assertEqual(required(key="b"*64), 3000)
+            self.assertEqual(required(num_ctx=4096), 3000)
+            self.assertEqual(required(candidate="small:2b"), 3000)
+            self.assertEqual(required(role="roi_grounder"), 3000)
+            self.client.private_cuda = "cuda_v12"
+            self.assertEqual(required(), 3000)
+            self.client.private_cuda = None
+            clock.return_value = 649
+            memory.observe(self.client, dict(row, resident_bytes=3300*MIB, vram_bytes=3300*MIB), digest)
+            self.assertEqual(required(), 4200)
+            clock.return_value = 650
+            self.assertEqual(required(), 3000)
+            memory.observe(self.client, dict(row, vram_bytes=0), digest)
+            self.assertEqual(required(), 3000)
 
     def test_probe_entire_ranking_and_unload_between_roles(self):
         selected = self.sweep()

@@ -353,6 +353,44 @@ class PreparationTests(unittest.TestCase):
         self.assertTrue(self.start.wait(2))
         return handle
 
+    def test_measured_context_skips_a_cold_reload_under_pressure(self):
+        first, second = self.config["roles"]["reflex_router"]["candidates"][:2]
+        original = self.client.call
+        def growing(endpoint, body=None):
+            result = original(endpoint, body)
+            if endpoint == "generate" and body["keep_alive"] and body["model"] == first:
+                entry = self.client.running[first]
+                # Simulate a model that grows after the synthetic probes.
+                size = 4200 if "target" in body["format"]["properties"] else 3300
+                entry.update(size=size*MIB, size_vram=size*MIB)
+            return result
+        self.client.call = growing
+        self.client.free_vram = 5200*MIB
+        self.session._infer(lambda router: router.choose("forward", ["next", "abstain"]))
+        self.session.release_model()
+        self.assertFalse(self.client.running)
+
+        # Disk and the synthetic probes would both fit. The actual turn did not.
+        self.client.free_vram = 4400*MIB
+        self.client.calls.clear()
+        self.assertEqual(self.session._infer(lambda router: router.row["selected_model"]), second)
+        self.session.release_model()
+        self.assertFalse(self.client.running)
+        requests = [body for endpoint, body in self.client.calls if endpoint == "generate"]
+        self.assertEqual([body["model"] for body in requests], [second]*3)
+        self.assertEqual(requests[-1]["keep_alive"], 0)
+        rejected, accepted = [row for row in self.session.run.events if row["event"] == "probe"][-2:]
+        self.assertEqual(rejected["prior_resident_bytes"], 4200*MIB)
+        self.assertEqual(rejected["status"], "vram_budget")
+        self.assertIsNone(rejected["cold_ms"])
+        self.assertTrue(accepted["schema_ok"])
+
+        # A live recovery should restore the configured priority immediately.
+        self.client.free_vram = 5200*MIB
+        self.assertEqual(self.session._infer(lambda router: router.row["selected_model"]), first)
+        self.session.release_model()
+        self.assertFalse(self.client.running)
+
     def test_cuda_hint_is_session_local_and_consumed_before_admission(self):
         self.client.private_cuda = "cuda_v12"
         with patch("skyfall.session.panel_client", return_value=self.context()) as source:

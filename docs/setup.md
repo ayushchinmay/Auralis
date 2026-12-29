@@ -2828,7 +2828,15 @@ and leaves existing servers and GPU environment settings alone.
    checks run during preparation. Speech recognition stays on the CPU.
    Esc cancels an in-progress voice load. A model already admitted can
    stay resident until the idle timeout or manual release.
-   In **Models**, order tags by role. Under **Limits & safety**, set the router
+   In **Models**, order tags by role. On the Windows development branch,
+   the panel remembers recent loaded sizes for routing and cropped vision.
+   When a model would exceed the current VRAM budget, it skips loading it
+   and tries the next candidate. It checks the budget again on every load.
+   Measurements apply to one model version, role, context size and runtime
+   for up to ten minutes within this session. They cannot authorize a load
+   or replace the live residency checks. The first load still relies on file
+   size until Ollama reports the actual allocation.
+   Under **Limits & safety**, set the router
    context, idle time, double-Escape interval and maximum steps.
    Under **Cursor & overlays**, choose Slow, Standard, Fast or Instant.
    **Preview** draws only inside Settings. Instant skips the motion entirely.

@@ -111,7 +111,43 @@ def sample_vram(client, row, config, *, resident):
         row["free_before_bytes"] = free
 
 
-def check_residency(client, row, config, digest):
+class ModelFootprints:
+    """Short-lived VRAM prefilter for repeated turns in one desktop session."""
+
+    def __init__(self):
+        self._samples = {}
+
+    def _key(self, client, row, digest):
+        return row["role"], row["candidate"], digest, row["num_ctx"], client.private_cuda
+
+    def observe(self, client, row, digest):
+        # Only called after validating identity, byte counts and actual context.
+        # CPU-only placement may indicate failed CUDA discovery.
+        if not row["vram_bytes"]:
+            return
+        key = self._key(client, row, digest)
+        size = row["resident_bytes"]
+        now = time.monotonic()
+        old, expiry = self._samples.pop(key, (0, 0))
+        if expiry > now and old >= size:
+            size = old
+        else:
+            expiry = now + 600
+        self._samples[key] = size, expiry
+        if len(self._samples) > 32:
+            self._samples.pop(next(iter(self._samples)))
+
+    def required(self, client, row, digest, disk):
+        key = self._key(client, row, digest)
+        size, expiry = self._samples.get(key, (0, 0))
+        if time.monotonic() >= expiry:
+            self._samples.pop(key, None)
+            return disk
+        row["prior_resident_bytes"] = size
+        return max(size, disk)
+
+
+def check_residency(client, row, config, digest, *, footprints=None):
     tag = row["candidate"]
     require_identity(client.models("tags").get(tag), digest)
     running = client.models("ps")
@@ -131,6 +167,8 @@ def check_residency(client, row, config, digest):
             return "ram_budget"
         check_planner_ram(client, config, row, size, resident=True)
     else:
+        if footprints is not None:
+            footprints.observe(client, row, digest)
         if gpu < size or gpu > gpu_budget(client, config, row.get("free_before_bytes")):
             return "spill" if gpu < size else "vram_budget"
         sample_vram(client, row, config, resident=True)
@@ -159,7 +197,7 @@ def eligibility(client, config, row, manifest):
 
 
 @contextmanager
-def verified_candidate(client, config, row, manifest):
+def verified_candidate(client, config, row, manifest, *, footprints=None):
     """Keep a passing candidate resident only for the caller's bounded turn."""
     check_model_stop()
     if row["role"] == "planner_critic":
@@ -173,14 +211,14 @@ def verified_candidate(client, config, row, manifest):
             client.telemetry_seen = True
         client.read_free_vram = read
         try:
-            with _checked_candidate(client, config, row, manifest) as result:
+            with _checked_candidate(client, config, row, manifest, footprints=footprints) as result:
                 yield result
         finally:
             client.read_free_vram = None
 
 
 @contextmanager
-def _checked_candidate(client, config, row, manifest):
+def _checked_candidate(client, config, row, manifest, *, footprints=None):
     status = eligibility(client, config, row, manifest)
     if status != "ok":
         yield status, None
@@ -201,7 +239,10 @@ def _checked_candidate(client, config, row, manifest):
             check_planner_ram(client, config, row, manifest["size"], resident=False)
         else:
             sample_vram(client, row, config, resident=False)
-            if manifest["size"] > gpu_budget(client, config, row.get("free_before_bytes")):
+            required = manifest["size"]
+            if footprints is not None:
+                required = footprints.required(client, row, digest, required)
+            if required > gpu_budget(client, config, row.get("free_before_bytes")):
                 raise ProbeError("vram_budget")
 
     digest = manifest.get("digest")
@@ -232,7 +273,7 @@ def _checked_candidate(client, config, row, manifest):
                 if type(load) is int and load >= 0:
                     row["load_ms"] = round(load / 1e6, 3)
             row["schema_ok"] = smoke_ok(response)
-            status = check_residency(client, row, config, digest)
+            status = check_residency(client, row, config, digest, footprints=footprints)
             if status != "ok" or not row["schema_ok"]:
                 break
         check_model_stop()

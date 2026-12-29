@@ -33,15 +33,16 @@ def decode_target(response, allowed):
 class ViewerRouter:
     """Never give model output authority to choose the operation, window or grants."""
 
-    def __init__(self, client, config, row, request, stop, *, digest):
+    def __init__(self, client, config, row, request, stop, *, digest, footprints=None):
         self.client, self.config = client, config
         self.digest = digest
+        self.footprints = footprints
         self.row, self.request, self.stop = row.copy(), request, stop
         self.closed = False
 
     def _verify(self):
         self.stop.check()
-        status = check_residency(self.client, self.row, self.config, self.digest)
+        status = check_residency(self.client, self.row, self.config, self.digest, footprints=self.footprints)
         if status != "ok":
             raise ProbeError(status)
         self.stop.check()
@@ -158,7 +159,7 @@ class ViewerRouter:
 
 
 @contextmanager
-def router_session(client, config, lock_dir, emit, stop, *, source=None):
+def router_session(client, config, lock_dir, emit, stop, *, source=None, footprints=None):
     """Probe in rank order until a router passes. Never pull, adopt or silently reload."""
     with admitted(client, lock_dir, source) as client:
         installed = client.models("tags")
@@ -177,12 +178,13 @@ def router_session(client, config, lock_dir, emit, stop, *, source=None):
                 continue
             router = None
             try:
-                with verified_candidate(client, config, row, installed[tag]) as (status, request):
+                with verified_candidate(client, config, row, installed[tag], footprints=footprints) as (status, request):
                     row["status"] = status
                     if request is not None:
                         stop.check()
                         row["selected_model"] = tag
-                        router = ViewerRouter(client, config, row, request, stop, digest=installed[tag]["digest"])
+                        router = ViewerRouter(client, config, row, request, stop,
+                                              digest=installed[tag]["digest"], footprints=footprints)
                         emit(row.copy())
                         try:
                             yield router

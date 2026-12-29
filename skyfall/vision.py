@@ -191,7 +191,7 @@ def vision_candidates(policy, installed, grid):
     return ranked
 
 
-def ground(client, config, run, review, cancelled, grid=None, *, source=None, readings=None):
+def ground(client, config, run, review, cancelled, grid=None, *, source=None, readings=None, footprints=None):
     """Probe in order. Never resend an approved crop, including after failure."""
     policy = config["roles"]["roi_grounder"]
     with admitted(client, run.directory.parent, source) as client:
@@ -204,7 +204,7 @@ def ground(client, config, run, review, cancelled, grid=None, *, source=None, re
                 run.emit(row)
                 continue
             try:
-                with verified_candidate(client, config, row, installed[tag]) as (status, request):
+                with verified_candidate(client, config, row, installed[tag], footprints=footprints) as (status, request):
                     row["status"] = status
                     if request is not None:
                         row["selected_model"] = tag
@@ -218,7 +218,8 @@ def ground(client, config, run, review, cancelled, grid=None, *, source=None, re
                             "Otherwise set x and y to 0. Return only JSON.")
                         prompt, schema = grid.prompt() if grid else (prompt, SCHEMA)
                         for stage in ("before", "after"):
-                            status = check_residency(client, row, config, installed[tag]["digest"])
+                            status = check_residency(client, row, config, installed[tag]["digest"],
+                                                     footprints=footprints)
                             if status != "ok":
                                 raise ProbeError(status)
                             check_cancelled(cancelled)
