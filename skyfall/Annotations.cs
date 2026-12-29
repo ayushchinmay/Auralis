@@ -1063,6 +1063,26 @@ internal sealed class Annotations : ApplicationContext
             if (!motion.InFlight || motion.Tip != turning) return false;
             surface.Draw(motion.Advance(1450), motion.Draw);
             if (!motion.Finished) return false;
+
+            // Change course halfway through the actual ink, including a
+            // backwards turn. Continue the stroke briefly without a dead
+            // frame, but never revive its velocity after a display stall.
+            foreach (int gap in new[] { 8, 80 }) {
+                motion = new InkLayer.GuideMotion(first, screen, scale, 1);
+                double now = Math.Round(first.MotionMs * .56);
+                surface.Draw(motion.Advance(now - 8), motion.Draw);
+                var before = motion.Tip;
+                surface.Draw(motion.Advance(now), motion.Draw);
+                var corner = motion.Tip;
+                motion.Redirect(next, now + gap);
+                surface.Draw(motion.Advance(now + gap), motion.Draw);
+                var exit = motion.Tip;
+                if (gap == 80 && exit != corner) return false;
+                if (gap == 8 && (exit.X - corner.X) * (corner.X - before.X) +
+                    (exit.Y - corner.Y) * (corner.Y - before.Y) <= 0) return false;
+                surface.Draw(motion.Advance(now + (gap == 8 ? 0 : gap) + 228), motion.Draw);
+                if (motion.InFlight || motion.Tip != end) return false;
+            }
         }
         return true;
     }

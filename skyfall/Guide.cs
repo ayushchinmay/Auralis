@@ -797,8 +797,8 @@ internal class InkLayer : Form
         readonly double speed;
         Ink ink;
         NavigationPointer.Move hop;
-        PointF start;
-        double began, lastPaint, duration, travel, fraction, progress;
+        PointF start, previousTip;
+        double began, lastPaint, duration, travel, fraction, progress, sampleMs;
         float facing;
         internal PointF Tip { get; private set; }
         internal Rectangle Bounds { get; private set; }
@@ -825,6 +825,7 @@ internal class InkLayer : Form
             var priorStart = start;
             double priorTravel = travel;
             double shine = ink.StrokeShine(progress);
+            bool tracing = ink.Follow && progress > .28 && progress < .90;
             ink = next;
             Bounds = DrawingBounds(ink, screen, scale);
             began = ms;
@@ -837,16 +838,31 @@ internal class InkLayer : Form
                 // The approach replaces the first 28% of a drawing. Preserve
                 // the stroke's own pace and its exact first pixel.
                 duration = travel + (ink.Follow ? .72 * ink.MotionMs * speed : 0);
-                if (prior != null && fraction < 1 && ms - lastPaint < 50) {
-                    hop.ContinueFrom(prior, priorStart, fraction);
-                    hop.RedirectFrom(prior, priorStart, fraction, priorTravel, travel);
-                    began -= Math.Min(16, ms - lastPaint);
+                double gap = ms - lastPaint;
+                if (travel > 0 && gap >= 0 && gap < 50) {
+                    if (prior != null && fraction < 1) {
+                        hop.ContinueFrom(prior, priorStart, fraction);
+                        hop.RedirectFrom(prior, priorStart, fraction, priorTravel, travel);
+                        began -= Math.Min(16, gap);
+                    } else if (tracing && sampleMs >= 1 && sampleMs < 50) {
+                        // A new target can arrive mid-stroke. Estimate the tangent
+                        // from the last two painted tips, then use the same speed
+                        // and sideways limits as a mid-flight turn.
+                        double ratio = travel / sampleMs;
+                        hop.Redirect(start, (start.X - previousTip.X) * ratio,
+                                     (start.Y - previousTip.Y) * ratio);
+                        began -= Math.Min(16, gap);
+                    }
                 }
             }
+            sampleMs = 0;
+            progress = 0;
         }
 
         internal Rectangle Advance(double ms)
         {
+            sampleMs = progress > .28 && progress < .90 ? ms - lastPaint : 0;
+            previousTip = Tip;
             lastPaint = ms;
             double elapsed = ms - began;
             fraction = elapsed >= travel ? 1 : elapsed / travel;
@@ -1015,8 +1031,9 @@ internal sealed class NavigationPointer : IDisposable
 
         internal FrameTimer(Threads.WaitHandle cancel, Threads.WaitHandle wake, bool animate) : this(animate)
         {
-            ordinary = new[] { cancel, wake };
-            if (Available) precise = new Threads.WaitHandle[] { cancel, wake, this };
+            ordinary = wake == null ? new[] { cancel } : new[] { cancel, wake };
+            if (Available) precise = wake == null ? new Threads.WaitHandle[] { cancel, this } :
+                                                    new Threads.WaitHandle[] { cancel, wake, this };
         }
 
         internal bool Arm(double ms)

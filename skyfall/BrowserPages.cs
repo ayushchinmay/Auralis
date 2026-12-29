@@ -431,6 +431,7 @@ static partial class BrowserNav
         var frame = InkLayer.DrawingBounds(mark, screen, scale);
         double duration = mark.MotionMs * Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
         using (var surface = new InkLayer.CursorSurface())
+        using (var frames = new NavigationPointer.FrameTimer(cancel, null, duration > 0))
         using (var layer = new InkLayer(frame)) {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             long next = 0;
@@ -442,15 +443,22 @@ static partial class BrowserNav
                     Require(bounds() == match);
                     next = clock.ElapsedMilliseconds + 110;
                 }
+                double at = clock.Elapsed.TotalMilliseconds;
                 if (!complete) {
-                    var progress = duration == 0 ? 1 : Math.Min(1, clock.ElapsedMilliseconds / duration);
+                    var progress = duration == 0 ? 1 : Math.Min(1, at / duration);
                     surface.Render(layer, frame, g => mark.Paint(g, frame, scale, progress));
                     if (!shown) layer.ShowPassive();
                     shown = true;
                     complete = progress >= 1;
                 }
                 System.Windows.Forms.Application.DoEvents();
-            } while (clock.ElapsedMilliseconds < duration + 950 && !cancel.WaitOne(16));
+                // Account for UIA and paint cost. Avoid adding a full sleep
+                // to every frame or replaying missed ticks after a slow read.
+                double now = clock.Elapsed.TotalMilliseconds;
+                if (now >= duration + 950) break;
+                double due = Math.Min(duration, NavigationPointer.NextFrame(at, 1000.0 / 120));
+                if (frames.Wait(complete ? 16 : Math.Max(0, due - now), !complete) == 0) break;
+            } while (true);
         }
         verify();
         verifyOrder();
