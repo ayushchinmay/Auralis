@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.178.0/Open-Computer-Use-0.178.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.179.0/Open-Computer-Use-0.179.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.178.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.179.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,12 @@ work without a language model.
 
 ## Features
 
-**New in 0.178.0** · Try **Where can I find the equalizer in VLC?**
+**New in 0.179.0** · Try **Which three Chrome tabs use the most memory?**
+or **Which three Edge tabs use the most CPU?** Ask shows up to three
+readings with row numbers and process IDs. The cursor shows the first
+result. No tabs are closed.
+
+**VLC navigation** · Try **Where can I find the equalizer in VLC?**
 With automatic navigation on, the assistant opens the dialog, selects
 Audio Effects and verifies Equalizer. It can reach 11 effects pages
 without a model and leaves the controls unchanged.
@@ -232,12 +237,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.178.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.179.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.178.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.179.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
