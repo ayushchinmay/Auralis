@@ -1,5 +1,38 @@
 # Open Computer Use measurements
 
+## Windows 0.220.0 window targeting
+
+The [installed preview](SHA256SUMS-0.220.0.txt) passed these requests on
+inactive Windows desktops with automatic navigation enabled. The local
+English recognizer processed synthesized Zira speech. Each app ran with
+a disposable profile. The shortcut and Windows foreground handoff were
+simulated. No physical microphone or language model was used.
+
+| Starting point | Request | Verified result |
+| --- | --- | --- |
+| Two Chrome windows in one process | Where are my downloads in this browser? | The original window showed Download history. The other window kept its handle and title. |
+| Two Edge windows in one process | Where are the extensions in this browser? | The original window showed Extensions. The other window kept its handle and title. |
+| One VS Code window | Open Source Control then open Problems here | A separate accessibility check found both views selected in the same editor. |
+| Ask minimized, Chrome closed, startup enabled | Open Task Manager in Chrome | A private Chrome profile started and the observer found its Task Manager window. |
+
+In each browser, closing the original window during a second request
+left the sibling window untouched. Closing the last window during a
+third request that named the app caused no launch attempt, even with
+startup enabled. Both tests checked for activation attempts and new
+navigation events.
+
+The separate [manual prompt](voice-here.png) test used a simulated
+navigator. The Open click dispatched once using the click timestamp.
+Cancel, focus loss, expiration and an older prompt's approval produced
+no dispatch. Physical shortcut delivery and live microphone input remain
+untested.
+
+```powershell
+python -B -m benchmarks.voice_shortcut_lab --installed
+python -B -m benchmarks.editor_navigation_lab --installed here/chrome here/msedge here/code launch/chrome-shortcut
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.219.0 voice shortcut
 
 With Ask minimized, the [installed build](SHA256SUMS-0.219.0.txt) opened
