@@ -197,9 +197,21 @@ internal sealed class Ink
         float flight = (float)Math.Max(0, Math.Min(1, shine));
         float breath = (float)Math.Max(0, Math.Min(1, activity));
         float twinkle = (float)(.5 - .5 * Math.Cos(phase * 2 * Math.PI));
-        // Keep the desktop clear right up to the arrow. The smaller star
-        // catches the light in flight, the larger one on contact. During a
-        // wait, ease the highlight between them without pulsing the body.
+        // A small pool of light behind the body. Most of the bright center
+        // sits under the opaque arrow. No ring, idle pulse or extra window.
+        // Keep the falloff inside the tip-aligned Settings sprites too.
+        using (var pool = new GraphicsPath()) {
+            pool.AddEllipse(-10, -10, 37, 37);
+            using (var light = new PathGradientBrush(pool)) {
+                light.CenterPoint = new PointF(8.5f, 8.5f);
+                light.CenterColor = System.Drawing.Color.FromArgb(30 + (int)(18 * flight), 71, 241, 193);
+                light.SurroundColors = new[] { System.Drawing.Color.FromArgb(0, 71, 241, 193) };
+                light.SetSigmaBellShape(1);
+                g.FillPath(light, pool);
+            }
+        }
+        // The smaller star catches the light in flight, the larger one on
+        // contact. During a wait, ease the highlight between them.
         float primary = Math.Min(1, press + breath * twinkle);
         float secondary = Math.Min(1, flight + breath * (1 - twinkle));
         Spark(g, 20, 0, 4.45f + .82f * primary - .42f * secondary, primary);
@@ -819,13 +831,20 @@ internal class InkLayer : Form
 
         bool CanAnimate { get { return speed > 0 && (long)Bounds.Width * Bounds.Height < 900000; } }
 
+        // The first approach is drawn by Ink.Paint, before a Move exists.
+        // Use its displayed tip velocity just as we do during a stroke.
+        bool SamplingTip {
+            get { return progress > 0 && (ink.Follow ? progress < .90 :
+                (ink.Tool == "point" || ink.Tool == "ring") && progress < 1); }
+        }
+
         internal void Redirect(Ink next, double ms)
         {
             var prior = hop;
             var priorStart = start;
             double priorTravel = travel;
             double shine = ink.StrokeShine(progress);
-            bool tracing = ink.Follow && progress > .28 && progress < .90;
+            bool movingTip = SamplingTip;
             ink = next;
             Bounds = DrawingBounds(ink, screen, scale);
             began = ms;
@@ -844,7 +863,7 @@ internal class InkLayer : Form
                         hop.ContinueFrom(prior, priorStart, fraction);
                         hop.RedirectFrom(prior, priorStart, fraction, priorTravel, travel);
                         began -= Math.Min(16, gap);
-                    } else if (tracing && sampleMs >= 1 && sampleMs < 50) {
+                    } else if (movingTip && sampleMs >= 1 && sampleMs < 50) {
                         // A new target can arrive mid-stroke. Estimate the tangent
                         // from the last two painted tips, then use the same speed
                         // and sideways limits as a mid-flight turn.
@@ -861,7 +880,7 @@ internal class InkLayer : Form
 
         internal Rectangle Advance(double ms)
         {
-            sampleMs = progress > .28 && progress < .90 ? ms - lastPaint : 0;
+            sampleMs = SamplingTip ? ms - lastPaint : 0;
             previousTip = Tip;
             lastPaint = ms;
             double elapsed = ms - began;

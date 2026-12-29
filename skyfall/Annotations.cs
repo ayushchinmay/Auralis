@@ -1064,12 +1064,13 @@ internal sealed class Annotations : ApplicationContext
             surface.Draw(motion.Advance(1450), motion.Draw);
             if (!motion.Finished) return false;
 
-            // Change course halfway through the actual ink, including a
-            // backwards turn. Continue the stroke briefly without a dead
-            // frame, but never revive its velocity after a display stall.
+            // Interrupt both the first approach and the stroke. Carry
+            // motion across turns, except after a display stall.
+            foreach (var source in new[] { first, Ink.ForControl("point", first.Target, screen, "Start") })
+            foreach (double phase in source.Follow ? new[] { .14, .56 } : new[] { .45 })
             foreach (int gap in new[] { 8, 80 }) {
-                motion = new InkLayer.GuideMotion(first, screen, scale, 1);
-                double now = Math.Round(first.MotionMs * .56);
+                motion = new InkLayer.GuideMotion(source, screen, scale, 1);
+                double now = Math.Round(source.MotionMs * phase);
                 surface.Draw(motion.Advance(now - 8), motion.Draw);
                 var before = motion.Tip;
                 surface.Draw(motion.Advance(now), motion.Draw);
@@ -1191,8 +1192,8 @@ internal sealed class Annotations : ApplicationContext
                 glide.CaptionOpacity(600, 0, false) != 0) return false;
             glide.TemporaryCaption = false;
             if (glide.CaptionOpacity(800, 1, false) != 1 || glide.CaptionDelay(800, 1) != 200) return false;
-            // Both stars must stay visible. The surrounding desktop remains
-            // transparent even at peak brightness, including mirrored poses.
+            // The stars remain legible. The small backlight falls away well
+            // before the next control, including on mirrored poses.
             using (var sample = new Bitmap(192, 192))
             using (var g = Graphics.FromImage(sample))
                 foreach (float zoom in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
@@ -1207,8 +1208,11 @@ internal sealed class Annotations : ApplicationContext
                             if (spark.A < 200 || spark.G < 190 || spark.G <= spark.B || spark.B <= spark.R) return false;
                         }
                         int y = 96 + (int)(8 * sign * zoom);
-                        if (sample.GetPixel(96 - (int)(3 * sign * zoom), y).A != 0 ||
-                            sample.GetPixel(96 - (int)(6 * sign * zoom), y).A != 0 ||
+                        var nearLight = sample.GetPixel(96 - (int)(3 * sign * zoom), y);
+                        var farLight = sample.GetPixel(96 - (int)(8 * sign * zoom), y);
+                        if (nearLight.A < 1 || nearLight.A > 24 || nearLight.G <= nearLight.R ||
+                            farLight.A >= nearLight.A || farLight.A > 4 ||
+                            sample.GetPixel(96 - (int)(11 * sign * zoom), y).A != 0 ||
                             sample.GetPixel(96 + (int)(26 * sign * zoom), 96 + (int)(2 * sign * zoom)).A != 0 ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
                     }
