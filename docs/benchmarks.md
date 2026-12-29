@@ -1,5 +1,43 @@
 # Open Computer Use measurements
 
+## Windows 0.215.0 preview
+
+The Windows overlay checks cover a delayed frame that takes the cursor
+from outside the caption area straight to the target. At Standard speed,
+the caption reaches half opacity after 34 ms and full opacity after
+68 ms. The tip stays on the target during the fade. Short hops and
+commands that close the menu keep their existing timing. These are
+animation timings. Display refresh and Windows scheduling can vary.
+
+On a private desktop, synthesized speech asking “Where is the Task
+Manager in Chrome?” opened Task Manager in a blank Chrome profile.
+The recorder sampled 100 pointer frames across the
+three menu steps. Recording slows the run, so the replay is useful for
+checking placement and order only.
+
+The WPF editor fixture closes all three menu levels after each change.
+It logs the text layout separately from the accessibility checkmark.
+Word Wrap changed one line into four and Undo returned it to one.
+Requesting the same value twice caused no extra toggle. Verification
+also worked with private heading names. When the app replaced the
+leaf, a six-action limit ruled out reopening, or Stop arrived before
+reopening, the assistant reported an uncertain result without offering
+Undo. In those cases the first change had reached the app.
+
+The [packaged preview](SHA256SUMS-0.215.0.txt) passed the four motion
+settings, tour interruption and replay checks with zero external actions.
+Updating a temporary 0.214.0 profile, restarting and uninstalling kept
+the recovery copy, settings, saved routine and synthetic note intact.
+
+```powershell
+python -B -m benchmarks.ink_lab --motion
+python -B -m benchmarks.editor_navigation_lab launch/chrome-motion
+python -B -m benchmarks.editor_navigation_lab --installed setup/cursor tree/menu-uia-path-option-mark-edit-dismiss-wrap tree/menu-uia-path-option-mark-edit-dismiss-unknown
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-path-option-mark-edit-dismiss-rebuilt tree/menu-uia-path-option-mark-edit-dismiss-limit tree/menu-uia-path-option-mark-edit-dismiss-cancel
+python -B -m benchmarks.windows_upgrade_lab
+python -B tools/verify_windows.py
+```
+
 ## Windows 0.214.0 preview
 
 Chrome and Edge ran on private Windows desktops with blank profiles and

@@ -23,11 +23,17 @@ work without a language model.
 
 ## Features
 
+**Windows 0.215.0 development preview** · Captions fade in as the
+pointer lands after a long glide. Try **Settings → Cursor & overlays →
+Preview glide** to see the updated pacing. When a trusted WPF editor
+closes its menus after you apply Word Wrap, the assistant can now
+[reopen the same path to verify the change](docs/setup.md#change-a-display-option-in-a-menu).
+It never repeats the toggle. The download button above still installs 0.213.0.
+
 **Windows 0.214.0 development preview** · Try **Open Python docs then
 follow Tutorial then find Control flow in Chrome**. If a matching link
 is below the fold, the assistant can scroll to it and verify its position
 before continuing. [See the limits](docs/setup.md#follow-documentation-links).
-The download button above still installs 0.213.0.
 
 **Windows 0.213.0 preview** · Two small sparkles and a soft mint light
 mark the assistant pointer. If the target changes during the first glide,
