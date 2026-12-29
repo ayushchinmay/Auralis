@@ -23,23 +23,23 @@ work without a language model.
 
 ## Features
 
+**Windows 0.209.0 preview** · Two small mint sparkles identify the
+assistant’s pointer. It glides between controls, then draws a circle,
+arrow or underline. Your Windows pointer stays unchanged. Open **Settings →
+Cursor & overlays** to try **Preview glide** or **Preview drawing**.
+The download above points to the public 0.200.0 release.
+
+![The assistant moves from Output to Buffer size, draws a circle, then underlines the sample rate](docs/guide-travel.gif)
+
+This animation uses the Windows renderer at Standard speed on a simulated
+audio panel. [See a close-up of the sparkles](docs/cursor-detail.gif)
+or [watch a menu change mid-glide](docs/menu-redirect.gif).
+
 **Windows 0.208.0 preview** · In a picked app, try **Compare the Mute
 checkbox on the Playback and Recording tabs**. If Windows can’t read
 the tab labels, choose **Open with OCR** when offered. The assistant
 reads the headings locally, checks both settings through accessibility
 and returns to the starting tab. [See supported tab layouts and examples](docs/setup.md#when-an-app-draws-its-own-tab-labels).
-The download above points to the public 0.200.0 release.
-
-**Windows 0.207.0 preview** · Two mint sparkles mark the assistant’s
-cursor. The smaller star brightens as the pointer moves. The larger one
-brightens as it lands. Your regular Windows pointer stays unchanged.
-Try **Settings → Cursor & overlays → Preview** to choose a speed.
-
-![Windows assistant cursor moving between three drawing tools](docs/cursor-detail.gif)
-
-This close-up uses the Windows renderer at 200% scaling and **Slow**
-speed on a simulated toolbar. [Watch the normal-speed menu example](docs/cursor-live.gif)
-or [see a mid-flight turn in slow motion](docs/menu-redirect.gif).
 
 **Windows 0.206.0 preview** · [Find a painted button](#find-a-painted-label-on-windows)
 without reloading a compatible model. After you approve a crop and Windows
@@ -67,7 +67,7 @@ the open Task Manager in Chrome and Edge for faster tab reports.
 **Windows 0.201.0 preview** · The assistant has a rounded dark pointer
 with two mint sparkles and a soft shadow. It glides through menu changes
 and slows down as it lands. [Watch the normal-speed demo](docs/cursor-live.gif)
-or try **Settings → Cursor & overlays → Preview**.
+or try **Settings → Cursor & overlays → Preview glide**.
 
 Ask “Does Chrome pause unused tabs to free up
 RAM and use my GPU?” with local AI enabled. The assistant opens Performance
@@ -103,7 +103,7 @@ as it draws near a screen edge and glides through quick changes of target.
 **In 0.198.0** A single mint sparkle marks the assistant cursor.
 It glides between menu items, carries its speed through turns and settles
 on the target. [Watch a sample menu](docs/cursor-live.gif) or try
-**Settings → Cursor & overlays → Preview**. Your own mouse stays unchanged.
+**Settings → Cursor & overlays → Preview glide**. Your own mouse stays unchanged.
 
 **In 0.197.0** Pick a trusted Windows app in **Ask** and try
 **Where is the Dark Mode option?** The assistant can follow unfamiliar
@@ -386,11 +386,11 @@ a key to interrupt navigation.
 Open **Settings** in the top bar. Choose **Save settings**, then restart
 Open Computer Use to apply your changes.
 
-![Dark Cursor and overlays settings with Standard selected and a preview circling the Print button](docs/settings-overlays.png)
+![Cursor and overlays settings with Standard selected and both preview buttons](docs/settings-overlays.png)
 
 | Settings page | What you can change |
 | --- | --- |
-| **Cursor & overlays** | Preview the guide at Slow, Standard or Fast speed. Choose Instant to skip animation. |
+| **Cursor & overlays** | Try **Preview glide** and **Preview drawing** at Slow, Standard or Fast speed. Choose Instant to skip animation. |
 | **Voice** | Customize “Hey cursor”, adjust the pause after speech and choose between Windows speech and Vosk. The microphone starts off. Use **Voice → Arm wake phrase** in the main panel to listen. |
 | **Connection** | Configure the local Ollama connection for optional AI features. |
 | **Models** | Put your preferred model first for each role. The Windows development build also shows installed sizes and memory warnings. |

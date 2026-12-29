@@ -1,5 +1,38 @@
 # Open Computer Use measurements
 
+## Windows 0.209.0 preview
+
+The [animation](guide-travel.gif) uses the Windows drawing code at
+Standard speed with scripted targets on a simulated audio panel.
+The [Settings screenshot](settings-overlays.png) shows the app in a
+separate Windows desktop with a test profile. Neither example measures
+physical display refresh or compares performance with another product.
+
+Offscreen checks covered rings, arrows and underlines crossing a
+3840 × 2160 area to the left of the primary monitor. At 100%, 125%,
+150%, 175% and 200% scaling, the cursor passed through an intermediate
+position, reached the first pixel of each drawing and changed direction
+from the last displayed position. The first test found a fractional
+pixel mismatch at the start of an arrow. Keeping the original point
+before flattening the curve fixed it.
+
+The [installed preview](SHA256SUMS-0.209.0.txt) passed both Settings
+samples at all four speeds. Switching from a glide to a drawing left
+no late glide frames. Escape and replay worked in the tour. The test
+sent no input to external apps and saved no preferences.
+
+The upgrade test initially stopped because its driver expected a single
+Preview button. With the driver updated to try both buttons, the same
+installer passed upgrade from 0.208.0, recovery checks, restart and
+uninstall. The temporary profile retained its synthetic note, settings
+and saved routine.
+
+```powershell
+python -B -m benchmarks.ink_lab --motion
+python -B -m benchmarks.editor_navigation_lab --installed setup/cursor
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.208.0 preview
 
 Two private desktops exercised the [Windows package](SHA256SUMS-0.208.0.txt)
