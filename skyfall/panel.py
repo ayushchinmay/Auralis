@@ -1490,8 +1490,11 @@ class Panel(RoutinePanel):
 
     def preview_tab_switch(self):
         if self.navigation_action() == "Locate text":
-            self.message("Find on this page", "Search static text in the current tab locally. "
-                         "May scroll to underline a match. No field entry or clicks.")
+            from .page_text import request
+            task = request(self.text.get(), self.target_image)
+            scope = ("Search after the first occurrence of the reference phrase."
+                     if task and task.after else "Search static text in the current tab locally.")
+            self.message("Find on this page", scope + " May scroll to underline a match. No field entry or clicks.")
             return
         from .tab_titles import OrderedTitle, across, request
         target = request(self.text.get(), self.target_image)

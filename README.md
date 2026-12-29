@@ -710,6 +710,10 @@ In Windows 0.188.0, try **Find the second occurrence of
 through fifth match. The assistant counts non-overlapping matches in
 accessible reading order, including repeats in the same paragraph.
 
+On the Windows development branch, try **Find "delivery time" after
+"international shipping" on this page in Chrome**. The cursor skips earlier
+matches and goes directly to the first one after the reference phrase.
+
 Use double quotes around 3 to 64 English letters, spaces or hyphens.
 The search runs locally through Windows accessibility, without typing the
 phrase into the page or sending it to a model. It skips editable fields

@@ -102,8 +102,34 @@ def text_trial(desk, name, pid, hwnd, window, app):
                     elif ordinal == "second":
                         check(centers[-1] > first + 40, "underline did not advance within paragraph")
                     states.append(result.outcome)
-            check(not session.router and "biscuit" not in str(run.events).lower() and
-                  "marzipan" not in str(run.events).lower(), "unexpected inference or text retained")
+            if os.environ.get("OCU_OCCURRENCES") == "1" and os.environ.get("OCU_CONTEXT_SEARCH") == "1":
+                for prefix, anchor, expected in (("", "Hidden biscuit", "missing"),
+                                                  ("", "Draft biscuit", "missing"),
+                                                  ("", "another", "present"),
+                                                  ("the second ", "One marzipan", "opened"),
+                                                  ("", "Third", "present"),
+                                                  ("", "another", "opened")):
+                    lab.isolated(desk, name)
+                    command = f'Find {prefix}"marzipan example" after "{anchor}" on this page in {app}'
+                    centers = []
+                    with patch.object(page_text, "helper_process", observe_layer):
+                        result = work.locate_text(command, boundary=boundary, stop=ApprovalStop())
+                    check(result.outcome == expected, f"{app} after {anchor} expected {expected}, got {result.outcome}")
+                    check(window() == [(hwnd, pid)], "unexpected page interaction")
+                    check(bool(centers) == (expected != "missing"), "unexpected contextual overlay")
+                    if anchor == "another":
+                        check(centers[-1] > first + 40, "matched text before the anchor")
+                    states.append(result.outcome)
+                lab.isolated(desk, name)
+                centers = []
+                with patch.object(page_text, "helper_process", observe_layer):
+                    result = work.locate_text('Find "Final biscuit" after "Vanishing reference" on this page',
+                                              boundary=boundary, stop=ApprovalStop())
+                check(result.outcome == "changed" and not centers and window() == [(hwnd, pid)],
+                      f"{app} stale reference accepted: {result.outcome}")
+                states.append(result.outcome)
+            check(not session.router and not any(word in str(run.events).lower()
+                  for word in ("biscuit", "marzipan", "vanishing")), "unexpected inference or text retained")
     run.finish(False)
     return states
 
@@ -434,8 +460,10 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.188.0") if "--installed" in sys.argv else None
-        if "--text" in sys.argv or "--occurrences" in sys.argv:
-            if "--occurrences" in sys.argv:
+        if any(flag in sys.argv for flag in ("--text", "--occurrences", "--context")):
+            if "--context" in sys.argv:
+                os.environ["OCU_CONTEXT_SEARCH"] = "1"
+            if "--occurrences" in sys.argv or "--context" in sys.argv:
                 os.environ["OCU_OCCURRENCES"] = "1"
             os.environ["OCU_TEXT_TRIAL"] = "1"
             for app in ("Chrome", "Edge"):

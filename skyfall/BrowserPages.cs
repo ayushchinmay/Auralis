@@ -124,7 +124,8 @@ static partial class BrowserNav
 
     // Search a bounded prefix of static text in reading order. Do not request
     // names or values, or traverse forms, nested documents or editable text.
-    static TextPatternRange TextHit(AutomationElement node, string phrase, ref int remaining)
+    static TextPatternRange TextHit(AutomationElement node, string phrase, ref int remaining,
+                                    string after = null)
     {
         object pattern;
         var c = node.Current;
@@ -136,13 +137,15 @@ static partial class BrowserNav
         // page text. Providers must advance past the full previous match.
         while (remaining > 0) {
             Check();
-            var hit = range.FindText(phrase, false, true);
+            var hit = range.FindText(after ?? phrase, false, true);
             if (hit == null) return null;
             const TextPatternRangeEndpoint start = TextPatternRangeEndpoint.Start;
             const TextPatternRangeEndpoint end = TextPatternRangeEndpoint.End;
             Require(hit.CompareEndpoints(start, range, start) >= 0 &&
                     hit.CompareEndpoints(end, range, end) <= 0 && hit.CompareEndpoints(end, hit, start) > 0);
-            if (--remaining == 0) return hit;
+            // In the anchor node, start counting at the end of the anchor.
+            if (after != null) after = null;
+            else if (--remaining == 0) return hit;
             range.MoveEndpointByRange(start, hit, end);
             Require(range.CompareEndpoints(start, hit, end) == 0);
             if (range.CompareEndpoints(start, range, end) == 0) break;
@@ -150,8 +153,10 @@ static partial class BrowserNav
         return null;
     }
 
-    static AutomationElement FindOccurrence(AutomationElement doc, string phrase, int remaining, out int local)
+    static AutomationElement FindOccurrence(AutomationElement doc, string phrase, int remaining,
+                                            string after, out AutomationElement anchor, out int local)
     {
+        anchor = null;
         local = 0;
         var pending = new Stack<AutomationElement>();
         pending.Push(doc);
@@ -160,8 +165,13 @@ static partial class BrowserNav
             Check();
             var item = pending.Pop();
             if (item != doc && item.Cached.ControlType == ControlType.Text) {
+                if (after != null && anchor == null) {
+                    int first = 1;
+                    if (TextHit(item, after, ref first) == null) continue;
+                    anchor = item;
+                }
                 int index = remaining;
-                if (TextHit(item, phrase, ref remaining) != null) {
+                if (TextHit(item, phrase, ref remaining, item == anchor ? after : null) != null) {
                     local = index;
                     return item;
                 }
@@ -181,17 +191,26 @@ static partial class BrowserNav
         return null;
     }
 
-    static string LocateText()
+    static string SearchPhrase(string encoded)
     {
-        var line = Console.ReadLine();
-        Require(line != null && line.Length >= 6 && line.Length <= 90 && line[1] == ' ' &&
-                line[0] >= '1' && line[0] <= '5');
-        int ordinal = line[0] - '0';
-        var encoded = line.Substring(2);
+        Require(encoded.Length >= 4 && encoded.Length <= 88);
         var bytes = Convert.FromBase64String(encoded);
         var phrase = System.Text.Encoding.ASCII.GetString(bytes);
         Require(Convert.ToBase64String(bytes) == encoded &&
                 System.Text.RegularExpressions.Regex.IsMatch(phrase, @"\A[A-Za-z][A-Za-z -]{1,62}[A-Za-z]\z"));
+        return phrase;
+    }
+
+    static string LocateText()
+    {
+        var line = Console.ReadLine();
+        Require(line != null && line.Length >= 6 && line.Length <= 179 && line[1] == ' ' &&
+                line[0] >= '1' && line[0] <= '5');
+        int ordinal = line[0] - '0';
+        var fields = line.Substring(2).Split(' ');
+        Require(fields.Length == 1 || fields.Length == 2);
+        string phrase = SearchPhrase(fields[0]);
+        string after = fields.Length == 2 ? SearchPhrase(fields[1]) : null;
         Check();
         string title = Title(root);
         Require(title.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(title,
@@ -204,7 +223,9 @@ static partial class BrowserNav
         Require(Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.UserInfo == "" &&
                 (uri.Scheme == "https" || uri.Scheme == "http" || (uri.IsFile && !uri.IsUnc)));
         int local;
-        var item = FindOccurrence(doc, phrase, ordinal, out local);
+        AutomationElement anchor;
+        var item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local);
+        string prefix = anchor != null && anchor == item ? after : null;
         Action verify = () => {
             Check();
             var current = VisibleDocument();
@@ -214,9 +235,11 @@ static partial class BrowserNav
         verify();
         if (item == null) return "missing";
         Action verifyOrder = () => {
-            if (ordinal == 1) return;
+            if (ordinal == 1 && after == null) return;
             int currentIndex;
-            var current = FindOccurrence(doc, phrase, ordinal, out currentIndex);
+            AutomationElement fresh;
+            var current = FindOccurrence(doc, phrase, ordinal, after, out fresh, out currentIndex);
+            if (after != null) Require(fresh != null && Automation.Compare(fresh, anchor));
             Require(current != null && Automation.Compare(item, current) && currentIndex == local);
         };
         bool scroll = item.Current.IsOffscreen;
@@ -228,14 +251,14 @@ static partial class BrowserNav
             verify();
             verifyOrder();
             int index = local;
-            Require(TextHit(item, phrase, ref index) != null && item.Current.IsOffscreen);
+            Require(TextHit(item, phrase, ref index, prefix) != null && item.Current.IsOffscreen);
             Check();
             stage = "scroll";
             move.ScrollIntoView();
         }
         Func<System.Windows.Rect> bounds = () => {
             int index = local;
-            var hit = TextHit(item, phrase, ref index);
+            var hit = TextHit(item, phrase, ref index, prefix);
             if (hit != null && !item.Current.IsOffscreen)
                 foreach (var r in hit.GetBoundingRectangles())
                     if (r.Width >= 2 && r.Width <= 3000 && r.Height >= 5 && r.Height <= 180 &&

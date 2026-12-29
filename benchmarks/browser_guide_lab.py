@@ -152,7 +152,12 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                     page_html = page_html.replace('<p>One marzipan example in a paragraph</p>',
                         '<p id="moving">One marzipan example, another Marzipan Example.</p>'
                         '<div style="height:1900px"></div><p>Third marzipan example.</p>'
+                        '<p id="ref">Vanishing reference</p><div style="height:1900px"></div>'
+                        '<p id="end">Final biscuit</p>'
                         '<script>addEventListener("scroll",()=>{'
+                        'if(document.getElementById("end").getBoundingClientRect().top<innerHeight)'
+                        'document.getElementById("ref").textContent="Replaced";});'
+                        'addEventListener("scroll",()=>{'
                         'document.getElementById("moving").animate([{transform:"translateX(0)"},'
                         '{transform:"translateX(70px)"}],{duration:320,fill:"forwards"})'
                         '},{once:true})</script>')

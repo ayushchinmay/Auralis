@@ -3016,6 +3016,14 @@ fifth. The cursor counts accessible matches from the start of the document.
 It checks the match again after scrolling and stops if the passage changed.
 For a moving page, wait until the layout settles before trying again.
 
+On the Windows development branch, you can start the search after another
+phrase. Try **Find "delivery time" after "international shipping" on this page
+in Chrome** or **Find the second "price" after "family plans" on this page
+in Edge**. The first reference match sets the starting point in accessible
+reading order. The search can continue into later sections. The cursor
+scrolls only to the requested match and checks both phrases again. A missing
+reference stops the search. Neither phrase goes to the language model.
+
 To open the browser's own search box, ask **Open the find bar in Chrome**.
 The assistant leaves the box untouched.
 
