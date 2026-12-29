@@ -9287,3 +9287,21 @@ subsequent request reached Site settings. These source runs used a test-only
 input clock pinned to the private desktop and browser window. The standard
 input check stopped the original attempt during continuous desktop activity.
 These checks do not establish live speech or competitor performance.
+
+## Windows 0.187.0 installer checks
+
+The [checksum-pinned EXE](SHA256SUMS-0.187.0.txt) passed the Windows setup
+and upgrade labs in temporary profiles. Setup appeared in 2.25 seconds.
+Three panel launches took 1.16 to 1.28 seconds. These are local observations.
+The upgrade from 0.186.0 kept a recoverable build. Preferences, a saved
+routine and a synthetic note survived restart and uninstall. An initial
+comparison caught an older cursor in the voice badge preview. After the
+preview was regenerated the installed overlay comparison passed.
+
+The installed tour passed Escape, replay and all four motion settings on
+a private desktop. The input check reported nearly continuous input.
+Chrome and Edge source tests on offline fixtures used a simulated input
+clock. They verified cancellation before scrolling, skipping a password
+field and editable draft, scrolling to a match and finding it again in view.
+The native clock interrupted Chrome before the scroll handoff. This does
+not establish an uninterrupted live run or a speed advantage.

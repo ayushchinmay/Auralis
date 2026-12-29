@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.186.0/Open-Computer-Use-0.186.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.187.0/Open-Computer-Use-0.187.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.186.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.187.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,12 @@ work without a language model.
 
 ## Features
 
-**New in 0.186.0** · The mint cursor glides between verified menu targets.
+**New in 0.187.0** · Type **Find "shipping details" on this page in Chrome**
+or name Edge. The cursor can scroll to the first matching passage and
+underline it. During menu navigation the arrow folds into a dot as it lands.
+If navigation keeps stopping, try **Settings → Limits & safety → Check input**.
+
+**Chrome shortcuts** · The mint cursor glides between verified menu targets.
 A dot leads each caption, then pulses while the assistant waits.
 Try **Where can I manage search engines in Chrome?** or **Where can I
 customize fonts in Chrome?** The assistant opens the page and leaves
@@ -264,7 +269,7 @@ Open Computer Use to apply your changes.
 | **Installation** | Find local AI setup and options for managing your installation. |
 
 If navigation repeatedly stops on Windows, open **Settings → Limits & safety → Check input**
-on the development branch. Leave the mouse and keyboard alone for two seconds.
+in Windows 0.187.0. Leave the mouse and keyboard alone for two seconds.
 The check samples changes to the Windows input timestamp. It cannot identify
 the device or software responsible. It records no keys or pointer positions,
 changes no permissions and never retries a stopped action.
@@ -275,12 +280,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.186.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.187.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.186.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.187.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -678,13 +683,13 @@ or "Open downloads in Edge". The cursor uses the full-page button in
 the flyout header, verifies the internal page and leaves saved links
 and files unopened. To visit both, try "Open favorites in Edge then
 downloads".
-On the Windows development branch, try **Where is Find on page in Chrome?**
+In Windows 0.187.0, try **Where is Find on page in Chrome?**
 or **Open the find bar in Edge**. The cursor opens the browser menu and
 verifies the native Find bar. Your browser may show a previous search
 or selected text. The assistant leaves the search field untouched.
 Use this as a standalone request.
 
-To jump directly to a passage on the Windows development branch, type
+To jump directly to a passage in Windows 0.187.0, type
 **Find "shipping details" on this page in Chrome**. You can also name Edge
 or omit the browser if you already picked its window. Choose **Locate text**
 or enable automatic navigation. The cursor scrolls once if needed and

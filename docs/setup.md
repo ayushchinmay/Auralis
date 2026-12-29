@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.186.0
+# Install Open Computer Use 0.187.0
 
 ## Install the Windows preview
 
@@ -9,8 +9,8 @@ mouse pointer stays unchanged. Standard and Fast shorten the glide when
 a submenu opens while the pointer is moving. Choose Slow for a more
 deliberate glide or Instant to skip animation.
 
-1. Get **Open-Computer-Use-0.186.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.186.0.txt)
+1. Get **Open-Computer-Use-0.187.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.187.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -2978,3 +2978,22 @@ With Chrome open, ask "Where can I manage search engines in Chrome?" or
 approve navigation if prompted. Chrome may display your site search
 shortcuts. The assistant opens the page and checks its address and title.
 It leaves your search provider, shortcuts and fonts unchanged.
+
+## Find a passage in Windows 0.187.0
+
+In a regular Chrome or Edge window, open a page with text you trust.
+Type **Find "shipping details" on this page in Edge** in the assistant.
+Change the phrase and browser to match your page. Choose **Locate text**.
+The assistant checks a limited portion of the accessibility tree locally.
+It can scroll once and briefly underline a match. It skips editable fields.
+Use 3 to 64 English letters, spaces or hyphens inside the quotes. A page
+can observe scrolling. Do not include private information in commands.
+
+To open the browser's own search box, ask **Open the find bar in Chrome**.
+The assistant leaves the box untouched.
+
+If navigation stops repeatedly, open **Settings > Limits & safety > Check input**.
+Leave the mouse and keyboard alone for two seconds. Windows may report
+activity even when you are not typing. The check samples timestamp changes
+without recording keys or pointer positions. It cannot identify the source.
+Review the active window before starting a new request.
