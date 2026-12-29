@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.190.0/Open-Computer-Use-0.190.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.191.0/Open-Computer-Use-0.191.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.190.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.191.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -18,7 +18,7 @@ Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
 Task Manager and check that the window appeared. Built-in tasks like this work
 without a language model.
 
-**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy#install-configure-and-maintain-open-computer-use)** ·
+**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.191.0/docs/setup.md)** ·
 [Features](#features) · [Screenshots](#screenshots) · [Settings](#settings)
 
 The desktop app shown here lives on the [Windows development branch](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy).
@@ -26,7 +26,9 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.190.0** Try **Find "shipping details" in the Orders tab in Chrome** or name Edge. If several tabs match, specify **the second Orders tab**. **Review undo** restores the previous tab when it still matches. The page keeps its scroll position.
+**New in 0.191.0** Say **Find action items in the meeting notes tab in Chrome** or **Find my latest FL Studio project across Documents and Downloads**. With automatic navigation enabled, you can repeat verified view requests in the same window for two minutes without another model call.
+
+**In 0.190.0** Try **Find "shipping details" in the Orders tab in Chrome** or name Edge. If several tabs match, specify **the second Orders tab**. **Review undo** restores the previous tab when it still matches. The page keeps its scroll position.
 
 The Windows pointer stays visible through each press. Its mint glow brightens in motion and settles as the pointer arrives. [Watch the animation](docs/cursor-live.gif).
 
@@ -140,7 +142,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.190.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.191.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -208,7 +210,9 @@ Enable automatic navigation to open Problems hands-free.
 For a description like **Now show me the files changed with Git**,
 review the choices and choose **Open with AI**. Once the assistant
 verifies the view, **Reuse views** can open it again in that window
-with AI turned off. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.166.0/docs/setup.md#describe-the-next-view-in-the-same-app).
+with AI turned off. Enable automatic navigation to repeat the request
+by voice or Enter for two minutes. Try **Now show me the files changed
+with Git then open Output**. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.191.0/docs/setup.md#describe-the-next-view-in-the-same-app).
 
 **More offline commands** - Start in **Ask** without a picked window. Say
 **Open Search in VS Code**, then **Now open Extensions**. Or ask
