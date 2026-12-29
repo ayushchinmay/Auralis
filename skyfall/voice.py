@@ -586,7 +586,8 @@ def grammar_frame(phrases):
         # alphabet. SpeechBridge reconstructs the same phrases in order.
         def compress(word):
             for prefix, marker in (("where is the ", "~"), ("where are the ", "^"),
-                                   ("where is ", "?"), ("open ", "!"),
+                                   ("where is ", "?"), ("open chrome ", "["), ("open edge ", "]"),
+                                   ("open ", "!"),
                                    ("where are ", "@"), ("switch to ", "+"),
                                    ("now open ", ">"), ("now show ", "<"),
                                    ("if free ram exceeds ", "#")):

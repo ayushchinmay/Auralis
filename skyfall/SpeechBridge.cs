@@ -86,6 +86,8 @@ static class SpeechBridge
                         case '~': expanded.Add("where is the " + suffix); break;
                         case '^': expanded.Add("where are the " + suffix); break;
                         case '?': expanded.Add("where is " + suffix); break;
+                        case '[': expanded.Add("open chrome " + suffix); break;
+                        case ']': expanded.Add("open edge " + suffix); break;
                         case '!': expanded.Add("open " + suffix); break;
                         case '@': expanded.Add("where are " + suffix); break;
                         case '+': expanded.Add("switch to " + suffix); break;
