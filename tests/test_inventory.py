@@ -1,3 +1,4 @@
+from concurrent.futures import Future
 from contextlib import chdir, contextmanager, redirect_stdout
 from io import StringIO
 import json
@@ -37,6 +38,7 @@ class InventoryTests(unittest.TestCase):
         panel.session.models.failed.is_set.return_value = False
         panel.ai.get.return_value = True
         panel.start_preparation.side_effect = lambda: Panel.start_preparation(panel)
+        panel.prepare_on_insert.side_effect = lambda: Panel.prepare_on_insert(panel)
         return panel
 
     def test_voice_loading_is_separate_opt_in_with_legacy_default(self):
@@ -133,6 +135,48 @@ class InventoryTests(unittest.TestCase):
                     setattr(panel, reason, True)
                 self.assertTrue(Panel.on_edit(panel, "1"))
                 panel.session.prepare_model.assert_not_called()
+
+    def test_insertion_during_idle_eviction_requires_same_successful_job(self):
+        for reason in ("ok", "cancel", "failed", "escape", "delete", "program", "disabled",
+                       "replaced", "busy", "voice", "manual", "off"):
+            with self.subTest(reason=reason):
+                panel = self.idle_panel()
+                panel.documents = panel.next_due = panel.prepare_after_release = None
+                panel.release_job = Future()
+                if reason == "manual":
+                    panel.resume_on_insert = False
+                for _ in range(2):
+                    self.assertTrue(Panel.on_edit(panel, "1"))
+                    Panel.check_idle(panel)
+                panel.session.prepare_model.assert_not_called()
+                if reason == "escape":
+                    panel.cancel_preparation.return_value = True
+                    Panel.cancel(panel)
+                elif reason in ("delete", "program"):
+                    Panel.on_edit(panel, "0" if reason == "delete" else "-1")
+                elif reason == "replaced":
+                    panel.release_job = Future()
+                elif reason == "busy":
+                    panel.busy = True
+                elif reason == "voice":
+                    panel.voice_open = True
+                elif reason == "off":
+                    panel.ai.get.return_value = False
+                elif reason == "disabled":
+                    self.config["ollama"]["prepare_after_idle"] = False
+                if reason == "failed":
+                    panel.release_job.set_exception(ProbeError("eviction_failed"))
+                elif reason == "cancel":
+                    panel.release_job.cancel()
+                else:
+                    panel.release_job.set_result(None)
+                Panel.check_idle(panel)
+                Panel.check_idle(panel)
+                self.assertIsNone(panel.prepare_after_release)
+                if reason == "ok":
+                    panel.session.prepare_model.assert_called_once_with(allow_wait=True)
+                else:
+                    panel.session.prepare_model.assert_not_called()
 
     def test_idle_preparation_failure_does_not_retry_on_each_character(self):
         panel = self.idle_panel()

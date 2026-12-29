@@ -2748,7 +2748,10 @@ and leaves existing servers and GPU environment settings alone.
    Automatic preparation is off by default. **Prepare AI while I type**
    starts loading when you enable local AI. **Prepare AI again after idle**
    starts loading on the first insertion or paste in the request box after
-   an automatic release. Loading uses GPU memory. Esc stops preparation.
+   an automatic release. In the Windows development build, a paste or
+   insertion during automatic release also counts. The panel waits for
+   release to succeed before starting the next load. Esc cancels pending
+   preparation. Loading uses GPU memory.
    Windows 0.166.0 also offers **Prepare AI while I speak**.
    Save and reopen the app, enable local AI and choose Listen once or use
    your wake phrase. The router can start loading at **Listening** even

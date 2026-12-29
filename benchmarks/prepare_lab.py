@@ -231,13 +231,50 @@ def after_idle(panel, overlap, calls):
     return dict(overlap=overlap, preview_ms=preview_ms, total_ms=total_ms, calls=calls, preview_only=True)
 
 
+def paste_during_release(panel, calls):
+    """Hold a simulated eviction open across a single paste. No desktop actions."""
+    root, session = panel.root, panel.session
+    entered, resume = Event(), Event()
+    release = session.release_model
+
+    def delayed():
+        entered.set()
+        check(resume.wait(8), "missing release signal")
+        release()
+
+    panel.entry.delete(0, "end")
+    panel.checkbox.invoke()
+    wait(root, lambda: not panel.preparing and not session.models.busy)
+    check(session.router and panel.ai.get() and not session.pid, "practice preparation")
+    with patch.object(session, "release_model", delayed):
+        try:
+            wait(root, entered.is_set)
+            panel.entry.insert(0, "Switch to the tab immediately after this one")
+            root.update()
+            check(panel.prepare_after_release is panel.release_job and panel.release_job is not None and
+                  not panel.preparing and calls == ["probe", "probe"], "overlapping load")
+        finally:
+            resume.set()
+        wait(root, lambda: panel.release_job is None and not panel.preparing and not session.models.busy)
+    check(calls == ["probe", "probe", "release", "empty", "probe", "probe"], "missing or repeated load")
+    panel.preview()
+    wait(root, lambda: not panel.busy)
+    check(panel.plan and panel.plan["target"] == 2 and session.backend.read().active == 1, "practice preview")
+    panel.checkbox.invoke()
+    wait(root, lambda: not panel.busy and not session.models.busy and not session.router)
+    check(calls[6:] == ["route", "release", "empty"], "unexpected model activity")
+    return dict(calls=calls, preview_only=True, paste_during_release=True)
+
+
 def main(ai=False, mode=None):
+    if ai and mode == "idle-paste":
+        raise SystemExit("The delayed release test requires the fixture model.")
     if not branch().startswith("lab/") or (ai and os.name != "nt"):
         raise SystemExit("Requires a lab branch. Live local AI here is Windows only.")
     run, config = Run(), load_config(Path("config.yaml"))
     if mode:
         config["ollama"]["prepare_on_enable"] = mode not in ("baseline", "manual")
-        config["ollama"]["prepare_after_idle"] = mode == "idle-overlap"
+        config["ollama"]["prepare_after_idle"] = mode in ("idle-overlap", "idle-paste")
     config["roles"]["reflex_router"]["keep_alive"] = "5s"
     hold, entered, calls = Event(), Event(), []
     if not ai:
@@ -277,7 +314,9 @@ def main(ai=False, mode=None):
             root.update()
             if mode:
                 hold.set()
-                if mode.startswith("idle-"):
+                if mode == "idle-paste":
+                    result = paste_during_release(panel, calls)
+                elif mode.startswith("idle-"):
                     result = after_idle(panel, mode == "idle-overlap", calls)
                 else:
                     result = early_preview(panel, mode in ("overlap", "manual"), calls, manual=mode == "manual")
@@ -299,6 +338,6 @@ def main(ai=False, mode=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ai", action="store_true")
-    parser.add_argument("--typing", choices=("baseline", "manual", "overlap", "idle-baseline", "idle-overlap"))
+    parser.add_argument("--typing", choices=("baseline", "manual", "overlap", "idle-baseline", "idle-overlap", "idle-paste"))
     args = parser.parse_args()
     main(args.ai, args.typing)

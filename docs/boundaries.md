@@ -1934,8 +1934,18 @@ sent to the server is allowed to finish. The next AI request is
 refused while cleanup runs. A failed unload disables further model
 use for the session. Closing the session waits for the worker.
 
+An idle HTTP connection can close while the model remains loaded.
+A clean close detected before sending the next local model list request
+allows a fresh connection. The router still checks the tag, resident model,
+context and VRAM before sending a prompt. Unsolicited idle data, a closed
+connection before generation, or a failed send stops the request. The
+transport never resends a prompt.
+
 After normal use the panel schedules release shortly before the
-configured keep-alive expires. A suspended computer or external
+configured keep-alive expires. With preparation after idle enabled, an
+insertion during release can arm one synthetic preparation for that
+specific release. It retains no copy of the inserted text. Cancellation
+or a failed release prevents the pending load. A suspended computer or external
 daemon can still change residency. If a check fails, discard the proposal and
 preview again. An existing service must be trusted and dedicated to the session.
 

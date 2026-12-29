@@ -224,6 +224,7 @@ class Panel(RoutinePanel):
         self.work = Workspace(session)
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="desktop")
         self.release_job = None
+        self.prepare_after_release = None
         self.resume_on_insert = False
         self.preparing = None
         self.voice_preparation = None
@@ -318,12 +319,16 @@ class Panel(RoutinePanel):
             self.reset()
             self.message("Check Ollama", ERRORS["eviction_failed"])
         if self.release_job is not None and self.release_job.done():
-            if self.release_job.exception() is not None:
+            pending = self.prepare_after_release is self.release_job
+            self.prepare_after_release = None
+            if self.release_job.cancelled() or self.release_job.exception() is not None:
                 self.resume_on_insert = False
                 self.ai.set(False)
                 self.reset()
                 self.message("Check Ollama", ERRORS["eviction_failed"])
             self.release_job = None
+            if pending:
+                self.prepare_on_insert()
         deadline = self.session.release_at
         idle = not self.busy or (self.documents is not None and not self.documents.busy)
         if (idle and not self.session.models.busy and self.release_job is None
@@ -332,7 +337,7 @@ class Panel(RoutinePanel):
             self.resume_on_insert = (self.ai.get() and self.session.config["ollama"].get("prepare_after_idle") is True)
             self.release_job = self.executor.submit(self.session.release_model)
         self.model_controls()
-        self.idle_check = self.root.after(500, self.check_idle)
+        self.idle_check = self.root.after(50 if self.release_job is not None else 500, self.check_idle)
 
     def model_controls(self):
         if self.preparing and self.preparing.done.is_set():
@@ -2477,6 +2482,7 @@ class Panel(RoutinePanel):
         self.root.after(25, poll)
 
     def cancel(self, _=None):
+        self.prepare_after_release = None
         self.resume_on_insert = False
         if self.voice_preparation is not None:
             self.voice_preparation.cancel()
@@ -2523,15 +2529,25 @@ class Panel(RoutinePanel):
             self.reset()
 
     def on_edit(self, action):
-        """Never reject an edit. Start at most once per successful idle release."""
+        """Only remember an insertion against this exact automatic eviction."""
+        self.prepare_after_release = None
         if (action == "1" and self.resume_on_insert and not self.closing and not self.busy
-                and not self.drawing and not self.voice_open and self.release_job is None):
-            self.resume_on_insert = False
-            if (self.ai.get() and self.session.config["ollama"].get("prepare_after_idle") is True
-                    and self.session.release_at is None and not self.session.models.busy
-                    and not self.session.models.failed.is_set() and self.preparing is None):
-                self.start_preparation()
+                and not self.drawing and not self.voice_open):
+            if self.release_job is not None:
+                self.prepare_after_release = self.release_job
+            else:
+                self.prepare_on_insert()
         return True
+
+    def prepare_on_insert(self):
+        if not self.resume_on_insert:
+            return
+        self.resume_on_insert = False
+        if (not self.closing and not self.busy and not self.drawing and not self.voice_open
+                and self.ai.get() and self.session.config["ollama"].get("prepare_after_idle") is True
+                and self.release_job is None and self.session.release_at is None and not self.session.models.busy
+                and not self.session.models.failed.is_set() and self.preparing is None):
+            self.start_preparation()
 
     def start_preparation(self):
         self.preparation_error = ""
@@ -2542,6 +2558,7 @@ class Panel(RoutinePanel):
         self.model_controls()
 
     def change_ai(self):
+        self.prepare_after_release = None
         self.resume_on_insert = False
         if not self.ai.get():
             self.work.clear_tab_hints()

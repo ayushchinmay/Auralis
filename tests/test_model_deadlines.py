@@ -1,6 +1,8 @@
 """Exercise actual HTTP framing and stalled reads without a daemon or GPU."""
 from contextlib import ExitStack
 import http.client
+import json
+import select
 import socket
 from threading import Thread
 import time
@@ -107,7 +109,6 @@ class ModelDeadlines(unittest.TestCase):
         self.assertEqual(len(self.timeouts), 2)
 
     def test_large_request_is_complete_once_and_reply_can_outlast_connect_limit(self):
-        import json
         request = {"images": ["abc" * 100_000], "keep_alive": "30s"}
         peer = self.peer()
         received = []
@@ -211,6 +212,97 @@ class ModelDeadlines(unittest.TestCase):
                 self.assertIsNone(self.client._idle)
         self.assertEqual(self.timeouts, [.25, .25])
 
+    def test_idle_close_rechecks_residency_before_one_warm_request(self):
+        from skyfall.router import ViewerRouter
+        from skyfall.safety import BargeIn
+
+        config = {"hardware": {"vram_mib": 6144, "vram_reserve_mib": 512}}
+        row = {"candidate": "fixture", "role": "reflex_router", "num_ctx": 2048}
+        request = {"model": "fixture", "options": {"num_ctx": 2048}, "keep_alive": "30s"}
+        model = dict(name="fixture", digest=self.digest, size=1024, size_vram=1024, context_length=2048)
+        cases = (({}, None), ({"digest": "b"*64}, "model_changed"),
+                 ({"context_length": 4096}, "context_unverified"), ({"size_vram": 0}, "spill"))
+        for changes, reason in cases:
+            with self.subTest(reason=reason), self.client.turn_connection(), ModelStop():
+                router = ViewerRouter(self.client, config, row, request, BargeIn(350), digest=self.digest)
+                old = self.connected()
+                old.shutdown(socket.SHUT_WR)
+                self.assertTrue(select.select([self.client._idle], [], [], 1)[0])
+                peer = self.peer()
+                inventory = {"models": [model]}
+                responses = [inventory, {"models": [{**model, **changes}]}]
+                if not reason:
+                    responses.extend([{"done": True, "response": '{"target":"next"}'}, inventory, inventory])
+                received = []
+
+                def respond():
+                    with peer.makefile("rb") as stream:
+                        for reply in responses:
+                            line = stream.readline()
+                            if not line:
+                                return
+                            headers = http.client.parse_headers(stream)
+                            body = stream.read(int(headers.get("Content-Length", 0)))
+                            received.append((line.split()[1], body))
+                            raw = json.dumps(reply).encode()
+                            peer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(raw) + raw)
+
+                worker = Thread(target=respond)
+                worker.start()
+                try:
+                    if reason:
+                        with self.assertRaisesRegex(ProbeError, reason):
+                            router.choose("fixture question", ["next"])
+                    else:
+                        self.assertEqual(router.choose("fixture question", ["next"])[0], "next")
+                finally:
+                    worker.join(3)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual(old.recv(1), b"")
+                checks = [b"/api/tags", b"/api/ps"]
+                self.assertEqual([path for path, _ in received],
+                                 checks if reason else checks + [b"/api/generate"] + checks)
+                if not reason:
+                    sent = json.loads(received[2][1])
+                    self.assertEqual(sent["prompt"], "fixture question")
+                    self.assertEqual(sent["keep_alive"], "30s")
+                    self.assertEqual(sent["options"]["num_ctx"], 2048)
+
+    def test_cancel_between_idle_close_and_reconnect_stops_before_inventory(self):
+        with self.client.turn_connection(), ModelStop() as job:
+            peer = self.connected()
+            peer.shutdown(socket.SHUT_WR)
+            sock = self.client._idle
+            self.assertTrue(select.select([sock], [], [], 1)[0])
+
+            class CancelOnEOF:
+                def __getattr__(self, name):
+                    return getattr(sock, name)
+
+                def recv(self, *args):
+                    data = sock.recv(*args)
+                    job.stop()
+                    return data
+
+            self.client._idle = CancelOnEOF()
+            with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+                self.client.models("tags")
+            self.assertIsNone(self.client._idle)
+            self.assertEqual(len(self.timeouts), 1)
+
+    def test_only_clean_idle_close_before_inventory_can_reconnect(self):
+        for path, payload in (("tags", b"unexpected"), ("ps", b""), ("tags", b"extra\r\n")):
+            with self.subTest(path=path), self.client.turn_connection():
+                peer = self.connected()
+                if payload:
+                    peer.sendall(payload)
+                peer.shutdown(socket.SHUT_WR)
+                self.assertTrue(select.select([self.client._idle], [], [], 1)[0])
+                with self.assertRaisesRegex(ProbeError, "unavailable"):
+                    self.client.models(path)
+                self.assertIsNone(self.client._idle)
+        self.assertEqual(self.timeouts, [3, 3, 3])
+
     def test_unexpected_idle_data_or_eof_never_receives_prompt(self):
         for payload in (b"", b"unexpected"):
             with self.client.turn_connection():
@@ -219,7 +311,6 @@ class ModelDeadlines(unittest.TestCase):
                     peer.sendall(payload)
                 else:
                     peer.shutdown(socket.SHUT_WR)
-                import select
                 self.assertTrue(select.select([self.client._idle], [], [], 1)[0])
                 with self.assertRaisesRegex(ProbeError, "unavailable"):
                     generate(self.client, {"prompt": "fixture", "keep_alive": "30s"})
@@ -255,7 +346,6 @@ class ModelDeadlines(unittest.TestCase):
         self.assertEqual(self.timeouts[1], 3)
 
     def test_cleanup_snapshot_is_scoped_and_never_replaces_admission_or_suppresses_unload(self):
-        import json
         for ctx, gpu, expected in ((2048, 100, False), (2048, 80, True), (4096, 100, None),
                                    (2048, True, None), (2048, 101, None)):
             with self.subTest(ctx=ctx, gpu=gpu):

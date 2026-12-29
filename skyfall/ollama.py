@@ -198,12 +198,23 @@ class Ollama:
             if interrupt is not None:
                 interrupt.check()
             if reuse and self._idle is not None:
-                # New HTTP parser, deadline and cancellation token on every call.
-                # Pending bytes or EOF between requests invalidate the idle socket.
+                # HTTP idle lifetime can be shorter than model keep_alive.
+                # Only a clean FIN before the first inventory GET can start
+                # a new connection. Never replay a request or skip admission.
                 connection.sock, self._idle = self._idle, None
-                if any(select.select([connection.sock], [], [connection.sock], 0)):
+                sock = connection.sock
+                readable, _, errors = select.select([sock], [], [sock], 0)
+                if errors:
                     raise ProbeError("unavailable")
-                connection.sock.settimeout(timeout)
+                if readable:
+                    sock.setblocking(False)
+                    if endpoint != "tags" or body is not None or sock.recv(1, socket.MSG_PEEK):
+                        raise ProbeError("unavailable")
+                    connection.close()
+                    if interrupt is not None:
+                        interrupt.check()
+                else:
+                    sock.settimeout(timeout)
             if readiness:
                 # The private process may still be binding. Bound just the handshake
                 # so Windows TCP retries don't hide the moment the server is ready.

@@ -8997,6 +8997,17 @@ After approval the offline board matched the solution, and undo restored
 the clues. The cropped mixed-font case still highlighted four inferred
 digits. These fixtures do not measure accuracy on arbitrary websites.
 
+## Windows preparation during automatic model release
+
+Run `python -B -m benchmarks.prepare_lab --typing idle-paste` on a lab
+branch. The offscreen practice panel uses a simulated model and holds
+the release open across one insertion. Run `20261229T033350Z-abd32f21`
+observed the initial probes, release and empty inventory before any new
+probes, one preview request and a final verified release. No tab changed.
+The socket tests in `tests.test_model_deadlines` cover a separate case
+where the HTTP connection closes while the model remains resident.
+These checks establish request order without measuring GPU latency.
+
 ## Step-by-step puzzle openings on Windows
 
 Run `python -B -m benchmarks.editor_navigation_lab rules/chrome-staged rules/msedge rules/chrome-password rules/msedge-multiple`
