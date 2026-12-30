@@ -1070,6 +1070,9 @@ class Panel(RoutinePanel, QuickVoice):
             self.message("Voice action paused", "Input changed. Review the request before running it. No action has run.")
             return
         if getattr(draft, "review_only", False) is True:
+            if (origin and getattr(self, "shortcut_popup", None) is not None
+                    and self.review_spoken_tools(draft.text, origin)):
+                return
             prompt("review")
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return

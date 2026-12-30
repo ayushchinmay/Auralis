@@ -475,6 +475,33 @@ class ShortcutGrantTests(TestCase):
             Panel.voice_draft(p, Draft(text, "draft", 700, 1, True, review_only=review), origin=(4, 72))
         return p.shortcut_popup
 
+    def test_spoken_description_needs_one_click_even_with_auto_open(self):
+        p = self.p
+        p.auto_open.get.return_value = True
+        popup = self._voice_puzzle("Show me where my downloads go then open extensions here", review=True)
+        target = p.shortcut_target
+        p.dispatch.assert_not_called()
+        detail, approve = popup.review.call_args.args
+        self.assertEqual(detail, "Download settings → Extensions")
+        self.sample.return_value = (8, 72)
+        approve()
+        approve()
+        p.dispatch.assert_called_once()
+        p.dispatch.call_args.args[0]()
+        p.work.navigate_here.assert_called_once_with(
+            "Open Download settings then open Extensions", target, boundary=(8, 72), stop=p.stop, typed=True)
+
+    def test_spoken_review_rechecks_batch_limit_and_rejects_partial_routes(self):
+        for text in ("Open downloads", "Open extensions in Edge here", "Open down here",
+                     "Open downloads then delete files here", "Open camera permissions here"):
+            popup = self._voice_puzzle(text, review=True)
+            popup.review.assert_not_called()
+        popup = self._voice_puzzle("Open downloads then open history here", review=True)
+        self.p.session.config["safety"]["max_batch"] = 1
+        popup.review.call_args.args[1]()
+        self.p.cancel.assert_called_once()
+        self.p.dispatch.assert_not_called()
+
     def test_voice_review_keeps_the_lease_and_checks_approval_once(self):
         popup = self._voice_puzzle()
         p = self.p

@@ -44,7 +44,7 @@ def exercise(name, home, job, task, *, typed=False):
     audio = None
     if not typed:
         with TemporaryDirectory(dir=home) as tmp, compiled_helper(Run(Path(tmp)), "SpeechSample") as sample:
-            audio = synthesize(sample, WORDS, "Zira")
+            audio = synthesize(sample, "show me my uncommitted changes then show me compiler warnings here", "Zira")
 
     def turn(desk, marker, pid, hwnd):
         exe = Path(os.environ["LOCALAPPDATA"])/"Programs/Microsoft VS Code/Code.exe"

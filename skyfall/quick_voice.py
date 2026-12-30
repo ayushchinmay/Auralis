@@ -543,6 +543,48 @@ class QuickVoice:
         self._cancel_tool_preparation()
         self.run_puzzle_here(row[0], origin)
 
+    def review_spoken_tools(self, text, origin):
+        """Offer a Quick bar sequence for a scoped, review-only voice draft."""
+        from . import navigation, tool_choices
+        target = self.shortcut_target
+        if not target or self.shortcut_kind != "voice" or not self.shortcut_popup:
+            return False
+        app = target.app
+        words = text.lower()
+        scopes = (" here", " in this window")
+        if app in ("chrome", "msedge"):
+            scopes += (" in this browser",)
+        suffix = next((s for s in scopes if words.endswith(s)), None)
+        if not suffix:
+            return False
+        # Each clause must resolve in full. No prefixes, arbitrary text,
+        # model calls or unreviewed commands from free-form speech.
+        query = words.removesuffix(suffix)
+        command = tool_choices.resolve(app, query)
+        routes = tool_choices.routes(app, command)
+        if not routes:
+            return False
+        detail, _ = tool_choices.row_for(app, routes)
+
+        def allowed():
+            return (navigation.cost(routes) <= self.session.config["safety"]["max_batch"]
+                    and tool_choices.resolve(app, query) == command
+                    and tool_choices.routes(app, command) == routes)
+
+        def execute(clock):
+            self.shortcut_deadline = None
+            self.busy = self.voice_open = False
+            self.run_here(command, clock, typed=True)
+
+        if not allowed():
+            return False
+        try:
+            self._voice_review(text, origin, detail, allowed, None, execute)
+        except ValueError:
+            # An over-wide label must be reviewed in the full panel.
+            return False
+        return True
+
     def voice_browser_here(self, text, origin, action):
         from .browser_shortcut import Turn
         turn = Turn(self.work, self.shortcut_target)
@@ -561,7 +603,7 @@ class QuickVoice:
                                   self.auto_sudoku, lambda clock: self.run_puzzle_here(task, clock), puzzle=task)
 
     def _voice_review(self, text, origin, detail, allowed, automatic, execute, **scope):
-        """Keep the voice grant on the original browser until handoff or a reviewed click."""
+        """Keep the voice grant on the original window until handoff or a reviewed click."""
         popup, target = self.shortcut_popup, self.shortcut_target
 
         def current():
@@ -587,7 +629,7 @@ class QuickVoice:
         if (not current() or self.busy or self.voice_open or input_boundary() != origin
                 or origin[1] != popup.hwnd() or not ready_for_voice()):
             return self.message("Voice stopped", "Try the shortcut again in the original window.")
-        if automatic.get() is True:
+        if automatic is not None and automatic.get() is True:
             return execute(origin)
         popup.review(detail, approve, **scope)
         self.shortcut_deadline = time.monotonic() + 30

@@ -24,7 +24,7 @@ PUZZLE_HERE = ("Solve Sudoku here", "Next Sudoku move here", "Sudoku hint here",
 # Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
 # the four-byte frame header. Phrase count and length are independent caps.
 MAX_GRAMMAR_BYTES = 72 * 1024
-MAX_ENTRIES = 2500
+MAX_ENTRIES = 2560
 MAX_PHRASES = 4096
 SPOKEN_ALIASES = {
     "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
@@ -777,7 +777,7 @@ def decode_natural(reply, phrases, minimum, ask, confirm=None, *, browser="named
     if text in phrases:
         return phrases[text], score < 90
     # No dictation mode. Admit short navigation questions into the Ask field only.
-    if (not ask or not re.match(r"(?:where|how|find|open|show|now show me|go to|switch to|take me to) ", text)
+    if (not ask or not re.match(r"(?:where|how|find|open|show|now show me|go to|switch to|take me to|which tab|which tabs) ", text)
             or SENSITIVE.search(text) or any(re.search(pattern, text) for _, pattern in REVIEW)
             or re.search(r"\b(?:approve|confirm|apply|run|execute|install|uninstall|type|paste|enter)\b", text)):
         return None, False
@@ -886,7 +886,7 @@ def transcribe(program, source, finder, settings, stop, *, ask=False, browser=No
             for text in PUZZLE_HERE:
                 phrases[text.lower().removesuffix(" here")] = None
             phrases.update({"solve this sudoku": None, "check sudoku": None})
-        elif here_app and ask is True and not finder and browser == "named":
+        if here_app and ask is True and not finder and browser == "named":
             from .here_commands import missing_scope
             for text in tuple(missing_scope(here_app, phrases)):
                 phrases.setdefault(text, None)

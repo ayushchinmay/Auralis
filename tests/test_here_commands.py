@@ -12,6 +12,20 @@ APPS = ("chrome", "msedge", "code")
 
 
 class HereCommandsTests(unittest.TestCase):
+    def test_spoken_goal_routes_are_scoped_and_unlisted_phrasings_need_review(self):
+        for app, phrase, keys in (
+                ("chrome", "which tab is using the most memory here", ("tasks",)),
+                ("chrome", "show me where to save battery in this browser", ("performance",)),
+                ("msedge", "show me where to save battery here", ("system",)),
+                ("code", "show me my uncommitted changes then show me compiler warnings here",
+                 ("scm", "problems"))):
+            words = voice.vocabulary(False, ask=True, browser="named", here_app=app)
+            draft, review = voice.decode_natural(("match 98 " + phrase).encode(), words, 70, True)
+            self.assertFalse(review)
+            self.assertEqual(here.for_window(app, draft), tuple((app, key) for key in keys))
+        self.assertEqual(voice.decode_natural(b"match 98 which tabs are hogging all my memory here",
+                                              {}, 70, True), ("Which tabs are hogging all my memory here", True))
+
     def test_explicit_app_uses_same_window_only_for_an_allowed_direct_tool(self):
         grammar = voice.vocabulary(False, ask=True, browser="named", here_app="chrome")
         browser = grammar["where is the task manager in chrome"]
@@ -30,7 +44,7 @@ class HereCommandsTests(unittest.TestCase):
     def test_exact_aliases_use_only_verified_same_app_navigation(self):
         for app in APPS:
             forms = here.commands(app)
-            self.assertEqual(len(forms), 32)
+            self.assertEqual(len(forms), 48 if app == "code" else 51)
             for phrase, draft in forms.items():
                 self.assertTrue(draft.endswith(" here"))
                 self.assertTrue(phrase.endswith((" here", " in this window", " in this browser")))
@@ -123,7 +137,8 @@ class HereCommandsTests(unittest.TestCase):
             entries = expand(frame)
             self.assertEqual(entries[:len(words)], list(words))
             self.assertEqual(entries[len(words):], ["solve sudoku", "next sudoku move", "sudoku hint",
-                                                     "check my sudoku", "solve this sudoku", "check sudoku"])
+                                                     "check my sudoku", "solve this sudoku", "check sudoku",
+                                                     *here.missing_scope("chrome", words)])
 
     def test_wire_preserves_all_indices_with_twelve_routines(self):
         for app in APPS:
@@ -167,4 +182,6 @@ class HereCommandsTests(unittest.TestCase):
                                  ask=True, browser="named", here_app="code")
         self.assertEqual(draft.text, "Open Source Control here")
         self.assertFalse(draft.review_only)
+        for word in tuple(here.missing_scope("code", words)):
+            words.setdefault(word, None)
         self.assertEqual(process.stdin.write.call_args_list[0].args[0], voice.grammar_frame(words))

@@ -3807,6 +3807,22 @@ When you see the app name beside **Listening**, say one of these requests.
 | KiCad PCB Editor | “Open board setup here” |
 | KiCad Schematic Editor | “Open schematic setup here” |
 
+In the Windows development build, you can also describe what you need.
+
+| Start in | Say | What opens |
+| --- | --- | --- |
+| Chrome or Edge | “Which tab is using the most memory here?” | Browser Task Manager |
+| Chrome or Edge | “Show me where my downloads go here” | Download settings |
+| Chrome or Edge | “Show me where to make the text bigger in this browser” | Appearance |
+| VS Code | “Show me my uncommitted changes then show me compiler warnings here” | Source Control, then Problems |
+
+These examples support automatic opening. With the optional Vosk speech
+pack, you can also combine other Quick bar descriptions. Try “Show me
+my project files then open Output here”. When the shortcut recognizes
+the full sequence outside its automatic vocabulary, it shows the tool
+names for a click on **Open**, even with automatic opening enabled.
+If the sequence cannot fit in the prompt, review the draft in Ask.
+
 With automatic navigation off, check the app and destination in the
 prompt. Click **Open** within 30 seconds. **Esc**, **Cancel** or
 switching windows dismisses it. The microphone is off during review.

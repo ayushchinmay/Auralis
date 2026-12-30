@@ -71,7 +71,7 @@ static class SpeechBridge
                 byte[] bytes = reader.ReadBytes(size);
                 if (bytes.Length != size || bytes.Any(b => b > 127)) return 2;
                 var entries = System.Text.Encoding.ASCII.GetString(bytes).Split('|');
-                if (entries.Length > 2500) return 2;
+                if (entries.Length > 2560) return 2;
                 var expanded = new System.Collections.Generic.List<string>(entries.Length);
                 var apps = new[] { " in chrome", " in edge", " in key cad", " in key cad schematic" };
                 foreach (var encoded in entries)

@@ -3501,7 +3501,7 @@ With 12 synthetic routine names, Ask accepted 2,523 spoken forms in
 1,781 entries and 51,786 bytes. The previous catalog used 2,499 entries
 and 72,037 bytes under the same conditions. Adjacent forms with and
 without “the” share an entry and retain separate recognition indexes.
-The bridge accepts at most 2,500 entries, 4,096 expanded phrases and
+The bridge in that run accepted at most 2,500 entries, 4,096 expanded phrases and
 72 KiB of input. It rejected five malformed or oversized test frames.
 
 Windows David and Zira each produced six correct drafts and one refusal

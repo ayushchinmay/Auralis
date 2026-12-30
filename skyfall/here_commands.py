@@ -30,6 +30,49 @@ _REQUESTS = {
         ("Problems then open Output", ("problems", "output")),
     ),
 }
+# Keep Windows speech and Vosk on the same explicit whole-utterance
+# vocabulary. A description can only select the listed Quick bar route.
+_BROWSER_GOALS = {
+    "which tab is using the most memory": ("tasks",),
+    "which tab is taking all the memory": ("tasks",),
+    "show me where my downloads go": ("downloadprefs",),
+    "show me where to make the text bigger": ("appearance",),
+    "show me where to restore my previous tabs": ("startup",),
+    "show me live captions": ("accessibility",),
+}
+_GOALS = {
+    "chrome": {**_BROWSER_GOALS, "show me where to save battery": ("performance",)},
+    "msedge": {**_BROWSER_GOALS, "show me where to save battery": ("system",)},
+    "code": {
+        "show me my uncommitted changes": ("scm",),
+        "show me compiler warnings": ("problems",),
+        "show me my uncommitted changes then show me compiler warnings": ("scm", "problems"),
+        "show me my project files": ("explorer",),
+        "show me my installed extensions": ("addons",),
+        "show me the list of available commands": ("palette",),
+        "show me where to search across files": ("find",),
+    },
+}
+
+
+def _goal_forms(app, spoken):
+    from . import tool_choices
+
+    scope = " in this window" if app == "code" else " in this browser"
+    for question, keys in _GOALS[app].items():
+        expected = tuple((app, key) for key in keys)
+        row = tool_choices.row_for(app, expected)
+        if not row:
+            continue
+        command = row[1]
+        aliases = (question + " here", question + scope, command.lower() + " here")
+        if spoken is not None and spoken not in aliases:
+            continue
+        if (tool_choices.resolve(app, question) == command
+                and navigation.plan(command, app + ".exe") == expected):
+            yield aliases, command + " here", expected
+
+
 _QUESTIONS = {
     "tasks": "where is the task manager",
     "downloads": "where are my downloads",
@@ -108,6 +151,11 @@ def _editor_forms(app, spoken):
 
 def missing_scope(app, phrases):
     """Keep an unscoped version of each shortcut as a non-command for Windows speech."""
+    if type(app) is str and app in _GOALS:
+        for phrase, draft in phrases.items():
+            if (phrase.endswith(" here") and draft and draft.endswith(" here")
+                    and (phrase.startswith("open ") or phrase.removesuffix(" here") in _GOALS[app])):
+                yield phrase.removesuffix(" here")
     if type(app) is str and app in _EDITOR:
         for phrase, draft in phrases.items():
             if (phrase.endswith(" here") and draft.startswith("Open ") and draft.endswith(" here")
@@ -133,6 +181,8 @@ def _forms(app, spoken=None):
         expected = tuple((app, key) for key in keys)
         if navigation.plan(request, app + ".exe") == expected:
             yield aliases, request + " here", expected
+    if app in _GOALS:
+        yield from _goal_forms(app, spoken)
 
 
 def commands(app):
