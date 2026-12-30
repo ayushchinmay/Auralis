@@ -2990,8 +2990,23 @@ then a label containing the topic. If neither matches it can try a
 short section name from the request or a related category. For example,
 it can look under Customization for Keyboard shortcuts. It verifies the
 address and title of each page before continuing. A tie between distinct
-destinations stops the search. The final title must contain the topic
-words together. A title match alone cannot establish content quality.
+destinations stops the search. The 0.231.0 installer requires the topic
+words together in the final title. A title match alone cannot establish
+content quality.
+
+**Development build.** In Chrome or Edge, a search for **Keyboard
+shortcuts** can now follow a link labeled **Shortcuts** in a verified
+**Keyboard** section. It can also start on a page titled **Keyboard**.
+The destination title must still confirm the complete topic. For example,
+**Shortcuts for the keyboard** qualifies and **Shortcuts for the mouse**
+does not. The same rule can match **Audio playback latency** to **Latency
+in audio playback**.
+
+These variations apply to short English topic searches. Full matches
+take priority over reordered phrases and shortened links. An explicitly
+named section in a **follow** command still requires its original label.
+If a link leads to an unrelated title, the new tab stays open and the
+search stops. The assistant does not backtrack to try other links.
 
 **Ask by purpose.** Enable **Use local AI for unfamiliar phrases** to
 describe the page you need. You can type or say these requests.

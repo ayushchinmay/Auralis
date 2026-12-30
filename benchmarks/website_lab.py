@@ -259,8 +259,9 @@ def exercise_sites(name, home, job, app):
     guides = app.startswith("guide-")
     reveal = app.startswith("reveal-")
     sections = app.startswith("sections-")
-    app = app.removeprefix("sections-").removeprefix("reveal-")
-    discover = sections or reveal or app.startswith("discover-")
+    context = app.startswith("context-")
+    app = app.removeprefix("sections-").removeprefix("reveal-").removeprefix("context-")
+    discover = context or sections or reveal or app.startswith("discover-")
     inferred = app.startswith("discover-ai-")
     app = app.removeprefix("discover-ai-" if inferred else "discover-")
     reuse = app.startswith("reuse-")
@@ -304,6 +305,10 @@ def exercise_sites(name, home, job, app):
                    "www.youtube.com/": "Unexpected visit"}
     if topic:
         catalog = TOPICS[topic]
+    if context:
+        catalog["docs.python.org/3/tutorial/keys.html"] = "Shortcuts for the keyboard"
+        catalog["docs.python.org/3/tutorial/audio.html"] = "Latency in audio playback"
+        catalog["docs.python.org/3/tutorial/reference.html"] = "Reference for functions"
     prefix = "/" + name + "/"
     pages = {prefix + path: title for path, title in catalog.items()}
     moved = "learn.microsoft.com/en-us/windows/powertoys/unexpected"
@@ -313,6 +318,20 @@ def exercise_sites(name, home, job, app):
         pages[prefix + "www.bing.com/search?q=puzzle"] = "Other results"
     seen = []
     links = LINKS.copy()
+    if context:
+        # A redesigned manual repeats only the final noun inside each category.
+        if not inferred:
+            links["Python guide"] = '<a href="tutorial/custom.html">Customization</a>'
+        links["Customization"] = '<a href="other.html">Shortcuts</a>' + links["Customization"]
+        links["Keyboard"] = ('<a href="other.html">Shortcuts for the mouse</a>'
+                             '<a href="keys.html">Shortcuts</a>')
+        links["Shortcuts for the keyboard"] = ('<a href="other.html">Latency</a>'
+                                               '<a href="audio.html">Latency for audio playback</a>')
+        links["Latency in audio playback"] = ('<a href="other.html">Settings for the mixer</a>'
+                                              '<a href="keys.html">Settings in mixer</a>'
+                                              '<a href="functions.html">Commands for the keyboard</a>')
+        links["Functions"] = ('<a href="other.html">Reference for classes</a>'
+                              '<a href="reference.html">Reference</a>')
     if reveal:
         below = "<br>" * 250
         index = "".join(f'<a href="ref-{n}.html">Appendix {n}</a> ' for n in range(180))
@@ -544,6 +563,29 @@ def exercise_sites(name, home, job, app):
                     panel.open_button.invoke()
                     wait(expected)
 
+                if context and not inferred:
+                    find("Open Python docs and find Keyboard shortcuts", "Topic found", 4)
+                    active("Shortcuts for the keyboard")
+                    check(seen == submitted == ["Python guide", "Customization", "Keyboard",
+                                               "Shortcuts for the keyboard"], "wrong contextual route")
+                    find("In the Python docs, find Keyboard shortcuts", "Topic found", 3)
+                    check(len(submitted) == 4, "reopened current topic")
+                    find("In the Python docs, find Audio playback latency", "Topic found", 3)
+                    active("Latency in audio playback")
+                    find("In the Python docs, find Mixer settings", "Several links match", 3)
+                    check(len(submitted) == 5, "ambiguous topic opened")
+                    find("In the Python docs, find Keyboard commands", "Check the guide", 3)
+                    active("Functions")
+                    check(len(submitted) == 6 and seen == submitted and not session.router, "unexpected navigation")
+                    find("In the Python docs, find Functions reference", "Topic found", 3)
+                    active("Reference for functions")
+                    check(len(submitted) == 7 and seen == submitted, "wrong current section")
+                    check(not any(term in str(run.events).lower() for term in
+                                  ("shortcuts", "latency in audio", "reference for functions", authority)),
+                          "guide labels in log")
+                    return dict(browser=browser, contextual=True, reordered=True, reuse=True,
+                                ambiguous=True, wrong_title_rejected=True, model_calls=0)
+
                 if reveal:
                     scrolls = []
                     stop_at_reveal = False
@@ -618,9 +660,10 @@ def exercise_sites(name, home, job, app):
                         find(command, "Topic found", 4, draft)
                         active("Control flow")
                         find(keys, "Topic found", 3)
-                        active("Keyboard shortcuts")
+                        target = "Shortcuts for the keyboard" if context else "Keyboard shortcuts"
+                        active(target)
                     check(seen == submitted == ["Python guide", "Python tutorial", "Control flow",
-                          "Customization", "Keyboard", "Keyboard shortcuts"], "wrong inferred route")
+                          "Customization", "Keyboard", target], "wrong inferred route")
                     check(len(calls) == 2 and "control_flow" in calls[0] and
                           calls[1] == ("hotkeys", "mouse", "abstain"), "model scope")
                     with patch.object(session, "model_call", side_effect=RuntimeError("unexpected inference")):

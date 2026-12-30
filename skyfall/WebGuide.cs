@@ -41,15 +41,54 @@ static partial class BrowserNav
                 origin.UserInfo == "" && origin.Fragment == "" && origin.Query == "");
     }
 
+    // Derive variations from the user's topic, never from instructions on the page.
+    // A shortened link needs a verified parent. It cannot prove arrival by itself.
+    sealed class GuideTopic
+    {
+        readonly List<string> variations = new List<string>();
+        readonly HashSet<string> children = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public GuideTopic(string goal, string parent)
+        {
+            string[] terms = goal.Trim().Split(' ');
+            if (terms.Length < 2 || terms.Length > 5 ||
+                Regex.IsMatch(goal, @"\b(?:from|to|for|and|or|not|no|without|with|vs|before|after|in|by|on|of|the|a|an)\b",
+                              RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return;
+            for (int cut = 1; cut < terms.Length; ++cut) {
+                string group = String.Join(" ", terms, 0, cut);
+                string leaf = String.Join(" ", terms, cut, terms.Length - cut);
+                if (group.Length < 3 || leaf.Length < 3) continue;
+                variations.Add(" " + leaf + " for " + group + " ");
+                variations.Add(" " + leaf + " for the " + group + " ");
+                variations.Add(" " + leaf + " in " + group + " ");
+                if (String.Equals(parent, " " + group + " ", StringComparison.OrdinalIgnoreCase))
+                    children.Add(" " + leaf + " ");
+                if (String.Equals(parent, " " + leaf + " ", StringComparison.OrdinalIgnoreCase))
+                    children.Add(" " + group + " ");
+            }
+        }
+
+        public bool Matches(string words)
+        {
+            foreach (string variation in variations)
+                if (words.IndexOf(variation, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
+        public bool Child(string label) { return children.Contains(label); }
+    }
+
     // Read a title only after the protected document checks and exact address
     // match. Neither text nor fingerprint leaves the observer.
-    static string ArticleIdentity(AutomationElement doc, Uri expected, string words)
+    static string ArticleIdentity(AutomationElement doc, Uri expected, string words, GuideTopic topic = null)
     {
         if (doc == null || !MatchesPage(expected, doc, true)) return null;
         string title = doc.Current.Name;
-        if (String.IsNullOrEmpty(title) || title.Length > 512 ||
-            Words(title).IndexOf(words, StringComparison.OrdinalIgnoreCase) < 0 ||
-            !MatchesPage(expected, doc, true)) return null;
+        if (String.IsNullOrEmpty(title) || title.Length > 512) return null;
+        string normalized = Words(title);
+        if (normalized.IndexOf(words, StringComparison.OrdinalIgnoreCase) < 0 &&
+            (topic == null || !topic.Matches(normalized))) return null;
+        if (!MatchesPage(expected, doc, true)) return null;
         return RuntimeKey(doc) + "|" + Digest(title);
     }
 
@@ -116,21 +155,25 @@ static partial class BrowserNav
 
     // Rank eligible links. The topic stays fixed throughout.
     // Never send document text, link labels or instructions to a model.
-    static int GuideRelevance(string goal, string label, bool last, out string heading)
+    static int GuideRelevance(ResultSelector selection, string label, out string heading)
     {
+        string goal = selection.words;
         heading = goal;
         if (label.Length > 98 || Regex.IsMatch(label,
             @"\b(?:ignore|click|submit|execute|delete|install now|sign in|log in|buy|payment|upload|download)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return 0;
-        if (String.Equals(label, goal, StringComparison.OrdinalIgnoreCase)) return 4;
-        if (label.IndexOf(goal, StringComparison.OrdinalIgnoreCase) >= 0) return 3;
-        if (last) return 0;
+        if (String.Equals(label, goal, StringComparison.OrdinalIgnoreCase)) return 7;
+        if (label.IndexOf(goal, StringComparison.OrdinalIgnoreCase) >= 0) return 6;
+        if (selection.topic.Matches(label)) return 5;
+        if (selection.topic.Child(label)) return 4;
+        if (selection.lastHop) return 0;
         // Only short section labels may serve as waypoints. Strip a chapter number.
         string section = Regex.Replace(label.Trim().ToLowerInvariant(), @"^(?:\d{1,3} ){1,3}", "");
         if (!Regex.IsMatch(section, @"\A[a-z]{3,24}(?: [a-z]{2,24}){0,2}\z")) return 0;
         heading = " " + section + " ";
         if (goal.IndexOf(heading, StringComparison.OrdinalIgnoreCase) >= 0 &&
-            !Regex.IsMatch(section, @"^(?:the|for|how|with|from|using|more|about|new)$")) return 2;
+            !Regex.IsMatch(section, @"^(?:the|for|how|with|from|using|more|about|new)$"))
+            return goal.StartsWith(heading, StringComparison.OrdinalIgnoreCase) ? 3 : 2;
         string topic = goal.ToLowerInvariant();
         switch (section) {
             case "customization": case "customizing": case "interface": case "preferences":
@@ -198,6 +241,7 @@ static partial class BrowserNav
         }
         var visited = new HashSet<string>(StringComparer.Ordinal) { address };
         string original = null;
+        string parent = null;
         for (int index = 0; index < count; ++index) {
             if (index > 0 || !current) {
                 Console.WriteLine("page");
@@ -209,12 +253,24 @@ static partial class BrowserNav
             var selection = new ResultSelector(waypoint ? "scoped" : discover ? "seek" : scoped ? "scoped" : "guide",
                                                "~" + find.Substring(5), prefix);
             if (discover && !waypoint) {
+                // A user may start on the section itself. Only use a stable
+                // full title here, never a substring of an arbitrary title.
+                if (parent == null && current && index == 0) {
+                    string page = doc.Current.Name;
+                    if (!String.IsNullOrEmpty(page) && page.Length <= 98) {
+                        string section = Words(page);
+                        if (ArticleIdentity(doc, expected, section) == null || doc.Current.Name != page)
+                            return "changed";
+                        parent = section;
+                    }
+                }
+                selection.topic = new GuideTopic(selection.words, parent);
                 if (index == via) {
                     original = find;
-                    var key = ArticleIdentity(doc, expected, selection.words);
+                    var key = ArticleIdentity(doc, expected, selection.words, selection.topic);
                     if (key != null) {
                         if (cancel.WaitOne(130) || !VisitTabs().Same(tabs) ||
-                            ArticleIdentity(VisibleDocument(), expected, selection.words) != key) return "changed";
+                            ArticleIdentity(VisibleDocument(), expected, selection.words, selection.topic) != key) return "changed";
                         PointAtVisit(tabs, "Topic found");
                         return "present";
                     }
@@ -228,8 +284,11 @@ static partial class BrowserNav
             if (status != "stable") return status;
             // A section must match both the exact link and the new document title.
             string title = waypoint ? selection.words : selection.heading;
-            if (!ObserveVisit(tabs, target, out tabs, out doc, true, title)) return "unverified";
-            if (discover && !waypoint && selection.heading == selection.words) return "found";
+            bool final = discover && !waypoint && selection.heading == selection.words;
+            if (!ObserveVisit(tabs, target, out tabs, out doc, true, title, final ? selection.topic : null))
+                return "unverified";
+            if (final) return "found";
+            parent = title;
             expected = target;
             visited.Add(target.OriginalString);
         }

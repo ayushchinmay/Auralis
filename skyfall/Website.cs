@@ -151,7 +151,7 @@ static partial class BrowserNav
     }
 
     static bool ObserveVisit(VisitStrip before, Uri expected, out VisitStrip after, out AutomationElement document,
-                             bool exact = false, string articleWords = null)
+                             bool exact = false, string articleWords = null, GuideTopic topic = null)
     {
         after = null;
         document = null;
@@ -163,7 +163,7 @@ static partial class BrowserNav
                 var next = VisitTabs();
                 if (next.AddedOne(before)) {
                     var doc = VisibleDocument();
-                    string key = articleWords != null ? ArticleIdentity(doc, expected, articleWords) :
+                    string key = articleWords != null ? ArticleIdentity(doc, expected, articleWords, topic) :
                         doc != null && MatchesPage(expected, doc, exact) ? RuntimeKey(doc) : null;
                     if (key != null) {
                         string identity = next.active + "|" + key;
