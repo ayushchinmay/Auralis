@@ -3733,8 +3733,15 @@ It does not edit your files or terminate processes.
 After the steps succeed, try **Show me which files I changed then
 output** in the same VS Code window. The bar can reuse the first match
 and replace Problems with Output without asking the model. Check the
-new list and press Enter. Only matches from the latest successful AI
-plan are remembered. Turn off local AI or Quick bar to clear them.
+new list and press Enter. Windows preview 0.227.0 remembers the latest
+successful AI plan. Turn off local AI or Quick bar to clear matches.
+
+In the development build, try **Show me the files that have errors**
+again after switching to Output. The bar remembers up to 12 verified
+matches in one window, so it can reopen Problems even after the model
+unloads. Combine descriptions from separate requests using **then**.
+If the wording and available tools match, only unfamiliar steps go to
+the model. The bar checks the full sequence before opening any tool.
 
 ### Stop a request
 

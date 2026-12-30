@@ -1,5 +1,5 @@
 """Turn an explicit Quick bar question into one reviewable local suggestion."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from itertools import product
 import re
@@ -60,16 +60,19 @@ def purposes(app, query, limit):
                    or not all(tool_choices.row_for(app, ((app, key),)) for key, _ in item.choices)
                    for item in group)):
         return ()
-    # Only offer inference if there is at least one possible complete plan.
+    return group if _feasible(app, group, limit) else ()
+
+
+def _feasible(app, group, limit):
     # Three clauses with small per-clause menus keep this search bounded.
     for keys in product(*(dict(item.choices) for item in group)):
         steps = tuple((app, key) for key in keys)
         if navigation.cost(steps) <= limit and tool_choices.row_for(app, steps):
-            return group
-    return ()
+            return True
+    return False
 
 
-def suggest(session, window, query, boundary, stop):
+def suggest(session, window, query, boundary, stop, *, hint=None):
     """Resolve the entire plan before any focus transfer. The caller owns the lease."""
     if not window or not boundary or stop is None or stop.is_set():
         raise ProbeError("tabs_cancelled")
@@ -78,6 +81,12 @@ def suggest(session, window, query, boundary, stop):
     if not group:
         return None
     window.verify(stop)
+    if hint is not None:
+        group = _pin(hint, window, query, group)
+        if not group or not _feasible(window.app, group, limit):
+            return None
+        if all(item.exact for item in group):
+            return _row(window.app, group, limit) if not stop.is_set() else None
     result = goal_views.resolve(session, (group,), boundary, stop, window.verify)
     if not result or stop.is_set():
         return None
@@ -90,9 +99,28 @@ def suggest(session, window, query, boundary, stop):
 
 @dataclass(frozen=True, repr=False)
 class VerifiedTools:
-    """Only the last verified plan's local matches. No text or authority."""
+    """Recent verified matches in one window. No text or authority."""
     scope: tuple
     matches: tuple
+
+
+def consume(previous, pending):
+    """Only the steps being opened need fresh verification."""
+    if type(previous) is not VerifiedTools or previous.scope != pending.scope:
+        return None
+    used = dict(pending.matches)
+    remaining = tuple(pair for pair in previous.matches if pair[0] not in used)
+    return VerifiedTools(previous.scope, remaining) if remaining else None
+
+
+def remember(previous, verified):
+    if type(previous) is not VerifiedTools or previous.scope != verified.scope:
+        return verified
+    recent = dict(previous.matches)
+    for key, route in verified.matches:
+        recent.pop(key, None)
+        recent[key] = route
+    return VerifiedTools(verified.scope, tuple(recent.items())[-12:])
 
 
 def _key(clause, purpose):
@@ -120,23 +148,36 @@ def recalled(hint, window, query, limit):
     group = purposes(window.app, query, limit)
     if not group:
         return None
+    return _row(window.app, _pin(hint, window, query, group), limit)
+
+
+def _pin(hint, window, query, group):
+    if type(hint) is not VerifiedTools or hint.scope != (window.app, window.pid, window.handle):
+        return group
     known = dict(hint.matches)
-    steps = []
+    pinned = []
     for clause, item in zip(_clauses(query), group, strict=True):
         if item.exact:
             # A new deterministic step must also be an exact Quick bar
             # command. Never promote a prefix or a wider Ask-only alias.
             command = tool_choices.resolve(window.app, clause)
             if tool_choices.routes(window.app, command) != ((window.app, item.exact),):
-                return None
-            steps.append((window.app, item.exact))
+                return ()
         else:
             route = known.get(_key(clause, item))
-            if not route:
-                return None
-            steps.append(route)
-    routes = tuple(steps)
+            if route:
+                if route[0] != item.app or route[1] not in dict(item.choices):
+                    return ()
+                item = replace(item, exact=route[1], choices=tuple(
+                    pair for pair in item.choices if pair[0] == route[1]))
+        pinned.append(item)
+    return tuple(pinned)
+
+
+def _row(app, group, limit):
+    if not group or not all(item.exact for item in group):
+        return None
+    routes = tuple((item.app, item.exact) for item in group)
     if goal_views.valid_routes(group, routes) and navigation.cost(routes) <= limit:
-        return tool_choices.row_for(window.app, routes)
-    return None
+        return tool_choices.row_for(app, routes)
     return None

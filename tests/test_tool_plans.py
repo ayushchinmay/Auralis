@@ -41,6 +41,39 @@ class QuickPlanTests(TestCase):
         self.window.focus.assert_not_called()
         self.window.trusted_image.assert_not_called()
 
+    def test_combine_independent_questions_and_only_infer_missing_steps(self):
+        changes, errors = QUESTION.split(" then ")
+        first = tool_plans.candidate(self.window, changes, "Open Source Control", 8)
+        second = tool_plans.candidate(self.window, errors, "Open Problems", 8)
+        self.router.choose.return_value = "problems", 12
+        expected = ("Source Control → Problems", "Open Source Control then open Problems")
+        for hint in (first, tool_plans.remember(first, second)):
+            self.assertEqual(tool_plans.suggest(self.session, self.window, QUESTION,
+                                               (70, 92), self.stop, hint=hint), expected)
+        self.session.model_call.assert_called_once()
+        self.router.choose_views.assert_not_called()
+        prompt = self.router.choose.call_args.args[0]
+        self.assertIn("the files that have errors", prompt)
+        self.assertNotIn("which files i changed", prompt)
+        self.assertEqual(tool_plans.recalled(hint, self.window, QUESTION, 8), expected)
+        self.assertEqual(tool_plans.consume(hint, first), second)
+        self.assertIsNone(tool_plans.consume(hint, hint))
+        self.assertIsNone(tool_plans.recalled(hint, self.window, QUESTION, 1))
+        self.window.handle = 504
+        self.router.choose_views.return_value = ("scm", "problems")
+        self.assertEqual(tool_plans.suggest(self.session, self.window, QUESTION,
+                                           (70, 92), self.stop, hint=hint), expected)
+        self.router.choose_views.assert_called_once()
+        new = tool_plans.candidate(self.window, errors, "Open Problems", 8)
+        self.assertEqual(tool_plans.remember(hint, new), new)
+
+    def test_recent_matches_are_bounded_and_refresh_on_success(self):
+        hint = None
+        for key in (*range(12), 0, 12):
+            hint = tool_plans.remember(hint, tool_plans.VerifiedTools(("code", 1, 2),
+                                                                     ((key, ("code", "scm")),)))
+        self.assertEqual(list(dict(hint.matches)), [*range(2, 12), 0, 12])
+
     def test_known_steps_are_kept_out_of_the_model_request(self):
         query = "git then show me the files that have errors then output"
         self.router.choose.return_value = "problems", 12

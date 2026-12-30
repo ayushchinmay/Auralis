@@ -57,8 +57,7 @@ def exercise(name, home, job, task, *, typed=False):
         run = Run(home)
         proposal_ms, reuse_ms, prep_ms = _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture,
                                                    ai=ai, auto=auto, ready=ready)
-        recombined = ai and not auto
-        _observe(verify_fixture, pid, hwnd, ("scm", "output") if recombined else EXPECTED)
+        _observe(verify_fixture, pid, hwnd)
         run.finish(False)
         result = dict(verified=EXPECTED, same_window=True, speech=not typed, keyboard=typed,
                       microphone=False, inference=ai)
@@ -73,7 +72,7 @@ def exercise(name, home, job, task, *, typed=False):
                 result.update(automatic=True, enter_presses=1)
             else:
                 result.update(proposal_ms=proposal_ms, reuse_display_ms=reuse_ms, reused_after_unload=True,
-                              recombined=["scm", "output"])
+                              recombined=["scm", "output"], restored_after_change=True)
                 if ready:
                     result.update(after_idle=True, background_preparation_ms=prep_ms)
         return result
@@ -350,6 +349,21 @@ def _shortcut(run, audio, desk, name, pid, hwnd, verify_fixture, *, ai, auto, re
                 check([(a, k) for a, k, _ in revised] == [("code", "scm"), ("code", "output")]
                       and all(status in ("present", "opened") for _, _, status in revised)
                       and session.router is None, "wrong recombination " + str(revised))
+                _observe(verify_fixture, pid, hwnd, ("scm", "output"))
+                # The intervening request must not erase the meaning of the
+                # earlier Problems question. Verify the actual panel change.
+                transfers.clear()
+                tick += 1
+                popup, target = open_prompt()
+                tick += 1
+                popup.entry.insert(0, QUERY.split(" then ")[1])
+                root.update()
+                previous = first + repeat + revised
+                proposal(previous, "Problems")
+                enter()
+                completed()
+                check(actions()[len(previous):] == [("code", "problems", "opened")]
+                      and session.router is None, "earlier question was lost")
         finally:
             release.set()
             panel.close()

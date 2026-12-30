@@ -524,7 +524,7 @@ class ShortcutGrantTests(TestCase):
         job, finish = p.dispatch.call_args.args
         with patch("skyfall.tool_plans.suggest", return_value=self.answer) as local:
             result = job()
-        local.assert_called_once_with(p.session, target, self.question, (12, 72), p.stop)
+        local.assert_called_once_with(p.session, target, self.question, (12, 72), p.stop, hint=None)
         p.work.navigate_here.assert_not_called()
         popup.planned.assert_not_called()
         self.assertIsNone(p.verified_tools)

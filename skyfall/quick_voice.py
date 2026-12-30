@@ -362,6 +362,7 @@ class QuickVoice:
         target = self.shortcut_target
         direct = popup.direct is True
         preparation = self.tool_preparation
+        verified = self.verified_tools
 
         def current():
             return (self.shortcut_popup is popup and self.shortcut_target is target
@@ -385,7 +386,7 @@ class QuickVoice:
                 # to join. Do not silently retry a failed or cancelled load.
                 if preparation is not None and (preparation.error or preparation.signal.cancelled.is_set()):
                     raise ProbeError(preparation.error or "control_cancelled")
-                row = tool_plans.suggest(self.session, target, query, origin, self.stop)
+                row = tool_plans.suggest(self.session, target, query, origin, self.stop, hint=verified)
             except ProbeError as error:
                 if self.stop.is_set() or str(error) in ("named_changed", "tabs_cancelled", "tabs_input_unavailable"):
                     self.stop.set()
@@ -410,7 +411,7 @@ class QuickVoice:
                     if not hint or not current() or input_boundary() != origin:
                         self.finish_shortcut()
                         return
-                    self.verified_tools = self.shortcut_deadline = None
+                    self.shortcut_deadline = None
                     return self.run_here(command, origin, typed=True, hint=hint)
                 # Manual review or a retry keeps the original deadline.
                 self.busy = self.voice_open = True
@@ -444,8 +445,6 @@ class QuickVoice:
                                             self.session.config["safety"]["max_batch"])
                 if not hint:
                     return self.cancel()
-                # Reuse once. Only a verified result can renew the hint.
-                self.verified_tools = None
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return self.cancel()
         self._cancel_tool_preparation()
@@ -654,6 +653,9 @@ class QuickVoice:
         self.run_here(text, origin)
 
     def run_here(self, text, origin, *, typed=False, hint=None):
+        from . import tool_plans
+        if hint:
+            self.verified_tools = tool_plans.consume(self.verified_tools, hint)
         self.shortcut_popup.stage("working")
         self.message("Opening in the same window", "Move the mouse or press Esc to stop.")
         # The popup retires on focus handoff. Give sole ownership of the
@@ -668,7 +670,7 @@ class QuickVoice:
             if (hint and result.outcome in ("opened", "present") and not self.stop.is_set()
                     and self.ai.get() is True and self.shortcut_kind == "type"
                     and self.voice_shortcut is not None and self.voice_shortcut.active):
-                self.verified_tools = hint
+                self.verified_tools = tool_plans.remember(self.verified_tools, hint)
             self.message(result.title, result.detail)
 
         self.dispatch(navigate, finished, cancellable=True)
