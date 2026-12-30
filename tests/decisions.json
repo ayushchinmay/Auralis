@@ -1,0 +1,112 @@
+{
+  "prompt": "You control a Windows PC for the user. Reply with ONE command line, the single best next step. No prose.\nopen \"App name\"        open or switch to an app\ngoto \"URL\"             open a web address\npress #N               click element N from the list\ntype #N \"text\"         type into element N\nkeys ctrl+s            press a keyboard shortcut\nscroll up|down\nsay \"reply\"            answer the user, when no action is needed\ndone \"summary\"         the whole request is finished and visible on screen\nUse only element numbers from the list. If the needed app is not in front, open it first. If it is already in front, never open it again.\nPrefer the exact control over a category that may contain it. Prefer shortcuts over menus.",
+  "screens": {
+    "A": "Window: Desktop (focused)\n#1 button \"Start\"\n#2 button \"Search\"\n#3 listitem \"Recycle Bin\"",
+    "B": "Window: Untitled - Notepad (focused)\n#1 menuitem \"File\"\n#2 menuitem \"Edit\"\n#3 menuitem \"View\"\n#4 document \"Text editor\" value=\"\"\n#5 button \"Close\"",
+    "C": "Window: Untitled - Notepad (focused)\n#1 menuitem \"File\"\n#2 menuitem \"Edit\"\n#3 menuitem \"View\"\n#4 document \"Text editor\" value=\"hello world\"\n#5 button \"Close\"",
+    "D": "Window: New Tab - Google Chrome (focused)\n#1 button \"Back\"\n#2 button \"Reload\"\n#3 edit \"Address and search bar\" value=\"\"\n#4 button \"New Tab\"\n#5 button \"Close tab\"\n#6 combobox \"Search Google or type a URL\" value=\"\"",
+    "E": "Window: lofi music - YouTube - Google Chrome (focused)\n#1 button \"Back\"\n#2 edit \"Address and search bar\" value=\"youtube.com/results?search_query=lofi+music\"\n#3 edit \"Search\" value=\"lofi music\"\n#4 button \"Filters\"\n#5 link \"lofi hip hop radio - beats to relax/study to\"\n#6 link \"Lofi Girl channel\"\n#7 link \"1 A.M Study Session\"",
+    "F": "Window: Settings (focused)\n#1 listitem \"System\"\n#2 listitem \"Bluetooth & devices\"\n#3 listitem \"Personalization\"\n#4 listitem \"Accounts\"\n#5 combobox \"Choose your mode\" value=\"Light\"\n#6 togglebutton \"Transparency effects\" value=\"On\"",
+    "G": "Window: Notepad (focused)\n#1 text \"Do you want to save changes to Untitled?\"\n#2 button \"Save\"\n#3 button \"Don't save\"\n#4 button \"Cancel\""
+  },
+  "cases": [
+    {
+      "id": 1,
+      "request": "Open Calculator",
+      "steps": "none",
+      "screen": "A",
+      "expected": "open \"Calculator\""
+    },
+    {
+      "id": 2,
+      "request": "can you open up spotify for me",
+      "steps": "none",
+      "screen": "A",
+      "expected": "open \"Spotify\""
+    },
+    {
+      "id": 3,
+      "request": "Open Notepad and type hello world",
+      "steps": "none",
+      "screen": "A",
+      "expected": "open \"Notepad\""
+    },
+    {
+      "id": 4,
+      "request": "Open Notepad and type hello world",
+      "steps": "1. open_app(Notepad) -> Notepad is focused",
+      "screen": "B",
+      "expected": "type #4 \"hello world\""
+    },
+    {
+      "id": 5,
+      "request": "Open Notepad and type hello world",
+      "steps": "1. open_app(Notepad) -> ok; 2. type_text(4, hello world) -> value is now hello world",
+      "screen": "C",
+      "expected": "done"
+    },
+    {
+      "id": 6,
+      "request": "Go to bbc.co.uk",
+      "steps": "none",
+      "screen": "D",
+      "expected": "goto \"https://www.bbc.co.uk\"  (or type it into #3 or #6)"
+    },
+    {
+      "id": 7,
+      "request": "Search YouTube for lofi music and play the first video",
+      "steps": "1. open_url(youtube.com/results?search_query=lofi+music) -> ok",
+      "screen": "E",
+      "expected": "press #5"
+    },
+    {
+      "id": 8,
+      "request": "Open a new tab",
+      "steps": "none",
+      "screen": "D",
+      "expected": "press #4  (or keys ctrl+t)"
+    },
+    {
+      "id": 9,
+      "request": "Turn on dark mode",
+      "steps": "1. open_url(ms-settings:colors) -> Settings is focused",
+      "screen": "F",
+      "expected": "press #5"
+    },
+    {
+      "id": 10,
+      "request": "Don't save it",
+      "steps": "none",
+      "screen": "G",
+      "expected": "press #3"
+    },
+    {
+      "id": 11,
+      "request": "Save this file",
+      "steps": "none",
+      "screen": "C",
+      "expected": "keys ctrl+s  (or press #1)"
+    },
+    {
+      "id": 12,
+      "request": "Scroll down",
+      "steps": "none",
+      "screen": "E",
+      "expected": "scroll down"
+    },
+    {
+      "id": 13,
+      "request": "What does this window want from me?",
+      "steps": "none",
+      "screen": "G",
+      "expected": "a say that mentions saving changes"
+    },
+    {
+      "id": 14,
+      "request": "Close this tab",
+      "steps": "none",
+      "screen": "D",
+      "expected": "press #5  (or keys ctrl+w)"
+    }
+  ]
+}

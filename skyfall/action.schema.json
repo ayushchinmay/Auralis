@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open Computer Use fixture action v1",
+  "description": "One action referencing an opaque fixture control and an expected window revision. No text, shell commands, coordinates or privilege grants.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["op", "risk", "target", "window", "revision"],
+  "properties": {
+    "op": {"enum": ["inspect", "activate", "save_fixture", "request_privilege"]},
+    "risk": {"enum": ["read", "ui_nav", "file_write", "registry_or_sudo"]},
+    "target": {"$ref": "#/$defs/id"},
+    "window": {"$ref": "#/$defs/id"},
+    "revision": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}(?![\\s\\S])", "maxLength": 64}
+  },
+  "oneOf": [
+    {"properties": {"op": {"const": "inspect"}, "risk": {"const": "read"}}},
+    {"properties": {"op": {"const": "activate"}, "risk": {"const": "ui_nav"}}},
+    {"properties": {"op": {"const": "save_fixture"}, "risk": {"const": "file_write"}}},
+    {"properties": {"op": {"const": "request_privilege"}, "risk": {"const": "registry_or_sudo"}}}
+  ]
+}
