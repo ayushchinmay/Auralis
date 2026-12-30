@@ -78,6 +78,8 @@ class Desktop:
         self.visible = api(user.IsWindowVisible, w.BOOL, w.HWND)
         self.enabled = api(user.IsWindowEnabled, w.BOOL, w.HWND)
         self.iconic = api(user.IsIconic, w.BOOL, w.HWND)
+        self.show_async = api(user.ShowWindowAsync, w.BOOL, w.HWND, c.c_int)
+        self.caption = api(user.GetWindowTextW, c.c_int, w.HWND, w.LPWSTR, c.c_int)
         self.owner = api(user.GetWindow, w.HWND, w.HWND, w.UINT)
         self.window_class = api(user.GetClassNameW, c.c_int, w.HWND, w.LPWSTR, c.c_int)
         self.identity = api(user.GetWindowThreadProcessId, w.DWORD, w.HWND, c.POINTER(w.DWORD))
@@ -123,11 +125,25 @@ class Desktop:
             raise ProbeError("named_unavailable")
         return candidates
 
-    def shown(self, hwnd):
+    def uncloaked(self, hwnd):
         cloaked = w.DWORD()
-        return (self.visible(hwnd) and not self.iconic(hwnd) and
+        return (self.visible(hwnd) and
                 self.attribute(hwnd, 14, c.byref(cloaked), c.sizeof(cloaked)) == 0
                 and not cloaked.value)
+
+    def shown(self, hwnd):
+        return not self.iconic(hwnd) and self.uncloaked(hwnd)
+
+    def restorable(self, hwnd):
+        return bool(self.iconic(hwnd) and self.enabled(hwnd) and not self.owner(hwnd, 4)
+                    and self.uncloaked(hwnd))
+
+    def window_title(self, hwnd):
+        buf = c.create_unicode_buffer(1025)
+        length = self.caption(hwnd, buf, len(buf))
+        if length >= len(buf)-1:
+            raise ProbeError("named_unavailable")
+        return buf.value
 
     def ready(self, hwnd):
         return self.enabled(hwnd) and not self.owner(hwnd, 4) and self.shown(hwnd)

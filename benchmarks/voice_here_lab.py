@@ -91,6 +91,62 @@ def browser_pair(desk, name, home, job, task, *, boards=None, extra_tabs=()):
                 sleep(.05)
 
 
+def exercise_switch(name, home, job, task):
+    """Real minimize/restore on a private desktop, simulated foreground transfer."""
+    desk, run = private_run(name, home, task)
+    config = load_config(Path("config.yaml"))
+    config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False)
+    desktop = named_window.Desktop()
+    transfers = []
+
+    def activate(hwnd):
+        nonlocal foreground
+        lab.isolated(desk, name)
+        check(hwnd == sibling and desktop.ready(hwnd) and windows() == original, "wrong transfer")
+        transfers.append(hwnd)
+        foreground = hwnd
+        return True
+
+    def wait(until):
+        deadline = monotonic() + 12
+        while not until():
+            lab.isolated(desk, name)
+            check(monotonic() < deadline, "window transition timeout")
+            root.update()
+            sleep(.015)
+
+    desktop.activate = activate
+    with (browser_pair(desk, name, home, job, task) as pair,
+          closing(Session(config, run)) as session,
+          patch.object(named_window, "Desktop", return_value=desktop),
+          patch.object(interruption, "input_reader", return_value=lambda: (70, foreground))):
+        first, sibling, original, windows, _ = pair
+        root = tk.Tk()
+        foreground = root.winfo_id()
+        panel = Panel(root, session, start_in_ask=True)
+        try:
+            root.update()
+            wait(lambda: not panel.busy)
+            check(sibling in windows() and desktop.show_async(sibling, 6), "minimize")
+            wait(lambda: desktop.iconic(sibling))
+            for suffix in ("", " window titled OCU", " window titled Sibling"):
+                panel.text.set("Switch to " + CASES[task][0] + suffix)
+                panel.preview()
+                check(not transfers and desktop.iconic(sibling) and panel.navigation_action() == "Switch app",
+                      "preview side effect")
+                panel.open_button.invoke()
+                wait(lambda: not panel.busy)
+                if not suffix.endswith("Sibling"):
+                    check(not transfers and desktop.iconic(sibling) and "Several windows" in panel.detail.cget("text"),
+                          "ambiguous switch " + panel.detail.cget("text"))
+            check(transfers == [sibling] and desktop.ready(first) and desktop.ready(sibling)
+                  and panel.summary.cget("text").startswith("Switched to "), "restore " + panel.detail.cget("text"))
+            check("sibling" not in str(run.events).lower() and not session.router, "title or model")
+            return dict(windows=2, ambiguous_stopped=True, restored=True, focus_requests=len(transfers))
+        finally:
+            panel.close()
+
+
 def exercise(name, home, job, task):
     desk, run = private_run(name, home, task)
     app, action, _ = CASES[task]

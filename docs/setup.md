@@ -2250,12 +2250,21 @@ Automatic opening lets Enter or voice switch immediately. You can keep
 
 The picker lists 70 names from the offline guide, including Steam,
 LTspice and Adobe apps. This list doesn't scan your installed software.
-Windows must expose one visible, enabled, non-minimized main window
+Windows must expose one matching, enabled main window on this desktop
 under your account. Matching uses the executable name and installation
 folder. Portable installations, elevated windows and some Store apps or
 helper windows may not match. Multiple matching windows stop the switch.
 The assistant checks the foreground window after switching. It doesn't
 type, open files or connect to that window for further control.
+
+If the window is minimized, the assistant requests one restore and
+checks that the same window is ready. Interruption can leave it restored.
+With several windows open, type **Switch to Chrome window titled Project
+Atlas**. Use a unique sequence of whole words from the title. This checks
+the window caption, which generally reflects the active tab in a browser.
+Use **Switch to my Project Atlas tab in Chrome** for a background tab.
+Only the typed window-title request reads captions for app switching.
+Caption matching runs locally without a model.
 
 ### Open tools by app name
 

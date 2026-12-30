@@ -145,6 +145,9 @@ def main():
                   task in ("code", "code-ai", "code-ai-auto", "code-ai-ready")):
                 from benchmarks.voice_code_here_lab import exercise as exercise_code_here
                 result = exercise_code_here(name, home, job, task, typed=app == "tools")
+            elif app == "switch":
+                from benchmarks.voice_here_lab import exercise_switch
+                result = exercise_switch(name, home, job, task)
             elif app == "here":
                 from benchmarks.voice_here_lab import exercise as exercise_here
                 result = exercise_here(name, home, job, task)

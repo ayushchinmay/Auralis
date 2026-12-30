@@ -1,7 +1,8 @@
-"""Bring a running desktop app forward. No launch, control or title access."""
+"""Bring a running app forward. Only an explicit title query reads captions."""
 import ntpath
 import os
 import re
+import time
 
 from . import app_guide, named_window, target
 from .interruption import DispatchGuard
@@ -18,13 +19,24 @@ ALIASES.update({"f l studio": "FL Studio", "l t spice": "LTspice", "calculator":
                 "discord": "Discord", "obs": "OBS Studio", "slack": "Slack Desktop"})
 
 
-def request(text):
+def _parse(text):
     if type(text) is not str or len(text) > 100 or not text.isascii() or not text.isprintable():
-        return None
+        return None, None
     match = re.fullmatch(r"(?:please )?(?:switch to (.+?)|bring (.+?) to the front)[.!]?",
                          " ".join(text.lower().split()))
     if match:
-        return ALIASES.get(match[1] or match[2])
+        app, sep, phrase = (match[1] or match[2]).partition(" window titled ")
+        if not sep:
+            return ALIASES.get(app), None
+        if (app in ALIASES and 2 <= len(phrase) <= 64 and re.fullmatch(r"[a-z0-9]+(?:[ -][a-z0-9]+){0,8}", phrase)
+                and re.search("[a-z]", phrase) and not re.search(r"\d{6}|\b(?:and|then|or|except|not|never|"
+                    r"close|send|delete|run|open|type|press|passwords?|tokens?|secrets?|login|banking)\b", phrase)):
+            return ALIASES[app], phrase
+    return None, None
+
+
+def request(text):
+    return _parse(text)[0]
 
 
 def voice_commands():
@@ -40,9 +52,10 @@ def voice_commands():
 
 
 def preview(panel):
-    name = request(panel.text.get())
+    name, phrase = _parse(panel.text.get())
     if name:
-        panel.message("Switch to " + name + "?", "Bring one visible window forward. No startup or keystrokes.")
+        scope = "Match one window title locally." if phrase else "Find one window."
+        panel.message("Switch to " + name + "?", scope + " Restore if minimized. No startup or keystrokes.")
 
 
 def _folders(desktop, title):
@@ -61,7 +74,7 @@ def _folders(desktop, title):
             yield ntpath.normcase(base).rstrip("\\") + "\\"
 
 
-def _single(desktop, binaries, folders, stop):
+def _single(desktop, binaries, folders, stop, pattern=None):
     found = None
     category = "CabinetWClass" if binaries == ("explorer.exe",) else None
     for pid, hwnd, thread in desktop.roots(category):
@@ -72,36 +85,41 @@ def _single(desktop, binaries, folders, stop):
         try:
             with target.bind(pid, hwnd) as check:
                 path = ntpath.normcase(check.image_path() or "")
+                if ntpath.basename(path) not in binaries:
+                    continue
+                if not path.startswith(folders) or ntpath.normpath(path) != path:
+                    raise ProbeError("named_unavailable")
+                caption = None
+                if pattern is not None:
+                    caption = desktop.window_title(hwnd)
+                    check()
+                    if not pattern.search(" ".join(caption.lower().split())):
+                        continue
         except ProbeError as error:
             if str(error) != "tabs_window":
                 raise
             continue  # Other users, system windows and elevated processes.
-        if ntpath.basename(path) not in binaries:
-            continue
-        if not path.startswith(folders) or ntpath.normpath(path) != path:
-            raise ProbeError("named_unavailable")
         if found:
-            raise ProbeError("named_ambiguous")
-        found = (pid, hwnd, thread, path)
+            raise ProbeError("switch_ambiguous")
+        found = (pid, hwnd, thread, path, caption)
     if not found:
-        raise ProbeError("switch_missing")
-    if not desktop.ready(found[1]):
-        raise ProbeError("named_hidden")
+        raise ProbeError("switch_title_missing" if pattern is not None else "switch_missing")
     return found
 
 
 def run(work, text, boundary, stop):
-    title = request(text)
+    title, phrase = _parse(text)
     if (os.name != "nt" or not title or work.pid is not None or work.check is not None
             or not boundary or stop is None):
         raise ProbeError("tabs_window")
     desktop = named_window.Desktop()
+    pattern = re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)") if phrase else None
     with target.caller(boundary[1]) as caller:
         folders = tuple(_folders(desktop, title))
         def current():
-            return _single(desktop, APPS[title], folders, stop)
+            return _single(desktop, APPS[title], folders, stop, pattern)
         identity = current()
-        pid, hwnd, _, path = identity
+        pid, hwnd, _, path, _ = identity
         with target.bind(pid, hwnd) as check, DispatchGuard(boundary, stop, target_focus=hwnd) as guard:
             def verify():
                 guard.check()
@@ -111,8 +129,24 @@ def run(work, text, boundary, stop):
                     raise ProbeError("named_changed")
                 guard.check()
             verify()
+            if not desktop.ready(hwnd):
+                if desktop.restorable(hwnd) is not True:
+                    raise ProbeError("named_hidden")
+                guard.check()
+                if not desktop.show_async(hwnd, 9):  # SW_RESTORE, once only
+                    raise ProbeError("named_hidden")
+                deadline = time.monotonic() + 2
+                while not desktop.ready(hwnd):
+                    guard.check()
+                    check()
+                    if time.monotonic() >= deadline:
+                        raise ProbeError("named_hidden")
+                    stop.wait(.025)
+                verify()
+            if not desktop.ready(hwnd):
+                raise ProbeError("named_hidden")
             named_window.focus_window(desktop, hwnd, stop, guard)
             verify()
-            if guard.boundary[1] != hwnd:
+            if guard.boundary[1] != hwnd or not desktop.ready(hwnd):
                 raise ProbeError("named_focus")
     return title

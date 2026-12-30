@@ -41,17 +41,56 @@ class SwitchTests(unittest.TestCase):
         self.focus = Mock()
         self.work = SimpleNamespace(pid=None, check=None)
 
-    def switch(self):
+    def switch(self, text="Switch to FL Studio"):
         with (patch.object(app_switch, "os", SimpleNamespace(name="nt", getpid=lambda: 99)),
               patch.object(app_switch.named_window, "Desktop", return_value=self.desktop),
               patch.object(app_switch.target, "caller", return_value=nullcontext(Mock())),
               patch.object(app_switch.target, "bind", side_effect=lambda *_: nullcontext(self.check)),
               patch.object(app_switch, "DispatchGuard", return_value=nullcontext(self.guard)),
               patch.object(app_switch.named_window, "focus_window", self.focus)):
-            return app_switch.run(self.work, "Switch to FL Studio", (11, 22), self.stop)
+            return app_switch.run(self.work, text, (11, 22), self.stop)
+
+    def test_restore_once_without_title_access(self):
+        self.desktop.ready.side_effect = [False, False, True, True, True]
+        self.desktop.restorable.return_value = True
+        self.focus.side_effect = lambda *args: setattr(self.guard, "boundary", (11, 44))
+        self.assertEqual(self.switch(), "FL Studio")
+        self.desktop.show_async.assert_called_once_with(44, 9)
+        self.desktop.window_title.assert_not_called()
+        self.focus.assert_called_once()
+
+    def test_recheck_caption_after_restore_before_focus(self):
+        self.desktop.ready.side_effect = [False, True]
+        self.desktop.restorable.return_value = True
+        self.desktop.window_title.side_effect = ["Project Atlas - FL Studio"] * 2 + ["Project Atlas 2 - FL Studio"]
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.switch("Switch to FL Studio window titled Project Atlas")
+        self.desktop.show_async.assert_called_once_with(44, 9)
+        self.focus.assert_not_called()
+
+    def test_title_matches_whole_words_and_one_window(self):
+        self.desktop.roots.return_value = [self.row, (123456789, 55, 4)]
+        self.desktop.window_title.side_effect = lambda hwnd: "Track 1.flp" if hwnd == 44 else "Track 10.flp"
+        self.focus.side_effect = lambda *args: setattr(self.guard, "boundary", (11, 44))
+        self.assertEqual(self.switch("Bring FL Studio window titled Track 1 to the front"), "FL Studio")
+        self.assertEqual(self.focus.call_args.args[1], 44)
+        for query in ("", "A", "password", "launch then delete", "s.*", "123456abc", "Task\n"):
+            self.assertIsNone(app_switch.request("Switch to Chrome window titled " + query))
+
+    def test_no_focus_if_interrupted_during_restore(self):
+        self.desktop.ready.return_value = False
+        self.desktop.restorable.return_value = True
+        def cancel(*_):
+            self.guard.check.side_effect = ProbeError("tabs_cancelled")
+            return True
+        self.desktop.show_async.side_effect = cancel
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.switch()
+        self.desktop.show_async.assert_called_once()
+        self.focus.assert_not_called()
 
     def test_requires_unique_stable_window(self):
-        for second, reason in (([], "switch_missing"), ([self.row, (123456789, 45, 3)], "named_ambiguous"),
+        for second, reason in (([], "switch_missing"), ([self.row, (123456789, 45, 3)], "switch_ambiguous"),
                                ([(123456789, 44, 4)], "named_changed")):
             self.desktop.roots.side_effect = [[self.row], second]
             with self.assertRaisesRegex(ProbeError, reason):

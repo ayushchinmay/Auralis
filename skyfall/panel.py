@@ -120,6 +120,8 @@ ERRORS = {
     "tabs_window": "Choose a running app's main window.",
     "named_missing": "No matching window. Enable Start apps if needed or open the app first. Check the batch limit.",
     "switch_missing": "No matching app window. Open the program first, then try switching again.",
+    "switch_ambiguous": "Several windows match. Add a unique title, for example “Switch to Chrome window titled Project Atlas”.",
+    "switch_title_missing": "No window title matched. Check the app name and use a few words from its title.",
     "named_ambiguous": "More than one window matches. Use Pick window to choose one.",
     "named_unavailable": "Could not verify a standard installation. Use Pick window to choose a trusted app.",
     "named_hidden": "Restore the window on this desktop and close any open dialog before trying again.",
