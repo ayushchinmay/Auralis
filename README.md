@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.234.0/Open-Computer-Use-0.234.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.235.0/Open-Computer-Use-0.235.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.234.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.235.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -18,7 +18,7 @@ Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
 Task Manager and check that the window appeared. Built-in tasks like this work
 without a language model.
 
-**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/setup.md)** ·
+**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/setup.md)** ·
 [Features](#features) · [Screenshots](#screenshots) · [Settings](#settings)
 
 The desktop app shown here lives on the [Windows development branch](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy).
@@ -26,14 +26,20 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**Windows 0.234.0 prerelease** ·
-[Download for Windows x64](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.234.0/Open-Computer-Use-0.234.0-Windows-x64-Setup.exe) ·
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.234.0)
+**Windows 0.235.0 prerelease** ·
+[Download for Windows x64](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.235.0/Open-Computer-Use-0.235.0-Windows-x64-Setup.exe) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.235.0)
 
 **Open tools in a specific window.** In Ask, type “Switch to Chrome window
 titled Project Atlas then open Downloads”. Use words from the active tab
 title. With one VS Code window, try “Switch to VS Code then open Explorer
-then open Source Control”. These combined commands are typed only.
+then open Source Control”. Type window titles and multi-tool requests.
+For a single tool, try saying “Switch to Chrome then open Extensions”.
+
+**Let the assistant find the app.** With Chrome and VS Code running, type
+“Open Extensions in my browser then open Problems”. If both browsers are
+open, name your preference with “Open Downloads in Edge or Chrome”.
+The assistant checks running windows before moving the cursor.
 
 **Keep local AI ready between requests.** In **Settings → Limits & safety**,
 choose **3m · Faster follow-ups**, save and restart. This keeps the routing
@@ -115,7 +121,7 @@ most memory here?” to open the browser's Task Manager.
 
 **Reuse verified requests.** The Quick bar remembers up to 12 matches
 in one window. Combine earlier descriptions with **then**. Only new steps
-need local AI. [Try it in VS Code](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/setup.md#type-in-the-quick-bar).
+need local AI. [Try it in VS Code](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/setup.md#type-in-the-quick-bar).
 
 **Ask from the window you're using.** Enable the voice shortcut in
 Ask. In Excel, hold **Ctrl + left Alt + Space**, release the keys and
@@ -124,14 +130,14 @@ or enable automatic navigation in Ask. The assistant opens the menu
 in the same window and leaves the formatting to you.
 
 Try **Open margins here** in Word, **Open animations here** in PowerPoint
-or **Open board setup here** in KiCad. [See all 25 destinations](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/setup.md#open-a-tool-in-the-window-you-are-using)
-and [what we tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/benchmarks.md#windows-02270-voice-shortcuts-for-editors).
+or **Open board setup here** in KiCad. [See all 25 destinations](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/setup.md#open-a-tool-in-the-window-you-are-using)
+and [what we tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/benchmarks.md#windows-02270-voice-shortcuts-for-editors).
 
 **Choose a local model.** In **Settings**, open **Models** and select
 **Test installed**. Compare load time and warm response time for each
 model that passed. Keep the recommended order or choose **Prefer fastest**,
 save and restart. If you need a model, review the download size before
-choosing **Download**. [Set up local AI](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/setup.md#set-up-local-ai-on-windows).
+choosing **Download**. [Set up local AI](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/setup.md#set-up-local-ai-on-windows).
 
 ![Windows Settings after testing two local models and skipping one over budget](docs/settings-models.png)
 
@@ -149,8 +155,8 @@ click the result. This works without a language model.
 
 ![Windows Quick bar offering to switch tabs and find a phrase](docs/quick-bar-find.png)
 
-[Tab and page shortcuts](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/setup.md#find-a-tab-or-phrase-in-the-current-window) |
-[See the Chrome and Edge tests](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/benchmarks.md#windows-02250-tab-and-page-shortcuts)
+[Tab and page shortcuts](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/setup.md#find-a-tab-or-phrase-in-the-current-window) |
+[See the Chrome and Edge tests](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/benchmarks.md#windows-02250-tab-and-page-shortcuts)
 
 ![Quick bar showing the path to Freeze Panes in Excel](docs/quick-bar-excel.png)
 
@@ -160,8 +166,8 @@ menu. In Chrome, Edge or VS Code, combine up to three destinations.
 Try **history then downloads then extensions** in Chrome or
 **git then errors** in VS Code. Built-in requests need no model.
 
-[Set up optional local AI and automatic opening](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/setup.md#type-in-the-quick-bar) ·
-[See which paths were tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/benchmarks.md#windows-02230-quick-bar-in-more-editors)
+[Set up optional local AI and automatic opening](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/setup.md#type-in-the-quick-bar) ·
+[See which paths were tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/benchmarks.md#windows-02230-quick-bar-in-more-editors)
 
 **Solve a Sudoku in the current window.** Ask to **Open Sudoku in
 Chrome** or **Open Sudoku in Edge** for an offline board. Bring up
@@ -172,8 +178,8 @@ entries. Undo always needs a click.
 
 ![Windows Quick bar asking for approval to fill Sudoku cells in Chrome](docs/quick-bar-sudoku.png)
 
-[Try the keyboard and voice controls](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/setup.md#solve-sudoku-in-the-current-window) |
-[See the two-window tests](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.234.0/docs/benchmarks.md#windows-02240-sudoku-shortcuts)
+[Try the keyboard and voice controls](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/setup.md#solve-sudoku-in-the-current-window) |
+[See the two-window tests](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.235.0/docs/benchmarks.md#windows-02240-sudoku-shortcuts)
 
 **Windows 0.218.0 preview** · A gentle, steady mint light behind the
 arrow and two small sparkles ✨ identify the assistant. Your Windows
