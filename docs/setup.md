@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.232.0
+# Install Open Computer Use 0.233.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.232.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.232.0.txt)
+1. Get **Open-Computer-Use-0.233.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.233.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1265,7 +1265,7 @@ name instead. For two minutes, repeating the same question in the same
 picked window can reuse the last match without another model call.
 The assistant always checks the current row and never caches its checkmark.
 
-**Development build.** With local AI enabled, you can ask about other
+**Windows 0.233.0.** With local AI enabled, you can ask about other
 controls in between. Ask remembers up to eight verified menu questions
 for two minutes after each successful lookup in the same window. For
 example, ask about wrapping long lines, locate a different menu item,
@@ -1308,7 +1308,7 @@ For two minutes, **Open that menu again** uses temporary identifiers to
 check the route in the same picked window. A renamed heading stops replay.
 Repeat the original question to search the updated layout.
 
-### Open or hide a tool panel (Windows 0.232.0)
+### Open or hide a tool panel (Windows 0.233.0)
 
 In **Ask → Pick window**, select a trusted Windows app with a standard
 WPF menu bar. Type **Open the Layers panel** and click **Open panel**.
@@ -1316,7 +1316,7 @@ The assistant searches the menus for **Layers** or **Show Layers**,
 checks the current state, then changes it only if needed. Try **Hide the
 Layers panel** to reverse it. The app may remember the layout.
 
-The 0.232.0 installer supports Layers, Properties, History, Navigator, Toolbox,
+The 0.233.0 installer supports Layers, Properties, History, Navigator, Toolbox,
 Output, Solution Explorer, Project Explorer, Error List and Timeline.
 The menu must expose a checkmark. The assistant verifies that checkmark
 and cannot tell whether another window covers the panel. Custom menus
@@ -1363,7 +1363,7 @@ and waits for **Apply change**. Other menu edits still need review.
 After a verified change, use **Review undo** and **Restore setting**
 within two minutes.
 
-### Show or hide VS Code panels (Windows 0.232.0)
+### Show or hide VS Code panels (Windows 0.233.0)
 
 Pick VS Code in **Ask**. Enable automatic navigation and **Also show or
 hide tool panels on Enter or voice**. Try **Open the side bar** or **Hide
@@ -1524,7 +1524,7 @@ If an app redirects to a background process, takes over 15 seconds to
 show its window or receives new input, check the app before retrying.
 Stop cancels the next action and leaves a started program running.
 
-**Development build.** If the authorized process has a foreground splash
+**Windows 0.233.0.** If the authorized process has a foreground splash
 or a matching window near the 15-second deadline, the assistant can wait
 up to 30 seconds total for a stable window. It never repeats the launch.
 If another program in a sequence finishes starting while the assistant
@@ -2239,7 +2239,7 @@ back a completed named request using the verified view names.
 
 ## Name a running app
 
-### Switch to a running desktop app (development build)
+### Switch to a running desktop app (Windows 0.233.0)
 
 Leave the PID blank in **Ask**. Choose **Apps → Switch to** and select
 a program to preview it. Choose **Switch app** to bring its window forward.
@@ -2627,11 +2627,10 @@ clipboard changes or the format is unsupported, copy a fresh snip or use
 the PNG workflow below. The paste helper checks the Windows window station and clipboard
 version before reading a bitmap, then checks the version again before
 copying pixels. Paste accepts uncompressed 24-bit and 32-bit
-Windows bitmaps up to 2560 pixels per side and 3.84 million pixels total
-in the 0.232.0 installer.
+Windows bitmaps.
 The detected board must be 225 to 1800 pixels per side.
 
-**Development build.** Both PNG and clipboard input support 4K screenshots
+**Windows 0.233.0.** Both PNG and clipboard input support 4K screenshots
 in landscape or portrait, up to 3840 pixels per side and 8,294,400 pixels
 total. The board size and PNG file size limits still apply. The reader can
 ignore dividers in neighboring panes when all eight internal lines in each
@@ -2640,8 +2639,7 @@ direction form a single grid. If there are multiple grids, crop to just one.
 1. In Ask, disconnect any selected window. Choose **Convert > Sudoku from PNG**.
 2. Choose a local PNG with one straight, nearly square board, nine rows
    and columns, and visible dividers. Use 8-bit grayscale or RGB, optionally
-   with alpha, without interlacing (up to 8 MiB). The 0.232.0 installer can locate a board inside a screenshot
-   up to 2560 pixels per side and 3,840,000 pixels total. The reader runs
+   with alpha, without interlacing (up to 8 MiB). The reader runs
    locally on the CPU. Only the detected region appears in the preview.
    If the preview shows the wrong grid, cancel and crop the image first.
 3. Compare every clue against the preview. Type digits to correct mistakes,
@@ -3051,7 +3049,7 @@ address and title of each page before continuing. A tie between distinct
 destinations stops the search. A title match alone cannot establish
 content quality.
 
-**Windows 0.232.0.** In Chrome or Edge, a search for **Keyboard
+**Windows 0.233.0.** In Chrome or Edge, a search for **Keyboard
 shortcuts** can now follow a link labeled **Shortcuts** in a verified
 **Keyboard** section. It can also start on a page titled **Keyboard**.
 The destination title must still confirm the complete topic. For example,
