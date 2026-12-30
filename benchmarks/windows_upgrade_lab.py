@@ -26,9 +26,9 @@ def installer(version):
 def main():
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--from-version", choices=("0.213.0", "0.217.0", "0.218.0", "0.219.0", "0.220.0", "0.221.0", "0.222.0", "0.223.0", "0.224.0", "0.225.0", "0.226.0", "0.227.0", "0.228.0", "0.229.0", "0.230.0", "0.231.0", "0.232.0", "0.233.0", "0.234.0", "0.235.0"), default="0.235.0")
+    parser.add_argument("--from-version", choices=("0.213.0", "0.217.0", "0.218.0", "0.219.0", "0.220.0", "0.221.0", "0.222.0", "0.223.0", "0.224.0", "0.225.0", "0.226.0", "0.227.0", "0.228.0", "0.229.0", "0.230.0", "0.231.0", "0.232.0", "0.233.0", "0.234.0", "0.235.0", "0.236.0"), default="0.236.0")
     previous = parser.parse_args().from_version
-    prior, current = installer(previous), installer("0.236.0")
+    prior, current = installer(previous), installer("0.237.0")
     with TemporaryDirectory(prefix="upgrade-", dir="artifacts/runs") as tmp:
         home = Path(tmp).resolve()
         root = home / "Open Computer Use"
@@ -54,7 +54,7 @@ def main():
         item = from_command("Morning setup", "Open downloads in Chrome then open Search in VS Code")
         snapshot = routines.save(item, routines.read(), approved=True)
         invoke(current, "update")
-        check(inspect_app(app) == "0.236.0", "updated build")
+        check(inspect_app(app) == "0.237.0", "updated build")
         bridges = app / "runtime/bridges"
         for helper in ("WakeBridge", "VoiceInput"):
             check(b"VoiceBadge" in (bridges / (helper + ".exe")).read_bytes(), "missing voice badge")
@@ -80,7 +80,7 @@ def main():
         check(routines.read() == snapshot, "routine changed during uninstall")
         check(not app.exists() and note.read_bytes() == b"keep this note"
               and json.loads(settings.read_bytes()) == saved and inspect_app(recovery) == previous, "retention")
-        print(f"Verified {previous} to 0.236.0, recovery, preferences, routine retention, restart, uninstall and note retention.")
+        print(f"Verified {previous} to 0.237.0, recovery, preferences, routine retention, restart, uninstall and note retention.")
 
 
 if __name__ == "__main__":
