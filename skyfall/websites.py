@@ -43,14 +43,15 @@ ALIASES.update({"google search": "Google", "microsoft teams": "Teams", "microsof
 SEARCH = {"Google": ("search", "q"), "Bing": ("search", "q"), "GitHub": ("search", "q"),
           "YouTube": ("results", "search_query"), "Wikipedia": ("w/index.php", "search"),
           "Stack Overflow": ("search", "q")}
-KINDS = {"YouTube": "video", "Stack Overflow": "question"}
+KINDS = {"YouTube": "video", "Stack Overflow": "question", "GitHub": "repository"}
+REPOSITORY = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")
 ORDINALS = ("first", "second", "third")
 OPEN = re.compile(r"(?:open|visit|go to|take me to) ([a-z0-9 ]+?)(?: web| website)?(?: in a new tab)?")
 LOOKUP = re.compile(r"search (?:(google|bing|youtube|github|wikipedia|stack overflow|the web) )?for (.+)", re.I | re.ASCII)
-FOLLOW = re.compile(r"(.+?) (?:and|then) open (?:the )?(first|second|third) (video|question|result)", re.I | re.ASCII)
-TITLE = re.compile(r"(.+?) (?:and|then) open (?:the )?(video|question|result) (?:titled|containing|about) (.+)",
+FOLLOW = re.compile(r"(.+?) (?:and|then) open (?:the )?(first|second|third) (video|question|repository|result)", re.I | re.ASCII)
+TITLE = re.compile(r"(.+?) (?:and|then) open (?:the )?(video|question|repository|result) (?:titled|containing|about) (.+)",
                    re.I | re.ASCII)
-DIRECT = re.compile(r"open (?:the )?(first|second|third) (youtube|stack overflow) (video|question|result) for (.+)",
+DIRECT = re.compile(r"open (?:the )?(first|second|third) (youtube|stack overflow|github) (video|question|repository|result) for (.+)",
                     re.I | re.ASCII)
 UNSAFE = re.compile(r"\b(?:then|also|instead|ignore|open|run|send|delete|upload|submit|execute|"
                     r"email|password|account|my|phone|credit|personal|access key)\b|(?:\d[ -]*){5}|"
@@ -112,12 +113,18 @@ class Result:
     def __post_init__(self):
         if type(self.search) is not Visit or not self.search.follow or type(self.key) is not str:
             raise ValueError("No reviewed result request")
+        if self.search.site == "GitHub":
+            if not REPOSITORY.fullmatch(self.key) or self.key.lower().endswith((".git", ".")):
+                raise ValueError("Invalid repository")
+            return
         pattern = r"[a-zA-Z0-9_-]{11}" if self.search.site == "YouTube" else r"[1-9][0-9]{0,9}"
         if not re.fullmatch(pattern, self.key):
             raise ValueError("Invalid result ID")
 
     @property
     def url(self):
+        if self.search.site == "GitHub":
+            return "https://github.com/" + self.key
         if self.search.site == "YouTube":
             return "https://www.youtube.com/watch?v=" + self.key
         return "https://stackoverflow.com/questions/" + self.key + "/"
@@ -125,6 +132,8 @@ class Result:
 
 def _follow(app, provider, topic, position, kind, title=""):
     site = ALIASES[provider.lower()]
+    if site == "GitHub" and kind.lower() != "repository":
+        return None
     if site in KINDS and kind.lower() in (KINDS[site], "result"):
         return Visit(app, site, topic, ORDINALS.index(position.lower()) + 1 if position else 0, title)
 

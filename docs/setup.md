@@ -3253,6 +3253,8 @@ already picked a window.
 | --- | --- |
 | Search YouTube for board design and open the second video in Chrome | Second distinct visible video title link |
 | Open the first Stack Overflow question for Python lists in Edge | First distinct visible question link |
+| Open the first GitHub repository for board tools in Chrome | First visible repository whose label matches its owner and name |
+| Search GitHub for drawing tools then open the repository containing canvas in Edge | One visible repository with “canvas” in its label |
 | Search Stack Overflow for Python lists and open the question about slice notation in Chrome | One visible question whose link label contains the words “slice notation” together |
 | Search YouTube for KiCad and open the video containing PCB layout in Edge | One visible video with “PCB layout” in its link label |
 
@@ -3270,8 +3272,10 @@ the accessible label. There is no automatic scrolling. If several results
 match, the cursor leaves the search page open. A stop between steps
 prevents the second request.
 
-This preview recognizes standard YouTube watch links and Stack Overflow
-question links. It skips Shorts, playlists and redirect links. Changed
+This preview recognizes standard YouTube watch links, GitHub repository
+roots and Stack Overflow questions. For GitHub, specify “repository” and
+check the search preview. The assistant opens the repository page without
+downloading or running its code. It skips Shorts, playlists and redirect links. Changed
 layouts, sign-in prompts, consent screens or delayed results can stop
 the task. These flows were tested against local pages in Chrome and
 Edge. Live provider behavior still needs verification.

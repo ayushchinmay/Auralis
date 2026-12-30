@@ -52,6 +52,8 @@ static partial class BrowserNav
 
     static readonly Regex VideoAddress = new Regex(
         @"\Ahttps://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})(?:&pp=[A-Za-z0-9_%=-]{1,256})?\z");
+    static readonly Regex RepositoryAddress = new Regex(
+        @"\Ahttps://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99})\z");
     static readonly Regex QuestionAddress = new Regex(
         @"\Ahttps://stackoverflow\.com/questions/([1-9][0-9]{0,9})(?:/[a-z0-9-]{1,220})?/?\z");
 
@@ -138,9 +140,16 @@ static partial class BrowserNav
                 id = GuidePath(selection.prefix, href);
                 if (id == null || ((selection.kind == "scoped" || selection.kind == "seek") && PrivateGuidePath.IsMatch(id))) continue;
             } else {
-                var match = (selection.kind == "video" ? VideoAddress : QuestionAddress).Match(href);
+                var match = (selection.kind == "video" ? VideoAddress :
+                             selection.kind == "repository" ? RepositoryAddress : QuestionAddress).Match(href);
                 if (!match.Success) continue;
                 id = match.Groups[1].Value;
+                if (selection.kind == "repository") {
+                    string label = link.Current.Name;
+                    if (String.IsNullOrEmpty(label) || label.Length > 160 ||
+                        !String.Equals(Regex.Replace(label.Trim(), " */ *", "/"), id, StringComparison.OrdinalIgnoreCase) ||
+                        id.EndsWith(".git", StringComparison.OrdinalIgnoreCase) || id.EndsWith(".")) continue;
+                }
             }
             if (selection.words != null) {
                 Require(!link.Current.IsPassword);
@@ -201,7 +210,9 @@ static partial class BrowserNav
         if (result != "stable") return result;
         VisitStrip opened;
         AutomationElement page;
-        return ObserveVisit(tabs, target, out opened, out page) ? "opened" : "unverified";
+        bool repository = selection.kind == "repository";
+        return ObserveVisit(tabs, target, out opened, out page, repository,
+                            caption: repository ? "Repository" : "Website") ? "opened" : "unverified";
     }
 
     static string ConfirmLink(VisitStrip tabs, AutomationElement doc, Uri expected, ResultSelector selection,
@@ -238,7 +249,7 @@ static partial class BrowserNav
                     continue;
                 }
                 PointAt(hit.anchor, selection.prefix != null ? "Guide link" :
-                    selection.kind == "video" ? "Video" : "Question");
+                    selection.kind == "video" ? "Video" : selection.kind == "repository" ? "Repository" : "Question");
                 selection.heading = hit.heading;
                 bool branch = selection.kind == "seek" && hit.heading != selection.words;
                 Console.WriteLine((branch ? "branch " : "candidate ") + hit.key);

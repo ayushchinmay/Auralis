@@ -522,6 +522,20 @@ class WebHandoff(TestCase):
             self.assertNotIn("12345", str(self.work.session.run.emit.call_args_list))
             self.work.session.model_call.assert_not_called()
 
+    def test_repository_selection_and_revalidated_path(self):
+        text = "Search GitHub for drawing tools then open the repository containing canvas in Chrome"
+        search = request(text)
+        self.assertEqual(search, Visit("chrome", "GitHub", "drawing tools", title="canvas"))
+        for key in ("owner/../repo", "org/repo/issues", "user/.git", "a/b.git", "org/repo?x",
+                    "org/repo#x", "org%2fproject", "github.com/evil", "org/repo\n"):
+            with self.assertRaises(ValueError):
+                Result(search, key)
+        self.receive.side_effect = ["ready", "stable", "results", "candidate lab/canvas-kit", "stable", "opened"]
+        self.assertEqual(self.act(text, approved_search=True), "followed")
+        self.assertEqual([step.args[1].url for step in self.submit.call_args_list],
+                         ["https://github.com/search?q=drawing+tools", "https://github.com/lab/canvas-kit"])
+        self.assertNotIn("canvas-kit", str(self.work.session.run.emit.call_args_list))
+
     def test_ambiguous_title_cannot_authorize_a_handoff(self):
         self.receive.side_effect = ["ready", "stable", "results", "ambiguous"]
         text = "Search Stack Overflow for python lists then open the question about sorting in Chrome"

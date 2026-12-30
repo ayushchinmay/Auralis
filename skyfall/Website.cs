@@ -111,7 +111,7 @@ static partial class BrowserNav
                 return VerifyReusedTab(address, term, result);
             if (result != "missing") return result;
         }
-        var follow = Regex.Match(line, @"\A(video|question) ([1-3]|~[A-Za-z0-9+/=]{4,88}) ");
+        var follow = Regex.Match(line, @"\A(video|question|repository) ([1-3]|~[A-Za-z0-9+/=]{4,88}) ");
         if (follow.Success) {
             timeLimit = 27000;
             line = line.Substring(follow.Length);
@@ -152,7 +152,7 @@ static partial class BrowserNav
 
     static bool ObserveVisit(VisitStrip before, Uri expected, out VisitStrip after, out AutomationElement document,
                              bool exact = false, string articleWords = null, GuideTopic topic = null,
-                             ResultSelector recovery = null)
+                             ResultSelector recovery = null, string caption = null)
     {
         after = null;
         document = null;
@@ -179,7 +179,7 @@ static partial class BrowserNav
                         string identity = next.active + "|" + key;
                         if (found == identity) {
                             if (articleWords != null && !VisitTabs().Same(next)) return false;
-                            PointAtVisit(next, exact ? "Documentation" : "Website");
+                            PointAtVisit(next, caption ?? (exact ? "Documentation" : "Website"));
                             after = next;
                             document = doc;
                             return true;

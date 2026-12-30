@@ -62,6 +62,12 @@ LINKS = {
     <a href="control.html">This page</a>
     <a href="changed.html">Next chapter</a>
     <a href="functions.html">More Functions</a>""",
+    "Repositories": """
+    <a href="https://github.com.example.invalid/lab/decoy">lab/decoy</a>
+    <a href="https://github.com/lab/wrong">lab/other</a>
+    <a href="https://github.com/lab/project/issues">lab/project</a>
+    <a href="https://github.com/settings/profile">Profile</a>
+    <h3><a href="https://github.com/lab/board-tools">lab/board-tools</a></h3>""",
     "Videos": """
     <a id=video-title href="https://www.youtube.com.example.invalid/watch?v=decoy000001">Lookalike</a>
     <a id=video-title href="https://www.youtube.com/watch?v=decoy000002&v=decoy000003">Repeated key</a>
@@ -298,6 +304,8 @@ def exercise_sites(name, home, job, app):
                "www.google.com/search?q=Audacity+ripple+editing+Windows+help": "Manual search",
                "www.youtube.com/results?search_query=board+design": "Videos",
                "www.youtube.com/watch?v=labVideo002": "Second video",
+               "github.com/search?q=board+tools": "Repositories",
+               "github.com/lab/board-tools": "Board tools repository",
                "stackoverflow.com/search?q=python+lists": "Questions",
                "stackoverflow.com/questions/12345678/": "First question",
                "stackoverflow.com/questions/87654321/": "Question by title"}
@@ -938,8 +946,18 @@ def exercise_sites(name, home, job, app):
             check(not session.router and not any(word in str(run.events).lower() for word in
                   ("github", "kicad", "reddit", "youtube", "wikipedia", "instrument", authority,
                    "ripple", "labvideo", "12345678", "87654321", "design", "python lists", "slice notation")), "web log")
+            stop_after_match = False
+            requested.clear()
+            panel.text.set("Open the first GitHub repository for board tools" if app == "chrome" else
+                           "Search GitHub for board tools then open the repository containing board")
+            panel.open_button.invoke()
+            wait("Result opened")
+            active("Board tools repository")
+            check(submitted[14:] == ["Repositories", "Board tools repository"] and seen[16:] == submitted[14:],
+                  "wrong repository")
+            check("board-tools" not in str(run.events).lower(), "repository log")
             return dict(browser=browser, voice=True, manual_search=True, confirmed=3, redirects_rejected=2, stopped=True,
-                        search_then_open=3, two_step_ms=times, ambiguous=True, stopped_after_match=True)
+                        search_then_open=4, two_step_ms=times, ambiguous=True, stopped_after_match=True)
         finally:
             panel.close()
             run.finish(False)
