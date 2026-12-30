@@ -50,6 +50,18 @@ static partial class DesktopHost {
         EnumWindows((h,p) => { if (Visible(h) && Title(h).Length > 0) result.Add(h); return true; }, Zero);
         return result;
     }
+    [DllImport("user32")] static extern IntPtr GetWindow(IntPtr h,uint cmd);
+    [DllImport("user32")] static extern int GetWindowLong(IntPtr h,int index);
+    [DllImport("user32")] static extern IntPtr GetShellWindow();
+    static object ListWindows() {
+        var result=new List<string>();
+        foreach (var h in Windows()) {
+            // Omit owned popups, the desktop shell and utility windows.
+            if (GetWindow(h,4)!=Zero || h==GetShellWindow() || (GetWindowLong(h,-20)&0x80)!=0) continue;
+            result.Add(Title(h));
+        }
+        return new {status="ok",windows=result};
+    }
     static IntPtr Target() {
         IntPtr h = GetForegroundWindow();
         if (Visible(h)) previous = h;
@@ -190,8 +202,10 @@ static partial class DesktopHost {
         string cmd=data["op"];
         string value=data.ContainsKey("value") ? data["value"] : "";
         switch(cmd) {
+            case "prepare": return new {status="ok", count=Apps().Count};
             case "resolve": case "open": return Open(value,cmd=="resolve");
             case "snapshot": return Snapshot();
+            case "windows": return ListWindows();
             case "type": case "press": case "equals": case "undoTyping": return Act(cmd,Int32.Parse(data["id"]),value,data["revision"]);
             case "front": return new {status="ok", hwnd=GetForegroundWindow().ToInt64()};
             default: return Blocked("Unknown operation.");

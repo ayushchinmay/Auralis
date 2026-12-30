@@ -14,3 +14,21 @@
 The program treats a provider accepting an invocation as dispatch only. The counts above came from new snapshots. None of these checks clicked a model-selected coordinate or used a personal browser profile.
 
 The gate exercises a subset of the host. Full takeover monitoring, global double-Esc, screenshot capture, menu windows, long-text paste and broad keyboard control have not been validated. Short text entry is limited to an empty editable field. Presses require an accessible control. There is no blind click fallback.
+
+## Local model checks
+
+The run used Qwen 3.5 4B on the laptop via a local Ollama process, with thinking disabled and an 8,192-token context. Each run used the same helper and model session. The two target applications were already open. The timing below is the final engine test, including initial model load in the first cell. This did not time the microphone, first startup of the UI or a new install.
+
+| Exact request | Run 1 | Run 2 | Run 3 | Independent check |
+| --- | ---: | ---: | ---: | --- |
+| Can you open up Calculator please | 16.80 s | 0.99 s | 0.69 s | Foreground handle matched the running Calculator on all three attempts. |
+| Open Notepad and type hello world | 2.07 s | 1.69 s | 1.62 s | Open, type into the currently observed document, new snapshot, exact comparison, undo and blank check on all three attempts. |
+| What windows do I have open? | 0.32 s | 0.18 s | 0.15 s | Eight titles matched a second live enumeration and the foreground remained unchanged. This uses the same enumeration implementation, so the comparison does not prove that it listed every window. |
+
+No wrong click or false success was observed in these runs. No button presses were proposed in these three scenarios. Website navigation, system theme changes and folder creation have not passed the three-run gate. The agent remains separate from the everyday launcher.
+
+## Bar check
+
+The Windows bar smoke check showed only the 460 × 60 bar at the laptop’s current scaling, opened the dark settings panel and closed via the hover button. It also rejected a late transcript after typing started. The first check read the window before layout settled. The first standalone audio helper build lacked its System.dll reference. Both passed on rerun.
+
+In a separate interactive test the bar received typed “Open Calculator”. A synthesized English “Open Notepad” was decoded as “Open notepad” by the local CPU recognizer and passed into the bar’s transcript handler. Comparing the result to the older engine run’s window handles failed. Checking current process ownership confirmed both new windows. This did not test microphone capture, room noise, accents or endpoint latency.

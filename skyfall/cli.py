@@ -17,6 +17,7 @@ def main(argv=None):
     commands.add_parser("panel")
     for command in ("open", "resolve"):
         commands.add_parser(command).add_argument("app")
+    commands.add_parser("do").add_argument("request")
     commands.add_parser("snapshot")
     commands.add_parser("act").add_argument("action", help='press #2 or type #4 "hello"')
     args = parser.parse_args(argv)
@@ -26,6 +27,24 @@ def main(argv=None):
         from .desktop_bar import launch
         launch()
         return 0
+
+    if args.command == "do":
+        from .agent import Agent
+        from .ollama import ModelStop, ProbeError
+
+        def confirm(message):
+            return sys.stdin.isatty() and input(message + " [y/N] ").strip().casefold() == "y"
+
+        agent = Agent()
+        try:
+            with ModelStop() as stop:
+                print(agent.run(args.request, stop, lambda value: print(value, flush=True), confirm))
+            return 0 if agent.verified else 1
+        except (OSError, RuntimeError, ProbeError) as exc:
+            print("Stopped.", exc, file=sys.stderr)
+            return 1
+        finally:
+            agent.close()
 
     from .host import Desktop
     with Desktop() as host:

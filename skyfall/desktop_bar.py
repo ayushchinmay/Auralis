@@ -9,6 +9,7 @@ from time import monotonic
 
 from . import theme
 from .voice import speech_loop
+from .runner import Launcher, launch_name
 
 
 def speech_pack():
@@ -30,6 +31,9 @@ class DesktopBar:
         self.key, self.fill = "#010203", "#20252e"
         self.pack = pack or speech_pack()
         self.events, self.requests = SimpleQueue(), SimpleQueue()
+        self.launcher = Launcher(self.events)
+        self.pending = None
+        self.submitted = ""
         self.lifetime, self.ticket = Event(), None
         self.thread = self.clear_note = self.leave_timer = None
         self.voice_status = ""
@@ -84,6 +88,7 @@ class DesktopBar:
         root.deiconify()
         self.entry.focus_set()
         root.after(40, self.poll)
+        root.after(180, self.launcher.prepare)
 
     def icon(self, glyph, action, size):
         b = tk.Button(self.surface, text=glyph, command=action, font=("Segoe MDL2 Assets", -self.px(size)),
@@ -203,24 +208,30 @@ class DesktopBar:
 
     def refresh(self):
         typed, active = bool(self.text.get().strip()), self.ticket is not None
-        self.mic.configure(text="\ue74a" if typed else "\ue720",
+        running = bool(self.launcher.current)
+        self.mic.configure(text="\ue71a" if running else "\ue74a" if typed else "\ue720",
                            fg=theme.ACCENT if typed or active else "#ced7e4")
         self.surface.itemconfigure(self.outline, image=self.rings[int(typed or active)])
         self.voice_button.configure(text="Stop listening" if active else "Start listening")
         if self.text.get():
             self.placeholder.place_forget()
         else:
-            self.placeholder.configure(text=self.voice_status or "Control computer")
+            self.placeholder.configure(text="Opening app…" if running else self.voice_status or "Control computer")
             self.placeholder.place(x=3, rely=.5, anchor="w")
 
     def edited(self, *_):
         self.clear()
+        if self.text.get():
+            self.pending = None
+            self.launcher.cancel()
         if self.text.get() and self.ticket:
             self.mute()
         self.refresh()
 
     def primary(self):
-        if self.text.get().strip():
+        if self.launcher.current:
+            self.escape()
+        elif self.text.get().strip():
             self.submit()
         else:
             self.toggle_voice()
@@ -251,12 +262,30 @@ class DesktopBar:
         if self.ticket:
             self.ticket.set()
         self.ticket = None
+        self.pending = None
         self.voice_status = ""
         self.refresh()
 
     def poll(self):
         while not self.events.empty():
             ticket, stage, value = self.events.get()
+            if stage == "launch":
+                if ticket is not self.launcher.current or ticket.is_set():
+                    continue
+                self.launcher.current = None
+                ok, message = value
+                draft, self.submitted = self.submitted, ""
+                if not ok and draft and not self.text.get():
+                    self.text.set(draft)
+                    self.entry.icursor("end")
+                self.until = monotonic() + 30
+                pending, self.pending = self.pending, None
+                if not self.options.winfo_manager():
+                    self.notify(message, 1800 if ok else 4800)
+                self.refresh()
+                if pending and ok and self.ticket:
+                    self.submit(spoken=pending)
+                continue
             if stage == "failed":
                 if self.ticket:
                     self.mute()
@@ -291,14 +320,35 @@ class DesktopBar:
         if not request:
             return "break"
         if request.casefold().rstrip(".!?") == "stop":
-            self.mute()
-            self.clear()
-            self.text.set("")
+            self.escape()
             return "break"
-        self.notify(f"“{request[:140]}”\nInput preview only. No action was taken.")
+        name = launch_name(request)
+        if not name:
+            self.notify("This bar can open installed apps. Other tasks are still in testing.")
+            return "break"
+        if self.launcher.current:
+            if spoken and self.pending is None:
+                self.pending = spoken
+                self.notify("Next   " + request[:75])
+            else:
+                self.notify("A request is already waiting. Ask again after it finishes.")
+            return "break"
+        self.submitted = request if spoken is None else ""
+        self.text.set("")
+        self.clear()
+        self.launcher.start(name)
+        self.notify("Opening " + name[:75] + "…")
+        self.refresh()
         return "break"
 
     def escape(self, event=None):
+        if self.launcher.current:
+            self.launcher.cancel()
+            self.submitted = ""
+            self.pending = None
+            self.mute()
+            self.notify("Stopped. Actions already sent to Windows may still finish.", 2400)
+            return "break"
         if self.options.winfo_manager():
             self.clear()
             self.entry.focus_set()
@@ -310,6 +360,7 @@ class DesktopBar:
 
     def close(self):
         self.mute()
+        self.launcher.close()
         self.lifetime.set()
         self.requests.put(None)
         self.root.destroy()
@@ -320,5 +371,7 @@ def launch():
     root = tk.Tk()
     bar = DesktopBar(root)
     root.mainloop()
+    if bar.launcher.thread:
+        bar.launcher.thread.join(timeout=2)
     if bar.thread:
         bar.thread.join(timeout=2)

@@ -175,7 +175,7 @@ class Ollama:
         cleanup = getattr(_active, "evict_by", None)
         readiness = endpoint == "version" and body is None
         max_ms = None
-        interrupt = getattr(_active, "job", None) if readiness or endpoint in ("tags", "show", "ps") else None
+        interrupt = getattr(_active, "job", None) if readiness or endpoint in ("tags", "show", "ps", "chat") else None
         if (endpoint == "generate" and body is not None and body is getattr(_active, "request", None)
                 and body.get("keep_alive") != 0):
             interrupt = getattr(_active, "job", None)
