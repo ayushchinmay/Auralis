@@ -16,6 +16,7 @@ class Desktop:
         self.proc = None
         self.replies = Queue()
         self.lock = Lock()
+        self.ticket = self.dispatching = None
 
     def __enter__(self):
         try:
@@ -38,21 +39,41 @@ class Desktop:
 
     def request(self, op, **params):
         with self.lock:
-            if self.proc.poll() is not None:
-                raise RuntimeError("Desktop helper stopped.")
-            if op == "open":
-                ctypes.WinDLL("user32").AllowSetForegroundWindow(self.proc.pid)
-            line = json.dumps(dict(op=op, **params), ensure_ascii=False)
-            self.proc.stdin.write(line + "\n")
-            self.proc.stdin.flush()
+            ticket = self.ticket
+            if op in ("open", "press", "type", "undoTyping"):
+                self.dispatching = ticket
             try:
-                result = self.replies.get(timeout=14)
-            except Empty:
+                if ticket is not None and ticket.is_set():
+                    raise InterruptedError("Task stopped.")
+                return self._exchange(op, params)
+            finally:
+                self.dispatching = None
+
+    def interrupt(self, ticket):
+        # Leave a warm helper alone if inference or a read was cancelled. A new ticket
+        # cannot dispatch here until the single worker has drained the previous request.
+        if self.dispatching is ticket and self.proc.poll() is None:
+            try:
                 self.proc.kill()
-                raise TimeoutError("Windows stopped responding. No action was retried.") from None
-            if result is None:
-                raise RuntimeError("Desktop helper disconnected.")
-            return result
+            except ProcessLookupError:
+                pass
+
+    def _exchange(self, op, params):
+        if self.proc.poll() is not None:
+            raise RuntimeError("Desktop helper stopped.")
+        if op == "open":
+            ctypes.WinDLL("user32").AllowSetForegroundWindow(self.proc.pid)
+        line = json.dumps(dict(op=op, **params), ensure_ascii=False)
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+        try:
+            result = self.replies.get(timeout=14)
+        except Empty:
+            self.proc.kill()
+            raise TimeoutError("Windows stopped responding. No action was retried.") from None
+        if result is None:
+            raise RuntimeError("Desktop helper disconnected.")
+        return result
 
     def snapshot(self):
         return self.request("snapshot")

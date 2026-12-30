@@ -42,3 +42,12 @@ The first two development trials opened the requested site but Qwen proposed goi
 **Questions about Calculator** used the running Windows application. The helper reported Backspace at middle right, Open Navigation at upper left and Decimal separator at lower right. The foreground stayed unchanged in each check. Windows did not expose the history or division controls in the tested view. The assistant declined to identify them. The native host also rejected an action using a read-only observation. The model can still select a semantically wrong visible control. Rechecking the UI verifies its identity, not the model’s understanding.
 
 See the [feature checklist](windows-feature-coverage.md) for remaining acceptance checks.
+
+## Supervised bar preview
+
+The separate preview uses the same command bar and a restricted engine session. It does not mark the full automation or voice gates complete.
+
+- A synthetic English request for Calculator passed through the speech endpoint, CPU Parakeet, the bar and local Qwen. The foreground title matched. A second synthetic question on the same mic activation listed the same windows as a new Windows enumeration and left focus unchanged.
+- The first automated Return key was sent to a background test widget and timed out. The typed retest used the bar’s Send button. The controller brought Notepad forward and typed “hello world”. An independent snapshot confirmed the exact text. Undo restored a blank document.
+- Stopping the first request prevented dispatch, but the next launch timed out. After limiting native process interruption to an in-flight action, Stop preserved the foreground and the next Calculator launch succeeded.
+- Synthetic speech also completed the two-step Notepad request with text readback and verified undo. The speech source in the test was synthesized PCM, with no physical microphone access. Ambient noise, accents and the user’s own input device remain untested.

@@ -1,5 +1,17 @@
 # Open Computer Use for Windows
 
+## Supervised preview
+
+Double-click **Open Computer Use Preview.pyw** on the configured laptop. This is a separate test launcher for a limited subset of the local engine. The bar starts with the microphone off. Click once and speak, or type and press Enter. The gear shows the active local model. Try these requests one at a time.
+
+- “Can you open up Calculator please?”
+- “What windows do I have open?”
+- “Open Notepad and type hello world” with a blank document ready.
+
+The preview allows app launches and switching, window titles, explicit HTTPS links through the existing launcher and short text in a focused empty document after the app is named in the same request. It does not enable model-directed web navigation or button presses. Stop with the square, spoken “stop” while listening, or double Esc during a request. An action already sent to Windows may still finish. The × closes the preview. The microphone times out after 30 idle seconds. Speech testing used synthetic samples. The laptop microphone still needs hands-on review.
+
+## Standard build
+
 This local development branch has two working paths. The **floating bar** opens installed apps, switches between them and accepts explicit HTTPS links. The **experimental command-line agent** uses local Qwen to choose and verify multiple actions. The broader agent is separate from the bar pending the remaining Windows checks.
 
 ## Try the bar

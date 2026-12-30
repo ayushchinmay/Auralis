@@ -38,14 +38,12 @@ class Launcher:
 
     def cancel(self):
         if self.current:
-            self.current.set()
+            ticket = self.current
+            ticket.set()
             self.current = None
             host = self.host
-            if host and host.proc and host.proc.poll() is None:
-                try:
-                    host.proc.kill()
-                except ProcessLookupError:
-                    pass
+            if host:
+                host.interrupt(ticket)
 
     def close(self):
         self.cancel()
@@ -86,9 +84,15 @@ class Launcher:
                             return
                         ticket, name = item
                         if not ticket.is_set():
-                            result = self.open(host, ticket, name)
+                            host.ticket = ticket
+                            try:
+                                result = self.open(host, ticket, name)
+                            finally:
+                                host.ticket = None
                             self.events.put((ticket, "launch", result))
                         item = None
+                        if host.proc.poll() is not None:
+                            break
             except (OSError, RuntimeError, ValueError, KeyError, SubprocessError):
                 if item is None:
                     item = self.inbox.get()

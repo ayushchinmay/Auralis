@@ -19,10 +19,11 @@ def speech_pack():
 
 
 class DesktopBar:
-    def __init__(self, root, *, pack=None):
+    def __init__(self, root, *, pack=None, preview=False):
         self.root = root
         root.withdraw()
-        root.title("Open Computer Use")
+        self.preview = preview
+        root.title("Open Computer Use Preview" if preview else "Open Computer Use")
         self.user = c.WinDLL("user32")
         self.user.GetAncestor.argtypes = (w.HWND, w.UINT)
         self.user.GetAncestor.restype = w.HWND
@@ -31,7 +32,15 @@ class DesktopBar:
         self.key, self.fill = "#010203", "#20252e"
         self.pack = pack or speech_pack()
         self.events, self.requests = SimpleQueue(), SimpleQueue()
-        self.launcher = Launcher(self.events)
+        if preview:
+            from .preview import Preview
+            self.launcher = Preview(self.events)
+        else:
+            self.launcher = Launcher(self.events)
+        self.model_label = "Starting local AI…" if preview else ""
+        self.step = ""
+        self.esc_down = False
+        self.last_escape = 0.0
         self.pending = None
         self.submitted = ""
         self.lifetime, self.ticket = Event(), None
@@ -67,6 +76,10 @@ class DesktopBar:
         self.note = tk.Label(root, anchor="w", justify="left", padx=self.px(13), pady=self.px(9),
                              bg=theme.SURFACE, fg=theme.TEXT, font=("Segoe UI", -self.px(13)),
                              wraplength=self.width-self.px(32))
+        self.windows = tk.Listbox(root, bg=theme.SURFACE, fg=theme.TEXT,
+                                  font=("Segoe UI", -self.px(13)), activestyle="none", takefocus=False,
+                                  selectbackground=theme.SELECTED, selectforeground=theme.TEXT,
+                                  bd=0, highlightthickness=0, exportselection=False)
         self.options = tk.Frame(root, bg=theme.SURFACE, padx=self.px(14), pady=self.px(12))
         self.build_options()
         self.text.trace_add("write", self.edited)
@@ -88,7 +101,10 @@ class DesktopBar:
         root.deiconify()
         self.entry.focus_set()
         root.after(40, self.poll)
-        root.after(180, self.launcher.prepare)
+        root.after(100, self.launcher.prepare)
+        if self.preview and (self.pack / "encoder.int8.onnx").is_file():
+            # Load CPU speech while the app is idle, without issuing a capture ticket.
+            self.start_decoder()
 
     def icon(self, glyph, action, size):
         b = tk.Button(self.surface, text=glyph, command=action, font=("Segoe MDL2 Assets", -self.px(size)),
@@ -172,6 +188,12 @@ class DesktopBar:
         def row(text, color, size):
             tk.Label(self.options, text=text, bg=theme.SURFACE, fg=color, anchor="w",
                      font=("Segoe UI", -self.px(size))).pack(fill="x")
+        if self.preview:
+            self.model_info = tk.StringVar(self.root, value=self.model_label)
+            tk.Label(self.options, textvariable=self.model_info, bg=theme.SURFACE, fg=theme.ACCENT,
+                     font=("Segoe UI Semibold", -self.px(13)), anchor="w").pack(fill="x")
+            row("Open apps, list windows or type in a blank editor.", theme.MUTED, 12)
+            row("Double Esc stops a running request.", theme.MUTED, 12)
         row("Voice input", theme.TEXT, 15)
         row("On this PC  ·  English  ·  Parakeet", theme.MUTED, 13)
         self.voice_button = tk.Button(self.options, bg=theme.SELECTED, fg=theme.ACCENT, relief="flat",
@@ -185,7 +207,8 @@ class DesktopBar:
         if self.clear_note:
             self.root.after_cancel(self.clear_note)
             self.clear_note = None
-        if self.options.winfo_manager() or self.note.winfo_manager():
+        if self.options.winfo_manager() or self.note.winfo_manager() or self.windows.winfo_manager():
+            self.windows.pack_forget()
             self.options.pack_forget()
             self.note.pack_forget()
             self.shape()
@@ -195,6 +218,16 @@ class DesktopBar:
         self.note.configure(text=message)
         self.shape(self.note)
         self.clear_note = self.root.after(delay, self.clear)
+
+    def show_windows(self, titles):
+        self.clear()
+        self.windows.delete(0, "end")
+        for title in titles:
+            label = " ".join(title.split())
+            self.windows.insert("end", "   " + (label if len(label) <= 42 else label[:27] + "…" + label[-14:]))
+        self.windows.configure(height=min(len(titles), 8))
+        self.shape(self.windows)
+        self.clear_note = self.root.after(14000, self.clear)
 
     def settings(self, event=None):
         was_open = self.options.winfo_manager()
@@ -211,12 +244,15 @@ class DesktopBar:
         running = bool(self.launcher.current)
         self.mic.configure(text="\ue71a" if running else "\ue74a" if typed else "\ue720",
                            fg=theme.ACCENT if typed or active else "#ced7e4")
-        self.surface.itemconfigure(self.outline, image=self.rings[int(typed or active)])
+        self.surface.itemconfigure(self.outline, image=self.rings[int(typed or active or running)])
         self.voice_button.configure(text="Stop listening" if active else "Start listening")
         if self.text.get():
             self.placeholder.place_forget()
         else:
-            self.placeholder.configure(text="Opening app…" if running else self.voice_status or "Control computer")
+            ready = "Control computer"
+            if self.preview and self.model_label == "Starting local AI…":
+                ready = self.model_label
+            self.placeholder.configure(text=self.step if running else self.voice_status or ready)
             self.placeholder.place(x=3, rely=.5, anchor="w")
 
     def edited(self, *_):
@@ -252,11 +288,14 @@ class DesktopBar:
         self.voice_status = "Starting local speech…"
         self.until = monotonic() + 30
         self.refresh()
+        self.start_decoder()
+        self.requests.put((self.hwnd, self.ticket))
+
+    def start_decoder(self):
         if not self.thread or not self.thread.is_alive():
             self.thread = Thread(target=speech_loop, args=(self.pack, self.lifetime, self.requests, self.events),
                                  daemon=True)
             self.thread.start()
-        self.requests.put((self.hwnd, self.ticket))
 
     def mute(self):
         if self.ticket:
@@ -267,8 +306,27 @@ class DesktopBar:
         self.refresh()
 
     def poll(self):
+        if self.preview and self.launcher.current:
+            down = self.user.GetAsyncKeyState(27) < 0
+            if down and not self.esc_down:
+                now = monotonic()
+                if now - self.last_escape < .48:
+                    self.escape()
+                self.last_escape = now
+            self.esc_down = down
         while not self.events.empty():
             ticket, stage, value = self.events.get()
+            if stage == "model":
+                self.model_label = "Local AI  ·  " + value if value else "Local AI unavailable"
+                self.model_info.set(self.model_label)
+                self.root.title("Open Computer Use Preview · " + self.model_label)
+                self.refresh()
+                continue
+            if stage == "progress":
+                if ticket is self.launcher.current and not ticket.is_set():
+                    self.step = value
+                    self.refresh()
+                continue
             if stage == "launch":
                 if ticket is not self.launcher.current or ticket.is_set():
                     continue
@@ -281,7 +339,10 @@ class DesktopBar:
                 self.until = monotonic() + 30
                 pending, self.pending = self.pending, None
                 if not self.options.winfo_manager():
-                    self.notify(message, 1800 if ok else 4800)
+                    if ok and isinstance(message, list):
+                        self.show_windows(message)
+                    else:
+                        self.notify(message, 2400 if ok else 5500)
                 self.refresh()
                 if pending and ok and self.ticket:
                     self.submit(spoken=pending)
@@ -310,7 +371,8 @@ class DesktopBar:
                                      "ready": "Listening…"}.get(stage, "Listening…")
             self.until = monotonic() + 30
             self.refresh()
-        if self.ticket and self.voice_status in ("Listening…", "Starting local speech…") and monotonic() >= self.until:
+        if (not self.launcher.current and self.ticket and self.voice_status in ("Listening…", "Starting local speech…")
+                and monotonic() >= self.until):
             self.mute()
             self.notify("Microphone off", 1400)
         self.root.after(40, self.poll)
@@ -322,7 +384,7 @@ class DesktopBar:
         if request.casefold().rstrip(".!?") == "stop":
             self.escape()
             return "break"
-        name = launch_name(request)
+        name = request if self.preview else launch_name(request)
         if not name:
             self.notify("Try Open followed by an app name or a full HTTPS address.")
             return "break"
@@ -336,8 +398,13 @@ class DesktopBar:
         self.submitted = request if spoken is None else ""
         self.text.set("")
         self.clear()
+        self.step = "Working…" if self.preview else "Opening app…"
+        self.last_escape = 0.0
         self.launcher.start(name)
-        self.notify("Opening " + name[:75] + "…")
+        if self.preview:
+            self.notify(request[:105], 12000)
+        else:
+            self.notify("Opening " + name[:75] + "…")
         self.refresh()
         return "break"
 
@@ -366,10 +433,10 @@ class DesktopBar:
         self.root.destroy()
 
 
-def launch():
+def launch(*, preview=False):
     c.WinDLL("user32").SetProcessDPIAware()
     root = tk.Tk()
-    bar = DesktopBar(root)
+    bar = DesktopBar(root, preview=True) if preview else DesktopBar(root)
     root.mainloop()
     if bar.launcher.thread:
         bar.launcher.thread.join(timeout=2)

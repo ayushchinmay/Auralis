@@ -78,7 +78,9 @@ def observation(screen):
 
 def named(text, request):
     # No implicit targets from screen text, fuzzy guesses or a model's invented input.
-    return (" " + text.casefold() + " ") in (" " + request.casefold().strip().rstrip("?.!") + " ")
+    def tokens(value):
+        return " " + " ".join(word.strip(".,!?;:“”\"") for word in value.casefold().split()) + " "
+    return bool(tokens(text).strip()) and tokens(text) in tokens(request)
 
 
 class Agent:
@@ -166,9 +168,10 @@ class Agent:
                        "Reply 1 if a single action, 2 if two or more actions.")
         return self.chat(instruction, goal, tokens=6).strip() == "1"
 
-    def run(self, request, stop, progress, confirm=lambda message: False):
+    def run(self, request, stop, progress, confirm=lambda message: False, *, preview=False):
         """One action at a time. A model never owns the completion message."""
         self.verified = False
+        self.window_titles = None
         goal = request.strip()
         if not goal or len(goal)>1024:
             return "Use a shorter request."
@@ -206,8 +209,11 @@ class Agent:
                         return "I couldn’t identify a reliable next step."
                     continue
             stop.check()
+            if preview and action.kind in ("press", "goto"):
+                return "This preview can switch apps, list windows or type into an empty document."
             if action.kind == "windows":
                 rows = host.request("windows")["windows"]
+                self.window_titles = rows
                 self.verified = True
                 return "\n".join(rows) or "No visible application windows."
             if action.kind == "ask":
@@ -245,6 +251,8 @@ class Agent:
                     self.verified = True
                     return steps[-1]
             elif action.kind == "open":
+                if preview and steps:
+                    return "I paused before switching to another app. Ask for it separately."
                 if not named(action.text, goal):
                     return "Which installed app should I open?"
                 choice = host.request("resolve", value=action.text)
@@ -270,6 +278,8 @@ class Agent:
                 target = screen["hwnd"]
                 control = next(e for e in screen["elements"] if e["id"] == action.index)
                 if action.kind == "type":
+                    if preview and (len(steps) != 1 or control["role"] != "document" or not control["focused"]):
+                        return "Open a blank document and name its app in the request."
                     if action.text not in goal or control["role"] not in ("edit", "document"):
                         return "I need the exact text and an editable field."
                     if (not steps or control["role"] != "document" or not control["focused"]) and not confirm(
@@ -284,7 +294,9 @@ class Agent:
                 result = host.act(screen, action.kind, action.index, action.text)
                 if result["status"] not in ("ok", "dispatched"):
                     return result["reason"]
-                if action.kind == "type" and result.get("verified"):
+                if action.kind == "type":
+                    if not result.get("verified"):
+                        return "I couldn’t verify the text. I won’t send it again."
                     steps.append("Text verified")
                 if stop.cancelled.wait(.32):
                     stop.check()

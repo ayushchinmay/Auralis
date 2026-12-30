@@ -2,7 +2,7 @@
 
 This is the checklist for Open Computer Use, based on the feature list supplied on 30 December 2026. It separates the **floating bar** from the **local engine**. A feature counts as tested only for the specific behavior observed. See the [Windows checks and failures](windows-desktop-check.md).
 
-The immediate goal is one smooth session for typing, speaking, checking an action and correcting it. Today the bar opens installed apps and explicit HTTPS links. The broader agent remains under supervised testing. A successful app launch does not establish that we can do the user's work inside it.
+The immediate goal is one smooth session for typing, speaking, checking an action and correcting it. Today the bar opens installed apps and explicit HTTPS links. The [separate supervised preview](windows-desktop-check.md#supervised-bar-preview) adds natural app switching, listing windows and a two-step empty-editor test. The broader agent remains gated. A successful app launch does not establish that we can do the user's work inside it.
 
 ## Core interaction
 
