@@ -6,6 +6,32 @@ from skyfall.voice import vocabulary
 
 
 class WorkspacePlanTests(TestCase):
+    def test_shared_verb_opens_exact_views_without_startup_or_inference(self):
+        for text, expected in (
+            ("Show me my Git changes and compiler warnings", (("code", "scm"), ("code", "problems"))),
+            ("Open Chrome downloads and VS Code problems", (("chrome", "downloads"), ("code", "problems"))),
+            ("Open Downloads in Chrome and Output in VS Code", (("chrome", "downloads"), ("code", "output"))),
+        ):
+            steps = plans.parse(text)
+            self.assertEqual(tuple(route for step in steps for route in step.routes()), expected, text)
+            self.assertFalse(any(step.explicit or step.purposes for step in steps))
+
+    def test_named_view_stays_fixed_beside_inferred_goal(self):
+        browser, editor = plans.parse("Open Chrome downloads and inspect files with pending Git edits")
+        self.assertEqual(browser.routes(), (("chrome", "downloads"),))
+        self.assertEqual(browser.purposes[0].exact, "downloads")
+        self.assertEqual(editor.app, "code")
+        self.assertFalse(editor.purposes[0].exact)
+        self.assertFalse(browser.explicit or editor.explicit)
+
+    def test_shared_verb_requires_compatible_complete_views(self):
+        for text in ("Show me my Git changes and push", "Show me my Git changes and open Chrome",
+                     "Show me my Git changes and compiler warnings in Chrome",
+                     "Open Edge settings in Chrome and VS Code problems",
+                     "Open Chrome downloads and Downloads in Chrome",
+                     "Open Chrome downloads and VS Code problems then Chrome history"):
+            self.assertFalse(plans.parse(text), text)
+
     def test_audacity_latency_navigation_keeps_launch_scope(self):
         for prefix, suffix, startup in (("Help me find", " in Audacity", False), ("Open Audacity to find", "", True)):
             step, = plans.parse(prefix + " recording latency settings" + suffix)

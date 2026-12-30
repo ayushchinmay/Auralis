@@ -144,6 +144,27 @@ def _terminal(item):
     return any(not app_sequence._can_continue(item.app, ((item.app, key),)) for key, _ in item.choices)
 
 
+def _inspection(part, *, continuation):
+    """A shared verb can introduce another view, never a new launch."""
+    from .tool_choices import named_tool
+
+    if group := _expand(part, None):
+        return group
+    if launch.request(part):
+        return ()
+    if named := named_tool(part):
+        app, key = named
+        return (goal_views.Purpose(app, "", ((key, navigation.LABELS[key]),), key),)
+    if continuation:
+        scope, body = goal_views.split_scope(part)
+        # An omitted verb is only recoverable for a known destination.
+        # Do not send fragments or dropped qualifiers to the model.
+        implied = _clause("show me " + body, scope)
+        if implied and implied.exact:
+            return (implied,)
+    return ()
+
+
 def parse(text):
     """Compute a preview without inference, desktop access or file I/O."""
     if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 240:
@@ -250,10 +271,15 @@ def _tools(text):
         kind = "cpu heavy" if question[2] == "cpu" else "memory hungry"
         raw = f"help me find {kind} tabs in " + (question[1] or question[3])
     match = _START.fullmatch(raw)
-    explicit = match is None
     body = match[1] if match else raw.removeprefix("please ")
     body = _CHANGES.sub("git changes", _DIAGNOSTICS.sub(r"\1 diagnostics", body))
     parts = _SEPARATOR.split(body)
+    explicit = match is None and bool(_LAUNCH.fullmatch(parts[0]) or launch.request(parts[0]))
+    if not explicit and not match:
+        # Only compose complete multi-view requests. Leave individual
+        # questions and commands to their existing single-app handlers.
+        if len(parts) < 2 or not (_VERB.fullmatch(parts[0]) or parts[0].startswith("open ")):
+            return ()
     if explicit:
         # Bind a standalone launch only to its immediate inspection clause.
         # A second launch, missing purpose or unknown app invalidates the plan.
@@ -288,7 +314,8 @@ def _tools(text):
             items.append(goal_views.Purpose(app, "", (("tasks", navigation.LABELS["tasks"]),), "tasks"))
             compare[app] = metric
             continue
-        group = _expand(part, owner)
+        group = (_expand(part, owner) if explicit or len(parts) == 1
+                 else _inspection(part, continuation=bool(items)))
         if not group or len(items) + len(group) > 4:
             return ()
         if "resource hungry tabs" in part:

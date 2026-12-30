@@ -274,6 +274,27 @@ def resolve(app, query):
     return rows[0][1] if len(rows) == 1 else None
 
 
+def named_tool(clause):
+    """Resolve one explicitly named app and tool, independent of the foreground."""
+    from .goal_views import split_scope
+
+    app, body = split_scope(clause)
+    # A bare catalog alias such as "kicad" may refer to two editors.
+    # Keep both candidates until the complete tool name is checked.
+    if app:
+        owners = (app,) if app in APPS else ()
+    else:
+        body = _LEAD.sub("", body, count=1)
+        owners = tuple(owner for owner, names in _NAMES.items()
+                       if any(body.startswith((name + " ", name + "'s ")) for name in names))
+    matches = []
+    for owner in owners:
+        steps = routes(owner, resolve(owner, body))
+        if len(steps) == 1:
+            matches.append(steps[0])
+    return matches[0] if len(matches) == 1 else None
+
+
 def routes(app, command):
     """Recheck the exact selected command against the current navigation parser."""
     if (type(app) is not str or app not in _TOOLS or type(command) is not str

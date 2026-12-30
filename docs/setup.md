@@ -1687,7 +1687,11 @@ open for you. It won’t change files or end browser processes.
 | Help me inspect page margins and review modified files | VS Code Source Control first, then the Word Margins menu |
 | Help me find the number of vias | KiCad PCB Editor Board Statistics |
 
-Start with “Help me” or “Set me up to”. Use up to four short requests.
+Combine up to four short requests. In Ask, you can share one verb across
+several views in running apps. Try “Show me my Git changes and compiler
+warnings” for VS Code, or “Open Chrome downloads and VS Code problems”
+for two apps. Both examples work without model inference. “Help me”
+and “Set me up to” also work.
 With “and” or commas, the cursor can group views in the same app and
 leave a separate window or dropdown until last. Use “then” to insist
 on the order. If the order won’t work, separate the requests. Name

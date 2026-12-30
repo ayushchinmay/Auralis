@@ -661,11 +661,23 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
         check_code(code, children[1].pid, "scm")
         check_code(code, children[1].pid, "problems")
         requested.clear()
-        panel.text.set("Help me see which tabs use the most memory in Chrome and review my Git changes")
+        prefix += ["scm", "problems"]
+        if not explicit:
+            panel.text.set("Open Chrome downloads and VS Code problems")
+            panel.preview()
+            with patch.object(panel.root, "focus_get", return_value=panel.entry):
+                panel.enter(None)
+            wait()
+            prefix += ["downloads", "problems"]
+            check(requested == [chrome, code] and actions() == prefix and inference.call_count == 1,
+                  "shared verb request " + panel.detail.cget("text"))
+            check_code(code, children[1].pid, "problems")
+            requested.clear()
+        panel.text.set("Show me which tabs use the most memory in Chrome and review my Git changes")
         with patch.object(panel.root, "focus_get", return_value=panel.entry):
             panel.enter(None)
         wait()
-        check(requested == [code, chrome] and actions() == prefix+["scm","problems","scm","tasks"],
+        check(requested == [code, chrome] and actions() == prefix+["scm","tasks"],
               "order "+str(actions())+" "+panel.detail.cget("text"))
         check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "missing dialog")
         check(len(children) == 2 and inference.call_count == 1 and not panel.ai.get() and not panel.allow_start.get()
