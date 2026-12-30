@@ -100,7 +100,8 @@ static class SpeechBridge
                         case '+':
                             var targets = suffix.Split(',');
                             if (targets.Length > 4 || targets.Any(String.IsNullOrWhiteSpace)) return 2;
-                            foreach (string target in targets) expanded.Add("switch to " + target);
+                            foreach (string target in targets)
+                                expanded.Add("switch to " + target.Replace(":", " then open "));
                             break;
                         case '>': expanded.Add("now open " + suffix); break;
                         case '<': expanded.Add("now show " + suffix); break;

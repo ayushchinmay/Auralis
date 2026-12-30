@@ -2292,8 +2292,16 @@ for restoring, focusing and opening tools. It never starts a missing app.
 The title is checked again before the first tool opens. Further steps
 follow the same window even if opening the tool changes its title.
 
-These combined requests are typed only. They use the supported destinations
-for each app. For example, Chrome menu actions look up live accessibility
+In 0.234.0 these combined requests are typed only. The development build
+also accepts spoken requests for the first five tool suggestions in each
+of Chrome, Edge, Visual Studio Code, Word, Excel, PowerPoint and the two
+KiCad editors. In Ask with no window picked, try **Switch to Chrome then
+open Extensions** or **Switch to Visual Studio Code then open Problems**.
+With automatic navigation off, review the draft and choose **Switch and
+open**. Use typing for titles or multiple tools. A spoken switch needs
+one matching running window.
+
+Chrome menu actions look up live accessibility
 controls by name and role. Reordering items within a menu usually works.
 For Task Manager and Manage extensions in Chrome and Edge, and Find in
 Chrome, the assistant also checks the main menu for the command before

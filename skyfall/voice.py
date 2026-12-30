@@ -472,8 +472,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=No
                                     "solve sudoku": "Solve Sudoku", "solve this sudoku": "Solve this Sudoku",
                                     "fix and solve sudoku": "Fix and solve Sudoku", "fix sudoku mistakes": "Fix Sudoku mistakes",
                                     "next sudoku move": "Next Sudoku move", "resume sudoku": "Resume Sudoku", "undo sudoku": "Undo Sudoku"})
-                from .app_switch import voice_commands
+                from .app_switch import spoken_tools, voice_commands
                 phrases.update(voice_commands())
+                phrases.update(spoken_tools())
                 for app in CATALOG.values():
                     for verb in ("open", "start"):
                         phrases[verb + " " + app.spoken] = "Open " + app.title
@@ -719,10 +720,12 @@ def grammar_frame(phrases):
         # Encode a leading prefix and common app suffixes. Markers are outside the input
         # alphabet. SpeechBridge reconstructs the same phrases in order.
         def compress(word):
+            if word.startswith("switch to "):
+                return "+" + word[10:].replace(" then open ", ":")
             for prefix, marker in (("where is the ", "~"), ("where are the ", "^"),
                                    ("where is ", "?"), ("open chrome ", "["), ("open edge ", "]"),
                                    ("open ", "!"),
-                                   ("where are ", "@"), ("switch to ", "+"),
+                                   ("where are ", "@"),
                                    ("now open ", ">"), ("now show ", "<"),
                                    ("if free ram exceeds eight gigabytes run ", "="),
                                    ("if free ram exceeds ", "#")):

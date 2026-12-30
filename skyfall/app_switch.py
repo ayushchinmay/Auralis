@@ -1,5 +1,6 @@
 """Bring a running app forward and optionally open tools in that exact window."""
 from contextlib import ExitStack
+from functools import cache
 import ntpath
 import os
 import re
@@ -70,6 +71,26 @@ def voice_commands():
                    "Notepad++": "notepad plus plus", "Autodesk Fusion": "fusion three sixty",
                    "Visual Studio Code": "visual studio code", "KiCad PCB Editor": "kicad pcb editor"})
     return {"switch to " + alias: "Switch to " + title for title, alias in spoken.items()}
+
+
+@cache
+def spoken_tools():
+    """Use the five primary destinations for each supported running app."""
+    from . import tool_choices
+    pairs = []
+    for spoken, command in voice_commands().items():
+        title = command.removeprefix("Switch to ")
+        app = APPS[title][0].removesuffix(".exe")
+        if app not in tool_choices.APPS:
+            continue
+        for label, _ in tool_choices.choices(app, ""):
+            text = command + " then open " + label
+            lead = {"pcbnew": "switch to key cad", "eeschema": "switch to key cad schematic"}.get(app, spoken)
+            tool = label.lower().replace("3d", "three d").removesuffix(" menu").removesuffix(" tab")
+            phrase = lead + " then open " + tool
+            if re.fullmatch("[a-z ]{2,80}", phrase) and tool_request(text):
+                pairs.append((phrase, text))
+    return tuple(pairs)
 
 
 def preview(panel):

@@ -1108,10 +1108,18 @@ def sequence(panel, task, children, requested, run, desk, wait):
     check(not children and not requested and "VS Code" in panel.detail.cget("text"), "preview activated apps")
     if task == "sequence-focus":
         with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
-            audio = synthesize(sample, "switch to chrome", "Zira")
-            draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
-                               Event(), ask=True, browser="named")
+            def hear_switch(phrase):
+                audio = synthesize(sample, phrase, "Zira")
+                return transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                  Event(), ask=True, browser="named")
+            draft = hear_switch("switch to chrome")
+            browser_draft = hear_switch("switch to chrome then open extensions")
+            editor_draft = hear_switch("switch to visual studio code then open problems")
         check(draft.text == "Switch to Google Chrome" and not draft.review_only, "switch speech")
+        check(browser_draft.text == "Switch to Google Chrome then open Extensions" and
+              not browser_draft.review_only, "Chrome tool speech " + str(browser_draft.text))
+        check(editor_draft.text == "Switch to Visual Studio Code then open Problems" and
+              not editor_draft.review_only, "editor tool speech " + str(editor_draft.text))
     if task in ("sequence-plan", "sequence-purpose-ai", "sequence-plan-stop"):
         return workspace_plan(panel, children, requested, run, desk, wait, explicit=task != "sequence-plan",
                               interrupt=task == "sequence-plan-stop")
@@ -1350,7 +1358,25 @@ def sequence(panel, task, children, requested, run, desk, wait):
         check(requested == handles[1:] and len(children) == 2 and opened[-2:] == ["explorer", "scm"],
               "switch tools " + panel.detail.cget("text"))
         check_code(handles[1], children[1].pid, "scm")
-        return dict(spoken=True, switches=3, extra_starts=0, tools=opened[-2:])
+        requested.clear()
+        panel.auto_toggle.invoke()
+        panel.voice_draft(browser_draft)
+        wait()
+        check(not requested and panel.navigation_action() == "Switch and open", "tool speech preview")
+        panel.auto_toggle.invoke()
+        panel.voice_draft(browser_draft)
+        wait()
+        check(requested == handles[:1] and
+              dict(lab.windows(desk, children[0].pid))[handles[0]].startswith("Extensions"),
+              "Chrome voice navigation " + panel.detail.cget("text"))
+        requested.clear()
+        panel.voice_draft(editor_draft)
+        wait()
+        check(requested == handles[1:] and len(children) == 2 and not panel.session.router,
+              "editor voice navigation " + panel.detail.cget("text"))
+        check_code(handles[1], children[1].pid, "problems")
+        return dict(spoken=True, switches=5, extra_starts=0, tools=opened[-2:],
+                    spoken_tools=["extensions", "problems"])
     if task == "sequence-ai":
         model = panel.session.router.row["selected_model"]
         requested.clear()

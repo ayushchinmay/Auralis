@@ -9,6 +9,29 @@ from skyfall.ollama import ProbeError
 
 
 class SwitchTests(unittest.TestCase):
+    def test_spoken_tools_select_one_running_app_and_one_destination(self):
+        from tests.voice_wire import expand
+        from skyfall import here_commands
+        shortcuts = dict(app_switch.spoken_tools())
+        self.assertEqual(len(shortcuts), 40)
+        names = tuple("a" * (14 if c == "a" else 13) + c for c in "abcdefghijkl")
+        words = voice.vocabulary(False, ask=True, browser="named", here_app="msedge", routine_names=names)
+        for spoken, text in shortcuts.items():
+            self.assertEqual(words[spoken], text)
+            title, phrase, routes = app_switch.tool_request(text)
+            self.assertIsNone(phrase)
+            self.assertEqual(len(routes), 1)
+            self.assertEqual(app_switch.APPS[title][0], routes[0][0] + ".exe")
+            self.assertIsNone(app_switch.request(text))
+        for rejected in ("switch to chrome then open", "switch to word then open downloads",
+                         "switch to chrome window titled work then open settings"):
+            self.assertNotIn(rejected, words)
+        for extra in (*voice.PUZZLE_HERE, "solve this sudoku", "check sudoku"):
+            words.setdefault(extra.lower().removesuffix(" here"), None)
+        for extra in tuple(here_commands.missing_scope("msedge", words)):
+            words.setdefault(extra, None)
+        self.assertEqual(expand(voice.grammar_frame(words)), list(words))
+
     def test_named_typed_and_spoken_grammar(self):
         p = Mock(target_image=None)
         p.ask_mode.get.return_value = True

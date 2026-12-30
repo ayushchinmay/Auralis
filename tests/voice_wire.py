@@ -13,6 +13,8 @@ def expand(header):
     entries = [s[:-1] + apps[s[-1]] if s[-1] in apps else s for s in header[4:].decode("ascii").split("|")]
     unpacked = []
     for entry in entries:
+        if entry.startswith("+"):
+            entry = entry.replace(":", " then open ")
         if entry.startswith("+") and "," in entry:
             unpacked.extend("+" + target for target in entry[1:].split(","))
         elif entry.startswith("=") and "," in entry:
