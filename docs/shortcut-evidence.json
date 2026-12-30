@@ -1,0 +1,138 @@
+{
+  "blob": "78413ce4ae424d4af409e4ed3596ddfee420d4b1",
+  "reference": {
+    "skydive": [
+      true,
+      22476,
+      "voice"
+    ],
+    "freefall": [
+      false,
+      180221,
+      "typed"
+    ]
+  },
+  "instruction": "Create a shortcut named 'Say Hello' that shows the text Hello.",
+  "runs": [
+    {
+      "preview_ms": 23.9079,
+      "revoked": true,
+      "save_ms": 38.4178,
+      "poll_ms": 250.4955,
+      "saved": true,
+      "verified_ms": 251.201,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    },
+    {
+      "preview_ms": 8.4727,
+      "revoked": true,
+      "save_ms": 17.8128,
+      "poll_ms": 250.3109,
+      "saved": true,
+      "verified_ms": 251.0167,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    },
+    {
+      "preview_ms": 7.6727,
+      "revoked": true,
+      "save_ms": 21.4254,
+      "poll_ms": 250.2437,
+      "saved": true,
+      "verified_ms": 250.8015,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    },
+    {
+      "preview_ms": 8.52,
+      "revoked": true,
+      "save_ms": 18.0318,
+      "poll_ms": 250.3799,
+      "saved": true,
+      "verified_ms": 251.0149,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    },
+    {
+      "preview_ms": 7.6233,
+      "revoked": true,
+      "save_ms": 21.454,
+      "poll_ms": 250.2735,
+      "saved": true,
+      "verified_ms": 250.5997,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    },
+    {
+      "preview_ms": 6.9336,
+      "revoked": true,
+      "save_ms": 16.6203,
+      "poll_ms": 250.7357,
+      "saved": true,
+      "verified_ms": 251.5224,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    },
+    {
+      "preview_ms": 7.9518,
+      "revoked": true,
+      "save_ms": 18.4598,
+      "poll_ms": 250.4695,
+      "saved": true,
+      "verified_ms": 251.1187,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    },
+    {
+      "preview_ms": 8.0914,
+      "revoked": true,
+      "save_ms": 18.9039,
+      "poll_ms": 250.22,
+      "saved": true,
+      "verified_ms": 250.9349,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    },
+    {
+      "preview_ms": 7.1001,
+      "revoked": true,
+      "save_ms": 16.2905,
+      "poll_ms": 250.644,
+      "saved": true,
+      "verified_ms": 251.3157,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    },
+    {
+      "preview_ms": 7.4193,
+      "revoked": true,
+      "save_ms": 16.1608,
+      "poll_ms": 250.2671,
+      "saved": true,
+      "verified_ms": 250.9866,
+      "restart": true,
+      "replay": true,
+      "caption": true,
+      "no_model": true
+    }
+  ]
+}

@@ -1,0 +1,514 @@
+[
+  {
+    "version": "0.66.0",
+    "wheel_sha256": "a10aefea632824f459ef1d63ff277eb20a1cfd8de1133c5752afb5d4d2f10bb1",
+    "empty": true,
+    "rows": [
+      [
+        290.402,
+        288.537,
+        true
+      ],
+      [
+        277.346,
+        262.999,
+        true
+      ],
+      [
+        279.907,
+        253.089,
+        true
+      ],
+      [
+        300.637,
+        299.07,
+        true
+      ],
+      [
+        294.49,
+        269.098,
+        true
+      ],
+      [
+        249.181,
+        247.529,
+        true
+      ],
+      [
+        278.438,
+        244.479,
+        true
+      ],
+      [
+        314.046,
+        299.263,
+        true
+      ],
+      [
+        249.727,
+        248.445,
+        true
+      ],
+      [
+        250.867,
+        249.579,
+        true
+      ],
+      [
+        289.554,
+        262.875,
+        true
+      ],
+      [
+        335.467,
+        291.057,
+        true
+      ],
+      [
+        271.738,
+        255.934,
+        true
+      ],
+      [
+        250.399,
+        248.959,
+        true
+      ],
+      [
+        251.56,
+        250.228,
+        true
+      ],
+      [
+        300.897,
+        282.38,
+        true
+      ],
+      [
+        266.38,
+        251.559,
+        true
+      ],
+      [
+        299.789,
+        274.05,
+        true
+      ],
+      [
+        275.162,
+        247.909,
+        true
+      ],
+      [
+        320.822,
+        288.928,
+        true
+      ]
+    ],
+    "min_free_bytes": 2392141824,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3677.818,
+        "probe_ms": 138.882,
+        "load_ms": 3387.726,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      }
+    ]
+  },
+  {
+    "version": "0.67.0",
+    "wheel_sha256": "c24115d054eb7cc284661e9bfe315c3ff21e688ecfb36373b3dfbae77657c42b",
+    "empty": true,
+    "rows": [
+      [
+        344.419,
+        291.594,
+        true
+      ],
+      [
+        309.568,
+        263.663,
+        true
+      ],
+      [
+        333.917,
+        267.452,
+        true
+      ],
+      [
+        322.17,
+        280.607,
+        true
+      ],
+      [
+        364.618,
+        264.902,
+        true
+      ],
+      [
+        339.034,
+        271.664,
+        true
+      ],
+      [
+        340.843,
+        248.815,
+        true
+      ],
+      [
+        375.564,
+        303.106,
+        true
+      ],
+      [
+        335.57,
+        275.955,
+        true
+      ],
+      [
+        375.334,
+        267.304,
+        true
+      ],
+      [
+        350.187,
+        269.325,
+        true
+      ],
+      [
+        361.431,
+        302.491,
+        true
+      ],
+      [
+        334.716,
+        261.141,
+        true
+      ],
+      [
+        360.544,
+        275.685,
+        true
+      ],
+      [
+        334.321,
+        252.007,
+        true
+      ],
+      [
+        366.312,
+        292.838,
+        true
+      ],
+      [
+        332.903,
+        265.782,
+        true
+      ],
+      [
+        321.977,
+        262.104,
+        true
+      ],
+      [
+        326.861,
+        247.572,
+        true
+      ],
+      [
+        372.354,
+        293.32,
+        true
+      ]
+    ],
+    "min_free_bytes": 2392141824,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3661.281,
+        "probe_ms": 149.853,
+        "load_ms": 3373.337,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      }
+    ]
+  },
+  {
+    "version": "0.67.0",
+    "wheel_sha256": "c24115d054eb7cc284661e9bfe315c3ff21e688ecfb36373b3dfbae77657c42b",
+    "empty": true,
+    "rows": [
+      [
+        361.599,
+        273.527,
+        true
+      ],
+      [
+        329.01,
+        267.291,
+        true
+      ],
+      [
+        324.74,
+        263.456,
+        true
+      ],
+      [
+        323.58,
+        277.572,
+        true
+      ],
+      [
+        372.183,
+        265.423,
+        true
+      ],
+      [
+        348.649,
+        249.295,
+        true
+      ],
+      [
+        318.679,
+        243.565,
+        true
+      ],
+      [
+        350.608,
+        274.718,
+        true
+      ],
+      [
+        356.221,
+        276.496,
+        true
+      ],
+      [
+        345.017,
+        266.311,
+        true
+      ],
+      [
+        308.917,
+        243.501,
+        true
+      ],
+      [
+        385.541,
+        293.249,
+        true
+      ],
+      [
+        354.338,
+        262.031,
+        true
+      ],
+      [
+        340.779,
+        244.291,
+        true
+      ],
+      [
+        374.857,
+        269.838,
+        true
+      ],
+      [
+        384.914,
+        292.024,
+        true
+      ],
+      [
+        302.532,
+        245.597,
+        true
+      ],
+      [
+        307.077,
+        260.484,
+        true
+      ],
+      [
+        331.798,
+        246.965,
+        true
+      ],
+      [
+        416.483,
+        303.358,
+        true
+      ]
+    ],
+    "min_free_bytes": 2392141824,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3601.691,
+        "probe_ms": 150.461,
+        "load_ms": 3334.845,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      }
+    ]
+  },
+  {
+    "version": "0.66.0",
+    "wheel_sha256": "a10aefea632824f459ef1d63ff277eb20a1cfd8de1133c5752afb5d4d2f10bb1",
+    "empty": true,
+    "rows": [
+      [
+        295.625,
+        274.207,
+        true
+      ],
+      [
+        286.161,
+        271.61,
+        true
+      ],
+      [
+        275.516,
+        250.847,
+        true
+      ],
+      [
+        316.243,
+        299.949,
+        true
+      ],
+      [
+        273.912,
+        248.615,
+        true
+      ],
+      [
+        292.575,
+        260.002,
+        true
+      ],
+      [
+        301.167,
+        257.572,
+        true
+      ],
+      [
+        302.435,
+        275.314,
+        true
+      ],
+      [
+        282.695,
+        245.16,
+        true
+      ],
+      [
+        245.358,
+        243.826,
+        true
+      ],
+      [
+        278.567,
+        246.115,
+        true
+      ],
+      [
+        293.154,
+        275.341,
+        true
+      ],
+      [
+        270.712,
+        250.029,
+        true
+      ],
+      [
+        261.478,
+        242.161,
+        true
+      ],
+      [
+        309.077,
+        259.754,
+        true
+      ],
+      [
+        326.848,
+        312.327,
+        true
+      ],
+      [
+        323.554,
+        272.916,
+        true
+      ],
+      [
+        284.254,
+        262.44,
+        true
+      ],
+      [
+        273.201,
+        258.704,
+        true
+      ],
+      [
+        305.842,
+        291.008,
+        true
+      ]
+    ],
+    "min_free_bytes": 2392141824,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3548.684,
+        "probe_ms": 149.932,
+        "load_ms": 3278.446,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      }
+    ]
+  }
+]

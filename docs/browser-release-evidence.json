@@ -1,0 +1,376 @@
+{
+  "wheel_sha256": "99ab4c2c2418a39ada41a91c799d4747a2b0aebfebbd85b5b78bd22334dc2639",
+  "chromium": "142.0.7444.59",
+  "fixture_commit": "352feb01e997fd24257c2d063b8236ec1bac2302",
+  "fixture_sha256": "71a4bcc8b9a0391c87344eecca7e26b0c4b121830d9d93edc1df45338fb555d9",
+  "results_blob": "78413ce4ae424d4af409e4ed3596ddfee420d4b1",
+  "reference_ms": {
+    "skydive": 9770,
+    "freefall": 31434
+  },
+  "probes": [
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "status": "ok",
+      "rank": 1,
+      "num_ctx": 2048,
+      "cold_ms": 3946.205,
+      "probe_ms": 143.731,
+      "load_ms": 3644.861,
+      "schema_ok": true,
+      "vram_spill": false,
+      "selected_model": 1
+    }
+  ],
+  "direct": [
+    {
+      "status": "verified",
+      "ai": false,
+      "vote_ms": null,
+      "elapsed_ms": 4253.6,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [0.091, 0, 0],
+        [250.249, 4, 12],
+        [500.535, 4, 12],
+        [750.671, 4, 12],
+        [1000.757, 4, 12],
+        [1250.896, 8, 20],
+        [1501.093, 8, 20],
+        [1751.366, 8, 20],
+        [2001.497, 8, 20],
+        [2251.867, 12, 36],
+        [2502.035, 12, 36],
+        [2752.403, 12, 36],
+        [3002.538, 12, 36],
+        [3252.735, 16, 64],
+        [3503.027, 16, 64],
+        [3753.276, 16, 64],
+        [4003.438, 16, 64],
+        [4253.6, 20, 88]
+      ]
+    },
+    {
+      "status": "verified",
+      "ai": false,
+      "vote_ms": null,
+      "elapsed_ms": 4253.905,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [0.082, 0, 0],
+        [250.34, 1, 0],
+        [500.594, 4, 12],
+        [750.9, 4, 12],
+        [1000.977, 4, 12],
+        [1251.202, 8, 20],
+        [1501.42, 8, 20],
+        [1751.682, 8, 20],
+        [2001.841, 8, 20],
+        [2252.278, 12, 36],
+        [2502.566, 12, 36],
+        [2752.703, 12, 36],
+        [3002.799, 12, 36],
+        [3253.043, 16, 64],
+        [3503.218, 16, 64],
+        [3753.615, 16, 64],
+        [4003.745, 16, 64],
+        [4253.905, 20, 88]
+      ]
+    },
+    {
+      "status": "verified",
+      "ai": false,
+      "vote_ms": null,
+      "elapsed_ms": 4253.561,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [0.15, 0, 0],
+        [250.343, 1, 0],
+        [500.454, 4, 12],
+        [750.683, 4, 12],
+        [1000.778, 4, 12],
+        [1251.244, 8, 20],
+        [1501.393, 8, 20],
+        [1751.486, 8, 20],
+        [2001.748, 8, 20],
+        [2252.118, 12, 36],
+        [2502.272, 12, 36],
+        [2752.427, 12, 36],
+        [3002.506, 12, 36],
+        [3252.747, 16, 64],
+        [3502.863, 16, 64],
+        [3753.003, 16, 64],
+        [4003.148, 16, 64],
+        [4253.561, 20, 88]
+      ]
+    }
+  ],
+  "ai": [
+    {
+      "status": "verified",
+      "ai": true,
+      "vote_ms": 434.813,
+      "elapsed_ms": 4753.774,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [0.1, 0, 0],
+        [250.26, 0, 0],
+        [500.341, 0, 0],
+        [750.853, 4, 12],
+        [1000.936, 4, 12],
+        [1251.053, 4, 12],
+        [1501.272, 4, 12],
+        [1751.443, 8, 20],
+        [2001.53, 8, 20],
+        [2251.655, 8, 20],
+        [2501.86, 8, 20],
+        [2752.091, 12, 36],
+        [3002.333, 12, 36],
+        [3252.685, 12, 36],
+        [3502.766, 12, 36],
+        [3753.034, 16, 64],
+        [4003.233, 16, 64],
+        [4253.583, 16, 64],
+        [4503.661, 16, 64],
+        [4753.774, 20, 88]
+      ]
+    },
+    {
+      "status": "verified",
+      "ai": true,
+      "vote_ms": 622.41,
+      "elapsed_ms": 4753.241,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [0.131, 0, 0],
+        [250.33, 0, 0],
+        [500.603, 0, 0],
+        [750.72, 0, 0],
+        [1000.8, 4, 12],
+        [1251.147, 4, 12],
+        [1501.225, 4, 12],
+        [1751.306, 4, 12],
+        [2001.412, 8, 20],
+        [2251.68, 8, 20],
+        [2501.799, 8, 20],
+        [2751.923, 8, 20],
+        [3002.054, 12, 36],
+        [3252.156, 12, 36],
+        [3502.428, 12, 36],
+        [3752.538, 12, 36],
+        [4002.821, 16, 64],
+        [4252.98, 16, 64],
+        [4503.075, 16, 64],
+        [4753.241, 20, 88]
+      ]
+    },
+    {
+      "status": "verified",
+      "ai": true,
+      "vote_ms": 525.752,
+      "elapsed_ms": 4753.655,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [0.082, 0, 0],
+        [250.196, 0, 0],
+        [500.301, 0, 0],
+        [750.477, 4, 12],
+        [1000.726, 4, 12],
+        [1251.032, 4, 12],
+        [1501.218, 4, 12],
+        [1751.449, 8, 20],
+        [2001.738, 8, 20],
+        [2252.095, 8, 20],
+        [2502.312, 8, 20],
+        [2752.533, 12, 36],
+        [3002.614, 12, 36],
+        [3252.723, 12, 36],
+        [3502.807, 12, 36],
+        [3752.926, 16, 64],
+        [4003.103, 16, 64],
+        [4253.3, 16, 64],
+        [4503.443, 16, 64],
+        [4753.655, 20, 88]
+      ]
+    }
+  ],
+  "takeover": [
+    {
+      "after": 1,
+      "verified_keys": 1,
+      "observed_keys": 1,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.388
+    },
+    {
+      "after": 2,
+      "verified_keys": 2,
+      "observed_keys": 2,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.4859
+    },
+    {
+      "after": 3,
+      "verified_keys": 3,
+      "observed_keys": 3,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3326
+    },
+    {
+      "after": 4,
+      "verified_keys": 4,
+      "observed_keys": 4,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3149
+    },
+    {
+      "after": 5,
+      "verified_keys": 5,
+      "observed_keys": 5,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3021
+    },
+    {
+      "after": 6,
+      "verified_keys": 6,
+      "observed_keys": 6,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3565
+    },
+    {
+      "after": 7,
+      "verified_keys": 7,
+      "observed_keys": 7,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.2755
+    },
+    {
+      "after": 8,
+      "verified_keys": 8,
+      "observed_keys": 8,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3121
+    },
+    {
+      "after": 9,
+      "verified_keys": 9,
+      "observed_keys": 9,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3364
+    },
+    {
+      "after": 10,
+      "verified_keys": 10,
+      "observed_keys": 10,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.2987
+    },
+    {
+      "after": 11,
+      "verified_keys": 11,
+      "observed_keys": 11,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3167
+    },
+    {
+      "after": 12,
+      "verified_keys": 12,
+      "observed_keys": 12,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3346
+    },
+    {
+      "after": 13,
+      "verified_keys": 13,
+      "observed_keys": 13,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.2897
+    },
+    {
+      "after": 14,
+      "verified_keys": 14,
+      "observed_keys": 14,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3362
+    },
+    {
+      "after": 15,
+      "verified_keys": 15,
+      "observed_keys": 15,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3216
+    },
+    {
+      "after": 16,
+      "verified_keys": 16,
+      "observed_keys": 16,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.2888
+    },
+    {
+      "after": 17,
+      "verified_keys": 17,
+      "observed_keys": 17,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.2937
+    },
+    {
+      "after": 18,
+      "verified_keys": 18,
+      "observed_keys": 18,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.285
+    },
+    {
+      "after": 19,
+      "verified_keys": 19,
+      "observed_keys": 19,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.2956
+    }
+  ]
+}

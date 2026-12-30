@@ -1,0 +1,206 @@
+[
+  {
+    "overlap": false,
+    "preview_ms": 6893.327,
+    "total_ms": 9893.978,
+    "calls": [
+      "probe",
+      "probe",
+      "route",
+      "release",
+      "empty"
+    ],
+    "preview_only": true,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3571.793,
+        "probe_ms": 140.095,
+        "load_ms": 3292.146,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3596.707,
+        "probe_ms": 131.169,
+        "load_ms": 3344.64,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      }
+    ]
+  },
+  {
+    "overlap": true,
+    "preview_ms": 4231.639,
+    "total_ms": 7240.666,
+    "calls": [
+      "probe",
+      "probe",
+      "route",
+      "release",
+      "empty"
+    ],
+    "preview_only": true,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3537.516,
+        "probe_ms": 134.295,
+        "load_ms": 3274.992,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3634.046,
+        "probe_ms": 131.475,
+        "load_ms": 3352.133,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      }
+    ]
+  },
+  {
+    "overlap": true,
+    "preview_ms": 4021.755,
+    "total_ms": 7030.086,
+    "calls": [
+      "probe",
+      "probe",
+      "route",
+      "release",
+      "empty"
+    ],
+    "preview_only": true,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3457.491,
+        "probe_ms": 134.439,
+        "load_ms": 3208.552,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3573.291,
+        "probe_ms": 132.779,
+        "load_ms": 3298.442,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      }
+    ]
+  },
+  {
+    "overlap": false,
+    "preview_ms": 6994.193,
+    "total_ms": 9998.292,
+    "calls": [
+      "probe",
+      "probe",
+      "route",
+      "release",
+      "empty"
+    ],
+    "preview_only": true,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3549.317,
+        "probe_ms": 130.636,
+        "load_ms": 3268.618,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3613.402,
+        "probe_ms": 132.936,
+        "load_ms": 3342.19,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      }
+    ]
+  }
+]

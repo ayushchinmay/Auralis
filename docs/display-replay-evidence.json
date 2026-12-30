@@ -1,0 +1,24 @@
+[
+  {
+    "model": "qwen3.5:4b",
+    "first_preview_ms": 7756.453,
+    "repeat_preview_ms": [
+      92.069,
+      84.263,
+      88.125
+    ],
+    "verified_undo_cycles": 4,
+    "drift_refused": true
+  },
+  {
+    "model": "qwen3.5:4b",
+    "first_preview_ms": 7694.526,
+    "repeat_preview_ms": [
+      124.992,
+      129.363,
+      97.43
+    ],
+    "verified_undo_cycles": 4,
+    "drift_refused": true
+  }
+]

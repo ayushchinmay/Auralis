@@ -1,0 +1,50 @@
+{
+  "wheel_sha256": "d2a67bf2a5fd5a72ea7c6d16960be6f5ee51a13c9055e64549dbe9f7563cab83",
+  "windows": {
+    "live": true,
+    "ready_ms": 6328.765,
+    "refused": {
+      "n": 100,
+      "median_ms": 0.0277,
+      "p95_ms": 0.0394
+    },
+    "reacquired": {
+      "n": 100,
+      "median_ms": 0.1669,
+      "p95_ms": 0.2678
+    },
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3882.842,
+        "probe_ms": 134.939,
+        "load_ms": 3628.053,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  },
+  "linux": {
+    "live": false,
+    "ready_ms": null,
+    "refused": {
+      "n": 100,
+      "median_ms": 0.0122,
+      "p95_ms": 0.087933
+    },
+    "reacquired": {
+      "n": 100,
+      "median_ms": 0.0158,
+      "p95_ms": 0.023691
+    },
+    "probes": []
+  }
+}

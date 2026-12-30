@@ -1,0 +1,393 @@
+{
+  "windows": [
+    {
+      "installer": "7e3e7304c3e4a920c7930b95da23ffdba83d99a6b137732a8e2a7f6146f79702",
+      "app": "Chrome",
+      "compact": false,
+      "rows": [
+        [
+          "Menu → More tools → Task manager  ·  Shift+Esc",
+          567.709,
+          [
+            [
+              500,
+              0,
+              1805,
+              256
+            ]
+          ]
+        ],
+        [
+          "Menu → Extensions → Manage extensions",
+          317.808,
+          [
+            [
+              504,
+              0,
+              1801,
+              261
+            ]
+          ]
+        ],
+        [
+          "Menu → Find and edit → Find  ·  Ctrl+F",
+          345.631,
+          [
+            [
+              500,
+              0,
+              1805,
+              256
+            ]
+          ]
+        ],
+        [
+          "Menu → Settings",
+          350.832,
+          [
+            [
+              500,
+              0,
+              1805,
+              256
+            ]
+          ]
+        ],
+        [
+          "Menu → Print  ·  Ctrl+P",
+          383.855,
+          [
+            [
+              525,
+              0,
+              1779,
+              253
+            ]
+          ]
+        ]
+      ],
+      "toolbar": [
+        [
+          1152,
+          92
+        ]
+      ],
+      "decoy": [
+        121,
+        516
+      ],
+      "labels": [
+        "History",
+        "Downloads",
+        "Bookmarks and lists",
+        "Extensions",
+        "Print",
+        "Find and edit",
+        "More tools",
+        "Settings"
+      ],
+      "children": {
+        "More tools": [
+          [
+            "Task manager"
+          ]
+        ],
+        "Extensions": [
+          [
+            "Manage extensions"
+          ]
+        ],
+        "Find and edit": [
+          [
+            "Find"
+          ]
+        ]
+      }
+    },
+    {
+      "installer": "7e3e7304c3e4a920c7930b95da23ffdba83d99a6b137732a8e2a7f6146f79702",
+      "app": "Chrome",
+      "compact": true,
+      "rows": [
+        [
+          "Menu → More tools → Task manager  ·  Shift+Esc",
+          222.387,
+          []
+        ],
+        [
+          "Menu → Extensions → Manage extensions",
+          34.437,
+          []
+        ],
+        [
+          "Menu → Find and edit → Find  ·  Ctrl+F",
+          30.876,
+          []
+        ],
+        [
+          "Menu → Settings",
+          46.169,
+          []
+        ],
+        [
+          "Menu → Print  ·  Ctrl+P",
+          40.189,
+          []
+        ]
+      ],
+      "toolbar": [],
+      "decoy": [
+        121,
+        446
+      ]
+    },
+    {
+      "installer": "7e3e7304c3e4a920c7930b95da23ffdba83d99a6b137732a8e2a7f6146f79702",
+      "app": "Edge",
+      "compact": false,
+      "rows": [
+        [
+          "Menu → More tools → Browser task manager",
+          589.327,
+          [
+            [
+              504,
+              0,
+              1806,
+              251
+            ]
+          ]
+        ],
+        [
+          "Menu → Extensions → Manage extensions",
+          333.259,
+          [
+            [
+              508,
+              0,
+              1802,
+              256
+            ]
+          ]
+        ],
+        [
+          "Menu → Find on page  ·  Ctrl+F",
+          372.237,
+          [
+            [
+              504,
+              0,
+              1806,
+              251
+            ]
+          ]
+        ],
+        [
+          "Menu → Settings",
+          363.167,
+          [
+            [
+              504,
+              0,
+              1806,
+              251
+            ]
+          ]
+        ],
+        [
+          "Menu → Print  ·  Ctrl+P",
+          368.252,
+          [
+            [
+              528,
+              0,
+              1782,
+              248
+            ]
+          ]
+        ],
+        [
+          "Menu → Favorites  ·  Ctrl+Shift+O",
+          353.689,
+          [
+            [
+              504,
+              0,
+              1806,
+              251
+            ]
+          ]
+        ]
+      ],
+      "toolbar": [
+        [
+          1155,
+          88
+        ]
+      ],
+      "decoy": [
+        126,
+        496
+      ],
+      "labels": [
+        "Favorites",
+        "Downloads",
+        "Extensions",
+        "Print",
+        "Find on page",
+        "More tools",
+        "Settings"
+      ],
+      "children": {
+        "More tools": [
+          [
+            "Browser task manager"
+          ]
+        ],
+        "Extensions": [
+          [
+            "Manage extensions"
+          ]
+        ]
+      }
+    },
+    {
+      "installer": "7e3e7304c3e4a920c7930b95da23ffdba83d99a6b137732a8e2a7f6146f79702",
+      "app": "Edge",
+      "compact": true,
+      "rows": [
+        [
+          "Menu → More tools → Browser task manager",
+          194.005,
+          []
+        ],
+        [
+          "Menu → Extensions → Manage extensions",
+          22.355,
+          []
+        ],
+        [
+          "Menu → Find on page  ·  Ctrl+F",
+          24.532,
+          []
+        ],
+        [
+          "Menu → Settings",
+          24.58,
+          []
+        ],
+        [
+          "Menu → Print  ·  Ctrl+P",
+          31.5,
+          []
+        ],
+        [
+          "Menu → Favorites  ·  Ctrl+Shift+O",
+          38.028,
+          []
+        ]
+      ],
+      "toolbar": [],
+      "decoy": [
+        121,
+        432
+      ]
+    }
+  ],
+  "voice": {
+    "version": "0.84.1",
+    "installer_sha256": "7e3e7304c3e4a920c7930b95da23ffdba83d99a6b137732a8e2a7f6146f79702",
+    "drafts": [
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined"
+    ]
+  },
+  "prior_voice": {
+    "version": "0.84.0",
+    "installer_sha256": "71f5f3ca5e14b354f0edc29c152e006408f4b13e2497558664d86345fc06c799",
+    "drafts": [
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "declined",
+      "declined",
+      "declined",
+      "wrong",
+      "declined",
+      "declined"
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+1cd06be3eaf1b24557b128b39f473e7786e233ed910c3d4cf50fc64e73872f3c  open_computer_use-0.234.0-py3-none-any.whl
+9542164435e968612b6fdee6031ced176ba42c19e195c63ca29de3bd7879722f  Open-Computer-Use-0.234.0-Setup.pyw
+8fed8066661ba6013ecdcc7db8cbc2659f4831bf3243d1d2a188d8f504276707  Open-Computer-Use-0.234.0-Setup.zip
+3308401664fdef5cb6873f37a0fd342a3c72b4d16ab81e46b35be1f7766936db  Open-Computer-Use-0.234.0-Windows-x64-Setup.exe
+2537aaf01ff026955045e3d54698a0798b924adceb2bc72a26d8cb459a2a192e  Open-Computer-Use-0.234.0-Windows-x64.zip

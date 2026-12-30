@@ -1,0 +1,416 @@
+{
+  "wheel_sha256": "d6f83c32da19f720ee1f21d9599e6bcb59f918883f5f660bdf2d06848fe5ee9c",
+  "prior_sha256": "60476ecdc3bf1fdb2984239515706e17881606e43ccdd8731e38fc021ff585b1",
+  "prior": {
+    "rows": [
+      {
+        "phase": "probe",
+        "calls": {
+          "probe": 2,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 198.228,
+        "offset_ms": 64.871,
+        "return_ms": 4710.551,
+        "empty_ms": 4801.967
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 197.168,
+        "offset_ms": 60.742,
+        "return_ms": 390.101,
+        "empty_ms": 484.701
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 194.915,
+        "offset_ms": 76.194,
+        "return_ms": 354.35,
+        "empty_ms": 448.766
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 217.013,
+        "offset_ms": 71.35,
+        "return_ms": 352.864,
+        "empty_ms": 458.919
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 197.878,
+        "offset_ms": 69.01,
+        "return_ms": 374.957,
+        "empty_ms": 480.701
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 217.707,
+        "offset_ms": 67.815,
+        "return_ms": 377.687,
+        "empty_ms": 469.169
+      }
+    ],
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4131.266,
+        "probe_ms": 151.594,
+        "load_ms": 3868.656,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3991.27,
+        "probe_ms": 145.786,
+        "load_ms": 3719.733,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3829.967,
+        "probe_ms": 131.623,
+        "load_ms": 3568.455,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4293.922,
+        "probe_ms": 150.399,
+        "load_ms": 4026.642,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4057.986,
+        "probe_ms": 132.523,
+        "load_ms": 3782.85,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3963.68,
+        "probe_ms": 133.889,
+        "load_ms": 3706.128,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4071.146,
+        "probe_ms": 144.398,
+        "load_ms": 3806.075,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ],
+    "activations": 0,
+    "resumed": true
+  },
+  "current": {
+    "rows": [
+      {
+        "phase": "probe",
+        "calls": {
+          "probe": 1,
+          "user": 0,
+          "unload": 1
+        },
+        "direct_ms": 225.859,
+        "offset_ms": 67.23,
+        "return_ms": 7.71,
+        "empty_ms": 4180.71
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 194.021,
+        "offset_ms": 60.604,
+        "return_ms": 1.137,
+        "empty_ms": 114.875
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 195.994,
+        "offset_ms": 75.786,
+        "return_ms": 0.743,
+        "empty_ms": 113.192
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 238.101,
+        "offset_ms": 75.465,
+        "return_ms": 0.615,
+        "empty_ms": 129.807
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 198.157,
+        "offset_ms": 67.3,
+        "return_ms": 8.787,
+        "empty_ms": 132.559
+      },
+      {
+        "phase": "user",
+        "calls": {
+          "probe": 0,
+          "user": 1,
+          "unload": 1
+        },
+        "direct_ms": 193.124,
+        "offset_ms": 69.445,
+        "return_ms": 11.281,
+        "empty_ms": 138.66
+      }
+    ],
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": null,
+        "status": "control_cancelled",
+        "cold_ms": 4125.373,
+        "probe_ms": null,
+        "load_ms": 3872.435,
+        "vram_spill": false,
+        "schema_ok": null,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4541.32,
+        "probe_ms": 132.431,
+        "load_ms": 4286.13,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4818.267,
+        "probe_ms": 150.039,
+        "load_ms": 4534.343,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4498.239,
+        "probe_ms": 151.356,
+        "load_ms": 4223.985,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4694.853,
+        "probe_ms": 130.16,
+        "load_ms": 4418.517,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4777.98,
+        "probe_ms": 136.013,
+        "load_ms": 4507.693,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4316.394,
+        "probe_ms": 150.975,
+        "load_ms": 4051.263,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ],
+    "activations": 0,
+    "resumed": true
+  },
+  "tour": {
+    "mapped_ms": [
+      [10595.394, 12175.423, 13762.444],
+      [547.147, 2126.553, 3705.109, 5285.298]
+    ],
+    "relay_ms": [10281.269, 438.32, 659.317, 287.376, 272.692],
+    "cancel_return_ms": [10.419, 1.557],
+    "duplicate": "stale",
+    "activations": 0,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4150.916,
+        "probe_ms": 153.27,
+        "load_ms": 3889.279,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  }
+}

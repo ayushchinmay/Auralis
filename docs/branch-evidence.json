@@ -1,0 +1,120 @@
+{
+  "windows": {
+    "version": "0.76.0",
+    "wheel_sha256": "13a017b2eb1bbe47068473090f6e1cba91282f1cd70f9fe963a2bd48feac0cea",
+    "draw_ms": [
+      1249.712,
+      93.374,
+      98.703,
+      109.029,
+      104.045,
+      112.112,
+      98.252,
+      113.898,
+      108.515,
+      114.632,
+      111.396
+    ],
+    "branches": [
+      109.057,
+      92.088,
+      103.983
+    ],
+    "declined": 2,
+    "named_ms": 98.498,
+    "dismiss_ms": 88.08,
+    "updated_ms": 92.838,
+    "activations": 0,
+    "popups": 0
+  },
+  "0.75.2": {
+    "sha256": "36d4300683150fa859a77d17529fbde4757856b56d820f7548b8a620f75e6c18",
+    "geany": {
+      "editor": "geany",
+      "commit": "855d3eeb535fd69f07bb223c2dac695e5e71addf",
+      "resolver": "37c34edc5fb58eaa715531f3b3296ecabd8dea26b17d784c1872ab6b229812bd",
+      "count": 455,
+      "layout": "55faa35b183424a8612de15773229eada60ccbf1d4b1377ccea3902cbdf62c72",
+      "rows": [
+        [18, null, 24, 0, false, "abstain", 225.757],
+        [430, null, 24, 427, false, "abstain", 202.846],
+        [92, null, 24, 92, false, "abstain", 202.028],
+        [433, null, 433, 433, false, "abstain", 192.729],
+        [245, null, 245, 245, false, "missing", 335.194],
+        [250, null, 250, 250, false, "missing", 327.782],
+        [82, null, 24, 82, false, "missing", 319.975],
+        [405, null, 347, 405, false, "missing", 323.084],
+        [null, null, 160, 99, false, "abstain", 192.243],
+        [null, null, 24, 92, false, "abstain", 176.338],
+        [null, null, null, 114, false, "missing", 305.034],
+        [null, null, null, 22, false, "missing", 297.031]
+      ]
+    },
+    "mousepad": {
+      "editor": "mousepad",
+      "commit": "855d3eeb535fd69f07bb223c2dac695e5e71addf",
+      "resolver": "37c34edc5fb58eaa715531f3b3296ecabd8dea26b17d784c1872ab6b229812bd",
+      "count": 218,
+      "layout": "39ff0110186da3c75421022165f0bedbc2990addc1e685f701c95706fae7d6f3",
+      "rows": [
+        [56, null, 56, 56, false, "abstain", 94.625],
+        [60, null, 60, 60, false, "abstain", 80.834],
+        [2, null, 1, 1, false, "abstain", 77.202],
+        [1, null, 1, 1, false, "abstain", 83.814],
+        [15, null, 15, 15, false, "missing", 120.248],
+        [53, null, 53, 53, false, "missing", 118.05],
+        [22, null, 22, 22, false, "missing", 120.354],
+        [29, null, 29, 29, false, "missing", 110.808],
+        [null, null, 56, 56, false, "abstain", 79.965],
+        [null, null, 1, 1, false, "abstain", 88.641],
+        [null, null, null, 22, false, "missing", 124.006],
+        [null, null, null, 21, false, "missing", 117.218]
+      ]
+    }
+  },
+  "0.76.0": {
+    "sha256": "13a017b2eb1bbe47068473090f6e1cba91282f1cd70f9fe963a2bd48feac0cea",
+    "geany": {
+      "editor": "geany",
+      "commit": "855d3eeb535fd69f07bb223c2dac695e5e71addf",
+      "resolver": "37c34edc5fb58eaa715531f3b3296ecabd8dea26b17d784c1872ab6b229812bd",
+      "count": 455,
+      "layout": "55faa35b183424a8612de15773229eada60ccbf1d4b1377ccea3902cbdf62c72",
+      "rows": [
+        [18, 18, 24, 0, true, "scheduled", 428.973],
+        [430, 430, 24, 427, true, "scheduled", 34.36],
+        [92, 92, 24, 92, true, "scheduled", 117.217],
+        [433, 433, 433, 433, true, "scheduled", 37.75],
+        [245, 245, 245, 245, true, "scheduled", 50.813],
+        [250, 250, 250, 250, true, "scheduled", 52.671],
+        [82, 82, 24, 82, true, "scheduled", 106.997],
+        [405, 405, 347, 405, true, "scheduled", 104.367],
+        [null, null, 160, 99, false, "abstain", 57.698],
+        [null, null, 24, 92, false, "abstain", 13.883],
+        [null, null, null, 114, false, "abstain", 20.256],
+        [null, null, null, 22, false, "abstain", 44.75]
+      ]
+    },
+    "mousepad": {
+      "editor": "mousepad",
+      "commit": "855d3eeb535fd69f07bb223c2dac695e5e71addf",
+      "resolver": "37c34edc5fb58eaa715531f3b3296ecabd8dea26b17d784c1872ab6b229812bd",
+      "count": 218,
+      "layout": "39ff0110186da3c75421022165f0bedbc2990addc1e685f701c95706fae7d6f3",
+      "rows": [
+        [56, 56, 56, 56, true, "scheduled", 288.865],
+        [60, 60, 60, 60, true, "scheduled", 34.242],
+        [2, 2, 1, 1, true, "scheduled", 33.215],
+        [1, 1, 1, 1, true, "scheduled", 32.931],
+        [15, 15, 15, 15, true, "scheduled", 34.433],
+        [53, 53, 53, 53, true, "scheduled", 33.93],
+        [22, 22, 22, 22, true, "scheduled", 38.814],
+        [29, 29, 29, 29, true, "scheduled", 35.431],
+        [null, null, 56, 56, false, "abstain", 12.071],
+        [null, null, 1, 1, false, "abstain", 13.385],
+        [null, null, null, 22, false, "abstain", 13.038],
+        [null, null, null, 21, false, "abstain", 15.206]
+      ]
+    }
+  }
+}

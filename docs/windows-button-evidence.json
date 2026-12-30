@@ -1,0 +1,188 @@
+[
+  {
+    "version": "0.82.5",
+    "installer_sha256": "2faa6b461090abb316267f9c6417de6588ae99d9e20cd00d25a8789d2940778d",
+    "motion": "standard",
+    "quiet_steps": 3,
+    "resumed_steps": 3,
+    "stops": [
+      {
+        "step": 1,
+        "event": "button",
+        "delay_ms": 45,
+        "native_ms": 10.906,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 2,
+        "event": "button",
+        "delay_ms": 45,
+        "native_ms": 10.453,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 3,
+        "event": "button",
+        "delay_ms": 45,
+        "native_ms": 13.991,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 1,
+        "event": "button",
+        "delay_ms": 105,
+        "native_ms": 13.338,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 2,
+        "event": "button",
+        "delay_ms": 105,
+        "native_ms": 14.768,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 3,
+        "event": "button",
+        "delay_ms": 105,
+        "native_ms": 8.644,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 1,
+        "event": "stalled",
+        "delay_ms": 45,
+        "native_ms": 134.421,
+        "watcher_timed_out": true
+      },
+      {
+        "step": 2,
+        "event": "stalled",
+        "delay_ms": 45,
+        "native_ms": 128.221,
+        "watcher_timed_out": true
+      },
+      {
+        "step": 3,
+        "event": "stalled",
+        "delay_ms": 45,
+        "native_ms": 134.463,
+        "watcher_timed_out": true
+      },
+      {
+        "step": 1,
+        "event": "stalled",
+        "delay_ms": 105,
+        "native_ms": 125.928,
+        "watcher_timed_out": true
+      },
+      {
+        "step": 2,
+        "event": "stalled",
+        "delay_ms": 105,
+        "native_ms": 127.545,
+        "watcher_timed_out": true
+      },
+      {
+        "step": 3,
+        "event": "stalled",
+        "delay_ms": 105,
+        "native_ms": 123.873,
+        "watcher_timed_out": true
+      }
+    ]
+  },
+  {
+    "version": "0.82.6",
+    "installer_sha256": "4bb7a7e9d94d5fa713b838dc6bbb7cebf1341dab20bde7edbc307eea7b19fcff",
+    "motion": "standard",
+    "quiet_steps": 3,
+    "resumed_steps": 3,
+    "stops": [
+      {
+        "step": 1,
+        "event": "button",
+        "delay_ms": 45,
+        "native_ms": 1.57,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 2,
+        "event": "button",
+        "delay_ms": 45,
+        "native_ms": 1.779,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 3,
+        "event": "button",
+        "delay_ms": 45,
+        "native_ms": 1.198,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 1,
+        "event": "button",
+        "delay_ms": 105,
+        "native_ms": 1.565,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 2,
+        "event": "button",
+        "delay_ms": 105,
+        "native_ms": 1.345,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 3,
+        "event": "button",
+        "delay_ms": 105,
+        "native_ms": 1.687,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 1,
+        "event": "stalled",
+        "delay_ms": 45,
+        "native_ms": 1.609,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 2,
+        "event": "stalled",
+        "delay_ms": 45,
+        "native_ms": 1.988,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 3,
+        "event": "stalled",
+        "delay_ms": 45,
+        "native_ms": 1.799,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 1,
+        "event": "stalled",
+        "delay_ms": 105,
+        "native_ms": 1.816,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 2,
+        "event": "stalled",
+        "delay_ms": 105,
+        "native_ms": 1.766,
+        "watcher_timed_out": false
+      },
+      {
+        "step": 3,
+        "event": "stalled",
+        "delay_ms": 105,
+        "native_ms": 1.283,
+        "watcher_timed_out": false
+      }
+    ]
+  }
+]
