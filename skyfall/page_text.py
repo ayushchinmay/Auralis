@@ -16,13 +16,13 @@ from .windows import compiled_helper, helper_process
 
 
 _ORDINALS = ("first", "second", "third", "fourth", "fifth")
-_COMMAND = re.compile(
-    r'(?:please )?(?:find|locate|highlight) (?:(?:the )?(first|second|third|fourth|fifth|last) (?:occurrence of )?|the phrase )?'
-    r'"([a-z][a-z -]{1,62}[a-z])"(?: after "([a-z][a-z -]{1,62}[a-z])")? '
-    r'on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _PRIVATE = re.compile(r"\b(?:passwords?|passcodes?|credentials?|secrets?|tokens?|pin|login|api key|private key)\b", re.I)
 _PARENT = (r'(?: under (?:the )?(?:"(?P<quoted_parent>[a-z][a-z -]{1,62}[a-z])"|'
            r'(?P<parent>[a-z][a-z -]{1,62}[a-z]) (?:heading|section)))?')
+_COMMAND = re.compile(
+    r'(?:please )?(?:find|locate|highlight) (?:(?:the )?(first|second|third|fourth|fifth|last) (?:occurrence of )?|the phrase )?'
+    r'"([a-z][a-z -]{1,62}[a-z])"(?: after "([a-z][a-z -]{1,62}[a-z])"|' + _PARENT + r') '
+    r'on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _HEADING = re.compile(
     r'(?:please )?(?:go to|jump to|take me to|find|locate) (?:the )?'
     r'(?:(?:"([^"]{3,64})"|([a-z][a-z -]{1,62}?[a-z])) (?:section|heading)|(?:section|heading) "([^"]{3,64})")'
@@ -46,11 +46,18 @@ def _safe_topic(phrase):
             and not _UNSAFE_HEADING.search(phrase) and not _UNSAFE_TOPIC.search(phrase))
 
 
+class Section(NamedTuple):
+    heading: str
+
+    def __repr__(self):
+        return "Section()"
+
+
 class PageSearch(NamedTuple):
     app: str
     phrase: str
     ordinal: int | str
-    after: str | None
+    after: str | Section | None
 
     def __repr__(self):
         return f"PageSearch(app={self.app!r}, ordinal={self.ordinal}, contextual={self.after is not None})"
@@ -95,12 +102,10 @@ def request(text, image=None):
     match = topic or heading or _COMMAND.fullmatch(text)
     if not match:
         return None
-    parent = None
-    if topic or heading:
-        parent = match["quoted_parent"] or match["parent"]
-        if parent and (_PRIVATE.search(parent) or _UNSAFE_HEADING.search(parent)
-                       or re.search(r"\b(?:under|section|heading)\b", parent, re.I)):
-            return None
+    parent = match["quoted_parent"] or match["parent"]
+    if parent and (_PRIVATE.search(parent) or _UNSAFE_HEADING.search(parent)
+                   or re.search(r"\b(?:under|section|heading)\b", parent, re.I)):
+        return None
     app = BROWSERS.get((match.groups()[-1] or "").lower())
     if image is not None:
         picked = {"chrome.exe": "chrome", "msedge.exe": "msedge"}.get(str(image).lower())
@@ -114,6 +119,10 @@ def request(text, image=None):
         return None
     if heading:
         phrase = match[1] or match[2] or match[3]
+        # In an unquoted transcript "find X under Y heading" scopes text X.
+        # A literal heading containing "under" must be quoted.
+        if match[2] and " under " in phrase.lower():
+            return None
         if (not app or not re.fullmatch(r"[a-z][a-z -]{1,62}[a-z]", phrase, re.I | re.ASCII)
                 or _PRIVATE.search(phrase) or _UNSAFE_HEADING.search(phrase)):
             return None
@@ -122,7 +131,7 @@ def request(text, image=None):
         return None
     position = (match[1] or "first").lower()
     ordinal = "last" if position == "last" else _ORDINALS.index(position) + 1
-    return PageSearch(app, match[2], ordinal, match[3]) if app else None
+    return PageSearch(app, match[2], ordinal, Section(parent) if parent else match[3]) if app else None
 
 
 def tab_request(text, image=None):
@@ -193,7 +202,10 @@ def spoken_request(text, image=None):
     # review-only path may repair it, after a complete page or tab scope.
     text = re.sub(r"\b(page|tab) and (chrome|edge)$", r"\1 in \2", text)
     if re.search(r"\b(?:heading|section) (?:on|in|about) ", text):
-        return text.capitalize() if request(text, image) or tab_request(text, image) else None
+        if request(text, image) or tab_request(text, image):
+            return text.capitalize()
+        if " under " not in text:
+            return None
     match = re.fullmatch(
         r'find (?:the (first|second|third|fourth|fifth|last) occurrence of )?'
         r'([a-z ]+?) (on this page|in the [a-z ]+? tab)( in (?:google chrome|chrome|microsoft edge|edge))?',
@@ -209,7 +221,16 @@ def spoken_request(text, image=None):
     if any("after" in part.split() for part in (phrase, anchor)):
         return None
     prefix = f"the {ordinal} occurrence of " if ordinal else ""
-    context = f' after "{anchor}"' if anchor else ""
+    if " under " in words:
+        if anchor or words.count(" under ") != 1:
+            return None
+        phrase, _, section = words.partition(" under ")
+        section = section.removeprefix("the ").removesuffix(" heading").removesuffix(" section")
+        if re.search(r"\b(?:section|heading|under)\b", phrase):
+            return None
+        context = f' under "{section}"'
+    else:
+        context = f' after "{anchor}"' if anchor else ""
     command = f'Find {prefix}"{phrase}"{context} {scope}{suffix or ""}'
     parse = request if scope == "on this page" else tab_request
     return command if parse(command, image) else None
@@ -378,7 +399,10 @@ def locate(work, text, boundary, stop, *, ai=False, window=None, refinement=None
                     return "stale"
                 fields[:1] = [b"N" if step > 0 else b"P", str(previous.task.ordinal).encode("ascii"),
                               previous.stamp.encode("ascii")]
-            if task.after:
+            if isinstance(task.after, Section):
+                fields.insert(0, b"S")
+                fields.append(b64encode(task.after.heading.encode("ascii")))
+            elif task.after:
                 fields.append(b64encode(task.after.encode("ascii")))
             if refinement is not None:
                 if monotonic() >= refinement.expires:
@@ -410,7 +434,9 @@ def locate(work, text, boundary, stop, *, ai=False, window=None, refinement=None
         if state == "cancelled":
             raise ProbeError("tabs_cancelled")
         allowed = ("opened", "changed", "unavailable") if scrolling else ("missing", "present", "changed", "unavailable")
-        if not scrolling and task.ordinal in ("last", "heading", "topic") and state == "limit":
+        if not scrolling and isinstance(task.after, Section):
+            allowed += ("ambiguous", "limit")
+        elif not scrolling and task.ordinal in ("last", "heading", "topic") and state == "limit":
             allowed += ("limit",)
         if not scrolling and task.ordinal in ("heading", "topic"):
             allowed += ("ambiguous",)

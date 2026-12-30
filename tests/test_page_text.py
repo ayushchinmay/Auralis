@@ -126,6 +126,32 @@ class PageText(TestCase):
         for name in ("private key", "Windows then open", "Windows under Linux", "Chrome"):
             self.assertIsNone(page_text.request(exact.replace("Windows", name), "chrome.exe"))
 
+    def test_section_text_keeps_heading_for_followups_and_rejects_ambiguous_scope(self):
+        query = 'Find "shipping details" under the Orders heading on this page'
+        stamp = "a" * 64
+        pair = b64encode(b"shipping details") + b" " + b64encode(b"Orders") + b"\n"
+        self.assertEqual(self.exchange(["present 1 " + stamp], query=query), "present")
+        self.assertEqual(self.pipe.getvalue(), b"S 1 " + pair)
+        saved = self.work.passage
+        self.assertEqual(saved.task.after, page_text.Section("Orders"))
+        self.assertNotIn("Orders", repr(saved.task.after))
+        self.assertEqual(self.exchange(["missing"], query="Find next match", passage=saved), "missing")
+        self.assertEqual(self.pipe.getvalue(), b"S N 1 " + stamp.encode() + b" " + pair)
+        self.assertIs(self.work.passage, saved)
+        for state in ("ambiguous", "missing", "limit"):
+            self.assertEqual(self.exchange([state], query=query), state)
+            self.assertIsNone(self.work.passage)
+        for name in ("open Downloads", "password", "Orders under Windows", "tab"):
+            self.assertIsNone(page_text.request(query.replace("Orders", name), "chrome.exe"))
+
+    def test_section_search_in_another_tab_from_speech(self):
+        spoken = "find the last occurrence of return window under online orders in the help tab in chrome"
+        command = page_text.spoken_request(spoken)
+        task, title = page_text.tab_request(command)
+        self.assertEqual(task, ("chrome", "return window", "last", page_text.Section("online orders")))
+        self.assertEqual(title, "help")
+        self.assertIsNone(page_text.spoken_request(spoken.replace("under", "after retail under")))
+
     def test_heading_does_not_become_a_generic_text_search(self):
         request = "Go to the shipping details section on this page"
         wire = b"H " + b64encode(b"shipping details") + b"\n"

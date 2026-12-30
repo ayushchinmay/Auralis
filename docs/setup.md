@@ -3656,6 +3656,19 @@ Searches cover accessible, read-only page text. Forms, private windows,
 some PDFs and content drawn on a canvas can be unavailable. Leave
 sensitive details out of queries.
 
+**Search within a section (Windows development build).** In Quick bar,
+try **Find return window under Online orders**. To switch tabs first,
+try **Find return window under the Online orders heading in the Help tab**.
+The assistant searches read-only text below one matching heading, including
+nested sections, and stops at the next heading of equal or higher level.
+If several headings match, it leaves the selected page in place.
+
+For two minutes, **Find next match** and **Find previous match** stay
+inside that section. To skip directly to the end, try **Find the last
+occurrence of "return window" under "Online orders"**. These searches
+use browser accessibility data and work without a model. They need
+accessible heading levels and cannot search text inside an image.
+
 **Repeated headings (Windows 0.229.0).** If a guide lists
 Installation for several platforms, type **Go to Installation under Windows**
 in the Quick bar. For another open tab, try **Go to the Installation

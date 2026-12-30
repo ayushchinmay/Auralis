@@ -191,7 +191,8 @@ static partial class BrowserNav
     // Match the heading level and complete accessible name in the provider.
     // Resolve only the resulting identities in the same mounted document.
     static AutomationElement FindHeading(AutomationElement doc, string[] labels, string parent,
-                                         out string matched, out AutomationElement section)
+                                         out string matched, out AutomationElement section,
+                                         HashSet<string> body = null)
     {
         matched = null;
         section = null;
@@ -259,11 +260,36 @@ static partial class BrowserNav
             section = active;
             matched = phrase;
         }
+        if (match != null && body != null) {
+            // Intersect the ordinary read-only text walk with this outline interval.
+            // Even a heading in a subtree skipped by that walk ends the interval.
+            var text = api.CreatePropertyCondition(AutomationElement.ControlTypeProperty.Id, ControlType.Text.Id);
+            var outline = mounted.FindAll((int)TreeScope.Descendants, api.CreateOrCondition(levels, text));
+            int size = outline.Length();
+            if (size > 650) throw new SearchLimit();
+            string start = RuntimeKey(match);
+            int depth = 0;
+            for (int i = 0; i < size; ++i) {
+                Check();
+                var entry = outline.GetElement(i);
+                string key = String.Join(",", entry.GetRuntimeId());
+                if (depth == 0 && key != start) continue;
+                int level = (int)entry.GetCurrentPropertyValue(headingLevel);
+                if (key == start) {
+                    Require(depth == 0 && level >= first && level <= last);
+                    depth = level;
+                } else if (level >= first && level <= last) {
+                    if (level <= depth) break;
+                } else body.Add(key);
+            }
+            Require(depth != 0);
+        }
         return match;
     }
 
     static AutomationElement FindOccurrence(AutomationElement doc, string phrase, int remaining,
-                                            string after, out AutomationElement anchor, out int local, out int position)
+                                            string after, out AutomationElement anchor, out int local, out int position,
+                                            string within = null)
     {
         anchor = null;
         local = 0;
@@ -271,6 +297,14 @@ static partial class BrowserNav
         // TextHit consumes non-overlapping hits, including repeated phrases
         // in one text node. Abort on the 65th rather than returning a prefix.
         position = remaining;
+        HashSet<string> body = null;
+        if (within != null) {
+            body = new HashSet<string>();
+            string name;
+            AutomationElement unused;
+            anchor = FindHeading(doc, new[] {within}, null, out name, out unused, body);
+            if (anchor == null) return null;
+        }
         bool last = remaining == -1;
         AutomationElement candidate = null;
         if (last) remaining = 65;
@@ -281,6 +315,7 @@ static partial class BrowserNav
             Check();
             var item = pending.Pop();
             if (item != doc && item.Cached.ControlType == ControlType.Text) {
+                if (body != null && !body.Contains(RuntimeKey(item))) continue;
                 if (after != null && anchor == null) {
                     int first = 1;
                     if (TextHit(item, after, ref first) == null) continue;
@@ -300,7 +335,7 @@ static partial class BrowserNav
             }
             var children = Children(item);
             if ((budget -= children.Length) < 0) {
-                if (last) throw new SearchLimit();
+                if (last || body != null) throw new SearchLimit();
                 break;
             }
             for (int i = children.Length - 1; i >= 0; --i) {
@@ -336,6 +371,8 @@ static partial class BrowserNav
             Require(System.Text.RegularExpressions.Regex.IsMatch(previousPage, @"\A[a-f0-9]{64}\z"));
             line = line.Substring(67);
         }
+        bool scopedText = line != null && line.StartsWith("S ", StringComparison.Ordinal);
+        if (scopedText) line = line.Substring(2);
         Require(line != null && line.Length >= 6 &&
                 line.Length <= (line[0] == 'U' ? 350 : line[0] == 'M' ? 261 : 247) && line[1] == ' ');
         bool follow = line[0] == 'N' || line[0] == 'P';
@@ -350,6 +387,7 @@ static partial class BrowserNav
         }
         Require(previousPage == null || parent != null);
         int offset = follow ? 2 : 0;
+        Require(!scopedText || (!heading && fields.Length == offset + 2));
         Require(topic ? fields.Length <= 4 : fields.Length == offset + 1 || fields.Length == offset + 2);
         int prior = 0, ordinal;
         if (follow) {
@@ -368,7 +406,8 @@ static partial class BrowserNav
         if (topic) Require(labels.Distinct(StringComparer.OrdinalIgnoreCase).Count() == labels.Length &&
             labels.All(x => x.Length <= 48 && System.Text.RegularExpressions.Regex.IsMatch(x, @"\A[a-z]+(?:[ -][a-z]+){0,4}\z")));
         string phrase = heading ? labels[0] : SearchPhrase(fields[offset]);
-        string after = !heading && fields.Length == offset + 2 ? SearchPhrase(fields[offset + 1]) : null;
+        string within = scopedText ? SearchPhrase(fields[offset + 1]) : null;
+        string after = !heading && !scopedText && fields.Length == offset + 2 ? SearchPhrase(fields[offset + 1]) : null;
         Check();
         string title = Title(root);
         Require(title.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(title,
@@ -397,7 +436,7 @@ static partial class BrowserNav
         // Bind a continuation to this mounted document and the previous
         // occurrence. Only a digest leaves the helper, never the URL or title.
         string page = Digest(pid + "|" + root + "|" + RuntimeKey(doc) + "|" + Digest(title) + "|" +
-                             Digest(address) + "|" + Digest(phrase) + "|" + Digest(after ?? ""));
+                             Digest(address) + "|" + Digest(phrase) + "|" + Digest(within == null ? after ?? "" : "S:" + within));
         if (previousPage != null && previousPage != page) return "stale";
         Func<AutomationElement, AutomationElement, int, int, string> stamp = (node, reference, index, number) =>
             Digest(page + "|" + RuntimeKey(node) + "|" + (reference == null ? "" : RuntimeKey(reference)) +
@@ -406,17 +445,21 @@ static partial class BrowserNav
             if (!follow) return true;
             int index, number;
             AutomationElement reference;
-            var previous = FindOccurrence(doc, phrase, prior, after, out reference, out index, out number);
+            var previous = FindOccurrence(doc, phrase, prior, after, out reference, out index, out number, within);
             return previous != null && stamp(previous, reference, index, number) == fields[1];
         };
-        if (!samePrior()) return "stale";
+        try { if (!samePrior()) return "stale"; }
+        catch (DuplicateHeading) { return "stale"; }
         int local = 1, position = 1;
         AutomationElement anchor = null;
         AutomationElement item, section = null;
         if (heading) {
             try { item = FindHeading(doc, labels, parent, out phrase, out section); }
             catch (DuplicateHeading) { return "ambiguous " + page; }
-        } else item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local, out position);
+        } else {
+            try { item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local, out position, within); }
+            catch (DuplicateHeading) { return "ambiguous"; }
+        }
         string prefix = anchor != null && anchor == item ? after : null;
         Action verify = () => {
             Check();
@@ -438,12 +481,12 @@ static partial class BrowserNav
                 return;
             }
             Require(samePrior());
-            if (!follow && ordinal == 1 && after == null) return;
+            if (!follow && ordinal == 1 && after == null && within == null) return;
             int currentIndex, currentPosition;
             AutomationElement fresh;
-            var current = FindOccurrence(doc, phrase, ordinal, after, out fresh, out currentIndex, out currentPosition);
+            var current = FindOccurrence(doc, phrase, ordinal, after, out fresh, out currentIndex, out currentPosition, within);
             Require(currentPosition == position);
-            if (after != null) Require(fresh != null && Automation.Compare(fresh, anchor));
+            if (after != null || within != null) Require(fresh != null && Automation.Compare(fresh, anchor));
             Require(current != null && Automation.Compare(item, current) && currentIndex == local);
         };
         Func<TextPatternRange> currentHit = () => {

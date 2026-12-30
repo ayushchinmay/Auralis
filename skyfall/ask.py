@@ -561,6 +561,7 @@ class Workspace:
             "stale": ("Start a new search", "The previous search expired or the page changed. Include the phrase again."),
             "limit": ("Search limit reached", "The page has too many elements or matches. Try a numbered occurrence."),
             "missing": ("No match in checked text", "Try fewer words. Forms and some page content are skipped."),
+            "ambiguous": ("Several sections match", "Use a unique heading to narrow the text search."),
             "changed": ("Check the page", "The match moved or could not be verified after scrolling."),
             "unavailable": ("Page unavailable", "Use one normal browser window with accessible, read-only text."),
         }[state]

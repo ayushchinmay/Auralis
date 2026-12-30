@@ -1678,11 +1678,13 @@ class Panel(RoutinePanel, QuickVoice):
                          "May scroll once. Undo restores the tab selection only.")
             return
         if self.navigation_action() == "Locate text":
-            from .page_text import direction, request
+            from .page_text import Section, direction, request
             if direction(self.text.get()):
                 return self.message("Continue search", "Check the previous match in the same tab. May scroll once.")
             task = request(self.text.get(), self.target_image)
-            scope = ("Search after the first occurrence of the reference phrase."
+            scope = ("Search static text only within the named section."
+                     if task and isinstance(task.after, Section) else
+                     "Search after the first occurrence of the reference phrase."
                      if task and task.after else "Search static text in the current tab locally.")
             self.message("Find on this page", scope + " May scroll to underline a match. No field entry or clicks.")
             return

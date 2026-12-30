@@ -20,7 +20,7 @@ _LABELS = {
 # A malformed title or phrase must not become a tool suggestion. Keep tool
 # questions like "Which tab is taking all the memory?" available to the router.
 _RESERVED = re.compile(
-    r'"|^go to .+ under |\b(?:section about|on (?:this|the) page|in (?:the )?.+ tab\b|tab (?:called|titled|containing|named|with)\b|'
+    r'"|^(?:go to|find) .+ under |\b(?:section about|on (?:this|the) page|in (?:the )?.+ tab\b|tab (?:called|titled|containing|named|with)\b|'
     r'undo tab switch|find (?:the )?(?:next|previous) (?:one|match)\b)|'
     r'^(?:please )?(?:tab\b|(?:open|show|find|go to|switch to|bring up) .+ tab(?:$|[.!?]| in | across | then ))',
     re.ASCII | re.I)
@@ -94,14 +94,20 @@ def parse(app, query, *, ai=False):
     elif (scoped := re.fullmatch(r"go to (?:the )?([a-z -]{3,64}?) under (?:the )?([a-z -]{3,64})", words)):
         if not re.search(r"\b(?:section|heading|tab|page|in|on)\b", words):
             text = f'Go to the "{scoped[1]}" heading under "{scoped[2]}" on this page'
-    elif re.fullmatch(r'(?:find|locate|highlight) "[^"]+"(?: after "[^"]+")?', words):
+    elif re.fullmatch(r'(?:find|locate|highlight) (?:the (?:first|second|third|fourth|fifth|last) occurrence of )?'
+                      r'"[^"]+"(?:(?: after| under) "[^"]+"| under (?:the )?[a-z -]+ (?:heading|section))?', words):
         text += " on this page"
+    elif scoped := re.fullmatch(r'(find "[^"]+") under (?:the )?([a-z -]{3,64})', words):
+        if not re.search(r"\b(?:section|heading|tab|page|in|on)\b", scoped[2]):
+            text = f'{scoped[1]} under "{scoped[2]}" on this page'
     elif ('"' not in words and words.startswith("find ")
-          and re.search(r"\b(?:on this page|in the .+ tab)\b", words)):
+          and (" under " in words or re.search(r"\b(?:on this page|in the .+ tab)\b", words))):
         # spoken_request can repair an ASR error in a browser suffix.
         # Typed commands never get that repair.
         if re.search(r"\b(?:page|tab) and (?:chrome|edge)$", words):
             return None
+        if " under " in words and not re.search(r"\b(?:page|tab|in|on)\b", words):
+            words += " on this page"
         text = page_text.spoken_request(words, app + ".exe")
         if not text:
             return None
