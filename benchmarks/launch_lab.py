@@ -1821,10 +1821,13 @@ def exercise_start(name, home, job, task):
                 root.update_idletasks()
                 capture(bar, run.directory / "desktop-bar.bmp")
                 bar.muted, bar.listening = True, False
-                bar.settings()
+                check(bar.gear.winfo_x() + bar.gear.winfo_width() < bar.entry.winfo_x(), "left settings")
+                bar.gear.invoke()
                 root.update()
                 check(bar.options.winfo_ismapped(), "settings")
-                bar.settings()
+                bar.gear.invoke()
+                root.update()
+                check(not bar.options.winfo_ismapped() and root.winfo_height() == bar.height, "collapse settings")
                 # Real speech decoder. Only the final Store activation is replaced.
                 with compiled_helper(run, "SpeechSample") as sample, recognizer(Path("artifacts/runs/parakeet-cpu"), Event()) as decode:
                     audio = synthesize(sample, "hey cursor open paint", "Zira")

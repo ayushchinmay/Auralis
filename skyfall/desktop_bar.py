@@ -81,22 +81,33 @@ class DesktopBar:
         self.text = tk.StringVar()
         panel.body.pack_forget()
         self.scale = max(1, self.user.GetDpiForWindow(w.HWND(root.winfo_id())) / 96)
-        self.width, self.height = self.px(300), self.px(45)
+        self.width, self.height = self.px(328), self.px(46)
         self.key = "#010203"
-        self.fill = "#403f42"
+        self.fill = "#242830"
         self.frame = tk.Frame(root, bg=self.key)
         self.surface = tk.Canvas(self.frame, width=self.width, height=self.height,
                                  bd=0, highlightthickness=0, bg=self.key)
         self.surface.pack()
-        self.rings = [self.ring(c) for c in ("#858387", "#63bec6", "#93eae1")]
+        self.rings = [self.ring(c) for c in ("#697281", "#68cbb7", "#a4ffdf")]
         self.outline = self.surface.create_image(0, 0, image=self.rings[0], anchor="nw")
+        self.gear = tk.Button(self.surface, text="\ue713", command=self.settings,
+                              font=("Segoe MDL2 Assets", -self.px(17)), cursor="hand2",
+                              bd=0, highlightthickness=0, relief="flat", takefocus=True,
+                              bg=self.fill, activebackground=self.fill, fg="#c7d1da",
+                              activeforeground="#a4ffdf")
+        self.gear.place(x=self.px(24), rely=.5, anchor="center", width=self.px(28), height=self.px(28))
+        self.surface.create_line(self.px(45), self.px(13), self.px(45), self.height-self.px(13),
+                                 fill="#515965", width=self.px(1))
+        for event in ("<Enter>", "<Leave>", "<FocusIn>", "<FocusOut>"):
+            self.gear.bind(event, self.style_gear)
+        self.gear.bind("<KeyRelease-Return>", lambda e: self.gear.invoke() or "break")
         self.surface.bind("<Button-1>", self.start_drag)
         self.surface.bind("<B1-Motion>", self.drag)
         font = ("Segoe UI", -self.px(15), "bold")
         self.entry = tk.Entry(self.surface, textvariable=self.text, bg=self.fill, fg="#fafafa",
                               relief="flat", bd=0, highlightthickness=0, insertwidth=1,
                               insertbackground="#f4f4f4", selectbackground="#32676e", font=font)
-        self.entry.place(x=self.px(18), rely=.5, anchor="w", width=self.px(238))
+        self.entry.place(x=self.px(56), rely=.5, anchor="w", width=self.width-self.px(102))
         self.placeholder = tk.Label(self.entry, text="Control computer", fg="#d3d2d4", bd=0, padx=0, pady=0,
                                     bg=self.fill, font=("Segoe UI Semibold", -self.px(15)))
         self.placeholder.place(x=2, rely=.5, anchor="w")
@@ -105,11 +116,13 @@ class DesktopBar:
         self.mic = tk.Button(self.surface, command=self.primary, font=("Segoe MDL2 Assets", -self.px(17)),
                              cursor="hand2", bd=0, bg=self.fill, activebackground=self.fill, fg="#dedde0",
                              activeforeground="white", relief="flat", highlightthickness=0, takefocus=True)
-        self.mic.place(x=self.px(277), rely=.5, anchor="center", width=self.px(28), height=self.px(28))
+        self.mic.place(x=self.width-self.px(24), rely=.5, anchor="center", width=self.px(28), height=self.px(28))
         self.note = tk.Label(self.frame, anchor="w", justify="left", padx=12, pady=8, bg=theme.SURFACE,
                              fg=theme.TEXT, font=("Segoe UI", -self.px(13)), wraplength=self.width-28)
         self.clear_note = None
         self.options = tk.Frame(self.frame, bg=theme.SURFACE, padx=12, pady=11)
+        self.options.bind("<Map>", self.style_gear)
+        self.options.bind("<Unmap>", self.style_gear)
         self.wake = tk.StringVar(value=self.phrase)
         line = tk.Frame(self.options, bg=theme.SURFACE)
         line.pack(fill="x")
@@ -161,7 +174,7 @@ class DesktopBar:
             inside = radius - (dx**2 + (y + .5 - radius)**2)**.5
             if inside < 0:
                 return self.key
-            alpha = min(1, inside + .25, max(0, self.px(3) + .5 - inside))
+            alpha = min(1, inside + .25, max(0, self.px(2) + .5 - inside))
             return "#" + bytes(round(a*alpha + b*(1-alpha)) for a, b in zip(edge, fill)).hex()
         photo.put(" ".join("{" + " ".join(pixel(x,y) for x in range(width)) + "}"
                            for y in range(height)))
@@ -235,6 +248,11 @@ class DesktopBar:
         self.panel.body.pack(fill="both")
         self.root.geometry("+60+45")
         self.panel.entry.focus_set()
+
+    def style_gear(self, event):
+        active = self.options.winfo_ismapped() or self.gear.focus_get() is self.gear
+        hover = self.gear.winfo_containing(*self.gear.winfo_pointerxy()) is self.gear
+        self.gear.configure(fg="#97f5d9" if active or hover else "#c7d1da")
 
     def settings(self):
         if self.panel.busy:

@@ -4,9 +4,9 @@
 testing, that version cancelled a spoken Paint launch and its Quick bar
 required a supported foreground window. It is not a general desktop agent.
 
-The 0.240.0 development build opens a floating text and microphone bar. It
+The 0.241.0 development build opens a floating text and microphone bar. It
 listens for “Hey cursor” locally while the bar is focused. Click the microphone
-to mute it or press Esc while idle. Right-click for settings and exit.
+to mute it or press Esc while idle. Click the gear on the left for settings and exit.
 On a clean development checkout the
 speech pack must be prepared separately. The Windows EXE build includes it.
 Real microphone accuracy, end-to-end Paint activation, drawing in Paint and

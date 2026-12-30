@@ -1,6 +1,6 @@
 # Windows preview setup
 
-## Local development build 0.240.0
+## Local development build 0.241.0
 
 The Windows EXE includes the English-capable Parakeet Ultra speech pack
 and runs transcription on the CPU. A floating bar appears near the top
@@ -10,7 +10,7 @@ and press Enter. Drag the rim to move the bar. Click the microphone to mute,
 or press Esc when idle. Listening pauses when the bar loses focus and
 resumes on return unless muted. Muting lasts for the session.
 
-Right-click the bar or press **Ctrl+,** for settings. **Local AI models**
+Click the gear on the left, right-click the bar or press **Ctrl+,** for settings. **Local AI models**
 opens model setup and **Advanced controls** opens the earlier workbench.
 Try **Show my RAM** to open
 the Windows About page. Known website requests without a browser name
