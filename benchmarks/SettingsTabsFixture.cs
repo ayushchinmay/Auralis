@@ -159,6 +159,7 @@ static class SettingsTabsFixture
                     var night = new MenuItem { Header = option ? "_Dark Mode" : "Night Sky" };
                     bool purpose = mode.Contains("-intent-");
                     if (purpose) night.Header = "_Soft Wrap";
+                    if (mode.Contains("-alias-")) night.Header = "_Word Wrap";
                     bool natural = mode.Contains("-edit-natural-");
                     if (natural) night.Header = "Show _Line Numbers";
                     if (mode.Contains("-mark-") && !mode.EndsWith("-plain")) {
@@ -216,6 +217,7 @@ static class SettingsTabsFixture
                                 return;
                             }
                             flip.Stop();
+                            if (mode.EndsWith("-alias-change")) night.Header = "_Soft Wrap";
                             night.IsChecked = false;
                             System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"flipped.flag"),"");
                         };
@@ -229,6 +231,7 @@ static class SettingsTabsFixture
                     if (option && mode.EndsWith("-disabled")) night.IsEnabled = false;
                     if (option && mode.EndsWith("-duplicate")) {
                         decoyItem.Header = natural ? "_Line Numbers" : purpose ? "Wrap _Lines" : "Dark Mode";
+                        if (mode.EndsWith("-alias-duplicate")) decoyItem.Header = "_Soft Wrap";
                         if (mode.Contains("-panel-custom-")) decoyItem.Header = "Spectrum Analyzer Panel";
                         themes.Items.Add(decoyItem);
                     }

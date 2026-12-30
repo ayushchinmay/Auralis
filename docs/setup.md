@@ -1256,6 +1256,13 @@ what the menu reports. If the app exposes no clear checkmark, Ask reports
 **Checkmark unavailable**. If the value changes during verification, the
 assistant stops. Asking again always reads a fresh value.
 
+In the development build, direct menu lookups and checkmark questions
+recognize common alternate display names without a model call. For
+example, **Is Word Wrap on?** can find **Soft Wrap** or **Wrap Lines**
+after an app update. Ask reports the name it found. If two alternatives
+appear in the same popup, the assistant stops. A later change request
+still needs a fresh check of the specific option.
+
 With local AI enabled, try **Which menu keeps long lines inside the editor?**
 or **Is the menu option to wrap long lines checked?** The local model
 receives your description. Windows checks the live menus for names such

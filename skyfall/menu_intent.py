@@ -82,6 +82,17 @@ def request(command):
         return Purpose(match[1], bool(check))
 
 
+def display_names(label):
+    """Reuse display synonyms for direct lookups, preserving the requested name first."""
+    for _, options in _DOMAINS:
+        for key, (_, labels) in options.items():
+            if key in ("word_wrap", "line_numbers", "whitespace", "indent_guides", "grid_lines",
+                       "snap_grid", "rulers", "guides", "on_top", "full_screen", "status_bar",
+                       "toolbar", "sidebar") and label in labels:
+                return (label, *(other for other in labels if other != label))
+    return (label,)
+
+
 def resolve(session, purpose, check):
     """Return only possible leaf names. Never interpret a model reply as an instruction."""
     words = set(purpose.phrase.split())

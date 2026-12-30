@@ -192,7 +192,7 @@ class MenuPathTests(TestCase):
         saved = self.work.menu_meanings[purpose.key()]
         self.assertIsNone(saved.reference)
         self.assertNotIn("long lines", repr(self.work.menu_meanings))
-        self.navigate(["seek 1 1", "row 1", "located"], text="Which menu has Grid Lines?")
+        self.navigate(["seek 1 1", "row 1 0", "located"], text="Which menu has Grid Lines?")
         self.assertIsNone(menu_path.follow_option(self.work))
         self.assertEqual(menu_path.remembered(self.work, purpose), saved.meaning[1])
         self.pipe = BytesIO()
@@ -647,16 +647,32 @@ class MenuPathTests(TestCase):
         self.assertEqual(self.navigate(["branch 1", "present"], text="Open that menu again"), "present")
         self.assertNotIn(b"read\n", self.pipe.getvalue())
 
+    def test_display_aliases_only_for_lookup_and_read(self):
+        for label, alias in (("word wrap", "soft wrap"), ("show line numbers", "display line numbers"),
+                             ("grid lines", "show gridlines"), ("fullscreen", "full screen")):
+            options = menu_intent.display_names(label)
+            self.assertEqual(options[0], label)
+            self.assertIn(label, menu_intent.display_names(alias))
+            self.pipe = BytesIO()
+            result = self.navigate(["seek 1 1", f"state 1 {options.index(alias)}", "checked"],
+                                   text=f"Is {label} menu option checked?", ai=True)
+            self.assertEqual(result, menu_path.Checkmark(alias, True))
+            self.assertEqual(self.work.last_menu.item, alias)
+            self.assertNotIn(b"toggle", self.pipe.getvalue())
+        self.work.session.model_call.assert_not_called()
+        self.assertEqual(menu_intent.display_names("loop"), ("loop",))
+        self.assertEqual(menu_intent.display_names("custom layout"), ("custom layout",))
+
     def test_mark_requires_its_own_grant_and_is_terminal_even_for_ordinary_commands(self):
         query = "Is Word Wrap on?"
         for request, replies in (
-            (query, ["checked"]), (query, ["state 0"]), (query, ["seek 1 1", "row 1"]),
-            (query, ["seek 1 1", "state 2"]), (query, ["seek 1 1", "state 1", "located"]),
-            (query, ["seek 1 1", "state 1", "unchecked title"]),
-            (query, ["seek 1 1", "state 1", "back 2"]),
-            ("Which menu has Word Wrap?", ["seek 1 1", "state 1"]),
-            ("Which menu has Word Wrap?", ["seek 1 1", "row 1", "checked"]),
-            ("Which menu has Word Wrap?", ["seek 1 1", "row 1", "unreadable"]),
+            (query, ["checked"]), (query, ["state 0"]), (query, ["seek 1 1", "row 1 0"]),
+            (query, ["seek 1 1", "state 2 0"]), (query, ["seek 1 1", "state 1 0", "located"]),
+            (query, ["seek 1 1", "state 1 0", "unchecked title"]),
+            (query, ["seek 1 1", "state 1 0", "back 2"]),
+            ("Which menu has Word Wrap?", ["seek 1 1", "state 1 0"]),
+            ("Which menu has Word Wrap?", ["seek 1 1", "row 1 0", "checked"]),
+            ("Which menu has Word Wrap?", ["seek 1 1", "row 1 0", "unreadable"]),
         ):
             self.pipe = BytesIO()
             with self.subTest(request=request, replies=replies), self.assertRaisesRegex(ProbeError, "native_incomplete"):
@@ -664,7 +680,7 @@ class MenuPathTests(TestCase):
             self.assertIsNone(self.work.last_menu)
             self.assertLessEqual(self.pipe.getvalue().count(b"go\n"), 1)
         for reply in ("unreadable", "changed"):
-            self.assertEqual(self.navigate(["seek 1 1", "state 1", reply], text=query), reply)
+            self.assertEqual(self.navigate(["seek 1 1", "state 1 0", reply], text=query), reply)
             self.assertIsNone(self.work.last_menu)
 
     def test_mark_does_not_read_after_a_lease_change(self):
@@ -772,7 +788,7 @@ class MenuPathTests(TestCase):
                 self.assertEqual((index, total, label), (3, 3, "Checking option"))
                 self.work.check = Mock()
         with self.assertRaisesRegex(ProbeError, "tabs_stale"):
-            self.navigate(["seek 1 1", "back 2", "seek 3 2", "row 1"], text=text, progress=revoke)
+            self.navigate(["seek 1 1", "back 2", "seek 3 2", "row 1 0"], text=text, progress=revoke)
         self.assertNotIn(b"verify\n", self.pipe.getvalue())
         self.assertIsNone(self.work.last_menu)
 

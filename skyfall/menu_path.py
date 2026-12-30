@@ -381,7 +381,8 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
     if isinstance(path, Discovery):
         prior = route or work.last_menu
         if containing and not options:
-            options = (path.target,)
+            # Follow-ups and edits must retain the exact inspected identity.
+            options = (path.target,) if inspect else menu_intent.display_names(path.target)
         if (not isinstance(prior, Trail) or not prior.current(work)
                 or (prior.item not in options if containing else prior.labels[-1] != path.target)):
             prior = None

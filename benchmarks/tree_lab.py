@@ -134,6 +134,8 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-find-unknown-crowded", "menu-uia-path-option-unknown-crowded",
                    "menu-uia-path-option-unknown", "menu-uia-path-option-unknown-voice",
                    "menu-uia-path-option-mark-voice", "menu-uia-path-option-mark-unknown",
+                   "menu-uia-path-option-mark-unknown-alias-change",
+                   "menu-uia-path-option-mark-unknown-alias-duplicate",
                    "menu-uia-path-option-mark-edit-unknown", "menu-uia-path-option-mark-edit-voice",
                    "menu-uia-path-option-mark-edit-plain", "menu-uia-path-option-mark-edit-duplicate",
                    "menu-uia-path-option-mark-edit-replace", "menu-uia-path-option-mark-edit-drift",
@@ -1436,7 +1438,7 @@ def exercise_tree(name, home, job, task):
             if option:
                 phrase = "Open the menu containing " + ("Grid Lines" if task.endswith("-toggle") and not role_change else "Dark Mode")
             if reading:
-                phrase = "Is Dark Mode on"
+                phrase = "Is Word Wrap on" if "-alias-" in task else "Is Dark Mode on"
             if menu_purpose:
                 phrase = ("Is the menu option to wrap long lines checked" if reading
                           else "Which menu keeps long lines inside the editor")
@@ -1567,6 +1569,8 @@ def exercise_tree(name, home, job, task):
                 if results[-1] == "located":
                     trail = panel.work.last_menu
                     item = "soft wrap" if menu_purpose else "grid lines" if mask == 1 else "dark mode"
+                    if task.endswith("-alias-change"):
+                        item = "word wrap"
                     labels = ("window", "layout", "color themes") if task.endswith("-back") else (
                         ("view",) if mask == 1 else ("view", "appearance", "color themes"))
                     if unknown:
@@ -1615,6 +1619,11 @@ def exercise_tree(name, home, job, task):
                 panel.open_button.invoke()
                 wait()
                 rows = [r["status"] for r in run.events if r["event"] == "tree_navigation"]
+                if task.endswith("-alias-change"):
+                    item = "soft wrap"
+                    check(panel.work.last_menu and panel.work.last_menu.item == item and not session.router,
+                          "renamed row was not rediscovered locally")
+                    stop_metrics["alias_changed"] = True
                 check(rows == results + ["located"] and panel.summary.cget("text") == item.title() + " is unchecked"
                       and state() == observed, "stale menu state or extra action")
                 check("checked" not in str(run.events).lower() and "dark mode" not in str(run.events).lower(),
