@@ -2239,6 +2239,26 @@ back a completed named request using the verified view names.
 
 ## Name a running app
 
+### Switch to a running desktop app (development build)
+
+Leave the PID blank in **Ask**. Choose **Apps → Switch to** and select
+a program to preview it. Choose **Switch app** to bring its window forward.
+You can also type “Switch to FL Studio”, “Switch to Photoshop” or
+“Bring Fusion 360 to the front”. Try saying “Switch to Chrome”.
+Automatic opening lets Enter or voice switch immediately. You can keep
+**Start apps if needed** off. Switching never starts the program.
+
+The picker lists 70 names from the offline guide, including Steam,
+LTspice and Adobe apps. This list doesn't scan your installed software.
+Windows must expose one visible, enabled, non-minimized main window
+under your account. Matching uses the executable name and installation
+folder. Portable installations, elevated windows and some Store apps or
+helper windows may not match. Multiple matching windows stop the switch.
+The assistant checks the foreground window after switching. It doesn't
+type, open files or connect to that window for further control.
+
+### Open tools by app name
+
 Windows starts in **Ask**. Leave the PID blank and name a running Chrome,
 Edge, Word, Excel, PowerPoint, VS Code, Audacity, VLC, KiCad PCB Editor or KiCad Schematic Editor window. These
 commands open tools inside an app. Startup is optional as described above.

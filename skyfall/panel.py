@@ -9,7 +9,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import chrome_intent, chrome_status, display_turn, here_commands, menu_intent, menu_path, sudoku_image, theme, workspace_plan
+from . import app_switch, chrome_intent, chrome_status, display_turn, here_commands, menu_intent, menu_path, sudoku_image, theme, workspace_plan
 from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
@@ -119,6 +119,7 @@ ERRORS = {
     "filter_control": "This app needs one supported local Filter box and a standard WPF list.",
     "tabs_window": "Choose a running app's main window.",
     "named_missing": "No matching window. Enable Start apps if needed or open the app first. Check the batch limit.",
+    "switch_missing": "No matching app window. Open the program first, then try switching again.",
     "named_ambiguous": "More than one window matches. Use Pick window to choose one.",
     "named_unavailable": "Could not verify a standard installation. Use Pick window to choose a trusted app.",
     "named_hidden": "Restore the window on this desktop and close any open dialog before trying again.",
@@ -698,13 +699,28 @@ class Panel(RoutinePanel, QuickVoice):
                 self.app_choices.columnconfigure(i % 3, weight=1, uniform="apps")
                 self.button(self.app_choices, name, lambda value=name: self.choose_app(value),
                             theme.BASE, theme.TEXT, x=6, y=4).grid(row=1+i//3, column=i%3, padx=3, pady=2, sticky="ew")
+            switch = tk.Menubutton(self.app_choices, text="Switch to ▾", bg=theme.SELECTED,
+                                   fg=theme.ACCENT, activebackground=theme.BASE, activeforeground=theme.TEXT,
+                                   font=(FONT, 10, "bold"))
+            switch.grid(row=1+len(CATALOG)//3, column=len(CATALOG)%3, padx=3, pady=2, sticky="ew")
+            colors = dict(tearoff=False, bg=theme.BASE, fg=theme.TEXT, activebackground=theme.SELECTED,
+                          activeforeground=theme.ACCENT)
+            self.switch_menu = tk.Menu(switch, **colors)
+            switch.configure(menu=self.switch_menu)
+            titles = sorted(app_switch.APPS, key=str.casefold)
+            for start in range(0, len(titles), 14):
+                group = titles[start:start+14]
+                choices = tk.Menu(self.switch_menu, **colors)
+                self.switch_menu.add_cascade(label=group[0] + " – " + group[-1], menu=choices)
+                for title in group:
+                    choices.add_command(label=title, command=lambda value=title: self.choose_app(value, switch=True))
             places = ("Downloads folder", "Documents folder", "Pictures folder",
                       "Screenshots folder", "Camera Roll folder", "Saved Pictures folder",
                       "Windows Settings", "Sound settings", "Display settings")
             for i, name in enumerate(places):
                 self.button(self.app_choices, name, lambda value=name: self.choose_app(value),
                             theme.SELECTED, theme.ACCENT, x=6, y=4).grid(
-                                row=1+(len(CATALOG)+2)//3+i//3, column=i%3, padx=3, pady=2, sticky="ew")
+                                row=2+len(CATALOG)//3+i//3, column=i%3, padx=3, pady=2, sticky="ew")
         self.note = note = tk.Frame(outer, bg=theme.NAV, padx=16, pady=13)
         note.pack(fill="x")
         self.summary = self.label(note, "", 14, theme.ACCENT, True, width=33)
@@ -1141,6 +1157,8 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_copy()
         if action in IMAGE_ACTIONS:
             return sudoku_image.preview(self, action)
+        if action == "Switch app":
+            return app_switch.preview(self)
         if action == "Run check":
             return self.preview_check()
         if action == "Open Settings":
@@ -1233,7 +1251,7 @@ class Panel(RoutinePanel, QuickVoice):
             task = _code_task(self)
             return bool(task and task[0] in ("sidebar", "panel", "layout") and _picked_code(self)
                         and self.auto_open.get() is True and self.auto_panels.get() is True)
-        if action == "Preview copy":
+        if action in ("Preview copy", "Switch app"):
             return self.auto_open.get() is True
         if action in IMAGE_ACTIONS:
             return self.auto_sudoku.get() is True
@@ -1440,6 +1458,8 @@ class Panel(RoutinePanel, QuickVoice):
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
             if named and (image_action := sudoku_image.request(self.text.get())):
                 return image_action
+            if named and app_switch.request(self.text.get()):
+                return "Switch app"
             if named and conversion(self.text.get()):
                 return "Preview copy"
             if named and system_status.conditional(self.text.get()):
@@ -2216,6 +2236,8 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_explorer()
         if action in IMAGE_ACTIONS and (preview or automatic and not self.automatic_action()):
             return sudoku_image.preview(self, action)
+        if action == "Switch app" and (preview or automatic and not self.automatic_action()):
+            return app_switch.preview(self)
         if action == "Change VS Code":
             task = _code_task(self)
             if (preview or (automatic and not self.automatic_action()) or not task or not _picked_code(self)
@@ -2302,6 +2324,11 @@ class Panel(RoutinePanel, QuickVoice):
             return
         if action in IMAGE_ACTIONS:
             return sudoku_image.latest(self) if action == "Solve screenshot" else sudoku_image.paste(self)
+        if action == "Switch app":
+            self.message("Finding window…", "Move the mouse or press Esc to stop.")
+            return self.dispatch(lambda: app_switch.run(self.work, text, boundary, self.stop),
+                                 lambda name: self.message("Switched to " + name, "Verified the active window."),
+                                 cancellable=True)
         if action == "Open Settings":
             return self.dispatch_settings(text, boundary)
         if action in EXPLORER_ACTIONS:
@@ -2876,6 +2903,8 @@ class Panel(RoutinePanel, QuickVoice):
                     self.preview_explorer()
                 elif action in IMAGE_ACTIONS:
                     sudoku_image.preview(self, action)
+                elif action == "Switch app":
+                    app_switch.preview(self)
                 elif action == "Preview copy":
                     self.preview_copy()
                 elif action in PUZZLE_ACTIONS:
@@ -3217,10 +3246,10 @@ class Panel(RoutinePanel, QuickVoice):
         self.text.set(text)
         self.preview()
 
-    def choose_app(self, name):
+    def choose_app(self, name, *, switch=False):
         if self.busy or self.closing or not self.ask_mode.get() or self.work.pid or self.pid_text.get().strip():
             return
-        self.text.set("Open " + name)
+        self.text.set(("Switch to " if switch else "Open ") + name)
         self.entry.focus_set()
         self.entry.icursor("end")
         self.preview()
@@ -3508,6 +3537,8 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_code()
         if (action := self.navigation_action()) == "Read status":
             return self.open_destination(preview=True)
+        if action == "Switch app":
+            return app_switch.preview(self)
         if action == "Run check":
             return self.preview_check()
         if action == "Open Settings":

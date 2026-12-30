@@ -472,6 +472,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=No
                                     "solve sudoku": "Solve Sudoku", "solve this sudoku": "Solve this Sudoku",
                                     "fix and solve sudoku": "Fix and solve Sudoku", "fix sudoku mistakes": "Fix Sudoku mistakes",
                                     "next sudoku move": "Next Sudoku move", "resume sudoku": "Resume Sudoku", "undo sudoku": "Undo Sudoku"})
+                from .app_switch import voice_commands
+                phrases.update(voice_commands())
                 for app in CATALOG.values():
                     for verb in ("open", "start"):
                         phrases[verb + " " + app.spoken] = "Open " + app.title

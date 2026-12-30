@@ -73,7 +73,7 @@ INSPECTIONS = {
 }
 SWITCH_TASKS = {"sequence-switch-edge": ("chrome", "msedge"), "sequence-switch-rank": ("chrome",)}
 SEQUENCES = (*DESIGN, *INSPECTIONS, *SWITCH_TASKS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-remaining", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
-             "sequence-late", "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-plan-stop", "sequence-purpose-launch", "sequence-purpose-ai")
+             "sequence-late", "sequence-focus", "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-plan-stop", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
 def switch_plan(panel, children, requested, run, wait, task, desk):
@@ -1106,6 +1106,12 @@ def sequence(panel, task, children, requested, run, desk, wait):
     panel.text.set(command)
     panel.preview()
     check(not children and not requested and "VS Code" in panel.detail.cget("text"), "preview activated apps")
+    if task == "sequence-focus":
+        with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+            audio = synthesize(sample, "switch to chrome", "Zira")
+            draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                               Event(), ask=True, browser="named")
+        check(draft.text == "Switch to Google Chrome" and not draft.review_only, "switch speech")
     if task in ("sequence-plan", "sequence-purpose-ai", "sequence-plan-stop"):
         return workspace_plan(panel, children, requested, run, desk, wait, explicit=task != "sequence-plan",
                               interrupt=task == "sequence-plan-stop")
@@ -1302,6 +1308,33 @@ def sequence(panel, task, children, requested, run, desk, wait):
     check_code(requested[1], children[1].pid, expected[-1])
     if task == "sequence-late":
         return dict(verified=keys, starts=len(children), late_window_reused=True)
+    if task == "sequence-focus":
+        handles = requested.copy()
+        requested.clear()
+        panel.voice_draft(draft)
+        wait()
+        check(not requested and not panel.allow_start.get() and panel.navigation_action() == "Switch app"
+              and "No startup" in panel.detail.cget("text"), "switch preview " + panel.detail.cget("text"))
+        panel.auto_toggle.invoke()
+        panel.voice_draft(draft)
+        wait()
+        check(requested == handles[:1], "voice switch " + panel.detail.cget("text"))
+        requested.clear()
+        panel.shortcut(0)
+        found = False
+        for group in panel.switch_menu.winfo_children():
+            for i in range(group.index("end")+1):
+                if group.entrycget(i, "label") == "Visual Studio Code":
+                    group.invoke(i)
+                    found = True
+        check(found and panel.text.get() == "Switch to Visual Studio Code" and not requested and not panel.busy,
+              "app picker should only preview")
+        panel.open_button.invoke()
+        wait()
+        check(requested == handles[1:] and len(children) == 2 and
+              panel.summary.cget("text") == "Switched to Visual Studio Code", "editor switch " + panel.detail.cget("text"))
+        check_code(handles[1], children[1].pid, "problems")
+        return dict(spoken=True, switches=2, extra_starts=0)
     if task == "sequence-ai":
         model = panel.session.router.row["selected_model"]
         requested.clear()

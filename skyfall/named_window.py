@@ -107,7 +107,7 @@ class Desktop:
                     name = c.create_unicode_buffer(128)
                     # FindWindow treats class names case-insensitively. Count
                     # all candidates when checking a hidden singleton.
-                    if self.window_class(hwnd, name, len(name)) and (
+                    if (category is None and not include_hidden) or self.window_class(hwnd, name, len(name)) and (
                             name.value == category or include_hidden and name.value.casefold() == category.casefold()):
                         pid = w.DWORD()
                         thread = self.identity(hwnd, c.byref(pid))
