@@ -1,5 +1,56 @@
 # Open Computer Use measurements
 
+## Windows 0.227.0 voice shortcuts for editors
+
+The [Windows installer](SHA256SUMS-0.227.0.txt) passed offline
+verification of the embedded runtime, application and 14 helper hashes.
+Tests checked all 25 destinations in Word, Excel,
+PowerPoint and both KiCad editors against the local navigation catalog.
+They also checked the speech grammar with 12 saved routines, cancellation,
+wrong-window rejection, review and automatic dispatch with simulated input.
+
+The installed tests ran on inactive desktops with the microphone off.
+
+| Case | What passed |
+| --- | --- |
+| Speech recognition | The packaged Windows recognizer matched all five displayed examples spoken by synthetic Zira. It rejected “Open freeze panes” without “here.” This test did not dispatch commands. |
+| Office | Simulated recognized requests exercised the real review prompt and a WPF ribbon fixture. Escape cancelled. Approval opened Margins, Freeze Panes and Slide Size without clicking an item. |
+| KiCad | The PCB and Schematic editors each opened Help → List Hotkeys in the initiating window after explicit approval. Both used blank profiles and simulated recognized requests. Library files stayed unchanged. |
+| Model setup | Simulated model responses exercised all three roles, Stop, stale-offer rejection, download consent and saving a preference without network access. |
+| Regression checks | Cursor previews passed at all four speeds. A three-step Chrome task reached History, Downloads and Extensions in one window and left a second window alone. |
+
+The upgrade from 0.225.0 passed restart, recovery and uninstall checks.
+The test profile retained preferences, a saved routine and a personal-note
+fixture. Physical microphone accuracy, real Office installations and
+competitor performance remain unverified. See the [fixture commands](workflow.md#windows-x64-installer).
+
+## Windows 0.226.0 model setup
+
+On the 6 GiB Windows laptop, **Settings → Models → Test installed**
+ran a routing check against a temporary local Ollama server.
+The [Settings window](settings-models.png) shows the results of that run.
+It used the installed candidates, a context of 2,048 tokens and a fixed
+JSON request. No new weights were requested.
+
+| Candidate | Reported load | Warm request | GPU residency | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| qwen3.5:4b | 3.36 s | 144 ms | 2.86 GiB | Passed first by rank and released |
+| qwen3.5:2b | 4.61 s | 92 ms | 2.18 GiB | Passed and released |
+| gemma4:e4b | — | — | — | Over budget before loading |
+
+Each time is one sample. The first column of timings comes from Ollama.
+The warm column measures one follow-up request. These results do not
+measure full task latency, navigation accuracy or competitor performance.
+
+The first packaged build passed model selection, cancellation and explicit
+download consent with simulated service results. On inactive desktops it also
+passed the four cursor speeds and three-step Chrome navigation. A disposable
+upgrade from 0.225.0 retained settings, a routine and a test note through
+recovery and uninstall. The [rebuilt package](SHA256SUMS-0.226.0.txt)
+normalizes line endings in one Python source file. Its payload, checksum
+and embedded runtime passed offline verification. This intermediate build
+was superseded by 0.227.0, which received the installed checks above.
+
 ## Windows 0.225.0 tab and page shortcuts
 
 The [Windows build](SHA256SUMS-0.225.0.txt) passed the four shortcut

@@ -23,7 +23,26 @@ work without a language model.
 
 ## Features
 
-**Quick bar in the 0.225.0 prerelease** · In Ask, leave the window
+**Open tools by voice in the current window.** In the
+[0.227.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.227.0/Open-Computer-Use-0.227.0-Windows-x64-Setup.exe),
+turn on the voice shortcut in Ask. Start in Excel,
+hold **Ctrl + left Alt + Space**, release the keys and wait for
+**Listening · Excel**. Say “Open freeze panes here.” The assistant opens
+the menu and leaves the choice of rows or columns to you. Choose **Open**
+in the prompt, or enable automatic navigation in Ask. Try the same
+shortcut in Word, PowerPoint or KiCad.
+[See supported commands](docs/setup.md#open-a-tool-in-the-window-you-are-using).
+
+**Choose a local model.** Available in the 0.227.0 preview.
+Open **Settings → Models → Test installed**. See which models fit,
+how long they take to load, and how fast they answer a small sample.
+If none are installed, review the suggested download before starting it.
+You can keep the recommended order or put the fastest passing model first.
+[Set up local AI](docs/setup.md#set-up-local-ai-on-windows).
+
+![Windows Settings after testing the installed models on a 6 GiB GPU](docs/settings-models.png)
+
+**Quick bar** · In Ask, leave the window
 picker empty and choose **Quick bar**. In the app you want to use,
 hold **Ctrl + left Alt + Space** until the bar appears. Release the keys,
 type a request and press **Enter** on the highlighted destination.
@@ -62,7 +81,7 @@ the original entries. **Sudoku hint** explains one move without editing.
 
 ![The Windows Quick bar awaiting approval to fill empty Sudoku cells](docs/quick-bar-sudoku.png)
 
-[Download the unsigned Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.225.0/Open-Computer-Use-0.225.0-Windows-x64-Setup.exe) ·
+[Download the unsigned 0.227.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.227.0/Open-Computer-Use-0.227.0-Windows-x64-Setup.exe) ·
 [Quick bar instructions](docs/setup.md#type-in-the-quick-bar) ·
 [Sudoku controls](docs/setup.md#solve-sudoku-in-the-current-window) ·
 [See a three-step request](docs/quick-bar-three.png)
@@ -2091,7 +2110,9 @@ trusted local service. See [permission and privacy details](docs/boundaries.md).
 **Use local AI for unfamiliar phrases** is off by default. When enabled, an
 unrecognized request such as `circle the tab just ahead of this one` can ask a
 local router to infer a direction. The first request includes model startup.
-Direct commands and freehand drawing need no inference. The panel never pulls models.
+Direct commands and freehand drawing need no inference. Ask and Quick bar
+never pull models. Windows Settings can download a missing compact model
+when you explicitly choose **Download**.
 If the default local port refuses a connection on Windows, the panel can start
 the standard per-user Ollama installation on a temporary loopback port with cloud
 access disabled. Turning off AI, going idle or exiting releases that session.
@@ -2314,8 +2335,9 @@ when routing and cropped vision pass.
 2. Unless explicitly enabled, nothing is downloaded. `skyfall doctor --probe --pull`
    or `ollama.auto_pull=true` permits a [pull](https://docs.ollama.com/api/pull)
    of just the first candidate of each empty, allowed role. Refresh inventory after
-   success. A shared tag is attempted once per sweep. The planner disallows pulls
-   by default. A slow or unsuitable installed tag does not authorize a download.
+   success. A shared tag is attempted once per sweep. On Windows the same
+   compact tag list and capacity checks as Settings apply. Windows skips
+   planner downloads. A slow or unsuitable installed tag does not authorize a download.
 3. Hold the shared OS reservation and the checkout lock. Require an empty [running model list](https://docs.ollama.com/api/ps)
    before each load. Send up to two [structured requests](https://docs.ollama.com/api/generate)
    with explicit `options.num_ctx`, bounded `keep_alive`, no streaming, and a 32-token cap.
@@ -2372,9 +2394,9 @@ A missing reading blocks the load. A drop below the reserve during a probe
 triggers cleanup. Other programs can still consume memory between checks.
 
 On a supported single NVIDIA GPU, the app checks free memory again before
-each load, after each smoke sample and around user inference. Losing a
-working sensor stops the turn. The configured cap and Ollama residency
-checks also apply without a sensor. These checks cannot reserve physical
+each load, after each smoke sample and around user inference. Windows
+requires a fresh reading before any GPU load. Losing a working sensor
+stops the turn. These checks cannot reserve physical
 memory against other programs. During a full sweep, `evicted` and
 `eviction_ms` record whether and how quickly Ollama confirmed empty
 residency. See the [6 GiB laptop measurements](docs/benchmarks.md#gpu-memory-and-router-selection-in-0450).

@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.225.0
+# Install Open Computer Use 0.227.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.225.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.225.0.txt)
+1. Get **Open-Computer-Use-0.227.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.227.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -3387,11 +3387,54 @@ launcher with ordinary system Python may lack the reader. On Linux it calls
 `/usr/bin/pdftotext`. Both workers have time and memory limits and run
 with your account permissions. Only select PDFs from trusted sources.
 
-The installer includes neither llama.cpp nor model weights. It does not download
-Ollama or models during setup. With a local Ollama server running, use **Settings →
-Models → Find installed models**. Choosing a tag moves it to the front for one
-role and retains your fallbacks. Save and restart. Inventory does not load weights.
-The existing capability, memory and response checks still apply when preparing AI.
+## Set up local AI on Windows
+
+The Windows installer includes Python. Ollama and model weights are optional,
+separate downloads. The app does not bundle llama.cpp. Try a built-in task
+such as opening Chrome Task Manager before installing anything else.
+
+1. Open **Settings → Installation → Get Ollama** to visit the
+   [Windows download page](https://ollama.com/download/windows).
+   If you already use Ollama, wait until its model list is idle.
+2. Choose **Set up models → Routing → Test installed**. This checks installed
+   candidates in priority order, using a short synthetic JSON request.
+   Vision uses a generated test image. Planning uses the CPU and can take
+   several minutes. Each model must be released before the next can load.
+3. If a role has no installed candidates, review the model and estimated size.
+   Choose **Download** to have local Ollama fetch it over the internet and
+   test it. Testing alone never starts a download. **Stop** cancels pending work.
+   An active model load can take time to finish and release. Downloaded data
+   may remain in the Ollama store. Uninstalling the app leaves that store alone.
+4. **Load** is the first load time reported by Ollama. **Warm** times one
+   follow-up request. The first passing model wins by default. **Prefer fastest**
+   moves the quickest passing warm result to the front of the draft list.
+   Save settings and restart to keep the new order. Then enable **Use local AI
+   for unfamiliar phrases** in Ask. Each real session checks the model again.
+
+![Local routing results in dark Windows Settings](settings-models.png)
+
+**Find installed models** lists tags from an already running server without
+loading weights. Selecting a tag moves it to the front for one role and
+keeps the other choices as fallbacks. Use this for custom models or planners.
+With **Start Ollama for diagnostics** enabled, the test can start and close
+a private local server if port 11434 is offline.
+
+Windows checks free GPU memory before offering a download and again before
+the transfer and model load. The estimates come from Ollama's
+[Qwen 3.5 4B](https://ollama.com/library/qwen3.5:4b),
+[Qwen 3.5 2B](https://ollama.com/library/qwen3.5:2b) and
+[Qwen 3 VL 4B](https://ollama.com/library/qwen3-vl:4b) pages.
+Available space on the configured model drive must cover the estimate
+plus a 2 GiB reserve. An existing server can use a different drive.
+Check its model location before downloading. Tags and actual sizes can change.
+The app skips planner downloads and candidates outside the configured GPU budget.
+
+**Settings → Connection → Prepare AI when Quick bar opens** is optional
+and starts off. With local AI enabled, the app can start a synthetic
+check as you open Quick bar, before you type. This can use GPU memory
+even for a direct command. Choosing a direct action cancels pending
+preparation without waiting for it. A verified match for the current
+window can skip preloading. The idle timer releases a ready model.
 
 In Windows 0.171.0, if the app starts its own Ollama
 server and recovers from a CPU-only router load, it tries the working
@@ -3740,7 +3783,7 @@ the shortcut off if that interferes with typing. Right Alt cannot activate it.
 
 ### Open a tool in the window you are using
 
-In Chrome, Edge or VS Code, use the [voice shortcut](#ask-from-another-app).
+Use the [voice shortcut](#ask-from-another-app) in a supported window.
 When you see the app name beside **Listening**, say one of these requests.
 
 | Start in | What to say |
@@ -3749,6 +3792,11 @@ When you see the app name beside **Listening**, say one of these requests.
 | Edge | “Open extensions here” |
 | Chrome or Edge | “Open Task Manager in this window” |
 | VS Code | “Open Source Control then open Problems here” |
+| Word | “Open margins here” |
+| Excel | “Open freeze panes here” |
+| PowerPoint | “Open animations here” |
+| KiCad PCB Editor | “Open board setup here” |
+| KiCad Schematic Editor | “Open schematic setup here” |
 
 With automatic navigation off, check the app and destination in the
 prompt. Click **Open** within 30 seconds. **Esc**, **Cancel** or
@@ -3773,6 +3821,28 @@ Edge. VS Code commands include Search, Source Control, Extensions,
 Settings, Keyboard Shortcuts, Problems and Output. Supported pairs
 include “Open Extensions then open Task Manager here” in a browser
 and “Open Problems then open Output here” in VS Code.
+
+In Windows 0.227.0, the Office and KiCad shortcut supports one destination
+at a time. Say “Open” followed by an item in the table, then “here” or
+“in this window.” You can also ask questions such as “Where are freeze
+panes here?” The assistant checks the destination and stops at the menu,
+tab or dialog. It cannot apply a format or start a design check through
+these commands. Save changes yourself.
+
+| Window | Voice destinations |
+| --- | --- |
+| Word | Margins, Page Number, Table of Contents, Insert, Review |
+| Excel | Freeze Panes, Conditional Formatting, Data, Formulas, Insert |
+| PowerPoint | Animations, Transitions, Slide Size, Layout, Arrange |
+| KiCad PCB Editor | Board Setup, Board Statistics, Design Rules Checker, Footprint Library Browser, Hotkey List |
+| KiCad Schematic Editor | Schematic Setup, Electrical Rules Checker, Symbol Library Browser, Simulator, Hotkey List |
+
+For a tab, use “Open data here” or “Open data tab here.” The prompt
+shows the app and destination. If its app name is missing, cancel and
+retry from the intended window with any modal dialogs closed. A wrong
+window, a different document inside the same window and background
+speech can all cause surprises. Leave automatic navigation off until
+you have tried the shortcut with a blank document or board.
 
 ## Optional Windows voice activation
 

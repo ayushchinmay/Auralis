@@ -43,6 +43,17 @@
    `tools/code-ai-auto` case checks one-press opening. To exercise the
    built-in browser and VS Code commands without inference, run
    `python -B -m benchmarks.editor_navigation_lab --installed tools/chrome-triple tools/msedge tools/code`.
+   For the Settings and cursor checks, run
+   `python -B -m benchmarks.editor_navigation_lab --installed setup/models setup/cursor`.
+   Model results are synthetic. The Settings fixture rejects network and
+   process launches, tests cancellation and stale offers, and saves the
+   selected priority only in its temporary profile.
+   To check the new spoken editor shortcuts, run
+   `python -B -m benchmarks.editor_navigation_lab --installed office/voice-examples office/voice-here pcb/voice-here schematic/voice-here`.
+   The examples use synthetic Zira speech without dispatching actions.
+   Office uses a synthetic ribbon and the real review prompt. The KiCad
+   checks use blank editors and check for the hotkey dialog. Those three
+   inject recognized text and leave the microphone off.
    To test the [Sudoku shortcuts](setup.md#solve-sudoku-in-the-current-window)
    on two offline boards in one browser process, run
    `python -B -m benchmarks.editor_navigation_lab --installed tools/sudoku-chrome tools/sudoku-msedge tools/sudoku-voice-chrome tools/sudoku-voice-msedge`.

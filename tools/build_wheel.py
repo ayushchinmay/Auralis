@@ -17,6 +17,10 @@ def main():
     name = f"open_computer_use-{version}-py3-none-any.whl"
     files = {p.as_posix(): p.read_bytes() for p in Path("skyfall").iterdir()
              if p.is_file() and p.suffix in (".py", ".cs", ".json")}
+    # These sources are pinned byte-for-byte in the installer. Git enforces
+    # LF on checkout, so a CRLF working copy would fail clean-clone checks.
+    if any(b"\r\n" in data for data in files.values()):
+        raise ValueError("Use LF line endings for packaged sources, as specified in .gitattributes")
     with TemporaryDirectory(dir=directory) as folder:
         root = Path(folder).resolve()
         (root/"skyfall").mkdir()

@@ -683,15 +683,28 @@ another application or unload an unrelated model.
 
 On a single NVIDIA board, a per-candidate NVML handle samples free memory
 without creating a CUDA compute context. Windows loads the driver library
-from System32. Linux checks fixed absolute system library paths. If the
-library or a single device cannot be established initially, only the
-configured cap and service residency checks apply. A failed read or loss
+from System32. Linux checks fixed absolute system library paths. On Windows,
+a missing library, ambiguous device or missing reading blocks GPU loading,
+including the first probe. The CPU planner has its own RAM checks. On Linux
+an initially unavailable sensor leaves the configured cap and service
+residency checks in effect. A failed read or loss
 of a previously established monitor on the same client stops GPU probing.
 The planner uses CPU placement and skips this monitor. Preflight subtracts
 the reserve from free bytes. Once loaded, the model is already included
 in used memory, so the live reading is compared directly to the reserve.
 This detects pressure at sampling time. It cannot prevent transient
 oversubscription during loading, or allocations by other processes.
+
+Windows Settings requires an explicit **Download** for one absent compact
+model. Changing the role, endpoint or model list invalidates the offer.
+The local pull uses a bounded streaming response, reports layer byte
+counts and rejects redirects. The diagnostic CLI also requires an explicit
+pull flag or policy. Use a trusted idle server with the same model store.
+Disk preflight and progress checks use the local account's store location
+and cannot reserve space or control an independent daemon. Stopping closes
+the request. Ollama may retain partial files. If a second client replaces
+a running model with the same tag, digest and context, the service cannot
+distinguish those owners. Keep other clients disconnected while testing.
 
 ## Reviewed tab replay
 
@@ -1381,13 +1394,20 @@ stop during an unverified write, may prevent restoration.
   Moving the pointer during speech leaves a draft. Focus loss cancels
   capture. The prompt never grants a second microphone turn, background
   wake listening, website access or app launch permission on its own.
-- For a shortcut in Chrome, Edge or VS Code, “here” means the foreground
-  window observed at shortcut delivery. Capture checks the handle twice,
+- For a shortcut in Chrome, Edge, VS Code, Word, Excel, PowerPoint or a
+  KiCad PCB or Schematic Editor, “here” means the foreground window
+  observed at shortcut delivery. Capture checks the handle twice,
   retains the non-elevated same-user process and checks its window class,
   thread, visibility, owner and expected executable location. It does
   not read page text, titles, URLs or document names. The prompt displays
   only a fixed app name and fixed tool labels. During a manual review the
   prompt must keep focus. The Open click supplies the new input timestamp.
+- Spoken Office and KiCad shortcuts allow only one of five navigation
+  destinations per app. The app rechecks the action against the Quick bar
+  catalog and navigation parser. Windows speech gets extra rejection
+  entries for the corresponding phrases without “here.” These entries
+  cannot dispatch a command. A recognizer can still mishear speech.
+  While listening, do not change documents within the original window.
 - The worker checks the locked executable's publisher and product offline
   and verifies the original window again before handoff. Only enumerated
   navigation routes can run. A direct tool request naming the same app
