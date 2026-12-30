@@ -22,6 +22,26 @@ class Value:
 
 
 class ExplorePanelTests(TestCase):
+    def test_hands_free_panel_scope(self):
+        p = self.p
+        p.auto_panels, p.reviewed_menu = Value(False), None
+        p.text.set("Hide the Output panel")
+        p.auto_open.set(True)
+        p.open_destination(automatic=True)
+        p.work.inspect_menu.assert_called_once()
+        p.work.set_panel.assert_not_called()
+        p.auto_panels.set(True)
+        p.open_destination(preview=True)
+        p.open_destination(automatic=True, origin=(17, 34))
+        p.work.set_panel.assert_not_called()
+        p.open_destination(automatic=True, origin=(17, 33))
+        p.work.set_panel.assert_called_once_with(p.text.get(), boundary=(17, 33), stop=p.stop)
+        p.text.set("Turn off Dark Mode in the menu")
+        p.open_destination(automatic=True)
+        self.assertEqual(p.work.inspect_menu.call_count, 2)
+        p.work.apply_menu.assert_not_called()
+        p.work.set_panel.assert_called_once()
+
     def test_unnamed_tab_offers_manual_retry_for_the_same_window_and_request(self):
         p = self.p
         phrase = "Where is the Playback tab?"

@@ -165,7 +165,7 @@ static class SettingsTabsFixture
                         night.IsCheckable = true;
                         bool wrapping = mode.EndsWith("-wrap");
                         night.IsChecked = !wrapping;
-                        if (mode.EndsWith("-edit-panel")) {
+                        if (mode.Contains("-edit-panel")) {
                             night.Header = "Show _Layers";
                             night.IsChecked = false;
                             example = new TextBox { Text = "Layers", Visibility = Visibility.Collapsed };

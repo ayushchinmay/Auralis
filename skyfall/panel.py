@@ -265,6 +265,8 @@ class Panel(RoutinePanel, QuickVoice):
         self.ai = tk.BooleanVar(value=False)
         self.ask_mode = tk.BooleanVar(value=start_in_ask)
         self.auto_open = tk.BooleanVar(value=False)
+        self.auto_panels = tk.BooleanVar(value=False)
+        self.auto_open.trace_add("write", lambda *_: self.auto_panels.set(False))
         self.allow_start = tk.BooleanVar(value=False)
         self.auto_sites = tk.BooleanVar(value=False)
         self.reviewed_web_request = None
@@ -658,6 +660,11 @@ class Panel(RoutinePanel, QuickVoice):
                                           selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
                                           variable=self.auto_open, font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
                                           activebackground=theme.BASE, activeforeground=theme.ACCENT, command=self.reset, cursor="hand2", padx=0)
+        self.panel_toggle = tk.Checkbutton(outer, text="Also show or hide tool panels on Enter or voice",
+                                          variable=self.auto_panels, selectcolor=theme.BASE, **self.indicators,
+                                          font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
+                                          activebackground=theme.BASE, activeforeground=theme.ACCENT,
+                                          highlightbackground=theme.BASE, command=self.reset, cursor="hand2", padx=0)
         self.launch_toggle = tk.Checkbutton(outer, text="Start apps if needed", variable=self.allow_start,
                                             selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
                                             font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
@@ -858,6 +865,8 @@ class Panel(RoutinePanel, QuickVoice):
             self.voice_title.configure(text="Voice · “Run my plan” enabled")
         if _desktop_tabs(self):
             mode = "The cursor can switch tabs immediately." if self.auto_open.get() else "You can review before moving."
+            if self.auto_panels.get() and _tree_window(self):
+                mode = "Tabs and tool panels can change immediately."
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “Open the Playback tab”. '
                                              + mode)
         elif _picked_code(self):
@@ -1235,7 +1244,8 @@ class Panel(RoutinePanel, QuickVoice):
                     and (not isinstance(path, menu_intent.Purpose) or self.ai.get() is True
                          or bool(menu_path.remembered(self.work, path))))
         if action == "Review menu":
-            # Enter and voice may inspect, never approve the write.
+            # Only explicit panel commands have a separate hands-free opt-in.
+            # Automatic input can never approve an outstanding review.
             task = menu_path.edit_request(self.text.get(), self.target_image)
             return (self.auto_open.get() is True and self.reviewed_menu is None
                     and isinstance(task, menu_path.Edit)
@@ -1727,6 +1737,9 @@ class Panel(RoutinePanel, QuickVoice):
         self.detail.configure(height=0)
         if pane := menu_path.panel_request(self.text.get(), self.target_image):
             verb = "Open" if pane.desired else "Hide"
+            if self.auto_panels.get():
+                return self.message(f"{verb} the {pane.option.title()} panel?",
+                                    "Enter or voice changes panel visibility immediately. The app may save this layout.")
             return self.message(f"{verb} the {pane.option.title()} panel?",
                                 "The button changes the matching menu checkmark if needed. The app may save this layout.")
         if task == "undo":
@@ -2280,7 +2293,7 @@ class Panel(RoutinePanel, QuickVoice):
                 return self.dispatch(lambda: self.work.apply_menu(text, snapshot, boundary=boundary, stop=self.stop),
                                      lambda result: self.message(result.title, result.detail))
             pane = menu_path.panel_request(text, self.target_image)
-            if pane and not automatic:
+            if pane and (not automatic or self.auto_panels.get() is True):
                 self.message("Checking panel visibility", "Move the mouse or press Esc to stop.")
                 return self.dispatch(lambda: self.work.set_panel(text, boundary=boundary, stop=self.stop),
                                      lambda result: self.message(result.title, result.detail))
@@ -2603,6 +2616,13 @@ class Panel(RoutinePanel, QuickVoice):
             for button, label in zip(self.shortcuts, choices):
                 button.configure(text=label)
         self.auto_toggle.configure(state=state)
+        if hasattr(self, "panel_toggle"):
+            self.panel_toggle.configure(state=state)
+            if self.auto_open.get() and _tree_window(self) and self.note.winfo_manager():
+                if not self.panel_toggle.winfo_manager():
+                    self.panel_toggle.pack(anchor="w", before=self.note)
+            else:
+                self.panel_toggle.pack_forget()
         self.launch_toggle.configure(state=state)
         self.site_toggle.configure(state=state)
         self.sudoku_toggle.configure(state=state)

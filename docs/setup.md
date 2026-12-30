@@ -1313,9 +1313,14 @@ The menu must expose a checkmark. The assistant verifies that checkmark
 and cannot tell whether another window covers the panel. Custom menus
 and ordinary command rows are unsupported.
 
-With automatic navigation enabled, voice and Enter can find the setting.
-Choose **Apply change** after reviewing it. After a verified change,
-use **Review undo** and **Restore setting** within two minutes.
+For hands-free use, enable automatic navigation in the picked window,
+then **Also show or hide tool panels on Enter or voice**. Say **Open the
+Layers panel** or **Hide the Layers panel**. Switching windows through
+the picker or turning off automatic navigation clears this choice.
+Without the second checkbox, automatic navigation finds the setting
+and waits for **Apply change**. Other menu edits still need review.
+After a verified change, use **Review undo** and **Restore setting**
+within two minutes.
 
 ### Ask about a display setting
 

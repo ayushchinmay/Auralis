@@ -149,6 +149,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-natural-wrap", "menu-uia-path-option-mark-edit-natural-voice",
                    "menu-uia-path-option-mark-edit-natural-duplicate",
                    "menu-uia-path-option-mark-edit-panel",
+                   "menu-uia-path-option-mark-edit-panel-voice",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
@@ -1159,15 +1160,30 @@ def exercise_tree(name, home, job, task):
                     check(draft.text == words and not draft.review_only, "menu speech mismatch")
                 panel.voice_draft(draft)
 
-            if task.endswith("-edit-panel"):
+            if "-edit-panel" in task:
+                spoken_panel = task.endswith("-voice")
                 panel.text.set("Open the Layers panel")
                 panel.preview()
                 check(panel.open_button.cget("text") == "Open panel" and not observed(), "panel preview")
+                if spoken_panel:
+                    panel.auto_toggle.invoke()
+                    check(panel.panel_toggle.winfo_manager() and not panel.auto_panels.get(), "panel opt-in")
+                    panel.panel_toggle.invoke()
                 for expected in (["preview", "changed"], ["preview", "changed", "present"]):
-                    panel.open_button.invoke()
+                    if spoken_panel and len(expected) == 2:
+                        speak("Open the Layers panel")
+                    elif spoken_panel:
+                        panel.entry.focus_force()
+                        root.update()
+                        panel.enter(None)
+                    else:
+                        panel.open_button.invoke()
                     wait()
                     check(status() == expected and observed() == "1" and (home/"panel.txt").read_text() == "1",
                           f"panel visibility {status()} {panel.summary.cget('text')}")
+                if spoken_panel:
+                    panel.auto_toggle.invoke()
+                    check(not panel.auto_panels.get() and not panel.panel_toggle.winfo_manager(), "panel opt-out")
                 panel.undo.invoke()
                 panel.open_button.invoke()
                 wait()
