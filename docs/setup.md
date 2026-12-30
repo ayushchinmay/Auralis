@@ -3740,6 +3740,17 @@ and leaves existing servers and GPU environment settings alone.
    checks run during preparation. Speech recognition stays on the CPU.
    Esc cancels an in-progress voice load. A model already admitted can
    stay resident until the idle timeout or manual release.
+
+   **Faster follow-ups (development build)**. In **Settings → Limits & safety**,
+   choose **3m · Faster follow-ups**, save and restart. Once a request
+   loads the routing model, another AI request within about three minutes
+   can reuse it. The timer restarts after each successful inference. This
+   keeps GPU memory occupied and can delay other Ollama workloads. Use
+   **Release** in Ask before starting another GPU-intensive task.
+   Choose **10s · Save VRAM** for quicker release, **30s · Default** to
+   restore the usual behavior, or enter a duration from **1s** to **300s**.
+   This setting does not start AI by itself or extend cropped vision turns.
+
    In **Models**, order tags by role. In Windows 0.189.0,
    the panel remembers recent loaded sizes for routing and cropped vision.
    When a model would exceed the current VRAM budget, it skips loading it

@@ -19,6 +19,20 @@ from tests.test_probes import CONFIG, FakeOllama
 
 
 class InventoryTests(unittest.TestCase):
+    def test_extended_idle_time_is_only_for_routing(self):
+        roles = self.config["roles"]
+        self.assertEqual(roles["reflex_router"]["keep_alive"], "30s")
+        for role, policy in roles.items():
+            original = policy["keep_alive"]
+            for value in ("0s", "01s", "301s", "30m", "-1", 180, None, "180s", "300s", "60s"):
+                policy["keep_alive"] = value
+                if value == "60s" or (role == "reflex_router" and value in ("180s", "300s")):
+                    validate_config(self.config)
+                else:
+                    with self.assertRaisesRegex(ValueError, "keep_alive"):
+                        validate_config(self.config)
+            policy["keep_alive"] = original
+
     @patch("skyfall.panel.time.monotonic", return_value=100.5)
     def test_preparation_progress_distinguishes_load_from_request_and_clears(self, _):
         p = self.idle_panel()

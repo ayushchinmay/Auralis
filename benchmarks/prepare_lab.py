@@ -266,7 +266,81 @@ def paste_during_release(panel, calls):
     return dict(calls=calls, preview_only=True, paste_during_release=True)
 
 
+def presets(home):
+    from skyfall.preferences import SettingsDialog
+    path = home / "config.local.yaml"
+    check(not path.exists(), "blank settings required")
+    root = tk.Tk()
+    try:
+        config = load_config(Path("config.yaml"))
+        dialog = SettingsDialog(root, config, path)
+        dialog.select("Limits & safety")
+        root.update()
+        def buttons(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, tk.Button):
+                    yield child
+                yield from buttons(child)
+        ttl = dialog.fields["reflex_router", "keep_alive"]
+        for text, value in (("10s · Save VRAM", "10s"), ("30s · Default", "30s"),
+                            ("3m · Faster follow-ups", "180s")):
+            button, = [w for w in buttons(dialog.pages["Limits & safety"]) if w.cget("text") == text]
+            check(button.winfo_ismapped() and button.winfo_width() >= button.winfo_reqwidth(), "clipped preset")
+            button.invoke()
+            check(ttl.get() == value and not path.exists(), "unexpected draft")
+        dialog.save_button.invoke()
+        saved = load_config(path)
+        check(saved["roles"]["reflex_router"]["keep_alive"] == "180s", "preset did not persist")
+        saved["roles"]["reflex_router"]["keep_alive"] = "30s"
+        check(saved == config, "unrelated setting changed")
+        return dict(presets=3, persisted=True)
+    finally:
+        root.destroy()
+
+
+def follow_up():
+    """Exercise a real idle gap without attaching to an app or submitting desktop input."""
+    from skyfall.config import validate_config
+    from skyfall.menu_intent import Purpose, resolve
+    check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
+    run, config = Run(), load_config(Path("config.yaml"))
+    config["roles"]["reflex_router"]["keep_alive"] = "180s"
+    config["overlay"]["task_badge"] = False
+    config["ollama"]["auto_pull"] = False
+    validate_config(config)
+    calls = []
+    original = Ollama.call
+
+    def observe(client, endpoint, body=None):
+        result = original(client, endpoint, body)
+        if endpoint == "generate":
+            calls.append(body["keep_alive"])
+        elif endpoint == "ps" and calls and calls[-1] == 0 and not result["models"]:
+            calls.append("empty")
+        return result
+
+    with patch.object(Ollama, "call", observe), closing(Session(config, run)) as session:
+        def ask(phrase, expected):
+            start = time.perf_counter_ns()
+            check(expected in resolve(session, Purpose(phrase, True), lambda: None), "wrong label")
+            return elapsed(start)
+
+        first = ask("wrap long lines", "word wrap")
+        router = session.router
+        check(router.row["vram_spill"] is False, "unexpected spill")
+        time.sleep(65)
+        second = ask("adjusting line spacing in the editor", "line spacing")
+        check(session.router is router, "router replaced")
+    check(calls == ["180s", "180s", "180s", "180s", 0, "empty"], str(calls))
+    run.finish(False)
+    print(json.dumps(dict(first_ms=first, follow_up_ms=second, idle_s=65, model=router.row["selected_model"],
+                          vram_spill=router.row["vram_spill"], released=True)))
+
+
 def main(ai=False, mode=None):
+    if mode == "follow-up":
+        check(ai, "use --ai for the live idle gap")
+        return follow_up()
     if ai and mode == "idle-paste":
         raise SystemExit("The delayed release test requires the fixture model.")
     if not branch().startswith("lab/") or (ai and os.name != "nt"):
@@ -338,6 +412,6 @@ def main(ai=False, mode=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ai", action="store_true")
-    parser.add_argument("--typing", choices=("baseline", "manual", "overlap", "idle-baseline", "idle-overlap", "idle-paste"))
+    parser.add_argument("--typing", choices=("baseline", "manual", "overlap", "idle-baseline", "idle-overlap", "idle-paste", "follow-up"))
     args = parser.parse_args()
     main(args.ai, args.typing)

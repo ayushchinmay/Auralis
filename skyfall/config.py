@@ -86,7 +86,10 @@ def validate_config(config):
         require(len(tags) == len(set(tags)), "duplicate candidates")
         require(type(role["allow_pull"]) is bool, "allow_pull")
         integer(role, "num_ctx", 512, 8192 if name == "planner_critic" else 4096)
-        require(re.fullmatch(r"(?:[1-9]|[1-5][0-9]|60)s", role["keep_alive"]), "keep_alive")
+        ttl = role["keep_alive"]
+        limit = 300 if name == "reflex_router" else 60
+        require(type(ttl) is str and re.fullmatch(r"[1-9][0-9]{0,2}s", ttl) and int(ttl[:-1]) <= limit,
+                "keep_alive")
     integer(roles["reflex_router"], "max_probe_ms", 1, 1000)
 
     voice = config.setdefault("voice", VOICE_DEFAULTS.copy())

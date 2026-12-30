@@ -691,7 +691,7 @@ class SettingsDialog:
 
     def limits(self, page):
         for pair in ((("reflex_router", "num_ctx", "Context", "512–4096 tokens"),
-                      ("reflex_router", "keep_alive", "Keep loaded", "1s–60s")),
+                      ("reflex_router", "keep_alive", "Keep loaded", "1s–300s")),
                      (("safety", "double_esc_ms", "Double Esc", "100–1000 ms"),
                       ("safety", "max_batch", "Batch size", "1–16 steps"))):
             box = card(page, theme.SURFACE, theme.LINE)
@@ -700,6 +700,19 @@ class SettingsDialog:
                 col = tk.Frame(box, bg=theme.SURFACE)
                 col.grid(row=0, column=i, sticky="ew", padx=(0, 9) if i == 0 else (9, 0))
                 self.entry(col, *field)
+            if pair[0][0] == "reflex_router":
+                ttl = self.fields["reflex_router", "keep_alive"]
+                presets = tk.Frame(box, bg=theme.SURFACE)
+                presets.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(14, 6))
+                for title, value in (("10s · Save VRAM", "10s"), ("30s · Default", "30s"),
+                                     ("3m · Faster follow-ups", "180s")):
+                    tk.Button(presets, text=title, command=lambda v=value: ttl.set(v),
+                              font=(FONT, 9, "bold"), cursor="hand2", bg=theme.SELECTED,
+                              fg=theme.ACCENT, activebackground=theme.HOVER, activeforeground=theme.TEXT,
+                              relief="flat", bd=0, padx=8, pady=6).pack(side="left", padx=(0, 6))
+                label(box, "Longer intervals avoid reloading the routing model but keep GPU memory in use. "
+                      "Choose Release in Ask to free it sooner.", 9, theme.MUTED,
+                      wraplength=int(420*self.scale)).grid(row=2, column=0, columnspan=2, sticky="w")
         if os.name == "nt":
             input_check(card(page, theme.SURFACE, theme.LINE), self.scale)
         box = card(page, theme.SURFACE, theme.LINE)

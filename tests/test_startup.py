@@ -353,6 +353,20 @@ class PreparationTests(unittest.TestCase):
         self.assertTrue(self.start.wait(2))
         return handle
 
+    def test_extended_router_reuses_then_releases_before_next_load(self):
+        self.config["roles"]["reflex_router"]["keep_alive"] = "180s"
+        with patch("skyfall.session.time.monotonic", return_value=100) as clock:
+            first = self.session._infer(lambda router: router)
+            self.assertEqual(self.session.release_at, 279)
+            clock.return_value = 165
+            self.assertIs(self.session._infer(lambda router: router), first)
+            clock.return_value = 345
+            self.assertIsNot(self.session._infer(lambda router: router), first)
+            self.session.release_model()
+        self.assertEqual([body["keep_alive"] for endpoint, body in self.client.calls if endpoint == "generate"],
+                         ["180s", "180s", 0, "180s", "180s", 0])
+        self.assertFalse(self.client.running)
+
     def test_measured_context_skips_a_cold_reload_under_pressure(self):
         first, second = self.config["roles"]["reflex_router"]["candidates"][:2]
         original = self.client.call

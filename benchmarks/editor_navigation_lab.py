@@ -92,7 +92,10 @@ def main():
 
             def run(*args):
                 return exercise(app, task, *args, audio=audio, home=home)
-            if app == "web":
+            if (app, task) == ("prepare", "presets"):
+                from benchmarks.prepare_lab import presets
+                result = presets(home)
+            elif app == "web":
                 from benchmarks.website_lab import exercise_sites
                 result = exercise_sites(name, home, job, task)
             elif app == "grid" and task in ("grounding", "corners"):
