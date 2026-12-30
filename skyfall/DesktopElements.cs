@@ -1,0 +1,177 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Automation;
+
+static partial class DesktopHost {
+    sealed class TargetInfo {
+        public AutomationElement Element;
+        public string Role, Label, Runtime;
+        public int Top, Left;
+        public bool Focused;
+    }
+    static List<TargetInfo> targets=new List<TargetInfo>();
+    static string revision="";
+    static IntPtr captured;
+    static int capturedPid;
+    static string Runtime(AutomationElement e) { return String.Join(".",e.GetRuntimeId()); }
+    static bool TextRole(string role) { return role=="edit" || role=="document"; }
+    static bool CanRead(AutomationElement e) {
+        return Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty,true),false)
+            && e.Current.IsEnabled && !e.Current.IsOffscreen;
+    }
+    static string Read(AutomationElement e, int limit) {
+        if (!CanRead(e)) return null;
+        object p;
+        if (e.TryGetCurrentPattern(ValuePattern.Pattern, out p)) {
+            var v=(ValuePattern)p;
+            if (!v.Current.IsReadOnly) return v.Current.Value;
+        }
+        if (e.TryGetCurrentPattern(TextPattern.Pattern, out p)) {
+            var range=((TextPattern)p).DocumentRange;
+            return range.GetText(limit).TrimEnd('\r','\n');
+        }
+        return null;
+    }
+    static IEnumerable<TargetInfo> Scan(IntPtr h) {
+        var results=new List<TargetInfo>();
+        var root=AutomationElement.FromHandle(h);
+        var walker=TreeWalker.ControlViewWalker;
+        var queue=new Queue<AutomationElement>();
+        queue.Enqueue(root);
+        var clock=Stopwatch.StartNew();
+        int budget=650;
+        while(queue.Count>0 && results.Count<150 && budget>0 && clock.ElapsedMilliseconds<1800) {
+            AutomationElement parent=queue.Dequeue();
+            try {
+                var e=walker.GetFirstChild(parent);
+                while(e!=null && --budget>0 && results.Count<150 && clock.ElapsedMilliseconds<1800) {
+                    if (e.Current.IsPassword) { e=walker.GetNextSibling(e); continue; }
+                    string role=e.Current.ControlType.ProgrammaticName.Substring(12).ToLowerInvariant();
+                    if (CanRead(e)) {
+                        string label=e.Current.Name??"";
+                        var bounds=e.Current.BoundingRectangle;
+                        if (!bounds.IsEmpty && bounds.Width>0 && bounds.Height>0 &&
+                            (label.Length>0 || TextRole(role))) {
+                            results.Add(new TargetInfo { Element=e, Role=role, Label=label, Runtime=Runtime(e),
+                                Focused=e.Current.HasKeyboardFocus, Top=(int)bounds.Top, Left=(int)bounds.Left });
+                        }
+                    }
+                    if (role!="edit" && role!="text") queue.Enqueue(e);
+                    e=walker.GetNextSibling(e);
+                }
+            } catch (ElementNotAvailableException) {}
+        }
+        return results.OrderBy(t=>t.Role=="menuitem" ? 0 : 1).ThenBy(t=>t.Top).ThenBy(t=>t.Left);
+    }
+    static object Snapshot() {
+        revision="";
+        captured=Target();
+        if (captured==Zero || IsIconic(captured)) return Failed("No visible app in front.");
+        capturedPid=Pid(captured);
+        targets=Scan(captured).ToList();
+        if (targets.Count<5) { Thread.Sleep(200); targets=Scan(captured).ToList(); }
+        if (Target()!=captured || Pid(captured)!=capturedPid) return Failed("The active window changed.");
+        var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role,
+            label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused}).ToArray();
+        revision=Guid.NewGuid().ToString("N");
+        return new {status="ok", revision=revision, hwnd=captured.ToInt64(), window=Title(captured), elements=rows};
+    }
+    static bool StillCurrent(TargetInfo t) {
+        return GetForegroundWindow()==captured && Pid(captured)==capturedPid && Visible(captured)
+            && CanRead(t.Element) && t.Element.Current.Name==t.Label && Runtime(t.Element)==t.Runtime;
+    }
+
+    // A Unicode key pair goes only to the verified focused editor. Never fall back to clipboard paste.
+    [StructLayout(LayoutKind.Sequential)]
+    struct Key { public ushort vk, scan; public uint flags, time; public UIntPtr tag; }
+    [StructLayout(LayoutKind.Explicit, Size=32)]
+    struct Payload { [FieldOffset(0)] public Key key; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Input { public uint type; public Payload payload; }
+    [DllImport("user32")] static extern uint SendInput(uint count, Input[] events, int size);
+    [DllImport("user32")] static extern short GetAsyncKeyState(int key);
+    static Input Unicode(char c, bool release) {
+        return new Input {type=1, payload=new Payload {key=new Key {scan=c, flags=release?6u:4u,tag=(UIntPtr)0x4f435531}}};
+    }
+    static bool Interrupted() {
+        return (GetAsyncKeyState(27) | GetAsyncKeyState(17) | GetAsyncKeyState(18) |
+                GetAsyncKeyState(91) | GetAsyncKeyState(92) | GetAsyncKeyState(1)) < 0;
+    }
+    static object TypeText(TargetInfo t,string value) {
+        if (!TextRole(t.Role) || value.Length==0 || value.Length>200 || value.Any(Char.IsControl))
+            return Blocked("Choose a short plain text value and an editable field.");
+        var e=t.Element;
+        if (Read(e,2048)!="") return Blocked("This field is not empty or cannot be verified.");
+        e.SetFocus();
+        Thread.Sleep(60);
+        if (!StillCurrent(t) || !e.Current.HasKeyboardFocus || Read(e,2048)!="")
+            return Blocked("The editor changed before typing.");
+        foreach(char c in value) {
+            if (Interrupted() || !StillCurrent(t) || !e.Current.HasKeyboardFocus)
+                return Blocked("Typing paused. Check the partial text.");
+            if (SendInput(2,new[]{Unicode(c,false),Unicode(c,true)},Marshal.SizeOf(typeof(Input)))!=2)
+                return Failed("Windows refused text input.");
+            Thread.Sleep(15);
+        }
+        for(int i=0;i<10;++i) {
+            if (!StillCurrent(t)) break;
+            if (Read(e,2048)==value) {
+                typedPid=capturedPid;
+                typedRuntime=t.Runtime;
+                typedValue=value;
+                return new {status="ok", verified=true, length=value.Length};
+            }
+            Thread.Sleep(50);
+        }
+        return Failed("Could not confirm the text. It will not be sent again.");
+    }
+
+    static int typedPid;
+    static string typedRuntime, typedValue;
+
+    static Input Virtual(ushort key, bool release) {
+        return new Input {type=1, payload=new Payload {key=new Key {vk=key, flags=release?2u:0u,tag=(UIntPtr)0x4f435531}}};
+    }
+    static object UndoTyping(TargetInfo t) {
+        if (typedPid!=capturedPid || typedRuntime!=t.Runtime || typedValue==null ||
+            !t.Element.Current.HasKeyboardFocus || Read(t.Element,2048)!=typedValue ||
+            !StillCurrent(t) || Interrupted()) return Blocked("The editor has changed.");
+        typedValue=null;
+        var pair = new[]{Virtual(17,false),Virtual(90,false),Virtual(90,true),Virtual(17,true)};
+        if (SendInput(4,pair,Marshal.SizeOf(typeof(Input)))!=4) return Failed("Undo failed.");
+        Thread.Sleep(220);
+        if (!StillCurrent(t) || Read(t.Element,2048)!="") return Failed("Could not verify undo.");
+        return new {status="ok",verified=true};
+    }
+    static object Press(TargetInfo t) {
+        object p;
+        if (t.Label.Length==0) return Blocked("An unnamed control cannot be verified.");
+        if (t.Element.TryGetCurrentPattern(InvokePattern.Pattern,out p)) ((InvokePattern)p).Invoke();
+        else if (t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out p)) ((TogglePattern)p).Toggle();
+        else if (t.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern,out p)) ((SelectionItemPattern)p).Select();
+        else if (t.Element.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out p)) {
+            var x=(ExpandCollapsePattern)p;
+            if(x.Current.ExpandCollapseState==ExpandCollapseState.Collapsed) x.Expand();
+            else x.Collapse();
+        } else return Blocked("The control has no supported accessibility action.");
+        // A successful Invoke only acknowledges delivery. The caller verifies the requested outcome.
+        return new {status="dispatched",verified=false};
+    }
+    static object Act(string cmd,int id,string value,string token) {
+        if (revision.Length==0 || token!=revision || id<1 || id>targets.Count)
+            return Blocked("Take a new snapshot.");
+        revision="";
+        var t=targets[id-1];
+        if (Interrupted() || !StillCurrent(t)) return Blocked("The window or control changed.");
+        if (cmd=="equals" && TextRole(t.Role))
+            return new {status="ok",matches=Read(t.Element,2048)==value};
+        if (cmd=="undoTyping" && TextRole(t.Role)) return UndoTyping(t);
+        if (cmd=="press") return Press(t);
+        if (cmd=="type") return TypeText(t,value);
+        return Blocked("Unsupported control.");
+    }
+}

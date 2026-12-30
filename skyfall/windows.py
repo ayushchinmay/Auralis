@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from .ollama import ProbeError
 
-BUNDLE_NAMES = ("VoiceInput",)
+BUNDLE_NAMES = ("VoiceInput", "DesktopHost")
 
 # Replaced only in the Windows EXE build. Never discover binaries from a
 # writable preference, PATH, run directory or adjacent manifest.
@@ -59,11 +59,18 @@ def compiled_helper(run, name, *, fresh=False):
         with _installed_helper(name) as program:
             yield program
         return
-    compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
+    compiler = framework / "csc.exe"
     source = Path(__file__).resolve().with_name(name + ".cs")
+    extras = []
+    if name == "DesktopHost":
+        extras.extend(["/platform:x64", "/r:System.Core.dll", "/r:System.Web.Extensions.dll",
+                       "/r:Microsoft.CSharp.dll", source.with_name("DesktopElements.cs")])
+        extras.extend("/r:" + str(framework / "WPF" / (ref + ".dll"))
+                      for ref in ("WindowsBase", "UIAutomationClient", "UIAutomationTypes"))
     with TemporaryDirectory(dir=run.directory if run else None) as folder:
         exe = Path(folder).resolve() / (name + ".exe")
-        subprocess.run([compiler, "/nologo", "/noconfig", "/r:System.dll", "/target:exe", "/out:" + str(exe), source],
+        subprocess.run([compiler, "/nologo", "/noconfig", "/r:System.dll", "/target:exe", "/out:" + str(exe), source, *extras],
                        stdin=subprocess.DEVNULL, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
                        cwd=folder, timeout=25, check=True)
         yield str(exe)
