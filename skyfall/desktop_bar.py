@@ -16,7 +16,7 @@ def _bar_trace(event, text):
         return
     try:
         with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"ts": strftime("%H:%M:%S"), "event": event, "text": str(text)[:300]}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"ts": strftime("%H:%M:%S"), "event": event, "characters": len(str(text))}, ensure_ascii=False) + "\n")
     except OSError:
         pass
 
@@ -57,7 +57,6 @@ class DesktopBar:
         self.pointer = None
         self.esc_down = False
         self.last_escape = 0.0
-        self.pending = []
         self.submitted = ""
         self.lifetime, self.ticket = Event(), None
         self.thread = self.clear_note = self.leave_timer = None
@@ -333,7 +332,6 @@ class DesktopBar:
     def edited(self, *_):
         self.clear()
         if self.text.get():
-            self.pending = []
             if not getattr(self, "_auto_typing", False):
                 self.launcher.cancel()
         if self.text.get() and self.ticket:
@@ -393,7 +391,6 @@ class DesktopBar:
         if self.conversation:
             self.conversation.idle()
             self.launcher.agent.memory.clear()
-        self.pending = []
         self.voice_status = ""
         self.refresh()
 
@@ -440,17 +437,12 @@ class DesktopBar:
                 if self.conversation and self.ticket and not draft and self.conversation.deadline:
                     self.conversation.activate()
                     self.voice_status = self.conversation.status
-                if not ok or not self.ticket:
-                    self.pending = []
-                pending = self.pending.pop(0) if self.pending else None
                 if not self.options.winfo_manager():
                     if ok and isinstance(message, list):
                         self.show_windows(message)
                     else:
                         self.notify(message, 2400 if ok else 5500)
                 self.refresh()
-                if pending and ok and self.ticket:
-                    self.submit(spoken=pending)
                 continue
             if stage == "failed":
                 if self.ticket:
@@ -510,12 +502,10 @@ class DesktopBar:
             self.notify("Try Open followed by an app name or a full HTTPS address.")
             return "break"
         if self.launcher.current:
-            if spoken and len(self.pending) < 3:
-                self.pending.append(spoken)
-                self.notify("Next   " + request[:75])
-            else:
+            if not (self.preview and spoken):
                 self.notify("A request is already waiting. Ask again after it finishes.")
-            return "break"
+                return "break"
+            self.launcher.cancel()
         self.submitted = request if spoken is None else ""
         self.text.set("")
         self.clear()
@@ -535,7 +525,6 @@ class DesktopBar:
         if self.launcher.current:
             self.launcher.cancel()
             self.submitted = ""
-            self.pending = []
             if self.preview and self.conversation and self.ticket and not self.ticket.is_set():
                 # Keep wake-phrase listening alive so "Hey cursor" works right after "stop".
                 self.conversation.idle()
@@ -552,7 +541,6 @@ class DesktopBar:
             # Reset to wake-phrase standby instead of killing the microphone on "stop".
             self.clear()
             self.text.set("")
-            self.pending = []
             self.conversation.idle()
             self.voice_status = self.conversation.status
             self.refresh()
