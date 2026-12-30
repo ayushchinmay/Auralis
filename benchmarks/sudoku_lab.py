@@ -182,18 +182,32 @@ for($i=0; $i -lt 81; $i++) {
     }
 }
 if ($env:SCREEN_GRID -eq '1') {
-    $screen = [Drawing.Bitmap]::new(1920,1080)
+    $portrait = $env:DARK_GRID -eq '1'
+    $screen = if ($portrait) { [Drawing.Bitmap]::new(2160,3840) } else { [Drawing.Bitmap]::new(3840,2160) }
     $desktop = [Drawing.Graphics]::FromImage($screen)
     $desktop.Clear([Drawing.Color]::FromArgb(29,34,45))
     $desktop.FillRectangle([Drawing.Brushes]::Gray,0,0,1920,72)
     $desktop.DrawString('Practice board',$f,[Drawing.Brushes]::White,340,120)
-    $desktop.DrawImageUnscaled($b,339,186)
+    $x = if ($portrait) { 339 } else { 2880 }
+    $y = if ($portrait) { 2840 } else { 186 }
+    $desktop.DrawImageUnscaled($b,$x,$y)
+    # Unrelated dividers in a sidebar and a lower pane interrupt both
+    # projected grid axes without touching the puzzle.
+    $chrome = [Drawing.Pen]::new([Drawing.Color]::LightGray,2)
+    $desktop.DrawLine($chrome,$x+133,760,$x+133,1950)
+    $desktop.DrawLine($chrome,1600,$y+248,2100,$y+248)
     $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawing.Imaging.ImageFormat]::Png)
     $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.bmp'),[Drawing.Imaging.ImageFormat]::Bmp)
-    $desktop.DrawImageUnscaled($b,1050,186)
-    $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'two.png'),[Drawing.Imaging.ImageFormat]::Png)
-    $desktop.FillRectangle([Drawing.Brushes]::Gray,0,300,1920,220)
+    $desktop.FillRectangle([Drawing.Brushes]::Gray,$x,$y+114,486,220)
     $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'obscured.png'),[Drawing.Imaging.ImageFormat]::Png)
+    $desktop.DrawImageUnscaled($b,$x,$y)
+    $desktop.DrawImageUnscaled($b,1050,$y)
+    $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'two.png'),[Drawing.Imaging.ImageFormat]::Png)
+    $small = [Drawing.Bitmap]::new(1920,1080)
+    $hd = [Drawing.Graphics]::FromImage($small)
+    $hd.Clear([Drawing.Color]::FromArgb(29,34,45))
+    $hd.DrawImageUnscaled($b,339,186)
+    $small.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'hd.png'),[Drawing.Imaging.ImageFormat]::Png)
 } else {
     $b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawing.Imaging.ImageFormat]::Png)
     $b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.bmp'),[Drawing.Imaging.ImageFormat]::Bmp)
@@ -206,6 +220,8 @@ if ($env:SCREEN_GRID -eq '1') {
                    check=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
     wait()
     if screen:
+        hd = sudoku_image.read(home/"hd.png", panel.session.run, Event())
+        check(hd and hd.grid == SECOND and hd.bounds is None, "HD crop")
         for bad in ("two.png", "obscured.png"):
             check(sudoku_image.read(home/bad, panel.session.run, Event()) is None, "accepted "+bad)
     reviews = []

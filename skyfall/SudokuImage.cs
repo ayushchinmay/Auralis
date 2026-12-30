@@ -21,7 +21,7 @@ static partial class SudokuImage
     static int[,] Read(BinaryReader input)
     {
         int w = input.ReadUInt16(), h = input.ReadUInt16(), channels = input.ReadByte();
-        if (w < 225 || h < 225 || w > 2560 || h > 2560 || w*h > 3840000 || channels < 1 || channels > 4)
+        if (!ScreenSize(w,h) || channels < 1 || channels > 4)
             throw new InvalidDataException();
         var image = new int[h,w];
         var prev = new byte[w*channels];
@@ -100,16 +100,33 @@ static partial class SudokuImage
             }
         }
         var result = new List<int[]>();
-        for (int i = 0; i+7 < peaks.Count; i++) {
-            double pitch = (peaks[i+7]-peaks[i])/7.0;
-            if (pitch < 24.8 || pitch > 200 ||
-                Enumerable.Range(1,6).Any(n => Math.Abs(peaks[i+n]-peaks[i]-n*pitch) > pitch*.08)) continue;
-            int lo = (int)Math.Round(peaks[i]-pitch), hi = (int)Math.Round(peaks[i+7]+pitch);
+        // A sidebar or toolbar can project extra peaks between the real
+        // dividers. Fit all eight lines to a lattice, then check their
+        // actual overlap in Crosses. Bound the work on dense spreadsheets.
+        if (peaks.Count > 256) throw new InvalidDataException();
+        for (int i = 0; i+7 < peaks.Count; i++)
+        for (int last = i+7; last < peaks.Count; last++) {
+            double pitch = (peaks[last]-peaks[i])/7.0;
+            if (pitch > 200) break;
+            if (pitch < 24.8) continue;
+            int lo = (int)Math.Round(peaks[i]-pitch), hi = (int)Math.Round(peaks[last]+pitch);
             if (lo < -2 || hi > length+2) continue;
-            var lines = new List<int> { Math.Max(0,lo) };
-            lines.AddRange(peaks.GetRange(i,8));
-            lines.Add(Math.Min(length,hi));
-            result.Add(lines.ToArray());
+            var lines = new int[10];
+            lines[0] = Math.Max(0,lo);
+            lines[1] = peaks[i];
+            lines[8] = peaks[last];
+            lines[9] = Math.Min(length,hi);
+            int n = 1;
+            for (; n <= 6; ++n) {
+                double expected = peaks[i]+n*pitch, tolerance = pitch*.08;
+                int at = peaks.BinarySearch((int)Math.Ceiling(expected-tolerance));
+                if (at < 0) at = ~at;
+                if (at >= last || peaks[at] > expected+tolerance ||
+                    peaks[at+1] <= expected+tolerance) break;
+                lines[n+1] = peaks[at];
+            }
+            if (n <= 6) continue;
+            result.Add(lines);
             if (result.Count > 24) throw new InvalidDataException();
         }
         return result;
@@ -247,7 +264,7 @@ static partial class SudokuImage
             IntPtr block = GetClipboardData(8); // CF_DIB only
             if (block == IntPtr.Zero || sequence != GetClipboardSequenceNumber()) throw new InvalidDataException();
             ulong size = GlobalSize(block).ToUInt64();
-            if (size < 40 || size > 16 * 1024 * 1024) throw new InvalidDataException();
+            if (size < 40 || size > 32 * 1024 * 1024) throw new InvalidDataException();
             IntPtr pointer = GlobalLock(block);
             if (pointer == IntPtr.Zero) throw new InvalidDataException();
             try {
@@ -258,13 +275,18 @@ static partial class SudokuImage
         } finally { CloseClipboard(); }
     }
 
+    static bool ScreenSize(int w, int h)
+    {
+        return w >= 225 && h >= 225 && w <= 3840 && h <= 3840 && w*h <= 3840*2160;
+    }
+
     // Accept only uncompressed BGR/BGRX. No codecs, profiles or palettes.
     static int[,] BitmapPixels(BinaryReader input)
     {
         if (input.ReadInt32() != 40) throw new InvalidDataException();
         int w = input.ReadInt32(), signed = input.ReadInt32();
         int h = Math.Abs(signed);
-        if (w < 225 || h < 225 || w > 2560 || h > 2560 || w*h > 3840000 ||
+        if (!ScreenSize(w,h) ||
             input.ReadUInt16() != 1) throw new InvalidDataException();
         int bits = input.ReadUInt16();
         if ((bits != 24 && bits != 32) || input.ReadInt32() != 0) throw new InvalidDataException();
@@ -288,10 +310,11 @@ static partial class SudokuImage
         try {
             var input = new BinaryReader(Console.OpenStandardInput());
             uint sequence;
+            bool crop = args.Length == 1 && args[0] == "crop";
             if (args.Length == 3 && args[0] == "paste" && uint.TryParse(args[1], out sequence))
                 input = new BinaryReader(new MemoryStream(Paste(sequence, args[2])));
-            else if (args.Length != 0 && !(args.Length == 1 && args[0] == "dib")) return;
-            var data = args.Length == 0 ? Read(input) : BitmapPixels(input);
+            else if (!crop && args.Length != 0 && !(args.Length == 1 && args[0] == "dib")) return;
+            var data = args.Length == 0 || crop ? Read(input) : BitmapPixels(input);
             int h = data.GetLength(0), w = data.GetLength(1);
             int[] cols, rows;
             try {

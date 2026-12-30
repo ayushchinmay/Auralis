@@ -104,7 +104,7 @@ def unpack(data):
             w, h, depth, color, method, predictor, interlace = struct.unpack(">IIBBBBB", body)
             channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(color)
             if (not channels or depth != 8 or method or predictor or interlace
-                    or min(w, h) < 225 or max(w, h) > 2560 or w*h > 3_840_000):
+                    or min(w, h) < 225 or max(w, h) > 3840 or w*h > 3840*2160):
                 raise ValueError
         elif kind == b"IDAT":
             compressed.extend(body)
@@ -161,10 +161,12 @@ def read(path, run, stop):
         with compiled_helper(run, "SudokuImage") as exe:
             if stop.is_set():
                 return
-            result = subprocess.run([exe], input=raster, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            # Keep large screenshots out of Tk. Only decode the board crop for review.
+            crop = max(struct.unpack_from("<HH", raster)) > 1800
+            result = subprocess.run([exe, "crop"] if crop else [exe], input=raster, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
         if result.returncode == 0:
-            return located(png, raster, result.stdout, stop)
+            return pasted_board(result.stdout, stop) if crop else located(png, raster, result.stdout, stop)
     except (OSError, ValueError, subprocess.TimeoutExpired, ProbeError, zlib.error):
         return None
 

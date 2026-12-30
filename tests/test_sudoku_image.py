@@ -113,11 +113,12 @@ class ImageInput(unittest.TestCase):
         self.assertEqual(raster, struct.pack("<HHB", 225, 225, 1)+rows)
 
     def test_screenshot_budget_before_inflation(self):
-        for w, h in ((1920, 1080), (1440, 2560), (2561, 600), (2400, 1700), (1920, 224)):
+        valid = ((1920, 1080), (1440, 2560), (3840, 2160), (2160, 3840))
+        for w, h in valid + ((3841, 600), (3840, 2161), (1920, 224)):
             rows = bytes((w+1)*h)
             header = struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)
             png = PNG+chunk(b"IHDR", header)+chunk(b"IDAT", zlib.compress(rows))+chunk(b"IEND")
-            if (w, h) in ((1920, 1080), (1440, 2560)):
+            if (w, h) in valid:
                 self.assertEqual(unpack(png)[1], struct.pack("<HHB", w, h, 1)+rows)
             else:
                 with self.assertRaises(ValueError):

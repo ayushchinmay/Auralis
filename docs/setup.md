@@ -2580,13 +2580,20 @@ clipboard changes or the format is unsupported, copy a fresh snip or use
 the PNG workflow below. The paste helper checks the Windows window station and clipboard
 version before reading a bitmap, then checks the version again before
 copying pixels. Paste accepts uncompressed 24-bit and 32-bit
-Windows bitmaps up to 2560 pixels per side and 3.84 million pixels total.
+Windows bitmaps up to 2560 pixels per side and 3.84 million pixels total
+in the 0.232.0 installer.
 The detected board must be 225 to 1800 pixels per side.
+
+**Development build.** Both PNG and clipboard input support 4K screenshots
+in landscape or portrait, up to 3840 pixels per side and 8,294,400 pixels
+total. The board size and PNG file size limits still apply. The reader can
+ignore dividers in neighboring panes when all eight internal lines in each
+direction form a single grid. If there are multiple grids, crop to just one.
 
 1. In Ask, disconnect any selected window. Choose **Convert > Sudoku from PNG**.
 2. Choose a local PNG with one straight, nearly square board, nine rows
    and columns, and visible dividers. Use 8-bit grayscale or RGB, optionally
-   with alpha, without interlacing (up to 8 MiB). Windows 0.183.0 can locate a board inside a screenshot
+   with alpha, without interlacing (up to 8 MiB). The 0.232.0 installer can locate a board inside a screenshot
    up to 2560 pixels per side and 3,840,000 pixels total. The reader runs
    locally on the CPU. Only the detected region appears in the preview.
    If the preview shows the wrong grid, cancel and crop the image first.
