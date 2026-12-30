@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.234.0
+# Install Open Computer Use 0.235.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.234.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.234.0.txt)
+1. Get **Open-Computer-Use-0.235.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.235.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1263,7 +1263,7 @@ after an app update. Ask reports the name it found. If two alternatives
 appear in the same popup, the assistant stops. A later change request
 still needs a fresh check of the specific option.
 
-The development build also checks unfamiliar multiword labels in WPF menus.
+Windows 0.235.0 also checks unfamiliar multiword labels in WPF menus.
 For example, type **Is the Phase Correlation Meter menu option checked?**
 It can match **Show Phase-Correlation Meter** or **Display Phase Correlation
 Meter**. Ask uses your wording for these matches. Word order and qualifiers
@@ -2298,8 +2298,7 @@ for restoring, focusing and opening tools. It never starts a missing app.
 The title is checked again before the first tool opens. Further steps
 follow the same window even if opening the tool changes its title.
 
-In 0.234.0 these combined requests are typed only. The development build
-also accepts spoken requests for the first five tool suggestions in each
+Windows 0.235.0 accepts spoken requests for the first five tool suggestions in each
 of Chrome, Edge, Visual Studio Code, Word, Excel, PowerPoint and the two
 KiCad editors. In Ask with no window picked, try **Switch to Chrome then
 open Extensions** or **Switch to Visual Studio Code then open Problems**.
@@ -2307,14 +2306,14 @@ With automatic navigation off, review the draft and choose **Switch and
 open**. Use typing for titles or multiple tools. A spoken switch needs
 one matching running window.
 
-In the development build, type **Open Downloads in Edge or Chrome then
+In Windows 0.235.0, type **Open Downloads in Edge or Chrome then
 open Search in VS Code** in Ask with no window picked. The assistant checks
 the whole request before activating a window. If Edge is missing it tries
 Chrome. Both choices must support the same tools. No apps are started.
 Ambiguous matches, interruptions and failures after activation stop the
 request. The assistant checks availability again on the next request.
 
-You can also let the development build find the app. With Chrome and VS Code
+You can also let the assistant find the app. With Chrome and VS Code
 running, type **Open Extensions in my browser then open Problems**. Ask
 matches each tool to supported apps and checks their running windows before
 moving the cursor. **Open Extensions in a running app** can match both
