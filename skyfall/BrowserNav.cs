@@ -135,12 +135,12 @@ static partial class BrowserNav
         }
         return null;
     }
-    static AutomationElement Find(IntPtr h, string name)
+    static AutomationElement Find(IntPtr h, string name, string direct = null)
     {
         var queue = new Queue<AutomationElement>();
         var window = AutomationElement.FromHandle(h);
         queue.Enqueue(window);
-        AutomationElement match = null;
+        AutomationElement match = null, promoted = null;
         int budget = 500;
         while (queue.Count > 0) {
             Check();
@@ -177,14 +177,20 @@ static partial class BrowserNav
                 bool button = name == null && type == ControlType.Button
                     && parentClass == (edge ? "EdgeToolbarView" : "ToolbarView");
                 bool item = name != null && type == ControlType.MenuItem && parentClass == "SubmenuView";
-                if (button && c.ClassName == "BrowserAppMenuButton" ||
-                    item && c.ClassName == "MenuItemView" && MatchesCommand(node.Current.Name, name)) {
-                    Require(match == null);
-                    match = node;
-                }
+                if (item && c.ClassName == "MenuItemView") {
+                    string text = node.Current.Name;
+                    if (direct != null && MatchesCommand(text, direct)) {
+                        Require(promoted == null);
+                        promoted = node;
+                        continue;
+                    }
+                    if (!MatchesCommand(text, name)) continue;
+                } else if (!button || c.ClassName != "BrowserAppMenuButton") continue;
+                Require(match == null);
+                match = node;
             }
         }
-        return match;
+        return promoted ?? match;
     }
     static bool MatchingItem(AutomationElement node, string label)
     {
@@ -305,13 +311,20 @@ static partial class BrowserNav
         }
     }
 
-    static void Act(IntPtr h, string label, bool expand, OpenMenu existing, string branch, params IntPtr[] chain)
+    static bool Act(IntPtr h, string label, bool expand, OpenMenu existing, string branch,
+                    string direct, params IntPtr[] chain)
     {
         var until = timer.ElapsedMilliseconds + 1200;
         AutomationElement node;
-        while ((node = Find(h, label)) == null) {
+        while ((node = Find(h, label, direct)) == null) {
             Require(timer.ElapsedMilliseconds < until);
             Thread.Sleep(30);
+        }
+        if (direct != null && MatchingItem(node, direct)) {
+            Require(expand && chain.Length == 1);
+            label = direct;
+            branch = null;
+            expand = false;
         }
         object pattern = node.GetCurrentPattern(expand ? ExpandCollapsePattern.Pattern : InvokePattern.Pattern);
         if (expand) {
@@ -321,7 +334,8 @@ static partial class BrowserNav
             Require(state == ExpandCollapseState.Collapsed || (edge && state == ExpandCollapseState.LeafNode));
         }
         PointAt(node, label ?? (edge ? "Edge menu" : "Chrome menu"), closesMenu: !expand);
-        if (label == BookmarkManager || label == HistoryCommand || label == "Find" || label == "Find on page") {
+        if ((direct != null && !expand) || label == BookmarkManager || label == HistoryCommand ||
+            label == "Find" || label == "Find on page") {
             var fresh = Find(h, label);
             Require(fresh != null && Automation.Compare(node, fresh));
         }
@@ -347,7 +361,8 @@ static partial class BrowserNav
             // Arm focus tracking only at the checked command that opens
             // the Task Manager window or an Edge flyout.
             if (taskDispatch != null) {
-                Require(label == (edge ? "Browser task manager" : "Task manager") && chain.Length == 2);
+                Require(label == (edge ? "Browser task manager" : "Task manager") &&
+                        (chain.Length == 2 || (chain.Length == 1 && direct == label)));
                 using (var sent = EventWaitHandle.OpenExisting(@"Local\OCU-TaskDispatch-" + taskDispatch,
                                                               EventWaitHandleRights.Modify))
                     Require(sent.Set());
@@ -362,6 +377,7 @@ static partial class BrowserNav
             }
             ((InvokePattern)pattern).Invoke();
         }
+        return expand;
     }
     static string Title(IntPtr h)
     {
@@ -626,18 +642,21 @@ static partial class BrowserNav
             second = path.second;
         } else {
             stage = "toolbar";
-            Act(root, null, true, null, null);
+            Act(root, null, true, null, null, null);
             stage = "menu";
             first = Popup(IntPtr.Zero);
         }
         if (branch == null) {
-            Act(first, command, false, path, null, first);
+            Act(first, command, false, path, null, null, first);
             return;
         }
-        if (second == IntPtr.Zero) Act(first, branch, true, path, branch, first);
+        // Search the top level once for both the destination and its usual
+        // branch. Never extend this lookup into user-named history or links.
+        string direct = command == HistoryCommand || command == BookmarkManager ? null : command;
+        if (second == IntPtr.Zero && !Act(first, branch, true, path, branch, direct, first)) return;
         stage = "submenu";
         if (second == IntPtr.Zero) second = Popup(first);
-        Act(second, command, false, path, branch, first, second);
+        Act(second, command, false, path, branch, null, first, second);
     }
 
     static string Navigate(string action, string expected, bool allowOpenMenu = false)

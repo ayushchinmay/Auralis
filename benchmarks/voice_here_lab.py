@@ -91,8 +91,40 @@ def browser_pair(desk, name, home, job, task, *, boards=None, extra_tabs=()):
                 sleep(.05)
 
 
+@contextmanager
+def stale_menu(desk, name, run):
+    """Give the lab helper an obsolete route while retaining real Chrome UIA and verification."""
+    from tempfile import TemporaryDirectory
+    from benchmarks.rule_build import BROWSER_SOURCES
+    from skyfall import navigation, windows
+
+    @contextmanager
+    def compile_stale(owner, helper):
+        lab.isolated(desk, name)
+        check(owner is run and helper == "BrowserNav" and not windows.bundled_helpers(), "source lab only")
+        with TemporaryDirectory(dir=run.directory) as temp:
+            folder = Path(temp).resolve()
+            for stem in BROWSER_SOURCES:
+                source = Path(windows.__file__).with_name(stem + ".cs")
+                data = source.read_bytes()
+                if stem == "BrowserNav":
+                    original = b'RunMenu(null, action == "downloads"'
+                    check(data.count(original) == 1, "missing Downloads route")
+                    data = data.replace(original, b'RunMenu("More tools", action == "downloads"')
+                (folder / source.name).write_bytes(data)
+            with patch.object(windows, "__file__", str(folder / "windows.py")), compiled_helper(
+                    owner, helper, fresh=True) as program:
+                yield program
+
+    with patch.object(navigation, "compiled_helper", compile_stale):
+        yield
+
+
 def exercise_switch(name, home, job, task):
     """Real minimize/restore on a private desktop, simulated foreground transfer."""
+    stale = task == "chrome-stale"
+    if stale:
+        task = "chrome"
     desk, run = private_run(name, home, task)
     config = load_config(Path("config.yaml"))
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False)
@@ -117,6 +149,7 @@ def exercise_switch(name, home, job, task):
 
     desktop.activate = activate
     with (browser_pair(desk, name, home, job, task) as pair,
+          stale_menu(desk, name, run) if stale else nullcontext(),
           closing(Session(config, run)) as session,
           patch.object(named_window, "Desktop", return_value=desktop),
           patch.object(interruption, "input_reader", return_value=lambda: (70, foreground))):
@@ -162,7 +195,7 @@ def exercise_switch(name, home, job, task):
                   "tool handoff " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
             check("sibling" not in str(run.events).lower() and not session.router, "title or model")
             return dict(windows=2, ambiguous_stopped=True, restored=True, focus_requests=len(transfers),
-                        tool=action, sibling_unchanged=True)
+                        tool=action, sibling_unchanged=True, stale_route=stale)
         finally:
             panel.close()
 

@@ -2278,8 +2278,19 @@ follow the same window even if opening the tool changes its title.
 
 These combined requests are typed only. They use the supported destinations
 for each app. For example, Chrome menu actions look up live accessibility
-controls by name and role. Moving a menu item within the same menu can
-work, but renaming it or moving it to another submenu can break a route.
+controls by name and role. Reordering items within a menu usually works.
+For Task Manager and Manage extensions in Chrome and Edge, and Find in
+Chrome, the assistant also checks the main menu for the command before
+expanding its usual submenu. It rechecks the matching control before
+invoking it and verifies the result. History and Bookmarks keep separate
+rules because saved page titles can look like commands.
+
+Renamed commands, different submenus, or an already open menu whose
+structure has changed can still break a route. To exercise recovery on
+a Windows source checkout, the isolated lab case
+`python -B -m benchmarks.editor_navigation_lab switch/chrome-stale`
+gives the helper a deliberately outdated route for Downloads and checks
+the resulting page in one of two disposable Chrome windows.
 
 ### Open tools by app name
 
