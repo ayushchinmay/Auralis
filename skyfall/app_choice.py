@@ -1,19 +1,57 @@
-"""Use a user-named alternative only while the entire request is still pending."""
+"""Resolve tools against running Windows apps before the first effect."""
+from contextlib import ExitStack
+from dataclasses import dataclass, replace
 import re
 
-from . import app_sequence, launch, navigation
+from . import app_sequence, launch, named_window, navigation
 from .ollama import ProbeError
 
 
 _names = "|".join(re.escape(name) for name, app in launch.ALIASES.items()
                   if app in navigation.APP_NAMES)
 _pair = re.compile(rf"\bin ({_names}) or ({_names})(?=,? (?:and )?then |$)")
+_scope = re.compile(r" in (?:(?:my|the|a) (browser|running app|office app))$")
+
+
+@dataclass(frozen=True)
+class Discovery:
+    groups: tuple
+
+
+def discover(text):
+    """Match each exact tool independently. Window lookup belongs on the worker."""
+    clauses = re.split(r",? (?:and )?then ", text)
+    if len(clauses) > 4 or not any(_scope.search(c) for c in clauses):
+        return ()
+    groups = []
+    for clause in clauses:
+        scope = _scope.search(clause)
+        command = clause[:scope.start()] if scope else clause
+        if not command.startswith(("open ", "show ", "find ")):
+            return ()
+        apps = navigation.APP_NAMES
+        if scope and scope[1] == "browser":
+            apps = ("chrome", "msedge")
+        elif scope and scope[1] == "office app":
+            apps = ("winword", "excel", "powerpnt")
+        choices = []
+        for app in apps:
+            step = app_sequence.Step(app, command)
+            routes = step.routes()
+            if len(routes) == 1 and routes[0][0] == app:
+                choices.append(step)
+        if not choices:
+            return ()
+        groups.append(tuple(choices))
+    return Discovery(tuple(groups))
 
 
 def plans(text):
     if not isinstance(text, str) or len(text) > 240 or not text.isprintable():
         return ()
     text = " ".join(text.lower().split()).removesuffix(".")
+    if " or " not in text:
+        return discover(text) if " in " in text else ()
     if text.count(" or ") != 1 or not (match := _pair.search(text)):
         return ()
     options = []
@@ -39,15 +77,63 @@ def plans(text):
 
 
 def preview(panel):
+    options = plans(panel.text.get())
+    if isinstance(options, Discovery):
+        detail = [" / ".join(navigation.APP_NAMES[s.app] for s in group) + " → " +
+                  group[0].command.split(" ", 1)[1] for group in options.groups]
+        return panel.message("Find one running app per tool", "\n".join(detail))
     choices = [" • ".join(step.describe(False) for step in steps)
-               for steps in plans(panel.text.get())]
+               for steps in options]
     panel.message("Use running apps only", "\nIf unavailable, try ".join(choices))
+
+
+def _resolve(work, options, boundary, stop, progress):
+    from .ask import Review
+    steps = []
+    with ExitStack() as leases:
+        with app_sequence.DispatchGuard(boundary, stop) as guard:
+            for group in options.groups:
+                found = []
+                for step in group:
+                    guard.check()
+                    try:
+                        window = leases.enter_context(named_window.select(
+                            step.app, stop, preferences=bool(navigation.preference_page(step.routes()))))
+                    except ProbeError as exc:
+                        if str(exc) == "named_missing":
+                            continue
+                        raise
+                    found.append(replace(step, identity=window[:2]))
+                guard.check()
+                if len(found) != 1:
+                    names = " or ".join(navigation.APP_NAMES[s.app] for s in found or group)
+                    return Review("navigation", "Which app?" if found else "No matching window",
+                                  ("Name the app for " if found else "Open an app for ") +
+                                  group[0].command + " — " + names, "abstain")
+                step = found[0]
+                if steps and steps[-1].app == step.app:
+                    previous = steps.pop()
+                    if previous.identity != step.identity:
+                        raise ProbeError("named_changed")
+                    combined = replace(step, command=previous.command + " then " + step.command)
+                    if combined.routes() != previous.routes() + step.routes():
+                        return Review("navigation", "Separate these tools",
+                                      "Open the tools in separate requests.", "abstain")
+                    step = combined
+                steps.append(step)
+        if len({s.app for s in steps}) != len(steps):
+            return Review("navigation", "Same app twice", "Group tools for the same app together.", "abstain")
+        # Keep process handles live through signed executable and window checks.
+        return app_sequence.execute(work, tuple(steps), boundary, stop, ai=False, startup=False,
+                                    explicit=False, progress=progress)
 
 
 def run(work, options, boundary, stop, progress):
     from .ask import Review
     work.discard()
     work.last_menu = work.tool_context = work.tab_context = work.app_replay = None
+    if isinstance(options, Discovery):
+        return _resolve(work, options, boundary, stop, progress)
     for steps in options:
         if stop.is_set():
             raise ProbeError("tabs_cancelled")

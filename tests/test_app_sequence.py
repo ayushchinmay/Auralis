@@ -100,8 +100,9 @@ class AppSequenceTests(TestCase):
             self.leases.remove(app)
 
     @contextmanager
-    def select(self, app, stop, *, expected_path, preferences=False):
-        self.assertEqual(expected_path, Path(app+".exe"))
+    def select(self, app, stop, *, expected_path=None, preferences=False):
+        if expected_path is not None:
+            self.assertEqual(expected_path, Path(app+".exe"))
         if app in self.errors or app not in self.windows:
             raise ProbeError(self.errors.get(app, "named_missing"))
         pid, hwnd = self.windows[app]
@@ -182,6 +183,38 @@ class AppSequenceTests(TestCase):
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_discover_running_tools_and_batch_adjacent_views(self):
+        result = self.send("Open Extensions in my browser then open Explorer then open Problems", startup=True)
+        self.assertEqual(result.outcome, "opened")
+        self.assertEqual(self.tools, [(("chrome", "extensions"),), (("code", "explorer"), ("code", "problems"))])
+        self.assertEqual(self.signed, ["chrome", "code"])
+        self.assertFalse(self.opened or self.work.app_replay)
+
+    def test_discovery_declines_ambiguous_or_missing_later_tool_before_focus(self):
+        for query in ("Open Downloads in my browser then open Extensions",
+                      "Open Downloads in my browser then open Insert tab in my Office app"):
+            result = self.send(query, startup=True)
+            self.assertEqual(result.outcome, "abstain")
+            self.assertFalse(self.focus or self.opened or self.signed)
+
+    def test_discovery_rechecks_identity_and_does_not_replace_a_window(self):
+        original = self.signed_image
+        def changed(app, desktop):
+            self.windows["code"] = (102, 40)
+            return original(app, desktop)
+        self.signed_image = changed
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.send("Open Downloads in my browser then open Problems")
+        self.assertFalse(self.focus or self.opened)
+
+    def test_discover_respects_scope_and_does_not_claim_existing_requests(self):
+        for text in ("Open Downloads", "Open Settings in Chrome", "Open Problems in my browser",
+                     "Open Extensions in my browser then delete all files"):
+            self.assertFalse(app_choice.plans(text))
+        self.windows["excel"] = (103, 45)
+        self.assertEqual(self.send("Open Insert tab in my Office app").outcome, "opened")
+        self.assertEqual(self.tools, [(("excel", "tabinsert"),)])
 
     def test_choose_running_browser_before_any_effect(self):
         result = self.send("Open Downloads in Edge or Chrome then open Search in VS Code")

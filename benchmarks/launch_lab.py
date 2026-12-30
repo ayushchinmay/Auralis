@@ -1386,7 +1386,24 @@ def sequence(panel, task, children, requested, run, desk, wait):
               dict(lab.windows(desk, children[0].pid))[handles[0]].startswith("Download history"),
               "app fallback " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
         check_code(handles[1], children[1].pid, "find")
-        return dict(spoken=True, switches=5, fallback=["chrome", "code"], extra_starts=0, tools=opened[-2:],
+        requested.clear()
+        panel.text.set("Open Extensions in a running app")
+        panel.preview()
+        panel.open_button.invoke()
+        wait()
+        check(not requested and panel.summary.cget("text") == "Which app?",
+              "ambiguous discovery " + panel.detail.cget("text"))
+        panel.text.set("Open Extensions in my browser then open Problems")
+        panel.preview()
+        check(panel.navigation_action() == "Run choice" and not requested, "discovery preview")
+        panel.open_button.invoke()
+        wait()
+        check(requested == handles and len(children) == 2 and not panel.session.router and
+              dict(lab.windows(desk, children[0].pid))[handles[0]].startswith("Extensions"),
+              "discovery " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
+        check_code(handles[1], children[1].pid, "problems")
+        return dict(spoken=True, switches=5, fallback=["chrome", "code"], discovered=["extensions", "problems"],
+                    extra_starts=0, tools=opened[-2:],
                     spoken_tools=["extensions", "problems"])
     if task == "sequence-ai":
         model = panel.session.router.row["selected_model"]

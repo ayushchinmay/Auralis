@@ -41,6 +41,7 @@ class Step:
     tab_metric: str = ""
     manager: tuple = ()  # one short-lived follow-up, never a saved route
     when: str = ""  # required Chrome permission default or switch state for the next step
+    identity: tuple = ()  # discovered (pid, hwnd), valid for this request only
 
     def routes(self):
         if self.purposes and all(p.exact for p in self.purposes):
@@ -400,6 +401,8 @@ def _conditional_command(steps):
 
 def replay_command(steps, prepared):
     """Reduce verified actions to catalog IDs. Never save partial or cross-app routes."""
+    if any(s.identity for s in steps):
+        return None
     if any(s.when for s in steps):
         if not _conditional_command(steps) or len(prepared) != 2 or prepared[0] != (steps[0].routes(), False):
             return None
@@ -541,6 +544,8 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                         raise Unavailable(str(error)) from error
                     else:
                         raise
+                if step.identity and (window is None or window[:2] != step.identity):
+                    raise ProbeError("named_changed")
                 if step.manager:
                     accepted = (named_window.TaskManagerWindow, named_window.PendingTabRead)
                     if len(steps) != 1 or not isinstance(window, accepted) or window[:2] != step.manager:

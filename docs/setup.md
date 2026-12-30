@@ -2308,6 +2308,15 @@ Chrome. Both choices must support the same tools. No apps are started.
 Ambiguous matches, interruptions and failures after activation stop the
 request. The assistant checks availability again on the next request.
 
+You can also let the development build find the app. With Chrome and VS Code
+running, type **Open Extensions in my browser then open Problems**. Ask
+matches each tool to supported apps and checks their running windows before
+moving the cursor. **Open Extensions in a running app** can match both
+Chrome and VS Code, so Ask pauses for an app name. For a ribbon tab, try
+**Open Insert tab in my Office app** with just one of Word, Excel or
+PowerPoint open. These typed requests support up to four tool clauses,
+use no model and never launch missing apps.
+
 Chrome menu actions look up live accessibility
 controls by name and role. Reordering items within a menu usually works.
 For Task Manager and Manage extensions in Chrome and Edge, and Find in
