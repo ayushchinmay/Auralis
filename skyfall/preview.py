@@ -1,5 +1,5 @@
-"""A local, supervised test of the desktop engine. No general mouse or keyboard tools."""
-from threading import Thread
+"""Shared voice and text session for the supervised Windows preview."""
+from threading import Event, Thread
 from subprocess import SubprocessError
 
 from .agent import Agent
@@ -53,11 +53,26 @@ class Preview(Launcher):
         if subject:
             choice = host.request("resolve", value=subject)
             if matching_app(choice, subject):
-                return super().open(host, ticket, subject)
+                ok, message = super().open(host, ticket, subject)
+                if ok and self.thread is not None:
+                    point = host.request("anchor")
+                    if point["status"] == "ok":
+                        self.events.put((ticket, "point", (point["x"],point["y"])))
+                return ok, message
 
         def progress(message):
             if not ticket.is_set():
                 self.events.put((ticket, "progress", message))
+
+        def confirm(message):
+            if self.thread is None or ticket.is_set():
+                return False
+            answered, decision = Event(), []
+            self.events.put((ticket, "confirm", (message, decision, answered)))
+            while not answered.wait(.04):
+                if ticket.is_set():
+                    return False
+            return bool(decision and decision[0] and not ticket.is_set())
 
         if not self.ready and self.thread is not None:
             progress("Loading local AI…")
@@ -67,12 +82,15 @@ class Preview(Launcher):
         # Never inherit writing authority from an earlier request or a previously focused window.
         self.agent.desktop = host
         self.agent.previous = None
+        self.agent.pointer = (lambda x, y: self.events.put((ticket, "point", (x, y)))) if self.thread else None
         try:
             with ModelStop() as job:
                 job.cancelled = ticket
-                answer = self.agent.run(request, job, progress, preview=True)
+                answer = self.agent.run(request, job, progress, confirm, preview=True)
                 job.check()
                 return self.agent.verified, self.agent.window_titles or answer
+        except InterruptedError as error:
+            return False, str(error)
         except ProbeError as error:
             if ticket.is_set():
                 return False, "Stopped"
@@ -80,4 +98,8 @@ class Preview(Launcher):
                 return False, "Another model is loaded. You can still open an app by name."
             if str(error) == "missing_model":
                 return False, "No configured local model is installed."
+            if str(error) == "no_vision":
+                return False, "No separate local vision model is installed."
+            if str(error) == "incomplete_turn":
+                return False, "The model ran out of space before finishing this step."
             return False, "Local AI didn’t respond. Try again or open an app by name."

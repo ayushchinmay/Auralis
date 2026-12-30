@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Automation;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+
+static partial class DesktopHost {
+    static bool protectedContent;
+    static bool Surface(TargetInfo t) {
+        return (t.Role=="group" || t.Role=="pane" || t.Role=="custom" || t.Role=="image")
+            && t.Width>=180 && t.Height>=160;
+    }
+    static bool Current(string token) {
+        return !readOnly && token.Length>0 && token==revision && Visible(captured) && !IsIconic(captured)
+            && Pid(captured)==capturedPid && GetForegroundWindow()==captured && !Interrupted();
+    }
+    static object Refocus(string token) {
+        if (token!=revision || readOnly || token.Length==0 || !Visible(captured) ||
+            Pid(captured)!=capturedPid || IsIconic(captured)) return Blocked("The window changed.");
+        if (Pid(GetForegroundWindow())==owner && !Interrupted()) Focus(captured);
+        if (!Current(token)) return Blocked("The active window changed. Bring the target forward.");
+        return new {status="ok"};
+    }
+    [DllImport("user32")] static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    [DllImport("user32")] static extern bool IsWindow(IntPtr h);
+    static object CloseTarget(string token,string app) {
+        var matches=Find(app);
+        if (matches.Count!=1 || !matches[0].Matches(captured) || !Current(token))
+            return Blocked("The named app is not in front.");
+        revision="";
+        if (!PostMessage(captured,0x10,Zero,Zero)) return Failed("Windows refused the close request.");
+        for(int i=0;i<25;i++) {
+            Thread.Sleep(70);
+            if (!IsWindow(captured) || !IsWindowVisible(captured))
+                return new {status="ok",verified=true};
+        }
+        return Blocked("Window still open. Check for a save prompt.");
+    }
+    static bool InToolbar(AutomationElement e) {
+        var walker=TreeWalker.ControlViewWalker;
+        for(int i=0;i<12;i++) {
+            e=walker.GetParent(e);
+            if (e==null || e.Current.ControlType==ControlType.Document) return false;
+            if (e.Current.ControlType==ControlType.ToolBar) return true;
+        }
+        return false;
+    }
+    static bool Browser() {
+        try {
+            return targets.Any(t=>t.Role=="tabitem") &&
+                   targets.Any(t=>t.Role=="edit" && InToolbar(t.Element));
+        } catch (ElementNotAvailableException) { return false; }
+    }
+    static bool KeyPair(ushort key, bool ctrl) {
+        var keys=ctrl ? new[]{Virtual(17,false),Virtual(key,false),Virtual(key,true),Virtual(17,true)}
+                      : new[]{Virtual(key,false),Virtual(key,true)};
+        return SendInput((uint)keys.Length,keys,Marshal.SizeOf(typeof(Input)))==keys.Length;
+    }
+    static bool SearchResult(string address,string query) {
+        if(String.IsNullOrEmpty(address))return false;
+        if(!address.Contains("://"))address="https://"+address;
+        Uri u;
+        if (!Uri.TryCreate(address,UriKind.Absolute,out u) || u.Scheme!="https" ||
+            u.UserInfo.Length>0 || u.Query.Length==0) return false;
+        return u.Query.Substring(1).Split('&').Any(part=>{
+            int i=part.IndexOf('=');
+            return i>0 && String.Equals(Uri.UnescapeDataString(part.Substring(i+1).Replace('+',' ')),
+                                        query,StringComparison.OrdinalIgnoreCase);
+        });
+    }
+    static object Search(string token,string query) {
+        if (query.Length<1 || query.Length>160 || query.Any(Char.IsControl) ||
+            !Browser() || !Current(token)) return Blocked("A browser toolbar must be in front.");
+        var bar=targets.First(t=>t.Role=="edit" && InToolbar(t.Element)).Element;
+        int count=targets.Count(t=>t.Role=="tabitem");
+        if (!Current(token) || !KeyPair(84,true)) return Failed("Could not open a new tab.");
+        for (int i=0;i<15 && Current(token);i++) {
+            Thread.Sleep(90);
+            if (CanRead(bar) && bar.Current.HasKeyboardFocus && Read(bar,512)=="") break;
+        }
+        var fresh=Scan(captured).ToList();
+        var field=fresh.FirstOrDefault(t=>t.Role=="edit" && t.Focused && InToolbar(t.Element));
+        if (field==null || fresh.Count(t=>t.Role=="tabitem")<=count || !Current(token) ||
+            Read(field.Element,512)!="") return Blocked("Could not verify an empty new tab.");
+        // Use the browser's search mode so text is never interpreted as a command or URL.
+        if(!KeyPair(75,true))return Blocked("Search shortcut failed.");
+        Thread.Sleep(120);
+        if (!Current(token) || !CanRead(field.Element) || !field.Element.Current.HasKeyboardFocus)
+            return Blocked("The search field changed.");
+        string prefix=Read(field.Element,512);
+        if(prefix!="" && prefix!="?" && prefix!="? ")return Blocked("Search field is not empty.");
+        foreach(char c in query) {
+            if (!Current(token) || !field.Element.Current.HasKeyboardFocus || !CanRead(field.Element)
+                || SendInput(2,new[]{Unicode(c,false),Unicode(c,true)},Marshal.SizeOf(typeof(Input)))!=2)
+                return Blocked("Typing stopped before submission.");
+            Thread.Sleep(18);
+        }
+        Thread.Sleep(100);
+        string entered=Read(field.Element,512);
+        if ((entered!=prefix+query && entered!=query) || !field.Element.Current.HasKeyboardFocus ||
+            !InToolbar(field.Element) || !Current(token) || !KeyPair(13,false))
+            return Blocked("Search text could not be verified. Nothing submitted.");
+        revision="";
+        for(int i=0;i<45 && GetForegroundWindow()==captured;i++) {
+            Thread.Sleep(120);
+            if (CanRead(field.Element) && !field.Element.Current.HasKeyboardFocus &&
+                InToolbar(field.Element) && SearchResult(Read(field.Element,2048),query))
+                return new {status="ok", verified=true};
+        }
+        return Failed("Search sent once. Could not confirm the results address.");
+    }
+    [DllImport("user32")] static extern bool PrintWindow(IntPtr hwnd,IntPtr dc,uint flags);
+    static Rectangle Frame() {
+        var b=AutomationElement.FromHandle(captured).Current.BoundingRectangle;
+        return new Rectangle((int)b.Left,(int)b.Top,(int)b.Width,(int)b.Height);
+    }
+    static Rectangle imageFrame;
+    static object Capture(string token) {
+        if (!Current(token) || protectedContent) return Blocked("The window is unavailable or protected.");
+        var root=AutomationElement.FromHandle(captured);
+        if(root.FindFirst(TreeScope.Descendants, new PropertyCondition(
+                AutomationElement.IsPasswordProperty,true))!=null)
+            return Blocked("Visual lookup disabled on windows with password fields.");
+        imageFrame=Frame();
+        var b=imageFrame;
+        if(b.Width<100 || b.Height<70 || b.Width>6000 || b.Height>4000) return Blocked("Resize this window first.");
+        // Print only this window into memory. Never capture the whole desktop or overlay.
+        using(var pixels=new Bitmap(b.Width,b.Height))
+        using(var g=Graphics.FromImage(pixels)) {
+            IntPtr dc=g.GetHdc();
+            bool ok;
+            try { ok=PrintWindow(captured,dc,2); } finally { g.ReleaseHdc(dc); }
+            if(!ok || !Current(token) || Frame()!=b) return Blocked("Window capture failed.");
+            double scale=Math.Min(1,1500.0/Math.Max(b.Width,b.Height));
+            using(var scaled=new Bitmap(pixels,(int)(b.Width*scale),(int)(b.Height*scale)))
+            using(var stream=new MemoryStream()) {
+                scaled.Save(stream,ImageFormat.Jpeg);
+                if (stream.Length>700000) return Blocked("Image too large.");
+                return new {status="ok", image=Convert.ToBase64String(stream.ToArray())};
+            }
+        }
+    }
+    static object PointLabel(string token,string point) {
+        if(!Current(token) || protectedContent || imageFrame.IsEmpty || Frame()!=imageFrame)
+            return Blocked("The window changed.");
+        int[] xy=Json.Deserialize<int[]>(point);
+        if (xy.Length!=2 || xy.Any(x=>x<0 || x>=1000)) return Blocked("Invalid point.");
+        var e=AutomationElement.FromPoint(new System.Windows.Point(
+            imageFrame.Left+xy[0]*imageFrame.Width/1000,imageFrame.Top+xy[1]*imageFrame.Height/1000));
+        for(int i=0;i<6 && e!=null;i++) {
+            if (e.Current.IsPassword) break;
+            if(!String.IsNullOrWhiteSpace(e.Current.Name)) {
+                int idx=targets.FindIndex(t=>t.Runtime==Runtime(e));
+                if(idx<0 && e.Current.ControlType==ControlType.Button && CanRead(e)) {
+                    var parent=e;
+                    var root=Runtime(AutomationElement.FromHandle(captured));
+                    for(int depth=0;parent!=null && depth<35;depth++) {
+                        if(Runtime(parent)==root) {
+                            targets.Add(new TargetInfo {Element=e,Runtime=Runtime(e),Label=e.Current.Name,Role="button"});
+                            idx=targets.Count-1;
+                            break;
+                        }
+                        parent=TreeWalker.ControlViewWalker.GetParent(parent);
+                    }
+                }
+                if(idx<0 || !StillCurrent(targets[idx]) || targets[idx].Role!="button") break;
+                return new {status="ok",label=e.Current.Name,id=idx+1,role="button",focused=e.Current.HasKeyboardFocus,
+                    x=imageFrame.Left+xy[0]*imageFrame.Width/1000, y=imageFrame.Top+xy[1]*imageFrame.Height/1000};
+            }
+            e=TreeWalker.ControlViewWalker.GetParent(e);
+        }
+        return Blocked("I cannot read that point. Please select the control yourself.");
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Mouse { public int x,y; public uint data,flags,time; public UIntPtr tag; }
+    [DllImport("user32")] static extern int GetSystemMetrics(int what);
+    [DllImport("user32")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+    [DllImport("user32")] static extern bool GetCursorPos(out Point point);
+    static bool Move(Point point,uint flags) {
+        var m=new Mouse { flags=0xc001|flags,tag=(UIntPtr)0x4f435531,
+            x=(int)Math.Round((point.X-GetSystemMetrics(76))*65535.0/(GetSystemMetrics(78)-1)),
+            y=(int)Math.Round((point.Y-GetSystemMetrics(77))*65535.0/(GetSystemMetrics(79)-1)) };
+        return SendInput(1,new[]{new Input {type=0,payload=new Payload {mouse=m}}},Marshal.SizeOf(typeof(Input)))==1;
+    }
+    static bool Over(TargetInfo target, Point p) {
+        if(GetAncestor(WindowFromPoint(p),2)!=captured) return false;
+        var e=AutomationElement.FromPoint(new System.Windows.Point(p.X,p.Y));
+        // Some providers return only the hosting pane for every point. In that case
+        // validate the labeled surface under that pane and rule out competing controls.
+        if(e!=null && e.Current.ControlType==ControlType.Pane && !e.Current.IsPassword &&
+           target.Element.Current.BoundingRectangle.Contains(new System.Windows.Point(p.X,p.Y))) {
+            var child=target.Element;
+            for(int i=0;child!=null && i<12;i++) {
+                if(Runtime(child)==Runtime(e)) {
+                    return !targets.Any(other=>other!=target && other.Role!="group" && other.Role!="pane"
+                        && other.Left<=p.X && other.Top<=p.Y && other.Left+other.Width>p.X && other.Top+other.Height>p.Y);
+                }
+                child=TreeWalker.ControlViewWalker.GetParent(child);
+            }
+        }
+        for(int i=0;i<5 && e!=null;i++) {
+            if(e.Current.IsPassword) return false;
+            if(Runtime(e)==target.Runtime)return true;
+            if(e.Current.ControlType!=ControlType.Pane && e.Current.ControlType!=ControlType.Custom &&
+               e.Current.ControlType!=ControlType.Image) break;
+            e=TreeWalker.ControlViewWalker.GetParent(e);
+        }
+        return false;
+    }
+    static List<Point> PathPoints(Rectangle area,int[][] coords) {
+        var trail=new List<Point>();
+        foreach(int[] xy in coords) {
+            if(xy.Length!=2 || xy.Any(v=>v<0 || v>1000))return null;
+            Point p=new Point(area.X+xy[0]*area.Width/1000,area.Y+xy[1]*area.Height/1000);
+            if(trail.Count>0) {
+                Point a=trail.Last();
+                int n=Math.Max(Math.Abs(a.X-p.X),Math.Abs(a.Y-p.Y))/9+1;
+                for(int i=1;i<n;i++)trail.Add(new Point(a.X+(p.X-a.X)*i/n,a.Y+(p.Y-a.Y)*i/n));
+            }
+            trail.Add(p);
+        }
+        return trail;
+    }
+    static Bitmap Crop(Rectangle b) {
+        var image=new Bitmap(b.Width,b.Height);
+        using(var g=Graphics.FromImage(image))g.CopyFromScreen(b.Location,Point.Empty,b.Size);
+        return image;
+    }
+    static object Stroke(string token,int id,string value) {
+        if (!Current(token) || id<1 || id>targets.Count) return Blocked("The drawing surface changed.");
+        var t=targets[id-1];
+        if (!Surface(t) || !StillCurrent(t)) return Blocked("No drawing surface in front.");
+        var bounds=t.Element.Current.BoundingRectangle;
+        Rectangle b=Rectangle.Intersect(Frame(),new Rectangle((int)bounds.Left,(int)bounds.Top,(int)bounds.Width,(int)bounds.Height));
+        if (b.Width<180 || b.Height<160 || b.Width>6000 || b.Height>4000) return Blocked("No visible drawing surface.");
+        int side=Math.Min(800,Math.Min(b.Width,b.Height)*4/5);
+        b=new Rectangle(b.X+(b.Width-side)/2,b.Y+(b.Height-side)/2,side,side);
+        var coords=Json.Deserialize<int[][]>(value);
+        if (coords.Length<2 || coords.Length>32) return Blocked("Invalid path.");
+        var trail=PathPoints(b,coords);
+        if (trail==null || trail.Count<5 || trail.Count>650) return Blocked("Path outside drawing limits.");
+        foreach (var p in trail.Where((pt,i)=>i%15==0).Concat(new[]{trail.Last()}))
+            if(!Over(t,p)) return Blocked("The canvas is covered. Clear the drawing area first.");
+        if (!Current(token) || !StillCurrent(t))return Blocked("The drawing surface changed.");
+        b.Inflate(4,4);
+        using (var before=Crop(b)) {
+            Point last=trail[0], pos;
+            if(!Move(last,0))return Failed("Windows refused cursor movement.");
+            Thread.Sleep(30);
+            if(!Current(token) || !Over(t,last) || !Move(last,2))return Blocked("Cannot start a stroke here.");
+            try {
+                revision="";
+                foreach(var p in trail) {
+                    if (GetForegroundWindow()!=captured || GetAsyncKeyState(27)<0 ||
+                        GetAsyncKeyState(17)<0 || GetAsyncKeyState(18)<0 || Takeover() ||
+                        !GetCursorPos(out pos) || Math.Abs(pos.X-last.X)>4 || Math.Abs(pos.Y-last.Y)>4 ||
+                        GetAncestor(WindowFromPoint(p),2)!=captured || !Move(p,0))
+                        return Blocked("Stroke interrupted. Check the canvas.");
+                    last=p;
+                    Thread.Sleep(5);
+                }
+            } finally {
+                var up=new Input {type=0,payload=new Payload {mouse=new Mouse {flags=4,tag=(UIntPtr)0x4f435531}}};
+                SendInput(1,new[]{up},Marshal.SizeOf(typeof(Input)));
+            }
+            Thread.Sleep(175);
+            if(!StillCurrent(t) || bounds!=t.Element.Current.BoundingRectangle) return Failed("Canvas moved.");
+            using(var after=Crop(b)) {
+                int changed=trail.Count(p=>Enumerable.Range(-2,5).Any(dx=>
+                    Enumerable.Range(-2,5).Any(dy=>before.GetPixel(p.X-b.Left+dx,p.Y-b.Top+dy)!=
+                                                   after.GetPixel(p.X-b.Left+dx,p.Y-b.Top+dy))));
+                if (changed<trail.Count/3) return Failed("Could not verify the stroke. Check the canvas.");
+                return new {status="ok",verified=true,changed=changed,sampled=trail.Count};
+            }
+        }
+    }
+    static EventWaitHandle cancel;
+    static bool Takeover() { return cancel!=null && cancel.WaitOne(0); }
+}

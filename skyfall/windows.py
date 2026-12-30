@@ -65,7 +65,8 @@ def compiled_helper(run, name, *, fresh=False):
     extras = []
     if name == "DesktopHost":
         extras.extend(["/platform:x64", "/r:System.Core.dll", "/r:System.Web.Extensions.dll",
-                       "/r:Microsoft.CSharp.dll", source.with_name("DesktopElements.cs")])
+                       "/r:Microsoft.CSharp.dll", "/r:System.Drawing.dll", source.with_name("DesktopElements.cs"),
+                       source.with_name("DesktopActions.cs")])
         extras.extend("/r:" + str(framework / "WPF" / (ref + ".dll"))
                       for ref in ("WindowsBase", "UIAutomationClient", "UIAutomationTypes"))
     with TemporaryDirectory(dir=run.directory if run else None) as folder:

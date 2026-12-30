@@ -18,7 +18,7 @@ ROLES = ("reflex_router", "roi_grounder", "planner_critic")
 
 def local_tag(tag):
     return (isinstance(tag, str) and "cloud" not in tag and
-            re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}:[a-z0-9][a-z0-9_.-]{0,63}", tag) is not None)
+            re.fullmatch(r"(?:[a-z0-9][a-z0-9_-]{0,62}/)?[a-z0-9][a-z0-9_.-]{0,63}:[a-z0-9][a-z0-9_.-]{0,63}", tag) is not None)
 
 
 VOICE_DEFAULTS = {"activation": "once", "device": "cpu", "silence_ms": 520, "min_confidence": 65,

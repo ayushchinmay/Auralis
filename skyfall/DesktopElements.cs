@@ -10,7 +10,7 @@ static partial class DesktopHost {
     sealed class TargetInfo {
         public AutomationElement Element;
         public string Role, Label, Runtime;
-        public int Top, Left;
+        public int Top, Left, Width, Height;
         public bool Focused;
     }
     static List<TargetInfo> targets=new List<TargetInfo>();
@@ -49,7 +49,7 @@ static partial class DesktopHost {
             try {
                 var e=walker.GetFirstChild(parent);
                 while(e!=null && --budget>0 && results.Count<150 && clock.ElapsedMilliseconds<1800) {
-                    if (e.Current.IsPassword) { e=walker.GetNextSibling(e); continue; }
+                    if (e.Current.IsPassword) { protectedContent=true; e=walker.GetNextSibling(e); continue; }
                     string role=e.Current.ControlType.ProgrammaticName.Substring(12).ToLowerInvariant();
                     if (CanRead(e)) {
                         string label=e.Current.Name??"";
@@ -57,7 +57,8 @@ static partial class DesktopHost {
                         if (!bounds.IsEmpty && bounds.Width>0 && bounds.Height>0 &&
                             (label.Length>0 || TextRole(role))) {
                             results.Add(new TargetInfo { Element=e, Role=role, Label=label, Runtime=Runtime(e),
-                                Focused=e.Current.HasKeyboardFocus, Top=(int)bounds.Top, Left=(int)bounds.Left });
+                                Focused=e.Current.HasKeyboardFocus, Top=(int)bounds.Top, Left=(int)bounds.Left,
+                                Width=(int)bounds.Width, Height=(int)bounds.Height });
                         }
                     }
                     if (role!="edit" && role!="text") queue.Enqueue(e);
@@ -139,14 +140,16 @@ static partial class DesktopHost {
         captured=requireFront ? Target() : requested;
         if (captured==Zero || IsIconic(captured)) return Failed("No visible app in front.");
         capturedPid=Pid(captured);
+        protectedContent=false;
         targets=Scan(captured).ToList();
         if (targets.Count<5) { Thread.Sleep(200); targets=Scan(captured).ToList(); }
         if ((requireFront && Target()!=captured) || !Visible(captured) || IsIconic(captured) ||
             Pid(captured)!=capturedPid) return Failed("The active window changed.");
         var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role,
-            label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused}).ToArray();
+            label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused,
+            surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
         revision=Guid.NewGuid().ToString("N");
-        return new {status="ok", revision=revision, hwnd=captured.ToInt64(), window=Title(captured), elements=rows};
+        return new {status="ok", revision=revision, hwnd=captured.ToInt64(), window=Title(captured), elements=rows, browser=Browser(), protectedContent=protectedContent};
     }
     // A question yields live facts from one control. The model cannot send a click or free-form answer.
     static object Describe(int id,string token) {
@@ -188,7 +191,7 @@ static partial class DesktopHost {
     [StructLayout(LayoutKind.Sequential)]
     struct Key { public ushort vk, scan; public uint flags, time; public UIntPtr tag; }
     [StructLayout(LayoutKind.Explicit, Size=32)]
-    struct Payload { [FieldOffset(0)] public Key key; }
+    struct Payload { [FieldOffset(0)] public Key key; [FieldOffset(0)] public Mouse mouse; }
     [StructLayout(LayoutKind.Sequential)]
     struct Input { public uint type; public Payload payload; }
     [DllImport("user32")] static extern uint SendInput(uint count, Input[] events, int size);

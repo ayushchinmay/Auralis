@@ -39,6 +39,7 @@ class DesktopBar:
             self.launcher = Launcher(self.events)
         self.model_label = "Starting local AI…" if preview else ""
         self.step = ""
+        self.pointer = self.question = None
         self.esc_down = False
         self.last_escape = 0.0
         self.pending = None
@@ -82,6 +83,15 @@ class DesktopBar:
                                   bd=0, highlightthickness=0, exportselection=False)
         self.options = tk.Frame(root, bg=theme.SURFACE, padx=self.px(14), pady=self.px(12))
         self.build_options()
+        self.prompt = tk.Frame(root, bg=theme.SURFACE, padx=self.px(12), pady=self.px(10))
+        self.permission = tk.Label(self.prompt, bg=theme.SURFACE, fg=theme.TEXT, justify="left",
+                                   wraplength=self.width-self.px(32), font=("Segoe UI", -self.px(13)))
+        self.permission.pack(anchor="w", pady=(0, self.px(8)))
+        for caption, allow in (("Allow once", True), ("Cancel", False)):
+            tk.Button(self.prompt, text=caption, command=lambda value=allow: self.answer(value),
+                      bg=theme.SELECTED if allow else theme.SURFACE, fg=theme.ACCENT if allow else theme.TEXT,
+                      relief="flat", padx=self.px(12), cursor="hand2",
+                      font=("Segoe UI Semibold", -self.px(13))).pack(side="right")
         self.text.trace_add("write", self.edited)
         self.surface.bind("<Button-1>", self.start_drag)
         self.surface.bind("<B1-Motion>", self.drag)
@@ -192,7 +202,7 @@ class DesktopBar:
             self.model_info = tk.StringVar(self.root, value=self.model_label)
             tk.Label(self.options, textvariable=self.model_info, bg=theme.SURFACE, fg=theme.ACCENT,
                      font=("Segoe UI Semibold", -self.px(13)), anchor="w").pack(fill="x")
-            row("Open apps, list windows or type in a blank editor.", theme.MUTED, 12)
+            row("Review actions here before they run.", theme.MUTED, 12)
             row("Double Esc stops a running request.", theme.MUTED, 12)
         row("Voice input", theme.TEXT, 15)
         row("On this PC  ·  English  ·  Parakeet", theme.MUTED, 13)
@@ -203,7 +213,17 @@ class DesktopBar:
         self.voice_button.pack(fill="x", pady=self.px(8))
         row("Esc stops listening     ·     Ctrl+, for settings", theme.MUTED, 12)
 
+    def answer(self, allow):
+        reply, self.question = self.question, None
+        if reply:
+            decision, answered = reply
+            self.prompt.pack_forget()
+            self.shape()
+            decision.append(allow)
+            answered.set()
+
     def clear(self):
+        self.answer(False)
         if self.clear_note:
             self.root.after_cancel(self.clear_note)
             self.clear_note = None
@@ -322,6 +342,25 @@ class DesktopBar:
                 self.root.title("Open Computer Use Preview · " + self.model_label)
                 self.refresh()
                 continue
+            if stage == "point":
+                if ticket is self.launcher.current and not ticket.is_set():
+                    if self.pointer is None:
+                        from .live_pointer import LivePointer
+                        self.pointer = LivePointer(self.root, self.scale)
+                    self.pointer.move(*value)
+                continue
+            if stage == "confirm":
+                message, decision, answered = value
+                if ticket is not self.launcher.current or ticket.is_set():
+                    answered.set()
+                    continue
+                self.clear()
+                self.step = "Review this action"
+                self.permission.configure(text=message)
+                self.question = decision, answered
+                self.shape(self.prompt)
+                self.refresh()
+                continue
             if stage == "progress":
                 if ticket is self.launcher.current and not ticket.is_set():
                     self.step = value
@@ -411,6 +450,8 @@ class DesktopBar:
     def escape(self, event=None):
         if self.launcher.current:
             self.launcher.cancel()
+            if self.pointer:
+                self.pointer.hide()
             self.submitted = ""
             self.pending = None
             self.mute()
@@ -430,6 +471,8 @@ class DesktopBar:
         self.launcher.close()
         self.lifetime.set()
         self.requests.put(None)
+        if self.pointer:
+            self.pointer.hide()
         self.root.destroy()
 
 

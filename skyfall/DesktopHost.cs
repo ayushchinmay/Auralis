@@ -186,7 +186,9 @@ static partial class DesktopHost {
         }
         if (onlyPid!=0) return Failed("That instance is no longer available.");
         // Only invoke the resolved AppsFolder item. No user-supplied path, arguments or command string.
+        var prior=GetForegroundWindow();
         ((dynamic)app.Item).InvokeVerb();
+        bool retried=false;
         var timer=Stopwatch.StartNew();
         while (timer.ElapsedMilliseconds<9000) {
             IntPtr h=GetForegroundWindow();
@@ -194,6 +196,14 @@ static partial class DesktopHost {
                 Thread.Sleep(160);
                 if (GetForegroundWindow()==h && app.Matches(h))
                     return new {status="ok",app=app.Name,focused=true,launched=true,hwnd=h.ToInt64()};
+            }
+            if (!retried && timer.ElapsedMilliseconds>550 && GetForegroundWindow()==prior && !Interrupted()) {
+                foreach (IntPtr candidate in Windows()) {
+                    if (!app.Matches(candidate)) continue;
+                    retried=true;
+                    Focus(candidate);
+                    break;
+                }
             }
             Thread.Sleep(75);
         }
@@ -207,21 +217,39 @@ static partial class DesktopHost {
             case "prepare": return new {status="ok", count=Apps().Count};
             case "resolve": case "open": return Open(value,cmd=="resolve",data.ContainsKey("pid") ? Int32.Parse(data["pid"]) : 0);
             case "snapshot": return Snapshot();
+            case "refocus": return Refocus(data["revision"]);
+            case "close": return CloseTarget(data["revision"], value);
+            case "search": return Search(data["revision"], value);
+            case "capture": return Capture(data["revision"]);
+            case "pointLabel": return PointLabel(data["revision"],value);
+            case "stroke": return Stroke(data["revision"],Int32.Parse(data["id"]),value);
             case "inspect": return Inspect(value);
             case "describe": return Describe(Int32.Parse(data["id"]),data["revision"]);
             case "address": return Address(value);
             case "windows": return ListWindows();
             case "type": case "press": case "equals": case "undoTyping": return Act(cmd,Int32.Parse(data["id"]),value,data["revision"]);
+            case "anchor": {
+                var h=GetForegroundWindow();
+                if (Visible(h) && !IsIconic(h)) {
+                    var b=AutomationElement.FromHandle(h).Current.BoundingRectangle;
+                    if (!b.IsEmpty) return new {status="ok",hwnd=h.ToInt64(),
+                        x=(int)(b.Left+b.Width/3),y=(int)b.Top+34};
+                }
+                return Blocked("No active window.");
+            }
             case "front": return new {status="ok", hwnd=GetForegroundWindow().ToInt64()};
             default: return Blocked("Unknown operation.");
         }
     }
     [STAThread] static int Main(string[] args) {
-        if (args.Length!=1 || !Int32.TryParse(args[0],out owner)) return 2;
+        if ((args.Length!=1 && args.Length!=2) || !Int32.TryParse(args[0],out owner)) return 2;
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         Console.InputEncoding=new UTF8Encoding(false);
         Console.OutputEncoding=new UTF8Encoding(false);
+        if(args.Length==2)cancel=EventWaitHandle.OpenExisting(args[1]);
         Target();
+        // While the pill has focus retain the last real window. Never grant a write on that basis.
+        using (var observer = new Timer(delegate(object unused) { Target(); }, null, 0, 100)) {
         string line;
         while ((line=Console.ReadLine())!=null) {
             try {
@@ -231,6 +259,7 @@ static partial class DesktopHost {
             } catch (Exception ex) {
                 Console.WriteLine(Json.Serialize(Failed("Windows operation failed ("+ex.GetType().Name+").")));
             }
+        }
         }
         return 0;
     }

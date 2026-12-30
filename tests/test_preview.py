@@ -1,4 +1,4 @@
-"""The hands-on trial is restricted to one named app and a verified empty document."""
+"""The supervised preview must not silently grant permission for a new action."""
 from queue import SimpleQueue
 from threading import Event
 import unittest
@@ -46,7 +46,7 @@ class PreviewTests(unittest.TestCase):
         self.assertTrue(ok, answer)
         self.session.agent.predict.assert_not_called()
 
-    def test_no_press_or_generated_navigation(self):
+    def test_no_press_or_generated_navigation_without_approval(self):
         for line in ('press #4', 'goto "example.org"'):
             with self.subTest(line=line), patch("skyfall.agent.navigate") as nav:
                 ok, _ = self.run_request("Start Studio and press example.org", 'open "Studio"', line)

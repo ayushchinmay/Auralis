@@ -198,7 +198,9 @@ class TestProbes(unittest.TestCase):
         self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
 
     def test_swaps_resample_capacity_without_charging_loaded_bytes_twice(self):
-        readings = iter([4000, 750, 700, 3200, 3200, 3200, 3200, 3200, 3200])
+        # One additional preflight per remaining GPU candidate.
+        count = sum(len(self.config["roles"][r]["candidates"]) for r in ("reflex_router", "roi_grounder"))
+        readings = iter([4000, 750, 700] + [3200]*(count-1))
         self.client.memory_source = lambda: nullcontext(lambda: next(readings)*MIB)
         selected = self.sweep()
         self.assertEqual(selected["reflex_router"], "qwen3.5:4b")
@@ -211,7 +213,8 @@ class TestProbes(unittest.TestCase):
                             for op, b in self.client.calls if op == "generate"))
 
     def test_reserve_loss_unloads_immediately_and_skips_warm_sample(self):
-        readings = iter([5000, 511] + [0]*6)
+        count = sum(len(self.config["roles"][r]["candidates"]) for r in ("reflex_router", "roi_grounder"))
+        readings = iter([5000, 511] + [0]*(count-1))
         self.client.memory_source = lambda: nullcontext(lambda: next(readings)*MIB)
         self.assertIsNone(self.sweep()["reflex_router"])
         first = self.events[0]

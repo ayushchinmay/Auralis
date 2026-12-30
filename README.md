@@ -2,13 +2,21 @@
 
 ## Supervised preview
 
-Double-click **Open Computer Use Preview.pyw** on the configured laptop. This is a separate test launcher for a limited subset of the local engine. The bar starts with the microphone off. Click once and speak, or type and press Enter. The gear shows the active local model. Try these requests one at a time.
+Double-click **Open Computer Use Preview.pyw** on the configured Windows laptop. Wait for local AI to finish starting. Type a request and press Enter, or click the microphone once and speak. The gear shows the local planner. The microphone switches off after 30 idle seconds.
 
-- “Can you open up Calculator please?”
-- “What windows do I have open?”
-- “Open Notepad and type hello world” with a blank document ready.
+Try a request with a visible outcome.
 
-The preview allows app launches and switching, window titles, explicit HTTPS links through the existing launcher and short text in a focused empty document after the app is named in the same request. It does not enable model-directed web navigation or button presses. Stop with the square, spoken “stop” while listening, or double Esc during a request. An action already sent to Windows may still finish. The × closes the preview. The microphone times out after 30 idle seconds. Speech testing used synthetic samples. The laptop microphone still needs hands-on review.
+- “Open Calculator and add eight plus nine.”
+- “Open Chrome and search for Gmail.”
+- “Open Notepad and type hello world.” Start with a blank document.
+
+Check the proposed action before you select **Allow once**. The preview can ask before a sequence of buttons, a web search, a drawing or a local image lookup. Click **Cancel**, use the square, say “stop” while listening or press Esc twice to stop a task. Windows can finish an operation it has already received. Closing a window leaves any save dialog for you.
+
+The small pointer with mint sparkles follows accessibility targets. The physical pointer moves when the drawing tool makes strokes. Use an empty canvas. Checking for changed pixels cannot establish that the sketch resembles the requested subject. The preview can make mistakes and does not support arbitrary tasks.
+
+Planning uses local Qwen with thinking off. When a labeled button is missing, a model can propose local visual lookup on the foreground window. The preview asks before taking the image. It can swap to Holo, check the proposed point against the live Windows control label, ask for permission and invoke a matched button. A missing or conflicting label blocks the action. Web browsing and web search use your browser's normal internet connection.
+
+See [real desktop checks and remaining gaps](docs/windows-desktop-check.md). The standard launcher and older public download do not include these changes.
 
 ## Standard build
 

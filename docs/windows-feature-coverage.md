@@ -2,7 +2,7 @@
 
 This is the checklist for Open Computer Use, based on the feature list supplied on 30 December 2026. It separates the **floating bar** from the **local engine**. A feature counts as tested only for the specific behavior observed. See the [Windows checks and failures](windows-desktop-check.md).
 
-The immediate goal is one smooth session for typing, speaking, checking an action and correcting it. Today the bar opens installed apps and explicit HTTPS links. The [separate supervised preview](windows-desktop-check.md#supervised-bar-preview) adds natural app switching, listing windows and a two-step empty-editor test. The broader agent remains gated. A successful app launch does not establish that we can do the user's work inside it.
+The immediate goal is one smooth session for typing, speaking, checking an action and correcting it. Today the bar opens installed apps and explicit HTTPS links. The [separate supervised preview](windows-desktop-check.md#supervised-bar-preview) adds supervised sequences, a click-through pointer and verified input. See the [latest tests](windows-desktop-check.md#supervised-sequences-and-cursor-30-december). The broader agent remains gated. A successful app launch does not establish that we can do the user's work inside it.
 
 ## Core interaction
 
@@ -15,7 +15,7 @@ The immediate goal is one smooth session for typing, speaking, checking an actio
 | Mouse control | Partial. UI Automation activated Settings and Chrome controls. No general coordinate clicking or dragging. | Verify the intended label at every proposed image point, block mismatches and ask on unreadable targets. |
 | Keyboard control | Partial. Short Unicode input into an empty document passed readback and undo. | Verify shortcuts and longer text, preserving existing selections and clipboard data. |
 | Scrolling and navigation | Partial. Settings navigation, Chrome New Tab and a verified browser address were observed. | Scroll a document in both directions and confirm the viewport moved. Exercise nested menus. |
-| Cross-application workflows | Partial. Window switching and opening an app before typing work in supervised tests. | Complete one request spanning two apps and verify each resulting state. |
+| Cross-application workflows | Partial. One supervised request calculated a result and then searched the web in another app. | Repeat with unfamiliar requests and different layouts. |
 | Real-time intervention | Partial. The bar can cancel a pending launch or discard a stale transcript. | Correct an in-flight task by voice, preserve the goal, and reobserve before acting. |
 | Visual feedback | Partial. The engine compares live controls, window identity, editor readback and browser addresses. | Check visual changes on custom canvases without declaring success from the model’s message. |
 

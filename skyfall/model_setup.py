@@ -10,9 +10,9 @@ from .ollama import Ollama, ProbeError, admitted, check_model_stop
 from .probe import ABORT, available_budget, budget, probe_row, verified_candidate
 
 
-# Approximate decimal GB from the official Ollama tag pages. Only used for
+# Approximate decimal GB from the Ollama tag pages. Only used for
 # disclosure and preflight. The installed manifest and live GPU checks win.
-SIZES = {"qwen3.5:4b": 4.0, "qwen3.5:2b": 3.1, "qwen3-vl:4b": 3.3, "gemma4:e4b": 9.5}
+SIZES = {"ahmadwaqar/holo-3.1:4b-q4": 3.7, "qwen3.5:4b": 4.0, "qwen3.5:2b": 3.1, "qwen3-vl:4b": 3.3, "gemma4:e4b": 9.5}
 _RESERVE = 2 * 1024**3
 
 
