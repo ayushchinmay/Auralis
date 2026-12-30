@@ -173,8 +173,9 @@ class Agent:
             self.needs_admission = False
         check_model_stop()
         extra = {"format": schema} if schema else {}
-        reply = self.client.call("chat", dict(model=self.tag, stream=False, think=False, keep_alive="30m", **extra,
-            options=dict(num_ctx=8192, temperature=0, presence_penalty=0, num_predict=tokens),
+        policy = self.config["roles"]["reflex_router"]
+        reply = self.client.call("chat", dict(model=self.tag, stream=False, think=False, keep_alive=policy["keep_alive"], **extra,
+            options=dict(num_ctx=policy["num_ctx"], temperature=0, presence_penalty=0, num_predict=tokens),
             messages=[dict(role="system", content=system), dict(role="user", content=content, **({"images": [image]} if image else {}))]))
         check_model_stop()
         if not reply.get("done") or reply.get("done_reason") == "length":
