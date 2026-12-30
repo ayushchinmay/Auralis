@@ -9,7 +9,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import app_switch, chrome_intent, chrome_status, display_turn, here_commands, menu_intent, menu_path, sudoku_image, theme, workspace_plan
+from . import app_choice, app_switch, chrome_intent, chrome_status, display_turn, here_commands, menu_intent, menu_path, sudoku_image, theme, workspace_plan
 from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
@@ -1169,6 +1169,8 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_copy()
         if action in IMAGE_ACTIONS:
             return sudoku_image.preview(self, action)
+        if action == "Run choice":
+            return app_choice.preview(self)
         if action in ("Switch app", "Switch and open"):
             return app_switch.preview(self)
         if action == "Run check":
@@ -1263,7 +1265,7 @@ class Panel(RoutinePanel, QuickVoice):
             task = _code_task(self)
             return bool(task and task[0] in ("sidebar", "panel", "layout") and _picked_code(self)
                         and self.auto_open.get() is True and self.auto_panels.get() is True)
-        if action in ("Preview copy", "Switch app", "Switch and open"):
+        if action in ("Preview copy", "Switch app", "Switch and open", "Run choice"):
             return self.auto_open.get() is True
         if action in IMAGE_ACTIONS:
             return self.auto_sudoku.get() is True
@@ -1470,6 +1472,8 @@ class Panel(RoutinePanel, QuickVoice):
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
             if named and (image_action := sudoku_image.request(self.text.get())):
                 return image_action
+            if named and app_choice.plans(self.text.get()):
+                return "Run choice"
             if named and app_switch.request(self.text.get()):
                 return "Switch app"
             if named and app_switch.tool_request(self.text.get()):
@@ -2250,6 +2254,8 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_explorer()
         if action in IMAGE_ACTIONS and (preview or automatic and not self.automatic_action()):
             return sudoku_image.preview(self, action)
+        if action == "Run choice" and (preview or automatic and not self.automatic_action()):
+            return app_choice.preview(self)
         if action in ("Switch app", "Switch and open") and (preview or automatic and not self.automatic_action()):
             return app_switch.preview(self)
         if action == "Change VS Code":
@@ -2338,6 +2344,12 @@ class Panel(RoutinePanel, QuickVoice):
             return
         if action in IMAGE_ACTIONS:
             return sudoku_image.latest(self) if action == "Solve screenshot" else sudoku_image.paste(self)
+        if action == "Run choice":
+            self.message("Checking running apps…", "Move the mouse or press Esc to stop.")
+            return self.dispatch(lambda: self.work.navigate_sequence(
+                text, boundary=boundary, stop=self.stop,
+                progress=lambda i, count, label: self.app_updates.put((i, count, label))),
+                lambda result: self.message(result.title, result.detail), cancellable=True)
         if action == "Switch app":
             self.message("Finding window…", "Move the mouse or press Esc to stop.")
             return self.dispatch(lambda: app_switch.run(self.work, text, boundary, self.stop),
@@ -2921,6 +2933,8 @@ class Panel(RoutinePanel, QuickVoice):
                     self.preview_explorer()
                 elif action in IMAGE_ACTIONS:
                     sudoku_image.preview(self, action)
+                elif action == "Run choice":
+                    app_choice.preview(self)
                 elif action in ("Switch app", "Switch and open"):
                     app_switch.preview(self)
                 elif action == "Preview copy":
@@ -3555,6 +3569,8 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_code()
         if (action := self.navigation_action()) == "Read status":
             return self.open_destination(preview=True)
+        if action == "Run choice":
+            return app_choice.preview(self)
         if action in ("Switch app", "Switch and open"):
             return app_switch.preview(self)
         if action == "Run check":

@@ -9,7 +9,7 @@ from threading import Event
 from skyfall.annotations import TaskBadge, pointer_batch, pointer_stream
 from skyfall.audit import Run
 
-from skyfall import app_sequence, chrome_status, explorer, launch, named_window, websites
+from skyfall import app_choice, app_sequence, chrome_status, explorer, launch, named_window, websites
 from skyfall.ask import Workspace, Review
 from skyfall.interruption import ApprovalStop
 from skyfall.ollama import ProbeError
@@ -182,6 +182,48 @@ class AppSequenceTests(TestCase):
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_choose_running_browser_before_any_effect(self):
+        result = self.send("Open Downloads in Edge or Chrome then open Search in VS Code")
+        self.assertEqual(result.outcome, "opened")
+        self.assertEqual(self.signed, ["msedge", "chrome", "code"])
+        self.assertEqual(self.tools, [(("chrome", "downloads"),), (("code", "find"),)])
+        self.assertFalse(self.opened or self.work.app_replay)
+
+    def test_choice_prefers_first_and_never_retries_after_activation(self):
+        self.windows["msedge"] = (102, 40)
+        self.navigate = Mock(side_effect=ProbeError("named_missing"))
+        try:
+            result = self.send("Open Downloads in Chrome or Edge")
+        except ProbeError as exc:
+            self.assertEqual(str(exc), "named_missing")
+        else:
+            self.assertNotEqual(result.outcome, "opened")
+        self.assertEqual(self.signed, ["chrome"])
+        self.navigate.assert_called_once()
+
+    def test_choice_stops_on_ambiguity_or_no_windows(self):
+        self.errors["chrome"] = "named_ambiguous"
+        with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
+            self.send("Open Downloads in Chrome or Edge")
+        self.assertEqual(self.signed, ["chrome"])
+        self.errors["chrome"] = "named_missing"
+        self.assertEqual(self.send("Open Downloads in Chrome or Edge").outcome, "abstain")
+        self.assertFalse(self.focus or self.tools or self.opened)
+
+    def test_choice_cancellation_before_fallback(self):
+        def cancel(app, *args, **kwargs):
+            self.stop.set()
+            raise ProbeError("named_missing")
+        self.select = cancel
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send("Open Downloads in Edge or Chrome")
+        self.assertEqual(self.signed, ["msedge"])
+
+    def test_choice_requires_equivalent_destinations(self):
+        for text in ("Open Downloads in Chrome or Chrome", "Open Downloads in Chrome or Word",
+                     "Open Downloads in Edge or Chrome or Edge", "Start Chrome or Edge"):
+            self.assertFalse(app_choice.plans(text), text)
 
     def test_switch_conditions_use_one_explicit_read_and_keep_voice_scoped(self):
         for key, (_, name, aliases) in chrome_status.CHECKS.items():

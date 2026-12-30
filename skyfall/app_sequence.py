@@ -481,6 +481,10 @@ class Destination:
     window: tuple | None
 
 
+class Unavailable(ProbeError):
+    """A required app was missing before any window was activated."""
+
+
 @contextmanager
 def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, article_app=None, run=None):
     """Pin every available process and every signed executable before the first effect."""
@@ -510,7 +514,12 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                     if budget > limit:
                         raise ProbeError("sequence_limit")
                     continue
-                path = leases.enter_context(launch.executable(app, desktop))
+                try:
+                    path = leases.enter_context(launch.executable(app, desktop))
+                except ProbeError as error:
+                    if str(error) == "launch_missing":
+                        raise Unavailable(str(error)) from error
+                    raise
                 guard.check()
                 try:
                     options = {"preferences": True} if navigation.preference_page(routes) else {}
@@ -528,6 +537,8 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                         if app == "explorer":
                             launch._shell_pid(desktop, path)
                         window = None
+                    elif str(error) == "named_missing":
+                        raise Unavailable(str(error)) from error
                     else:
                         raise
                 if step.manager:

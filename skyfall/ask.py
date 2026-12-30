@@ -826,7 +826,9 @@ class Workspace:
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 not boundary or stop is None):
             raise ProbeError("tabs_window")
-        from . import workspace_plan
+        from . import app_choice, workspace_plan
+        if not workspace and (options := app_choice.plans(text)):
+            return app_choice.run(self, options, boundary, stop, progress)
         follow = workspace_plan.follow_steps(self, text) if workspace else ()
         self.tool_context = self.tab_context = self.app_replay = None
         if follow:

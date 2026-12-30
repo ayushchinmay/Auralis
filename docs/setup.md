@@ -2301,6 +2301,13 @@ With automatic navigation off, review the draft and choose **Switch and
 open**. Use typing for titles or multiple tools. A spoken switch needs
 one matching running window.
 
+In the development build, type **Open Downloads in Edge or Chrome then
+open Search in VS Code** in Ask with no window picked. The assistant checks
+the whole request before activating a window. If Edge is missing it tries
+Chrome. Both choices must support the same tools. No apps are started.
+Ambiguous matches, interruptions and failures after activation stop the
+request. The assistant checks availability again on the next request.
+
 Chrome menu actions look up live accessibility
 controls by name and role. Reordering items within a menu usually works.
 For Task Manager and Manage extensions in Chrome and Edge, and Find in

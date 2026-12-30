@@ -1375,7 +1375,18 @@ def sequence(panel, task, children, requested, run, desk, wait):
         check(requested == handles[1:] and len(children) == 2 and not panel.session.router,
               "editor voice navigation " + panel.detail.cget("text"))
         check_code(handles[1], children[1].pid, "problems")
-        return dict(spoken=True, switches=5, extra_starts=0, tools=opened[-2:],
+        requested.clear()
+        panel.text.set("Open Downloads in Edge or Chrome then open Search in VS Code")
+        panel.preview()
+        check(panel.navigation_action() == "Run choice" and not requested and not panel.busy,
+              "choice preview " + panel.detail.cget("text"))
+        panel.open_button.invoke()
+        wait()
+        check(requested == handles and len(children) == 2 and
+              dict(lab.windows(desk, children[0].pid))[handles[0]].startswith("Download history"),
+              "app fallback " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
+        check_code(handles[1], children[1].pid, "find")
+        return dict(spoken=True, switches=5, fallback=["chrome", "code"], extra_starts=0, tools=opened[-2:],
                     spoken_tools=["extensions", "problems"])
     if task == "sequence-ai":
         model = panel.session.router.row["selected_model"]
