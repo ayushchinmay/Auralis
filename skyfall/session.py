@@ -76,9 +76,13 @@ def tab_operation(agent, screen, goal, operation, stop, progress, named):
     if not tab_scope(goal) and not follows_tab:
         return False, "Which tab do you mean?"
     if app and not named(app, goal):
-        if not follows_tab:
+        if follows_tab:
+            app = ""
+        elif app.casefold() in screen.get("window", "").casefold():
+            # Treat a model-supplied name matching the already-foreground browser as implicit context.
+            app = ""
+        else:
             return False, "I couldn’t verify which browser you mean."
-        app = ""
     if verb == "close":
         controls = [t for t in screen["elements"] if t["role"] == "button" and not t.get("content")
                     and t.get("tab") == selected["tab"] and t["label"].casefold() in ("close", "close tab")]

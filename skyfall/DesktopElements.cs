@@ -12,7 +12,8 @@ static partial class DesktopHost {
         public string Role, Label, Runtime;
         public int Top, Left, Width, Height;
         public bool Focused, Content;
-        public string Tab="";
+        public string Tab="", Link="";
+        public bool Heading, Nav;
     }
     static List<TargetInfo> targets=new List<TargetInfo>();
     static string revision="";
@@ -40,26 +41,63 @@ static partial class DesktopHost {
         }
         return null;
     }
+    static string Destination(AutomationElement e) {
+        object p;
+        if (!e.TryGetCurrentPattern(ValuePattern.Pattern,out p)) return "";
+        var v=((ValuePattern)p).Current;
+        Uri uri;
+        if (!v.IsReadOnly || !Uri.TryCreate(v.Value,UriKind.Absolute,out uri) ||
+            (uri.Scheme!="https" && uri.Scheme!="http") || uri.UserInfo.Length!=0) return "";
+        return uri.AbsoluteUri;
+    }
+    static bool HeadingLink(AutomationElement e) {
+        var walker=TreeWalker.ControlViewWalker;
+        try {
+            var child=walker.GetFirstChild(e);
+            var parent=walker.GetParent(e);
+            return new[]{e,child,parent}.Any(node=>node!=null &&
+                String.Equals(node.Current.LocalizedControlType,"heading",StringComparison.OrdinalIgnoreCase));
+        } catch (ElementNotAvailableException) { return false; }
+    }
+    static bool InNav(AutomationElement e) {
+        var walker=TreeWalker.ControlViewWalker;
+        try {
+            var node=e;
+            for (int i=0; i<6; i++) {
+                node=walker.GetParent(node);
+                if (node==null || node.Current.ControlType==ControlType.Document) return false;
+                if (String.Equals(node.Current.LocalizedControlType,"navigation",StringComparison.OrdinalIgnoreCase)) return true;
+            }
+        } catch (ElementNotAvailableException) {}
+        return false;
+    }
     static IEnumerable<TargetInfo> Scan(IntPtr h) {
         var results=new List<TargetInfo>();
         var root=AutomationElement.FromHandle(h);
         var walker=TreeWalker.ControlViewWalker;
-        // Finish the native controls before entering a potentially unbounded document.
+        // Finish the native controls before entering a potentially unbounded document,
+        // reserving budget so large toolbars cannot starve page results.
         var queue=new Queue<Tuple<AutomationElement,bool,string>>();
         var documents=new Queue<Tuple<AutomationElement,bool,string>>();
         int textCount=0;
         queue.Enqueue(Tuple.Create(root,false,""));
         var clock=Stopwatch.StartNew();
-        int budget=650;
-        while((queue.Count>0 || documents.Count>0) && results.Count<150 && budget>0 && clock.ElapsedMilliseconds<1800) {
-            var branch=queue.Count>0 ? queue.Dequeue() : documents.Dequeue();
+        int chromeBudget=650;
+        int docBudget=650;
+        while((queue.Count>0 || documents.Count>0) && results.Count<150 && (chromeBudget>0 || docBudget>0) && clock.ElapsedMilliseconds<1800) {
+            bool fromDoc = queue.Count==0 || chromeBudget<=0;
+            if (fromDoc && (documents.Count==0 || docBudget<=0)) break;
+            var branch=fromDoc ? documents.Dequeue() : queue.Dequeue();
             AutomationElement parent=branch.Item1;
             try {
                 var e=walker.GetFirstChild(parent);
-                while(e!=null && --budget>0 && results.Count<150 && clock.ElapsedMilliseconds<1800) {
+                while(e!=null && results.Count<150 && clock.ElapsedMilliseconds<1800) {
+                    if (fromDoc) { if (--docBudget<=0) break; }
+                    else { if (--chromeBudget<=0) break; }
                     if (e.Current.IsPassword) { protectedContent=true; e=walker.GetNextSibling(e); continue; }
                     string role=e.Current.ControlType.ProgrammaticName.Substring(12).ToLowerInvariant();
-                    bool content=branch.Item2 || role=="document";
+                    bool isDoc = role=="document";
+                    bool content=branch.Item2 || isDoc;
                     string tab=content ? "" : (role=="tabitem" ? Runtime(e) : branch.Item3);
                     // Animated or styled pages can expose one UIA Text node per glyph.
                     // Static fragments must not consume the budget for executable controls.
@@ -70,13 +108,19 @@ static partial class DesktopHost {
                         var bounds=e.Current.BoundingRectangle;
                         if (!bounds.IsEmpty && bounds.Width>0 && bounds.Height>0 &&
                             (label.Length>0 || TextRole(role))) {
+                            bool isWebHyperlink = content && role=="hyperlink";
+                            string dest = isWebHyperlink ? Destination(e) : "";
                             results.Add(new TargetInfo { Element=e, Role=role, Label=label, Runtime=Runtime(e),
+                                Link=dest,
+                                Heading=isWebHyperlink && dest.Length>0 && HeadingLink(e),
+                                Nav=isWebHyperlink && InNav(e),
                                 Content=content, Tab=tab, Focused=e.Current.HasKeyboardFocus, Top=(int)bounds.Top, Left=(int)bounds.Left,
                                 Width=(int)bounds.Width, Height=(int)bounds.Height });
                         }
                     }
-                    if (role!="edit" && role!="text")
-                        (content ? documents : queue).Enqueue(Tuple.Create(e,content,tab));
+                    bool isHeading = String.Equals(e.Current.LocalizedControlType,"heading",StringComparison.OrdinalIgnoreCase);
+                    if (role!="edit" && (role!="text" || isHeading))
+                        ((content || isDoc) ? documents : queue).Enqueue(Tuple.Create(e,content,tab));
                     e=walker.GetNextSibling(e);
                 }
             } catch (ElementNotAvailableException) {}
@@ -168,8 +212,13 @@ static partial class DesktopHost {
         if (captured==Zero || IsIconic(captured)) return Failed("No visible app in front.");
         capturedPid=Pid(captured);
         protectedContent=false;
-        targets=Scan(captured).ToList();
-        if (targets.Count<5) { Thread.Sleep(200); targets=Scan(captured).ToList(); }
+        try { targets=Scan(captured).ToList(); }
+        catch (ElementNotAvailableException) { Thread.Sleep(150); targets=Scan(captured).ToList(); }
+        catch (InvalidOperationException) { Thread.Sleep(150); targets=Scan(captured).ToList(); }
+        if (targets.Count<5) {
+            Thread.Sleep(200);
+            try { targets=Scan(captured).ToList(); } catch (ElementNotAvailableException) { targets=new List<TargetInfo>(); }
+        }
         // Some browsers create the page provider asynchronously after the first UIA request.
         if (Browser() && !targets.Any(t=>t.Content)) {
             for(int wait=0;wait<3 && !targets.Any(t=>t.Content);wait++) {
@@ -179,9 +228,10 @@ static partial class DesktopHost {
         }
         if ((requireFront && Target()!=captured) || !Visible(captured) || IsIconic(captured) ||
             Pid(captured)!=capturedPid) return Failed("The active window changed.");
-        var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role,
+            var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role,
             label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused, state=State(t),
-            content=t.Content, tab=t.Tab, surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
+            value=TextRole(t.Role) || t.Role=="combobox" ? (Read(t.Element,120)??"") : "",
+            webLink=t.Link.Length>0, heading=t.Heading, nav=t.Nav, link=t.Link, content=t.Content, tab=t.Tab, surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
         revision=Guid.NewGuid().ToString("N");
         return new {status="ok", revision=revision, hwnd=captured.ToInt64(), pid=capturedPid, window=Title(captured), elements=rows, browser=Browser(), protectedContent=protectedContent};
     }
@@ -218,7 +268,8 @@ static partial class DesktopHost {
 
     static bool StillCurrent(TargetInfo t) {
         return GetForegroundWindow()==captured && Pid(captured)==capturedPid && Visible(captured)
-            && CanRead(t.Element) && t.Element.Current.Name==t.Label && Runtime(t.Element)==t.Runtime;
+            && CanRead(t.Element) && t.Element.Current.Name==t.Label && Runtime(t.Element)==t.Runtime
+            && (t.Link.Length==0 || Destination(t.Element)==t.Link);
     }
 
     // A Unicode key pair goes only to the verified focused editor. Never fall back to clipboard paste.
@@ -234,13 +285,14 @@ static partial class DesktopHost {
         return new Input {type=1, payload=new Payload {key=new Key {scan=c, flags=release?6u:4u,tag=(UIntPtr)0x4f435531}}};
     }
     static bool Interrupted() {
-        return (GetAsyncKeyState(27) | GetAsyncKeyState(17) | GetAsyncKeyState(18) |
-                GetAsyncKeyState(91) | GetAsyncKeyState(92) | GetAsyncKeyState(1)) < 0;
+        return GetAsyncKeyState(27)<0 || GetAsyncKeyState(17)<0 || GetAsyncKeyState(18)<0 ||
+               GetAsyncKeyState(91)<0 || GetAsyncKeyState(92)<0 || GetAsyncKeyState(1)<0;
     }
     static object TypeText(TargetInfo t,string value) {
         if (!TextRole(t.Role) || value.Length==0 || value.Length>200 || value.Any(Char.IsControl))
             return Blocked("Choose a short plain text value and an editable field.");
         var e=t.Element;
+        // Preserve existing strict empty-field contract for TypeText; TypeAny handles general edits.
         if (Read(e,2048)!="") return Blocked("This field is not empty or cannot be verified.");
         e.SetFocus();
         Thread.Sleep(60);
@@ -293,9 +345,31 @@ static partial class DesktopHost {
             var x=(ExpandCollapsePattern)p;
             if(x.Current.ExpandCollapseState==ExpandCollapseState.Collapsed) x.Expand();
             else x.Collapse();
-        } else return Blocked("The control has no supported accessibility action.");
+        } else {
+            // Safe physical-click fallback for visible controls without UIA Invoke (e.g. YouTube cards, WinUI/custom buttons).
+            if (!StillCurrent(t) || t.Width<=0 || t.Height<=0)
+                return Blocked("The control is no longer visible or current.");
+            var center = new System.Drawing.Point(t.Left+t.Width/2, t.Top+t.Height/2);
+            var cover = GetAncestor(WindowFromPoint(center), 2);
+            if (cover != captured) {
+                // If only our own floating bar overlaps an edit box, focus it via UIA without clicking our bar.
+                if (Pid(cover) == owner && t.Role == "edit") {
+                    try { t.Element.SetFocus(); return new {status="dispatched", verified=false, method="focus", link=t.Link}; }
+                    catch (Exception) {}
+                }
+                return Blocked("The control is covered by another window.");
+            }
+            if (!Move(center, 0)) return Failed("Windows refused cursor movement.");
+            Thread.Sleep(25);
+            if (!StillCurrent(t) || GetAncestor(WindowFromPoint(center), 2) != captured)
+                return Blocked("The target changed before clicking.");
+            if (!Move(center, 2)) return Failed("Windows refused mouse press.");
+            Thread.Sleep(20);
+            Move(center, 4);
+            return new {status="dispatched", verified=false, method="click", link=t.Link};
+        }
         // A successful Invoke only acknowledges delivery. The caller verifies the requested outcome.
-        return new {status="dispatched",verified=false};
+        return new {status="dispatched", verified=false, link=t.Link};
     }
     static object Act(string cmd,int id,string value,string token) {
         if (readOnly || revision.Length==0 || token!=revision || id<1 || id>targets.Count)

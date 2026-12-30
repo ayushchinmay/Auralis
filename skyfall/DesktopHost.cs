@@ -249,6 +249,11 @@ static partial class DesktopHost {
             case "address": return Address(value);
             case "windows": return ListWindows();
             case "type": case "press": case "equals": case "undoTyping": return Act(cmd,Int32.Parse(data["id"]),value,data["revision"]);
+            case "keys": return SendKeysCombo(data["revision"], value);
+            case "typeAny": return TypeAny(data["revision"], Int32.Parse(data["id"]), value);
+            case "typeFocused": return TypeFocused(data["revision"], value);
+            case "drag": return DragPoints(data["revision"], value);
+            case "goto": return GotoUrl(value);
             case "anchor": {
                 var h=GetForegroundWindow();
                 if (Visible(h) && !IsIconic(h)) {

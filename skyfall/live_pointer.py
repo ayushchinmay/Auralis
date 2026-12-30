@@ -74,5 +74,6 @@ class LivePointer:
             if dwell < (0 if idle else .27):
                 self.timer = self.root.after(12, frame)
             elif not idle:
-                self.timer = self.root.after(1600, self.park)
+                # Rest smoothly at the last acted location so the next move is short and fluid.
+                self.widget.configure(image=self.frames[0])
         frame()

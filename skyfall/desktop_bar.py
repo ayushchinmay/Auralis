@@ -1,11 +1,24 @@
 """The Windows command bar owns the only top-level window."""
 import ctypes as c
 from ctypes import wintypes as w
+import json
+import os
 from pathlib import Path
 from queue import SimpleQueue
 from threading import Event, Thread
 import tkinter as tk
-from time import monotonic
+from time import monotonic, strftime
+
+
+def _bar_trace(event, text):
+    path = os.environ.get("OCU_TRACE_LOG")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": strftime("%H:%M:%S"), "event": event, "text": str(text)[:300]}, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
 
 from . import theme
 from .voice import speech_loop
@@ -36,7 +49,7 @@ class DesktopBar:
         self.events, self.requests = SimpleQueue(), SimpleQueue()
         if preview:
             from .preview import Preview
-            self.launcher = Preview(self.events)
+            self.launcher = Preview(self.events, general=True)
         else:
             self.launcher = Launcher(self.events)
         self.model_label = "Starting local AI…" if preview else ""
@@ -100,7 +113,9 @@ class DesktopBar:
         self.entry.bind("<Return>", self.submit)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.refresh()
-        root.geometry(f"{self.width}x{self.height}+{max(0,(root.winfo_screenwidth()-self.width)//2)}+{self.px(14)}")
+        # Dock at bottom-center above the taskbar so the bar never covers browser tabs, address bars, or app toolbars.
+        bar_y = max(0, root.winfo_screenheight() - self.height - self.px(136)) if self.preview else self.px(14)
+        root.geometry(f"{self.width}x{self.height}+{max(0,(root.winfo_screenwidth()-self.width)//2)}+{bar_y}")
         root.update_idletasks()
         self.hwnd = self.user.GetAncestor(root.winfo_id(), 2)
         for attr, value in ((33, 1), (34, 0xfffffffe)):
@@ -114,8 +129,44 @@ class DesktopBar:
             from .live_pointer import LivePointer
             self.pointer = LivePointer(root, self.scale)
             self.pointer.park()
-            if (self.pack / "encoder.int8.onnx").is_file():
+            if (self.pack / "encoder.int8.onnx").is_file() and os.environ.get("OCU_NO_MIC") != "1":
                 self.toggle_voice(idle=True)
+        self._auto_queue = []
+        self._auto_typing = False
+        self._auto_file = os.environ.get("OCU_AUTO_INPUT_FILE")
+        if self._auto_file:
+            root.after(800, self._poll_auto_input)
+
+    def _poll_auto_input(self):
+        if self._auto_file and not self._auto_typing and not self.launcher.current:
+            if self.preview and self.model_label == "Starting local AI…":
+                self.root.after(500, self._poll_auto_input)
+                return
+            try:
+                p = Path(self._auto_file)
+                if p.is_file():
+                    lines = [ln.strip() for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+                    if lines:
+                        p.write_text("\n".join(lines[1:]) + ("\n" if len(lines) > 1 else ""), encoding="utf-8")
+                        self._auto_type_and_submit(lines[0])
+                        self.root.after(400, self._poll_auto_input)
+                        return
+            except OSError:
+                pass
+        self.root.after(2600 if self._auto_file else 700, self._poll_auto_input)
+
+    def _auto_type_and_submit(self, phrase):
+        self._auto_typing = True
+        self.text.set("")
+        def step(i=0):
+            if i <= len(phrase):
+                self.text.set(phrase[:i])
+                self.entry.icursor("end")
+                self.root.after(22, lambda: step(i + 1))
+            else:
+                self._auto_typing = False
+                self.root.after(450, self.submit)
+        step(1)
 
     def icon(self, glyph, action, size):
         b = tk.Button(self.surface, text=glyph, command=action, font=("Segoe MDL2 Assets", -self.px(size)),
@@ -234,6 +285,7 @@ class DesktopBar:
             self.shape()
 
     def notify(self, message, delay=5500):
+        _bar_trace("bar_notify", message)
         self.clear()
         self.note.configure(text=message)
         self.shape(self.note)
@@ -282,7 +334,8 @@ class DesktopBar:
         self.clear()
         if self.text.get():
             self.pending = []
-            self.launcher.cancel()
+            if not getattr(self, "_auto_typing", False):
+                self.launcher.cancel()
         if self.text.get() and self.ticket:
             if self.conversation:
                 self.conversation.idle()
@@ -370,6 +423,8 @@ class DesktopBar:
             if stage == "progress":
                 if ticket is self.launcher.current and not ticket.is_set():
                     self.step = value
+                    if self.preview and self.note.winfo_manager():
+                        self.note.configure(text=value)
                     self.refresh()
                 continue
             if stage == "launch":
@@ -421,6 +476,7 @@ class DesktopBar:
                         continue
                 self.voice_status = "Listening…"
                 if value:
+                    _bar_trace("bar_voice", value)
                     self.submit(spoken=value)
                 else:
                     self.notify("I didn’t catch that. I’m still listening.")
@@ -445,6 +501,7 @@ class DesktopBar:
         request = (self.text.get() if spoken is None else spoken).strip()
         if not request:
             return "break"
+        _bar_trace("bar_input", request)
         if request.casefold().rstrip(".!?") == "stop":
             self.escape()
             return "break"
@@ -477,16 +534,29 @@ class DesktopBar:
     def escape(self, event=None):
         if self.launcher.current:
             self.launcher.cancel()
-            if self.pointer:
-                self.pointer.park()
             self.submitted = ""
             self.pending = []
-            self.mute()
+            if self.preview and self.conversation and self.ticket and not self.ticket.is_set():
+                # Keep wake-phrase listening alive so "Hey cursor" works right after "stop".
+                self.conversation.idle()
+                self.voice_status = self.conversation.status
+                self.refresh()
+            else:
+                self.mute()
             self.notify("Stopped. Actions already sent to Windows may still finish.", 2400)
             return "break"
         if self.options.winfo_manager():
             self.clear()
             self.entry.focus_set()
+        elif self.preview and self.conversation and self.ticket and not self.ticket.is_set():
+            # Reset to wake-phrase standby instead of killing the microphone on "stop".
+            self.clear()
+            self.text.set("")
+            self.pending = []
+            self.conversation.idle()
+            self.voice_status = self.conversation.status
+            self.refresh()
+            self.notify("Listening for “" + self.conversation.phrase + "”.", 1600)
         else:
             self.mute()
             self.clear()

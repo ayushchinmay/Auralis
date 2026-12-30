@@ -424,4 +424,208 @@ static partial class DesktopHost {
     }
     static EventWaitHandle cancel;
     static bool Takeover() { return cancel!=null && cancel.WaitOne(0); }
+
+    static ushort MapKey(string part) {
+        switch(part) {
+            case "ctrl": case "control": return 0x11;
+            case "alt": return 0x12;
+            case "shift": return 0x10;
+            case "win": case "meta": return 0x5B;
+            case "enter": case "return": return 0x0D;
+            case "tab": return 0x09;
+            case "esc": case "escape": return 0x1B;
+            case "space": return 0x20;
+            case "backspace": case "back": return 0x08;
+            case "delete": case "del": return 0x2E;
+            case "home": return 0x24;
+            case "end": return 0x23;
+            case "pageup": return 0x21;
+            case "pagedown": return 0x22;
+            case "left": return 0x25;
+            case "up": return 0x26;
+            case "right": return 0x27;
+            case "down": return 0x28;
+            case "f4": return 0x73;
+            case "f5": return 0x74;
+            case "f6": return 0x75;
+            case "f11": return 0x7A;
+            case "printscreen": case "prtsc": case "prtscn": return 0x2C;
+            case "volmute": case "mute": return 0xAD;
+            case "voldown": return 0xAE;
+            case "volup": return 0xAF;
+            case "plus": case "=": return 0xBB;
+            case "minus": case "-": return 0xBD;
+            default:
+                if (part.Length==1 && ((part[0]>='a' && part[0]<='z') || (part[0]>='0' && part[0]<='9')))
+                    return (ushort)Char.ToUpperInvariant(part[0]);
+                return 0;
+        }
+    }
+    static bool IsGlobalShortcut(string combo) {
+        switch (combo) {
+            case "win+shift+s": case "printscreen": case "prtsc": case "prtscn":
+            case "volup": case "voldown": case "volmute": case "mute": case "win+a":
+                return true;
+            default: return false;
+        }
+    }
+    static object SendKeysCombo(string token, string combo) {
+        string norm = (combo ?? "").Trim().ToLowerInvariant();
+        bool isGlobal = IsGlobalShortcut(norm);
+        if ((!isGlobal && !Current(token)) || String.IsNullOrWhiteSpace(norm) || norm.Length>48)
+            return Blocked("No active window for key shortcut.");
+        var parts = norm.Split(new[]{'+'}, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length==0 || parts.Length>4) return Blocked("Unsupported key combination.");
+        var codes = new List<ushort>();
+        foreach (var part in parts) {
+            ushort vk = MapKey(part.Trim());
+            if (vk==0) return Blocked("Unknown key: " + part);
+            codes.Add(vk);
+        }
+        var inputs = new List<Input>();
+        foreach (var vk in codes) {
+            uint ext = (vk>=0x21 && vk<=0x2E) ? 1u : 0u;
+            inputs.Add(new Input {type=1, payload=new Payload {key=new Key {vk=vk, flags=ext, tag=(UIntPtr)0x4f435531}}});
+        }
+        for (int i=codes.Count-1; i>=0; i--) {
+            ushort vk = codes[i];
+            uint ext = (vk>=0x21 && vk<=0x2E) ? 1u : 0u;
+            inputs.Add(new Input {type=1, payload=new Payload {key=new Key {vk=vk, flags=2u|ext, tag=(UIntPtr)0x4f435531}}});
+        }
+        revision="";
+        if (SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf(typeof(Input))) != inputs.Count)
+            return Failed("Windows refused the key combination.");
+        return new {status="dispatched", verified=false};
+    }
+    static object TypeAny(string token, int id, string value) {
+        if (!Current(token) || id<1 || id>targets.Count) return Blocked("The window changed.");
+        var t = targets[id-1];
+        if (!TextRole(t.Role) && t.Role!="combobox") return Blocked("Target is not an editable field.");
+        if (!StillCurrent(t) || value.Length>400 || value.Any(c=>c<' ' && c!='\t'))
+            return Blocked("Invalid text or changed target.");
+        var e = t.Element;
+        string before = Read(e, 2048) ?? "";
+        e.SetFocus();
+        Thread.Sleep(60);
+        if (!StillCurrent(t) || !e.Current.HasKeyboardFocus)
+            return Blocked("Could not focus the text field.");
+        foreach (char c in value) {
+            if (Interrupted() || !StillCurrent(t) || !e.Current.HasKeyboardFocus)
+                return Blocked("Typing paused. Check partial text.");
+            if (SendInput(2, new[]{Unicode(c,false), Unicode(c,true)}, Marshal.SizeOf(typeof(Input))) != 2)
+                return Failed("Windows refused text input.");
+            Thread.Sleep(22);
+        }
+        for (int i=0; i<10; i++) {
+            Thread.Sleep(50);
+            if (!StillCurrent(t)) break;
+            string after = Read(e, 2048) ?? "";
+            if (after.Contains(value) || after != before)
+                return new {status="ok", verified=after.Contains(value), value=after.Substring(0, Math.Min(after.Length, 200))};
+        }
+        return Failed("Could not verify typed text.");
+    }
+    static object TypeFocused(string token, string value) {
+        if (!Current(token) || value.Length==0 || value.Length>600 || value.Any(c=>c<' ' && c!='\t' && c!='\n' && c!='\r'))
+            return Blocked("Invalid focused text or window changed.");
+        var root = AutomationElement.FromHandle(captured);
+        if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.IsPasswordProperty, true)) != null)
+            return Blocked("Focused typing disabled on windows with password fields.");
+        foreach (char c in value) {
+            if (c == '\r') continue;
+            if (Interrupted() || !Current(token))
+                return Blocked("Typing paused. Check partial input.");
+            if (c == '\n') {
+                var ent = new[]{Virtual(0x0D, false), Virtual(0x0D, true)};
+                if (SendInput(2, ent, Marshal.SizeOf(typeof(Input))) != 2)
+                    return Failed("Windows refused newline input.");
+                Thread.Sleep(24);
+                continue;
+            }
+            if (SendInput(2, new[]{Unicode(c,false), Unicode(c,true)}, Marshal.SizeOf(typeof(Input))) != 2)
+                return Failed("Windows refused text input.");
+            Thread.Sleep(18);
+        }
+        revision="";
+        return new {status="dispatched", verified=false, length=value.Length};
+    }
+    static object DragPoints(string token, string value) {
+        if (!Current(token) || protectedContent) return Blocked("No active unprotected window for drag.");
+        var root = AutomationElement.FromHandle(captured);
+        if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.IsPasswordProperty, true)) != null)
+            return Blocked("Drag disabled on windows with password fields.");
+        int[] coords = Json.Deserialize<int[]>(value);
+        if (coords == null || coords.Length != 4 || coords.Any(v => v < 0 || v > 1000))
+            return Blocked("Expected [x1, y1, x2, y2] in 0-1000 window coordinates.");
+        Rectangle frame = Frame();
+        if (frame.IsEmpty || frame.Width < 50 || frame.Height < 50)
+            return Blocked("Invalid window bounds.");
+        Point start = new Point(frame.Left + coords[0] * frame.Width / 1000, frame.Top + coords[1] * frame.Height / 1000);
+        Point end = new Point(frame.Left + coords[2] * frame.Width / 1000, frame.Top + coords[3] * frame.Height / 1000);
+        if (GetAncestor(WindowFromPoint(start), 2) != captured)
+            return Blocked("Drag start point is covered by another window.");
+        int dx = end.X - start.X, dy = end.Y - start.Y;
+        int steps = Math.Max(8, Math.Min(40, Math.Max(Math.Abs(dx), Math.Abs(dy)) / 14));
+        Rectangle checkBox = Rectangle.Intersect(frame, new Rectangle(
+            Math.Min(start.X, end.X) - 6, Math.Min(start.Y, end.Y) - 6,
+            Math.Abs(dx) + 12, Math.Abs(dy) + 12));
+        if (checkBox.Width < 12 || checkBox.Height < 12 || checkBox.Width > 3000 || checkBox.Height > 3000)
+            return Blocked("Drag region out of bounds.");
+        using (var before = Crop(checkBox)) {
+            if (!Move(start, 0)) return Failed("Windows refused cursor movement.");
+            Thread.Sleep(35);
+            if (!Current(token) || !Move(start, 2)) return Blocked("Cannot start drag here.");
+            Point last = start;
+            try {
+                revision = "";
+                for (int i = 1; i <= steps; i++) {
+                    // Do not call Interrupted() here because it checks VK_LBUTTON, which we intentionally hold.
+                    if (GetForegroundWindow() != captured || GetAsyncKeyState(27) < 0 ||
+                        GetAsyncKeyState(17) < 0 || GetAsyncKeyState(18) < 0 || Takeover())
+                        return Blocked("Drag interrupted.");
+                    Point pos;
+                    if (!GetCursorPos(out pos) || Math.Abs(pos.X - last.X) > 10 || Math.Abs(pos.Y - last.Y) > 10)
+                        return Blocked("Drag paused after physical mouse movement.");
+                    Point p = new Point(start.X + dx * i / steps, start.Y + dy * i / steps);
+                    if (!Move(p, 0)) return Failed("Windows refused drag move.");
+                    last = p;
+                    Thread.Sleep(10);
+                }
+            } finally {
+                var up = new Input {type=0, payload=new Payload {mouse=new Mouse {flags=4, tag=(UIntPtr)0x4f435531}}};
+                SendInput(1, new[]{up}, Marshal.SizeOf(typeof(Input)));
+            }
+            Thread.Sleep(160);
+            int changed = 0;
+            int sampled = 0;
+            using (var after = Crop(checkBox)) {
+                for (int i = 0; i <= 10; i++) {
+                    int sx = Math.Max(0, Math.Min(checkBox.Width - 1, start.X + dx * i / 10 - checkBox.Left));
+                    int sy = Math.Max(0, Math.Min(checkBox.Height - 1, start.Y + dy * i / 10 - checkBox.Top));
+                    sampled++;
+                    bool diff = false;
+                    for (int ox = -2; ox <= 2 && !diff; ox++)
+                        for (int oy = -2; oy <= 2 && !diff; oy++) {
+                            int px = Math.Max(0, Math.Min(checkBox.Width - 1, sx + ox));
+                            int py = Math.Max(0, Math.Min(checkBox.Height - 1, sy + oy));
+                            if (before.GetPixel(px, py) != after.GetPixel(px, py)) diff = true;
+                        }
+                    if (diff) changed++;
+                }
+            }
+            return new {status="ok", verified=changed >= 2, changed=changed, sampled=sampled,
+                startX=start.X, startY=start.Y, endX=end.X, endY=end.Y};
+        }
+    }
+    static object GotoUrl(string raw) {
+        Uri uri;
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out uri) || (uri.Scheme!="https" && uri.Scheme!="http") || uri.UserInfo.Length>0)
+            return Blocked("Expected a valid http or https URL.");
+        try {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute=true });
+            return new {status="dispatched", verified=false, url=uri.AbsoluteUri};
+        } catch (Exception) {
+            return Failed("Windows could not open that URL.");
+        }
+    }
 }

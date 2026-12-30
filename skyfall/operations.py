@@ -15,14 +15,14 @@ PLAN = """Convert the spoken request to an ordered list of operations. Output on
 Launch or switch to an explicitly named app: open "name"
 Evaluate arithmetic with digits and infix operators. Use * for multiplication including the word into: sequence "formula"
 Draw on a canvas: draw "subject"
-Act on an active browser tab: tab "close" or tab "next" or tab "previous". If a browser is named append its name INSIDE the quotes after the verb. Never use close or open for an active tab.
+Act on an active browser tab: tab "close" or tab "next" or tab "previous". Only append a browser name INSIDE the quotes if the user literally spoke that browser name. Never use close or open for an active tab.
 Close an entire named running application window only: close "name"
 Navigate to a Windows preference page: settings "page heading"
-Search the web: search "query"
+Start a NEW web search in a new tab: search "query". Never use search to click or open a result already on screen.
 List currently open windows only when asked for a list: windows
 Visit a literal website: goto "address"
 Type verbatim text: write "text"
-Click or select a named on-screen control, item or menu: use "exact label"
+Activate a control, link, or search result already visible on screen by name, description or position: use "target description". Preserve the ordinal and control type (e.g. use "first link", use "second result").
 Scroll the content: scroll "up" or scroll "down"
 Use judgement to complete a visible task, solve a challenge, or choose an answer on screen: decide
 For other requests use interact

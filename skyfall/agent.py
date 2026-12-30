@@ -520,12 +520,13 @@ class Agent:
                     anchored = named(control["label"], goal) and len(interaction.controls(screen, control["label"])) == 1
                     routine = (self.hands_free and self.user_operation is not None
                                and interaction.routine_control(screen, control))
-                    sensitive = interaction.sensitive(control["label"])
+                    link = interaction.navigation_link(screen, control)
+                    sensitive = interaction.sensitive(control["label"]) and not link
                     toggle = control["role"] in ("checkbox", "togglebutton")
                     if self.hands_free:
                         if sensitive:
                             return "I stopped at a sensitive control. No button pressed."
-                        if not (anchored or routine or (exact and not toggle)):
+                        if not (anchored or routine or (link and self.user_operation is not None) or (exact and not toggle)):
                             return "I couldn’t verify a single control for that request."
                     elif not via_image and (not (exact or anchored) or sensitive or toggle):
                         if not control["label"] or not confirm("Press “" + control["label"][:80] + "”?"):
@@ -546,15 +547,16 @@ class Agent:
                         return "I couldn’t verify the text. I won’t send it again."
                     steps.append("Text verified")
                 if action.kind == "press":
-                    fresh, reason = interaction.settle(host, screen, stop)
+                    expected_link = result.get("link", "") if interaction.navigation_link(screen, control) else ""
+                    fresh, reason = interaction.settle(host, screen, stop, expected_link=expected_link)
                     if not fresh:
                         return reason
-                    steps.append("Screen changed after pressing " + control["label"][:48])
+                    steps.append(("Opened " if expected_link else "Screen changed after pressing ") + control["label"][:48])
                     self.context_screen = screen = fresh
                     if action.text and not self.pending and not self.adaptive:
                         self.verified = not unverified_press
                         return " · ".join(steps)
-                    unverified_press |= not (action.text or anchored or routine)
+                    unverified_press |= not (action.text or anchored or routine or bool(expected_link))
                     continue
                 if stop.cancelled.wait(.2):
                     stop.check()

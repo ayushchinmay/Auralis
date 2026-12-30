@@ -9,12 +9,15 @@ from .runner import Launcher, launch_name, matching_app
 
 
 class Preview(Launcher):
-    def __init__(self, events):
+    def __init__(self, events, *, general=False):
         super().__init__(events)
         self.agent = Agent()
         self.warm = ModelStop()
         self.ready = False
         self.visual_check = False
+        self.general = general
+        self.history = []
+        self.history_until = 0.0
 
     def prepare(self):
         if self.thread is None:
@@ -89,10 +92,26 @@ class Preview(Launcher):
         try:
             with ModelStop() as job:
                 job.cancelled = ticket
+                if self.general:
+                    from .core_loop import run_general
+                    if monotonic() >= self.history_until:
+                        self.history = []
+                    ok, answer, _trace = run_general(
+                        self.agent, request, job, max_turns=14,
+                        history=self.history, progress=progress,
+                    )
+                    job.check()
+                    if ok:
+                        self.history = [*self.history[-2:], (request[:160], str(answer)[:160])]
+                        self.history_until = monotonic() + 90.0
+                    else:
+                        self.history = []
+                    return ok, answer
                 answer = self.agent.run(request, job, progress, preview=True)
                 job.check()
                 return self.agent.verified, self.agent.window_titles or answer
         except InterruptedError as error:
+            self.history = []
             return False, str(error)
         except ProbeError as error:
             if ticket.is_set():
