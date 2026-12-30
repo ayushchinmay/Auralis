@@ -17,6 +17,9 @@ def main(argv=None):
     commands.add_parser("panel")
     for command in ("open", "resolve"):
         commands.add_parser(command).add_argument("app")
+    question = commands.add_parser("ask", help="Find a control in an already open window, without acting")
+    question.add_argument("request")
+    question.add_argument("--app", default="", help="An installed app with a visible window")
     commands.add_parser("do").add_argument("request")
     commands.add_parser("snapshot")
     commands.add_parser("act").add_argument("action", help='press #2 or type #4 "hello"')
@@ -28,7 +31,7 @@ def main(argv=None):
         launch()
         return 0
 
-    if args.command == "do":
+    if args.command in ("do", "ask"):
         from .agent import Agent
         from .ollama import ModelStop, ProbeError
 
@@ -38,7 +41,10 @@ def main(argv=None):
         agent = Agent()
         try:
             with ModelStop() as stop:
-                print(agent.run(args.request, stop, lambda value: print(value, flush=True), confirm))
+                if args.command == "ask":
+                    print(agent.ask(args.request, stop, app=args.app))
+                else:
+                    print(agent.run(args.request, stop, lambda value: print(value, flush=True), confirm))
             return 0 if agent.verified else 1
         except (OSError, RuntimeError, ProbeError) as exc:
             print("Stopped.", exc, file=sys.stderr)

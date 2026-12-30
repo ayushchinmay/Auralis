@@ -67,19 +67,118 @@ static partial class DesktopHost {
         }
         return results.OrderBy(t=>t.Role=="menuitem" ? 0 : 1).ThenBy(t=>t.Top).ThenBy(t=>t.Left);
     }
-    static object Snapshot() {
+    static bool AddressMatches(string address, Uri expected) {
+        if (String.IsNullOrEmpty(address)) return false;
+        if (!address.Contains("://")) address="https://"+address;
+        Uri actual;
+        if (!Uri.TryCreate(address,UriKind.Absolute,out actual) ||
+            actual.Scheme!=Uri.UriSchemeHttps || actual.UserInfo.Length>0 || !actual.IsDefaultPort)
+            return false;
+        if (!String.Equals(actual.IdnHost,expected.IdnHost,StringComparison.OrdinalIgnoreCase) &&
+            !String.Equals(actual.IdnHost,"www."+expected.IdnHost,StringComparison.OrdinalIgnoreCase))
+            return false;
+        return actual.AbsolutePath.TrimEnd('/')==expected.AbsolutePath.TrimEnd('/');
+    }
+
+    // Inspect only browser chrome. Never accept a link or editable field inside page content.
+    static object Address(string wanted) {
+        Uri expected;
+        if (!Uri.TryCreate(wanted,UriKind.Absolute,out expected) || expected.Scheme!=Uri.UriSchemeHttps)
+            return Blocked("Expected an HTTPS address.");
+        var h=GetForegroundWindow();
+        var pending=new {status="pending"};
+        if (!Visible(h) || IsIconic(h)) return pending;
+        int pid=Pid(h);
+        try {
+            var walker=TreeWalker.ControlViewWalker;
+            var queue=new Queue<Tuple<AutomationElement,bool>>();
+            queue.Enqueue(Tuple.Create(AutomationElement.FromHandle(h),false));
+            int left=300;
+            var timer=Stopwatch.StartNew();
+            while (queue.Count>0 && left>0 && timer.ElapsedMilliseconds<800) {
+                var parent=queue.Dequeue();
+                var e=walker.GetFirstChild(parent.Item1);
+                while (e!=null && --left>0 && timer.ElapsedMilliseconds<800) {
+                    var role=e.Current.ControlType;
+                    if (role!=ControlType.Document && !e.Current.IsPassword) {
+                        if (role==ControlType.Edit) {
+                            if (parent.Item2 && CanRead(e) && !e.Current.HasKeyboardFocus &&
+                                AddressMatches(Read(e,1024),expected) && GetForegroundWindow()==h && Pid(h)==pid)
+                                return new {status="ok",hwnd=h.ToInt64()};
+                        } else if (role!=ControlType.Text && role!=ControlType.Menu && role!=ControlType.List) {
+                            queue.Enqueue(Tuple.Create(e,parent.Item2 || role==ControlType.ToolBar));
+                        }
+                    }
+                    e=walker.GetNextSibling(e);
+                }
+            }
+        } catch (ElementNotAvailableException) {}
+          catch (InvalidOperationException) {}
+        return pending;
+    }
+
+    static bool readOnly, requireFront;
+
+    static object Inspect(string app) {
         revision="";
-        captured=Target();
+        if (String.IsNullOrWhiteSpace(app)) return Snapshot(Zero,true);
+        var apps=Find(app.Trim());
+        if (apps.Count!=1) return Blocked("Use the full name of one installed app.");
+        var windows=Windows().Where(h=>!IsIconic(h) && apps[0].Matches(h)).ToList();
+        if (windows.Count==0) return Failed("Open the app in a visible window first.");
+        if (windows.Count>1 && !windows.Contains(GetForegroundWindow()))
+            return Blocked("Bring the window you mean to the front.");
+        return Snapshot(windows.Count==1 ? windows[0] : GetForegroundWindow(),true);
+    }
+
+    static object Snapshot() { return Snapshot(Zero,false); }
+    static object Snapshot(IntPtr requested, bool inspect) {
+        revision="";
+        readOnly=inspect;
+        requireFront=requested==Zero;
+        captured=requireFront ? Target() : requested;
         if (captured==Zero || IsIconic(captured)) return Failed("No visible app in front.");
         capturedPid=Pid(captured);
         targets=Scan(captured).ToList();
         if (targets.Count<5) { Thread.Sleep(200); targets=Scan(captured).ToList(); }
-        if (Target()!=captured || Pid(captured)!=capturedPid) return Failed("The active window changed.");
+        if ((requireFront && Target()!=captured) || !Visible(captured) || IsIconic(captured) ||
+            Pid(captured)!=capturedPid) return Failed("The active window changed.");
         var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role,
             label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused}).ToArray();
         revision=Guid.NewGuid().ToString("N");
         return new {status="ok", revision=revision, hwnd=captured.ToInt64(), window=Title(captured), elements=rows};
     }
+    // A question yields live facts from one control. The model cannot send a click or free-form answer.
+    static object Describe(int id,string token) {
+        if (!readOnly || revision.Length==0 || token!=revision || id<1 || id>targets.Count)
+            return Blocked("Take a fresh observation.");
+        revision="";
+        var t=targets[id-1];
+        if (!Visible(captured) || IsIconic(captured) || (requireFront && GetForegroundWindow()!=captured)
+            || Pid(captured)!=capturedPid || !CanRead(t.Element) || t.Element.Current.Name!=t.Label
+            || Runtime(t.Element)!=t.Runtime ||
+            t.Element.Current.ControlType.ProgrammaticName.Substring(12).ToLowerInvariant()!=t.Role)
+            return Blocked("The app or control changed. Ask again.");
+        var root=AutomationElement.FromHandle(captured);
+        var frame=root.Current.BoundingRectangle;
+        var box=t.Element.Current.BoundingRectangle;
+        if (box.IsEmpty || frame.IsEmpty || !frame.IntersectsWith(box))
+            return Blocked("The control is no longer visible.");
+        double x=(box.Left+box.Width/2-frame.Left)/frame.Width, y=(box.Top+box.Height/2-frame.Top)/frame.Height;
+        string location=(y<.333 ? "upper" : y>.667 ? "lower" : "middle")
+                       +" "+(x<.333 ? "left" : x>.667 ? "right" : "center");
+        string state="";
+        object pattern;
+        if (t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out pattern))
+            state=((TogglePattern)pattern).Current.ToggleState.ToString();
+        else if (t.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern,out pattern))
+            state=((SelectionItemPattern)pattern).Current.IsSelected ? "selected" : "not selected";
+        else if (t.Element.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern))
+            state=((ExpandCollapsePattern)pattern).Current.ExpandCollapseState.ToString();
+        return new {status="ok",label=t.Label.Substring(0,Math.Min(t.Label.Length,160)),
+                    role=t.Role,location=location,state=state};
+    }
+
     static bool StillCurrent(TargetInfo t) {
         return GetForegroundWindow()==captured && Pid(captured)==capturedPid && Visible(captured)
             && CanRead(t.Element) && t.Element.Current.Name==t.Label && Runtime(t.Element)==t.Runtime;
@@ -162,7 +261,7 @@ static partial class DesktopHost {
         return new {status="dispatched",verified=false};
     }
     static object Act(string cmd,int id,string value,string token) {
-        if (revision.Length==0 || token!=revision || id<1 || id>targets.Count)
+        if (readOnly || revision.Length==0 || token!=revision || id<1 || id>targets.Count)
             return Blocked("Take a new snapshot.");
         revision="";
         var t=targets[id-1];

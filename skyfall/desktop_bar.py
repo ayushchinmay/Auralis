@@ -324,7 +324,7 @@ class DesktopBar:
             return "break"
         name = launch_name(request)
         if not name:
-            self.notify("This bar can open installed apps. Other tasks are still in testing.")
+            self.notify("Try Open followed by an app name or a full HTTPS address.")
             return "break"
         if self.launcher.current:
             if spoken and self.pending is None:

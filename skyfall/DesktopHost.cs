@@ -172,17 +172,19 @@ static partial class DesktopHost {
         }
         return exact.Count>0 ? exact : primary.Count>0 ? primary : partial;
     }
-    static object Open(string query, bool check) {
+    static object Open(string query, bool check, int onlyPid=0) {
         List<App> candidates=Find(query.Trim());
         if (candidates.Count==0) return Failed("No matching installed app.");
         if (candidates.Count>1) return Blocked("Several apps match. Use the full name.");
         var app=candidates[0];
         if (check) return new {status="ok", app=app.Name, hasId=app.Id.Length>0, hasFile=app.File.Length>0};
         foreach (IntPtr h in Windows()) {
+            if (onlyPid!=0 && Pid(h)!=onlyPid) continue;
             if (!app.Matches(h)) continue;
             if (!Focus(h)) return Failed("The app is open, but Windows kept another window in front.");
             return new {status="ok", app=app.Name, focused=true, launched=false, hwnd=h.ToInt64()};
         }
+        if (onlyPid!=0) return Failed("That instance is no longer available.");
         // Only invoke the resolved AppsFolder item. No user-supplied path, arguments or command string.
         ((dynamic)app.Item).InvokeVerb();
         var timer=Stopwatch.StartNew();
@@ -203,8 +205,11 @@ static partial class DesktopHost {
         string value=data.ContainsKey("value") ? data["value"] : "";
         switch(cmd) {
             case "prepare": return new {status="ok", count=Apps().Count};
-            case "resolve": case "open": return Open(value,cmd=="resolve");
+            case "resolve": case "open": return Open(value,cmd=="resolve",data.ContainsKey("pid") ? Int32.Parse(data["pid"]) : 0);
             case "snapshot": return Snapshot();
+            case "inspect": return Inspect(value);
+            case "describe": return Describe(Int32.Parse(data["id"]),data["revision"]);
+            case "address": return Address(value);
             case "windows": return ListWindows();
             case "type": case "press": case "equals": case "undoTyping": return Act(cmd,Int32.Parse(data["id"]),value,data["revision"]);
             case "front": return new {status="ok", hwnd=GetForegroundWindow().ToInt64()};

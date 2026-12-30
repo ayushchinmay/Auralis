@@ -25,10 +25,20 @@ The run used Qwen 3.5 4B on the laptop via a local Ollama process, with thinking
 | Open Notepad and type hello world | 2.07 s | 1.69 s | 1.62 s | Open, type into the currently observed document, new snapshot, exact comparison, undo and blank check on all three attempts. |
 | What windows do I have open? | 0.32 s | 0.18 s | 0.15 s | Eight titles matched a second live enumeration and the foreground remained unchanged. This uses the same enumeration implementation, so the comparison does not prove that it listed every window. |
 
-No wrong click or false success was observed in these runs. No button presses were proposed in these three scenarios. Website navigation, system theme changes and folder creation have not passed the three-run gate. The agent remains separate from the everyday launcher.
+No wrong click or false success was observed in these runs. No button presses were proposed in these three scenarios. These runs preceded the browser work below. System theme changes and folder creation have not passed the three-run gate. The agent remains separate from the everyday launcher.
 
 ## Bar check
 
 The Windows bar smoke check showed only the 460 × 60 bar at the laptop’s current scaling, opened the dark settings panel and closed via the hover button. It also rejected a late transcript after typing started. The first check read the window before layout settled. The first standalone audio helper build lacked its System.dll reference. Both passed on rerun.
 
 In a separate interactive test the bar received typed “Open Calculator”. A synthesized English “Open Notepad” was decoded as “Open notepad” by the local CPU recognizer and passed into the bar’s transcript handler. Comparing the result to the older engine run’s window handles failed. Checking current process ownership confirmed both new windows. This did not test microphone capture, room noise, accents or endpoint latency.
+
+## Website navigation and read-only questions
+
+**Go to bbc.co.uk** ran three consecutive times with local Qwen in 7.43, 0.75 and 0.72 seconds. Each run used a separate disposable Chrome profile on Windows. The harness substituted an owned Chrome launch for the normal default-browser dispatch, leaving the user's usual profile alone. It checked the process that owned the foreground window and re-read the address after the engine returned. The browser exited after each test and the temporary profiles were removed.
+
+The first two development trials opened the requested site but Qwen proposed going there again. The duplicate guard stopped both requests. The next attempt completed twice before repeating. A simple yes/no prompt also confused single and multiple tasks in a text-only check. The final implementation asks Qwen for an action count and rechecks the address in the same window. The count is a heuristic. A change of window or a second, unverified step prevents confirmation. A matching toolbar address is evidence of navigation only. It does not establish that a specific article loaded or that a form was submitted. The default browser handoff and voice recognition of URLs still need live testing.
+
+**Questions about Calculator** used the running Windows application. The helper reported Backspace at middle right, Open Navigation at upper left and Decimal separator at lower right. The foreground stayed unchanged in each check. Windows did not expose the history or division controls in the tested view. The assistant declined to identify them. The native host also rejected an action using a read-only observation. The model can still select a semantically wrong visible control. Rechecking the UI verifies its identity, not the model’s understanding.
+
+See the [feature checklist](windows-feature-coverage.md) for remaining acceptance checks.

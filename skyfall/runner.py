@@ -4,6 +4,7 @@ from threading import Event, Thread
 from subprocess import SubprocessError
 
 from .host import Desktop
+from .web_navigation import canonical, navigate
 
 
 def launch_name(text):
@@ -51,6 +52,14 @@ class Launcher:
         self.inbox.put(None)
 
     def open(self, host, ticket, name):
+        if name.lower().startswith("https://"):
+            url = canonical(name)
+            if not url:
+                return False, "Use one HTTPS address with no query or login information."
+            result = navigate(host, url, ticket)
+            if result["status"] != "ok":
+                return False, result["reason"]
+            return True, "Address verified · " + url.split("/")[2]
         choice = host.request("resolve", value=name)
         if not matching_app(choice, name):
             return False, choice.get("reason", "Use the full app name from Start.")
