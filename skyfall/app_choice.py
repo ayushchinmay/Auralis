@@ -3,7 +3,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass, replace
 import re
 
-from . import app_sequence, launch, named_window, navigation
+from . import app_sequence, goal_views, launch, named_window, navigation
 from .ollama import ProbeError
 
 
@@ -17,6 +17,10 @@ _scope = re.compile(r" in (?:(?:my|the|a) (browser|running app|office app))$")
 class Discovery:
     groups: tuple
 
+    @property
+    def inferred(self):
+        return any(group[0].purposes for group in self.groups)
+
 
 @dataclass(frozen=True, repr=False)
 class Selection:
@@ -28,8 +32,31 @@ class Selection:
         return self.windows[-1][0]
 
 
+def _specific_tools(choices):
+    """Remove weaker cross-app matches before window availability can bias a goal."""
+    if len(choices) < 2:
+        return choices
+    evidence = {}
+    for step in choices:
+        purpose, = step.purposes
+        terms = set(purpose.phrase.split()) - set("the for and with from where how can are you this that".split())
+        for key, detail in purpose.choices:
+            words = re.findall("[a-z]{3,}", (navigation.LABELS[key] + " " + detail).lower())
+            evidence[step.app, key] = terms.intersection(words)
+    kept = []
+    for step in choices:
+        purpose, = step.purposes
+        candidates = tuple((key, detail) for key, detail in purpose.choices
+                           if not any(other != step.app and len(words) >= 2
+                                      and evidence[step.app, key] < words
+                                      for (other, _), words in evidence.items()))
+        if candidates:
+            kept.append(replace(step, purposes=(replace(purpose, choices=candidates),)))
+    return kept
+
+
 def discover(text):
-    """Match each exact tool independently. Window lookup belongs on the worker."""
+    """Prefer exact tools. Resolve descriptions only after checking running windows."""
     clauses = re.split(r",? (?:and )?then ", text)
     if len(clauses) > 4 or not any(_scope.search(c) for c in clauses):
         return ()
@@ -37,8 +64,6 @@ def discover(text):
     for clause in clauses:
         scope = _scope.search(clause)
         command = clause[:scope.start()] if scope else clause
-        if not command.startswith(("open ", "show ", "find ")):
-            return ()
         apps = navigation.APP_NAMES
         if scope and scope[1] == "browser":
             apps = ("chrome", "msedge")
@@ -51,6 +76,12 @@ def discover(text):
             if len(routes) == 1 and routes[0][0] == app:
                 choices.append(step)
         if not choices:
+            for app in apps:
+                purposes = goal_views.single(command, app + ".exe", picked=True)
+                if purposes and len(purposes) == 1 and not purposes[0].exact:
+                    choices.append(app_sequence.Step(app, command, purposes=purposes))
+            choices = _specific_tools(choices)
+        if not choices:
             return ()
         groups.append(tuple(choices))
     return Discovery(tuple(groups))
@@ -59,7 +90,7 @@ def discover(text):
 def plans(text):
     if not isinstance(text, str) or len(text) > 240 or not text.isprintable():
         return ()
-    text = " ".join(text.lower().split()).removesuffix(".")
+    text = " ".join(text.lower().split()).rstrip(".?")
     if " or " not in text:
         return discover(text) if " in " in text else ()
     if text.count(" or ") != 1 or not (match := _pair.search(text)):
@@ -90,11 +121,61 @@ def preview(panel):
     options = plans(panel.text.get())
     if isinstance(options, Discovery):
         detail = [" / ".join(navigation.APP_NAMES[s.app] for s in group) + " → " +
-                  group[0].command.split(" ", 1)[1] for group in options.groups]
+                  group[0].command for group in options.groups]
+        if options.inferred:
+            title = "Find tools with local AI" if panel.ai.get() else "Enable local AI to find tools"
+            return panel.message(title, "\n".join(detail))
         return panel.message("Find one running app per tool", "\n".join(detail))
     choices = [" • ".join(step.describe(False) for step in steps)
                for steps in options]
     panel.message("Use running apps only", "\nIf unavailable, try ".join(choices))
+
+
+def _interpret(session, live, guard):
+    """One constrained answer per descriptive clause, using only live app IDs."""
+    menus = []
+    lines = ["Route the user to the view that lets them see or do what they describe. "
+             "Do not answer the question. Select one view ID per step, independently. "
+             "Choose abstain for a poor match or an ambiguous goal. Return only JSON."]
+    for group in live:
+        if not group[0].purposes:
+            continue
+        scope = " in " + navigation.APP_NAMES[group[0].app] if len(group) == 1 else ""
+        lines.append(f"step{len(menus)+1}{scope}: show me {group[0].purposes[0].phrase}")
+        menu = {}
+        for step in group:
+            for key, detail in step.purposes[0].choices:
+                if key in menu:
+                    return ()
+                owner = "" if scope else navigation.APP_NAMES[step.app] + " "
+                lines.append(f"{key} = {owner}{navigation.LABELS[key]} ({detail})")
+                menu[key] = (step, key)
+        menus.append(menu)
+    if not menus:
+        return tuple(group[0] for group in live)
+    prompt = "\n".join(lines)
+    if len(prompt.encode()) > 3200 or any(len(m) > 16 for m in menus):
+        return ()
+    guard.check()
+    answers = session.model_call(lambda: session._infer(
+        lambda router: router.choose_views(prompt, [tuple(m) for m in menus])), check=guard.check)
+    guard.check()
+    if type(answers) is not tuple or len(answers) != len(menus):
+        return ()
+    resolved = []
+    pairs = iter(zip(menus, answers))
+    for group in live:
+        if not group[0].purposes:
+            resolved.append(group[0])
+            continue
+        menu, answer = next(pairs)
+        if type(answer) is not str or answer not in menu:
+            return ()
+        step, key = menu[answer]
+        if not goal_views.valid_routes(step.purposes, ((step.app, key),)):
+            return ()
+        resolved.append(replace(step, command="open " + navigation.LABELS[key], purposes=()))
+    return tuple(resolved)
 
 
 def _resolve(work, options, boundary, stop, progress, selection):
@@ -106,6 +187,7 @@ def _resolve(work, options, boundary, stop, progress, selection):
     bound = selection.windows if selection else ()
     resolved = ()
     steps = []
+    live = []
     with ExitStack() as leases:
         with app_sequence.DispatchGuard(boundary, stop) as guard:
             for index, group in enumerate(options.groups):
@@ -129,13 +211,20 @@ def _resolve(work, options, boundary, stop, progress, selection):
                 if not found:
                     names = " or ".join(navigation.APP_NAMES[s.app] for s in group)
                     return Review("navigation", "No matching window", "Open " + names + " and try again.", "abstain")
-                if len(found) > 1:
+                keys = [key for s in found for key, _ in s.purposes[0].choices] if found[0].purposes else []
+                if len(found) > 1 and (not keys or len(keys) != len(set(keys))):
                     choices = tuple(Selection(options, resolved + ((s.app, *s.identity),)) for s in found)
                     return Review("navigation", "Which app?",
-                                  f"Choose where to {group[0].command} and continue. Nothing has opened yet.",
+                                  f"Choose an app for “{group[0].command}” to continue.",
                                   "abstain", app_options=choices)
-                step = found[0]
-                resolved += ((step.app, *step.identity),)
+                live.append(found)
+                resolved += ((found[0].app, *found[0].identity) if len(found) == 1 else None,)
+            if options.inferred and progress:
+                progress(0, None, "Finding tools with local AI")
+            selected = _interpret(work.session, live, guard)
+            if not selected:
+                return Review("navigation", "No clear match", "Name the app or tool. No windows changed.", "abstain")
+            for step in selected:
                 if steps and steps[-1].app == step.app:
                     previous = steps.pop()
                     if previous.identity != step.identity:
@@ -153,11 +242,13 @@ def _resolve(work, options, boundary, stop, progress, selection):
                                     explicit=False, progress=progress)
 
 
-def run(work, options, boundary, stop, progress, selection=None):
+def run(work, options, boundary, stop, progress, selection=None, *, ai=False):
     from .ask import Review
     work.discard()
     work.last_menu = work.tool_context = work.tab_context = work.app_replay = None
     if isinstance(options, Discovery):
+        if options.inferred and ai is not True:
+            return Review("navigation", "Local AI is off", "Enable local AI or name the tools.", "abstain")
         return _resolve(work, options, boundary, stop, progress, selection)
     if selection is not None:
         raise ProbeError("named_changed")

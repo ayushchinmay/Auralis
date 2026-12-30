@@ -829,7 +829,7 @@ class Workspace:
             raise ProbeError("tabs_window")
         from . import app_choice, workspace_plan
         if not workspace and (options := app_choice.plans(text)):
-            return app_choice.run(self, options, boundary, stop, progress, selection)
+            return app_choice.run(self, options, boundary, stop, progress, selection, ai=ai)
         if selection is not None:
             raise ProbeError("named_changed")
         follow = workspace_plan.follow_steps(self, text) if workspace else ()

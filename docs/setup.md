@@ -2328,6 +2328,20 @@ choose **Chrome**. Ask rechecks the windows, opens Chrome Extensions and
 continues to Search in VS Code. Changing the request clears the choices.
 If a selected window closes, run the request again to refresh the list.
 
+With **Local AI** enabled in the development build, you can describe a
+tool instead of naming it. With Chrome and VS Code open, type **Where can
+I change the folder for downloads in a running app then show me files
+with pending Git edits?** The assistant opens Chrome’s download settings
+and VS Code’s Source Control view. It leaves settings and files unchanged.
+
+Ask compares descriptions against supported tools in running apps. It
+sends the descriptive clauses and candidate tool descriptions to the
+local model together, without window titles or document contents. Exact
+steps skip inference. If two apps offer the same tool, choose one in Ask.
+If the model cannot resolve every clause, navigation stops before the
+first move. A dialog such as VS Code’s Keyboard Shortcuts can still block
+a later step during execution. Earlier views may already be open.
+
 Chrome menu actions look up live accessibility
 controls by name and role. Reordering items within a menu usually works.
 For Task Manager and Manage extensions in Chrome and Edge, and Find in

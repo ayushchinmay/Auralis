@@ -2374,7 +2374,7 @@ class Panel(RoutinePanel, QuickVoice):
         if action == "Run choice":
             self.message("Checking running apps…", "Move the mouse or press Esc to stop.")
             return self.dispatch(lambda: self.work.navigate_sequence(
-                text, boundary=boundary, stop=self.stop, selection=selection,
+                text, boundary=boundary, stop=self.stop, selection=selection, ai=ai,
                 progress=lambda i, count, label: self.app_updates.put((i, count, label))),
                 lambda result: self.show_tool_result(text, result), cancellable=True)
         if action == "Switch app":

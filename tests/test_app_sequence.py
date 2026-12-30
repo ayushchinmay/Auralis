@@ -184,6 +184,61 @@ class AppSequenceTests(TestCase):
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic, selection=selection)
 
+    def test_local_model_chooses_tools_across_live_apps_once(self):
+        query = ("Where can I change the folder for downloads in a running app "
+                 "then show me files with pending Git edits?")
+        self.assertEqual(self.send(query).outcome, "abstain")
+        session = self.work.session
+        session.model_call.assert_not_called()
+        router = Mock()
+        router.choose_views.return_value = ("downloadprefs", "scm")
+        session.model_call.side_effect = lambda compute, check: compute()
+        session._infer.side_effect = lambda route: route(router)
+        self.assertEqual(self.send(query, ai=True).outcome, "opened")
+        self.assertEqual(self.tools, [(("chrome", "downloadprefs"),), (("code", "scm"),)])
+        session.model_call.assert_called_once()
+        prompt, menus = router.choose_views.call_args.args
+        self.assertNotIn("Edge", prompt)
+        self.assertEqual(menus, [("downloadprefs",), ("explorer", "find", "scm")])
+        self.assertFalse(self.work.app_replay or self.opened)
+
+    def test_unavailable_specific_tool_does_not_degrade_to_generic_folder(self):
+        self.windows.pop("chrome")
+        result = self.send("Where can I change the folder for downloads in a running app?", ai=True)
+        self.assertEqual(result.title, "No matching window")
+        self.work.session.model_call.assert_not_called()
+        self.assertFalse(self.focus)
+
+    def test_same_phrase_compares_views_from_two_running_apps(self):
+        router = Mock()
+        router.choose_views.return_value = ("search",)
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.side_effect = lambda route: route(router)
+        result = self.send("Show me the search engine settings in a running app", ai=True)
+        self.assertEqual(result.outcome, "opened")
+        prompt, menus = router.choose_views.call_args.args
+        self.assertIn("Chrome", prompt)
+        self.assertIn("VS Code", prompt)
+        self.assertEqual(menus, [("search", "codeprefs")])
+        self.assertEqual(self.tools, [(("chrome", "search"),)])
+
+    def test_inference_rejects_off_menu_results_before_exact_steps_run(self):
+        query = "Open Downloads in my browser then show me files with pending Git edits"
+        session = self.work.session
+        session.model_call.side_effect = lambda compute, check: compute()
+        for result in ((), ("abstain",), ("downloads",), ("bindings",), ("scm", "extra")):
+            session._infer.return_value = result
+            self.assertEqual(self.send(query, ai=True).outcome, "abstain")
+        self.assertFalse(self.focus or self.tools or self.signed)
+
+    def test_equivalent_browser_views_require_selection_before_inference(self):
+        self.windows["msedge"] = (102, 40)
+        query = "Where can I change the folder for downloads in my browser?"
+        result = self.send(query, ai=True)
+        self.assertEqual([choice.app for choice in result.app_options], ["chrome", "msedge"])
+        self.work.session.model_call.assert_not_called()
+        self.assertFalse(self.focus)
+
     def test_multiple_choices_preserve_each_selected_window_and_run_once(self):
         query = "Open Extensions in a running app then open Settings"
         first = self.send(query)

@@ -73,7 +73,7 @@ INSPECTIONS = {
 }
 SWITCH_TASKS = {"sequence-switch-edge": ("chrome", "msedge"), "sequence-switch-rank": ("chrome",)}
 SEQUENCES = (*DESIGN, *INSPECTIONS, *SWITCH_TASKS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-remaining", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
-             "sequence-late", "sequence-focus", "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-plan-stop", "sequence-purpose-launch", "sequence-purpose-ai")
+             "sequence-late", "sequence-focus", "sequence-discovery-ai", "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-plan-stop", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
 def switch_plan(panel, children, requested, run, wait, task, desk):
@@ -1433,6 +1433,28 @@ def sequence(panel, task, children, requested, run, desk, wait):
               "replay failed " + panel.detail.cget("text"))
         check_code(requested[1], children[1].pid, "bindings")
         return dict(verified=keys, model=model, replay_without_model=True)
+    if task == "sequence-discovery-ai":
+        panel.checkbox.invoke()
+        wait()
+        handles = requested.copy()
+        requested.clear()
+        panel.text.set("Where can I change the folder for downloads in a running app "
+                       "then show me files with pending Git edits?")
+        panel.preview()
+        check(panel.navigation_action() == "Run choice" and not panel.busy and not requested,
+              "local tool discovery preview " + panel.detail.cget("text"))
+        offset = len(run.events)
+        with patch.object(panel.session, "model_call", wraps=panel.session.model_call) as calls:
+            panel.open_button.invoke()
+            wait()
+        actions = [e["action"] for e in run.events[offset:] if e["event"] in
+                   ("browser_navigation", "editor_navigation") and e["status"] in ("present", "opened")]
+        check(calls.call_count == 1 and requested == handles and len(children) == 2 and
+              actions == ["downloadprefs", "scm"] and panel.summary.cget("text") == "Verified 2 apps",
+              "app discovery " + str(actions) + " " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
+        check_code(requested[1], children[1].pid, "scm")
+        return dict(verified=keys, model=panel.session.router.row["selected_model"], discovered=actions,
+                    discovery_calls=calls.call_count)
     # Return the simulated foreground to the panel for a fresh request.
     handles = requested.copy()
     requested.clear()
