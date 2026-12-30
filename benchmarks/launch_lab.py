@@ -1387,12 +1387,6 @@ def sequence(panel, task, children, requested, run, desk, wait):
               "app fallback " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
         check_code(handles[1], children[1].pid, "find")
         requested.clear()
-        panel.text.set("Open Extensions in a running app")
-        panel.preview()
-        panel.open_button.invoke()
-        wait()
-        check(not requested and panel.summary.cget("text") == "Which app?",
-              "ambiguous discovery " + panel.detail.cget("text"))
         panel.text.set("Open Extensions in my browser then open Problems")
         panel.preview()
         check(panel.navigation_action() == "Run choice" and not requested, "discovery preview")
@@ -1402,7 +1396,28 @@ def sequence(panel, task, children, requested, run, desk, wait):
               dict(lab.windows(desk, children[0].pid))[handles[0]].startswith("Extensions"),
               "discovery " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
         check_code(handles[1], children[1].pid, "problems")
+        requested.clear()
+        panel.text.set("Open Extensions in a running app then open Problems")
+        panel.preview()
+        panel.open_button.invoke()
+        wait()
+        check(not requested and panel.summary.cget("text") == "Which app?",
+              "ambiguous discovery " + panel.detail.cget("text"))
+        check(panel.tool_options.winfo_ismapped() and set(panel.tool_offer[1]) == {"chrome", "code"},
+              "missing tool choices")
+        panel.text.set("Open Extensions in a running app then open Search")
+        panel.tool_buttons["chrome"].invoke()
+        check(not panel.tool_offer and not panel.busy and not requested, "edited draft retained old choices")
+        panel.open_button.invoke()
+        wait()
+        panel.tool_buttons["chrome"].invoke()
+        wait()
+        check(requested == handles and len(children) == 2 and not panel.session.router and
+              dict(lab.windows(desk, children[0].pid))[handles[0]].startswith("Extensions"),
+              "choice continuation " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
+        check_code(handles[1], children[1].pid, "find")
         return dict(spoken=True, switches=5, fallback=["chrome", "code"], discovered=["extensions", "problems"],
+                    chosen="chrome",
                     extra_starts=0, tools=opened[-2:],
                     spoken_tools=["extensions", "problems"])
     if task == "sequence-ai":

@@ -151,7 +151,7 @@ class AppSequenceTests(TestCase):
         return Review("navigation", "ok", detail, "opened",
                       permission_default=getattr(self, "default", "") if detail else "")
 
-    def send(self, text, *, progress=None, ai=False, explicit=False, startup=False, observe=None,
+    def send(self, text, *, progress=None, ai=False, explicit=False, startup=False, observe=None, selection=None,
              workspace=False, automatic=False, reading="Measured visible tabs", conditional=False):
         with ExitStack() as stack:
             stack.enter_context(patch("skyfall.ask.os", SimpleNamespace(name="nt")))
@@ -182,7 +182,33 @@ class AppSequenceTests(TestCase):
                 return self.work.check_capacity(text, boundary=self.initial, stop=self.stop)
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
-                                               workspace=workspace, automatic=automatic)
+                                               workspace=workspace, automatic=automatic, selection=selection)
+
+    def test_multiple_choices_preserve_each_selected_window_and_run_once(self):
+        query = "Open Extensions in a running app then open Settings"
+        first = self.send(query)
+        self.assertEqual([s.app for s in first.app_options], ["chrome", "code"])
+        second = self.send(query, selection=first.app_options[0])
+        self.assertEqual([s.app for s in second.app_options], ["chrome", "code"])
+        self.assertFalse(self.focus or self.opened or self.tools)
+        result = self.send(query, selection=second.app_options[1])
+        self.assertEqual(result.outcome, "opened")
+        self.assertEqual(self.tools, [(("chrome", "extensions"),), (("code", "codeprefs"),)])
+        self.assertFalse(self.work.app_replay)
+
+    def test_choice_rejects_new_request_or_changed_earlier_or_selected_window(self):
+        query = "Open Downloads in my browser then open Extensions"
+        choice = self.send(query).app_options[1]
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.send("Open History in my browser then open Extensions", selection=choice)
+        for app in ("chrome", "code"):
+            with patch.dict(self.windows, {app: (105, 99)}):
+                with self.assertRaisesRegex(ProbeError, "named_changed"):
+                    self.send(query, selection=choice)
+        self.windows.pop("code")
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.send(query, selection=choice, startup=True)
+        self.assertFalse(self.focus or self.opened or self.tools)
 
     def test_discover_running_tools_and_batch_adjacent_views(self):
         result = self.send("Open Extensions in my browser then open Explorer then open Problems", startup=True)

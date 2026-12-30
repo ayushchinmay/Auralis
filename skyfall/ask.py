@@ -29,6 +29,7 @@ class Review:
     permission_default: str = field(default="", repr=False, compare=False)
     remaining: str = field(default="", repr=False, compare=False)
     switch_reading: tuple = field(default=(), repr=False, compare=False)
+    app_options: tuple = field(default=(), repr=False, compare=False)
 
 
 @dataclass(frozen=True, repr=False)
@@ -820,7 +821,7 @@ class Workspace:
         return Review("sudoku", title, note, status)
 
     def navigate_sequence(self, text, *, boundary, stop, ai=False, allow_start=False, explicit=False, progress=None,
-                          workspace=False, automatic=False):
+                          workspace=False, automatic=False, selection=None):
         """One approved multi-app turn. Keep all window leases out of the connected workspace."""
         from .app_sequence import execute, parse
         if (os.name != "nt" or self.pid is not None or self.check is not None or
@@ -828,7 +829,9 @@ class Workspace:
             raise ProbeError("tabs_window")
         from . import app_choice, workspace_plan
         if not workspace and (options := app_choice.plans(text)):
-            return app_choice.run(self, options, boundary, stop, progress)
+            return app_choice.run(self, options, boundary, stop, progress, selection)
+        if selection is not None:
+            raise ProbeError("named_changed")
         follow = workspace_plan.follow_steps(self, text) if workspace else ()
         self.tool_context = self.tab_context = self.app_replay = None
         if follow:

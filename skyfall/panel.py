@@ -739,6 +739,13 @@ class Panel(RoutinePanel, QuickVoice):
         self.summary.pack(fill="x")
         self.detail = self.label(note, "", 10, "#e1e9ed", justify="left", wraplength=390, height=2, width=48)
         self.detail.pack(fill="x", pady=(3, 10))
+        from .navigation import APP_NAMES
+        self.tool_options = tk.Frame(note, bg=theme.NAV)
+        self.tool_options.columnconfigure((0, 1), weight=1, uniform="tools")
+        self.tool_buttons = {key: self.button(self.tool_options, name, lambda app=key: self.choose_tool_app(app),
+                                              theme.SELECTED, theme.ACCENT, x=4, y=6)
+                             for key, name in APP_NAMES.items()}
+        self.tool_offer = None
         self.file_choice = None
         self.folder_options = tk.Frame(note, bg=theme.NAV)
         for i, folder in enumerate(("downloads", "documents", "desktop", "pictures", "music", "videos",
@@ -2186,7 +2193,25 @@ class Panel(RoutinePanel, QuickVoice):
         self.message(title, "Move the mouse or press Esc to stop before launch.")
         self.dispatch(lambda: self.work.open_windows_settings(text, boundary=boundary, stop=self.stop, ai=ai), done)
 
-    def open_destination(self, *, preview=False, automatic=False, origin=None):
+    def show_tool_result(self, text, result):
+        self.message(result.title, result.detail)
+        if not result.app_options or self.stop.is_set() or self.text.get().strip() != text:
+            return
+        self.tool_offer = (text, {choice.app: choice for choice in result.app_options})
+        for button in self.tool_buttons.values():
+            button.grid_forget()
+        for i, app in enumerate(self.tool_offer[1]):
+            self.tool_buttons[app].grid(row=i//2, column=i%2, sticky="ew", padx=2, pady=2)
+        self.tool_options.pack(after=self.detail, fill="x", pady=(0, 8))
+
+    def choose_tool_app(self, app):
+        if (self.busy or self.closing or not self.tool_offer or not self.tool_options.winfo_ismapped()
+                or self.text.get().strip() != self.tool_offer[0] or app not in self.tool_offer[1]
+                or self.navigation_action() != "Run choice"):
+            return
+        self.open_destination(selection=self.tool_offer[1][app])
+
+    def open_destination(self, *, preview=False, automatic=False, origin=None, selection=None):
         if self.busy or self.closing:
             return
         # A stale button must never change a same-window repeat into a fresh
@@ -2197,6 +2222,8 @@ class Panel(RoutinePanel, QuickVoice):
             self.reset()
             return self.message("Follow-up expired", "Review the request again. No app was opened.")
         if not (action := self.navigation_action()):
+            return
+        if selection is not None and action != "Run choice":
             return
         if action == "Check setting" and (preview or (automatic and not self.automatic_action())):
             return self.preview_display()
@@ -2347,9 +2374,9 @@ class Panel(RoutinePanel, QuickVoice):
         if action == "Run choice":
             self.message("Checking running apps…", "Move the mouse or press Esc to stop.")
             return self.dispatch(lambda: self.work.navigate_sequence(
-                text, boundary=boundary, stop=self.stop,
+                text, boundary=boundary, stop=self.stop, selection=selection,
                 progress=lambda i, count, label: self.app_updates.put((i, count, label))),
-                lambda result: self.message(result.title, result.detail), cancellable=True)
+                lambda result: self.show_tool_result(text, result), cancellable=True)
         if action == "Switch app":
             self.message("Finding window…", "Move the mouse or press Esc to stop.")
             return self.dispatch(lambda: app_switch.run(self.work, text, boundary, self.stop),
@@ -2664,6 +2691,8 @@ class Panel(RoutinePanel, QuickVoice):
             self.strip.pack_forget()
 
     def message(self, title, text):
+        self.tool_offer = None
+        self.tool_options.pack_forget()
         self.file_choice = None
         self.file_options.pack_forget()
         self.folder_options.pack_forget()
@@ -2886,6 +2915,8 @@ class Panel(RoutinePanel, QuickVoice):
             self.reset()
 
     def reset(self):
+        self.tool_offer = None
+        self.tool_options.pack_forget()
         self.reviewed_menu = None
         self.reviewed_display = None
         self.reviewed_routine = None

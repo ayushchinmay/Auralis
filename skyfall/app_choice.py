@@ -18,6 +18,16 @@ class Discovery:
     groups: tuple
 
 
+@dataclass(frozen=True, repr=False)
+class Selection:
+    request: Discovery
+    windows: tuple  # (app, pid, hwnd) for each clause through the chosen tool
+
+    @property
+    def app(self):
+        return self.windows[-1][0]
+
+
 def discover(text):
     """Match each exact tool independently. Window lookup belongs on the worker."""
     clauses = re.split(r",? (?:and )?then ", text)
@@ -87,14 +97,23 @@ def preview(panel):
     panel.message("Use running apps only", "\nIf unavailable, try ".join(choices))
 
 
-def _resolve(work, options, boundary, stop, progress):
+def _resolve(work, options, boundary, stop, progress, selection):
     from .ask import Review
+    if selection is not None and (
+            not isinstance(selection, Selection) or selection.request != options
+            or not 1 <= len(selection.windows) <= len(options.groups)):
+        raise ProbeError("named_changed")
+    bound = selection.windows if selection else ()
+    resolved = ()
     steps = []
     with ExitStack() as leases:
         with app_sequence.DispatchGuard(boundary, stop) as guard:
-            for group in options.groups:
+            for index, group in enumerate(options.groups):
+                expected = bound[index] if index < len(bound) else None
                 found = []
                 for step in group:
+                    if expected and step.app != expected[0]:
+                        continue
                     guard.check()
                     try:
                         window = leases.enter_context(named_window.select(
@@ -105,12 +124,18 @@ def _resolve(work, options, boundary, stop, progress):
                         raise
                     found.append(replace(step, identity=window[:2]))
                 guard.check()
-                if len(found) != 1:
-                    names = " or ".join(navigation.APP_NAMES[s.app] for s in found or group)
-                    return Review("navigation", "Which app?" if found else "No matching window",
-                                  ("Name the app for " if found else "Open an app for ") +
-                                  group[0].command + " — " + names, "abstain")
+                if expected and (len(found) != 1 or found[0].identity != expected[1:]):
+                    raise ProbeError("named_changed")
+                if not found:
+                    names = " or ".join(navigation.APP_NAMES[s.app] for s in group)
+                    return Review("navigation", "No matching window", "Open " + names + " and try again.", "abstain")
+                if len(found) > 1:
+                    choices = tuple(Selection(options, resolved + ((s.app, *s.identity),)) for s in found)
+                    return Review("navigation", "Which app?",
+                                  f"Choose where to {group[0].command} and continue. Nothing has opened yet.",
+                                  "abstain", app_options=choices)
                 step = found[0]
+                resolved += ((step.app, *step.identity),)
                 if steps and steps[-1].app == step.app:
                     previous = steps.pop()
                     if previous.identity != step.identity:
@@ -128,12 +153,14 @@ def _resolve(work, options, boundary, stop, progress):
                                     explicit=False, progress=progress)
 
 
-def run(work, options, boundary, stop, progress):
+def run(work, options, boundary, stop, progress, selection=None):
     from .ask import Review
     work.discard()
     work.last_menu = work.tool_context = work.tab_context = work.app_replay = None
     if isinstance(options, Discovery):
-        return _resolve(work, options, boundary, stop, progress)
+        return _resolve(work, options, boundary, stop, progress, selection)
+    if selection is not None:
+        raise ProbeError("named_changed")
     for steps in options:
         if stop.is_set():
             raise ProbeError("tabs_cancelled")

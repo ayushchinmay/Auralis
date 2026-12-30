@@ -2322,6 +2322,12 @@ Chrome and VS Code, so Ask pauses for an app name. For a ribbon tab, try
 PowerPoint open. These typed requests support up to four tool clauses,
 use no model and never launch missing apps.
 
+In the development build, try **Open Extensions in a running app then open
+Search** with Chrome and VS Code running. When Ask shows **Which app?**,
+choose **Chrome**. Ask rechecks the windows, opens Chrome Extensions and
+continues to Search in VS Code. Changing the request clears the choices.
+If a selected window closes, run the request again to refresh the list.
+
 Chrome menu actions look up live accessibility
 controls by name and role. Reordering items within a menu usually works.
 For Task Manager and Manage extensions in Chrome and Edge, and Find in
