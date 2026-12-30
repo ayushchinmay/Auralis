@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.231.0
+# Install Open Computer Use 0.232.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.231.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.231.0.txt)
+1. Get **Open-Computer-Use-0.232.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.232.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1299,7 +1299,7 @@ For two minutes, **Open that menu again** uses temporary identifiers to
 check the route in the same picked window. A renamed heading stops replay.
 Repeat the original question to search the updated layout.
 
-### Open or hide a tool panel (Windows 0.231.0)
+### Open or hide a tool panel (Windows 0.232.0)
 
 In **Ask → Pick window**, select a trusted Windows app with a standard
 WPF menu bar. Type **Open the Layers panel** and click **Open panel**.
@@ -1307,13 +1307,13 @@ The assistant searches the menus for **Layers** or **Show Layers**,
 checks the current state, then changes it only if needed. Try **Hide the
 Layers panel** to reverse it. The app may remember the layout.
 
-The 0.231.0 installer supports Layers, Properties, History, Navigator, Toolbox,
+The 0.232.0 installer supports Layers, Properties, History, Navigator, Toolbox,
 Output, Solution Explorer, Project Explorer, Error List and Timeline.
 The menu must expose a checkmark. The assistant verifies that checkmark
 and cannot tell whether another window covers the panel. Custom menus
 and ordinary command rows are unsupported.
 
-**Development build.** You can also type a panel name outside this list.
+You can also type a panel name outside this list.
 For example, **Open the Spectrum Analyzer panel** looks for a checkable
 row called **Spectrum Analyzer Panel**, **Show Spectrum Analyzer Panel**,
 **Spectrum Analyzer Pane** or **Show Spectrum Analyzer Pane**. The
@@ -1354,7 +1354,7 @@ and waits for **Apply change**. Other menu edits still need review.
 After a verified change, use **Review undo** and **Restore setting**
 within two minutes.
 
-### Show or hide VS Code panels (Windows 0.231.0)
+### Show or hide VS Code panels (Windows 0.232.0)
 
 Pick VS Code in **Ask**. Enable automatic navigation and **Also show or
 hide tool panels on Enter or voice**. Try **Open the side bar** or **Hide
@@ -1362,13 +1362,12 @@ the panel**. The assistant checks **View → Appearance** and the live
 editor layout before and after a change. Asking twice leaves an already
 visible panel open. **Review undo** restores the last verified change.
 
-For the 0.231.0 installer use the English custom title bar and the default
-Ctrl+B and Ctrl+J menu labels. The commands change visibility without choosing a particular
+The commands change visibility without choosing a particular
 tool. To bring a specific view forward, try **Open Problems** instead.
 **Hide status bar** and **Show status bar** require **Change VS Code**
 because the setting can sync across devices.
 
-**Development build.** To change both parts of the layout, try **Show
+To change both parts of the layout, try **Show
 the side bar and panel**, **Show only the panel**, **Show only the side
 bar** or **Give me more room to code**. The last request hides both.
 These commands leave the secondary sidebar and status bar alone. One
@@ -2995,11 +2994,10 @@ then a label containing the topic. If neither matches it can try a
 short section name from the request or a related category. For example,
 it can look under Customization for Keyboard shortcuts. It verifies the
 address and title of each page before continuing. A tie between distinct
-destinations stops the search. The 0.231.0 installer requires the topic
-words together in the final title. A title match alone cannot establish
+destinations stops the search. A title match alone cannot establish
 content quality.
 
-**Development build.** In Chrome or Edge, a search for **Keyboard
+**Windows 0.232.0.** In Chrome or Edge, a search for **Keyboard
 shortcuts** can now follow a link labeled **Shortcuts** in a verified
 **Keyboard** section. It can also start on a page titled **Keyboard**.
 The destination title must still confirm the complete topic. For example,

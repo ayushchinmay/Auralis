@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.231.0/Open-Computer-Use-0.231.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.232.0/Open-Computer-Use-0.232.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.231.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.232.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -27,16 +27,21 @@ work without a language model.
 Enable automatic navigation and **Also show or hide tool panels on Enter
 or voice**. Say “Show panel” or “Hide primary side bar”. The assistant
 checks the layout before and after each change. Choose **Review undo**
-to restore the previous layout. Use English menus, the custom title bar
-and default Ctrl+B and Ctrl+J shortcuts in the 0.231.0 installer.
-
-The development build can also use live toolbar toggles with the menu
-hidden or follow the menu after shortcuts change. “Show only the panel”
-hides the primary sidebar. “Give me more room to code” hides both.
+to restore the previous layout. The assistant can use the toolbar
+when the menu is hidden or follow the English menu after shortcuts change.
+“Show only the panel” hides the primary sidebar. “Give me more room to
+code” hides both.
 
 In Windows apps with standard WPF menus, try “Open the Layers panel”.
-The app must expose a checkmark for Layers or Show Layers. Custom menus
-may need a different command.
+You can also type a custom name such as “Open the Spectrum Analyzer panel”.
+The assistant can find a checkable row labeled “Show Spectrum Analyzer Pane”
+or “Spectrum Analyzer” inside a Panels menu. With the optional Vosk speech
+pack, you can teach Voice the name after verifying the control.
+
+**Find a documentation page.** Ask Chrome or Edge to find a topic in a
+supported guide. The assistant can use section headings to interpret short
+links. If the first article has the wrong title, it can return to the guide
+and try one other verified link.
 
 **Prepare a spreadsheet or presentation.** In Ask, type “Convert the latest
 PDF in Downloads to Excel” or “Change the pie chart in my latest PowerPoint
@@ -81,7 +86,7 @@ in the same window. Combine descriptions with **then** and only new steps
 need local AI. [Try it in VS Code](docs/setup.md#type-in-the-quick-bar).
 
 **Open tools by voice in the current window.** In the
-[0.231.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.231.0/Open-Computer-Use-0.231.0-Windows-x64-Setup.exe),
+[0.232.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.232.0/Open-Computer-Use-0.232.0-Windows-x64-Setup.exe),
 turn on the voice shortcut in Ask. Start in Excel,
 hold **Ctrl + left Alt + Space**, release the keys and wait for
 **Listening · Excel**. Say “Open freeze panes here.” The assistant opens
@@ -90,7 +95,7 @@ in the prompt, or enable automatic navigation in Ask. Try the same
 shortcut in Word, PowerPoint or KiCad.
 [See supported commands](docs/setup.md#open-a-tool-in-the-window-you-are-using).
 
-**Choose a local model.** Available in the 0.231.0 preview.
+**Choose a local model.** Available in the 0.232.0 preview.
 Open **Settings → Models → Test installed**. See which models fit,
 how long they take to load, and how fast they answer a small sample.
 If none are installed, review the suggested download before starting it.
@@ -138,7 +143,7 @@ the original entries. **Sudoku hint** explains one move without editing.
 
 ![The Windows Quick bar awaiting approval to fill empty Sudoku cells](docs/quick-bar-sudoku.png)
 
-[Download the unsigned 0.231.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.231.0/Open-Computer-Use-0.231.0-Windows-x64-Setup.exe) ·
+[Download the unsigned 0.232.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.232.0/Open-Computer-Use-0.232.0-Windows-x64-Setup.exe) ·
 [Quick bar instructions](docs/setup.md#type-in-the-quick-bar) ·
 [Sudoku controls](docs/setup.md#solve-sudoku-in-the-current-window) ·
 [See a three-step request](docs/quick-bar-three.png)
@@ -612,12 +617,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.231.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.232.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.231.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.232.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
