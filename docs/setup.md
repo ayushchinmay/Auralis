@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.233.0
+# Install Open Computer Use 0.234.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.233.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.233.0.txt)
+1. Get **Open-Computer-Use-0.234.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.234.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1256,7 +1256,7 @@ what the menu reports. If the app exposes no clear checkmark, Ask reports
 **Checkmark unavailable**. If the value changes during verification, the
 assistant stops. Asking again always reads a fresh value.
 
-In the development build, direct menu lookups and checkmark questions
+In Windows 0.234.0, direct menu lookups and checkmark questions
 recognize common alternate display names without a model call. For
 example, **Is Word Wrap on?** can find **Soft Wrap** or **Wrap Lines**
 after an app update. Ask reports the name it found. If two alternatives
@@ -1271,7 +1271,7 @@ one popup stop the search. If the label is unclear, ask for its exact
 name instead. For two minutes, repeating the same question in the same
 picked window can reuse the last match without another model call.
 
-In the development build, a question about a familiar area such as the
+In Windows 0.234.0, a question about a familiar area such as the
 editor can also describe an option outside the built-in list. Try
 **Is the menu option for adjusting line spacing in the editor checked?**
 The local model can propose **Line Spacing** from your description.
@@ -2282,7 +2282,7 @@ Use **Switch to my Project Atlas tab in Chrome** for a background tab.
 Only the typed window-title request reads captions for app switching.
 Caption matching runs locally without a model.
 
-### Switch and open tools in the same window (development build)
+### Switch and open tools in the same window (Windows 0.234.0)
 
 Type **Switch to Chrome window titled Project Atlas then open Downloads**
 to target one of several windows. With just one VS Code window, try
@@ -3727,7 +3727,7 @@ and leaves existing servers and GPU environment settings alone.
    match for this window, it waits for you to choose an AI action instead.
    Preparation uses GPU memory
    and a synthetic check. Your words still wait for your selection.
-   The development build shows elapsed time for loading and checking the
+   Windows 0.234.0 shows elapsed time for loading and checking the
    model separately from thinking. Direct commands remain available during
    background preparation. During an AI request the Thinking badge shows
    elapsed time after two seconds and can remain visible for up to two
@@ -3741,7 +3741,7 @@ and leaves existing servers and GPU environment settings alone.
    Esc cancels an in-progress voice load. A model already admitted can
    stay resident until the idle timeout or manual release.
 
-   **Faster follow-ups (development build)**. In **Settings → Limits & safety**,
+   **Faster follow-ups (Windows 0.234.0)**. In **Settings → Limits & safety**,
    choose **3m · Faster follow-ups**, save and restart. Once a request
    loads the routing model, another AI request within about three minutes
    can reuse it. The timer restarts after each successful inference. This
