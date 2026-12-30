@@ -260,13 +260,26 @@ class MenuPathTests(TestCase):
         for item in menu_path.PANELS:
             for verb in ("open", "show", "hide"):
                 text = commands[f"{verb} the {item.lower()} panel"]
-                expected = menu_path.Edit(item.lower(), verb != "hide", ("show " + item.lower(),))
+                name = item.lower()
+                expected = menu_path.Edit(name, verb != "hide", ("show " + name, name + " panel",
+                                          "show " + name + " panel", name + " pane", "show " + name + " pane"))
                 self.assertEqual(menu_path.panel_request(text, APP), expected)
                 self.assertEqual(menu_path.edit_request(text, APP), expected)
                 self.assertIsNone(menu_path.panel_request(text, "chrome.exe"))
         for text in ("Open Layers", "Open the Save panel", "Hide the Layers panel then quit",
                      "Turn it on", "Show Guides in this window"):
             self.assertIsNone(menu_path.panel_request(text, APP))
+
+    def test_panel_name_comes_from_the_request_and_requires_a_visibility_suffix(self):
+        for stem in ("spectrum analyzer", "palette mixer", "audio meters"):
+            task = menu_path.edit_request(f"Open the {stem} panel", APP)
+            self.assertEqual(task, menu_path.Edit(stem + " panel", True, ("show " + stem + " panel",
+                                                  stem + " pane", "show " + stem + " pane")))
+            self.assertFalse(menu_path._editable_mark(stem))
+            self.assertTrue(all(menu_path._editable_mark(x) for x in (task.option, *task.alternatives)))
+            self.assertEqual(menu_path.panel_request(f"Hide {stem} pane", APP).desired, False)
+        for stem in ("save", "delete", "password", "control", "terminal", "scripts", "tools then run"):
+            self.assertIsNone(menu_path.panel_request(f"Show {stem} panel", APP))
 
     def test_display_requests_match_only_a_bounded_pair_in_the_picked_app(self):
         commands = voice.vocabulary(False, ask=True, browser="desktop-tabs")

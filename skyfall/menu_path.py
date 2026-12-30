@@ -45,7 +45,7 @@ VISIBLE_ITEMS = ("Line Numbers", "Grid Lines", "Status Bar", "Minimap", "Ruler",
 _ALTERNATIVES = {name.lower(): ("show " + name.lower(),) for name in VISIBLE_ITEMS}
 _ALTERNATIVES["word wrap"] = ("soft wrap",)
 _EXACT = frozenset(name.lower() for name in EDITABLE)
-_EDITABLE = _EXACT.union(*_ALTERNATIVES.values())
+_EDITABLE = _EXACT.union(_ALTERNATIVES, *_ALTERNATIVES.values())
 DISPLAY_OPTIONS = EDITABLE + ("Light Mode", "Snap to Grid", "Full Screen", "Presentation Mode", "High Contrast")
 _OPTION_NAMES = {name.lower(): name for name in (*DISPLAY_OPTIONS, *("Show " + x for x in VISIBLE_ITEMS))}
 _GROUPS = (
@@ -114,6 +114,9 @@ class Edit:
     desired: bool
     alternatives: tuple[str, ...] = ()
 
+    def panel_title(self):
+        return self.option.removesuffix(" panel").title() + " panel"
+
 
 @dataclass(frozen=True, repr=False)
 class Snapshot:
@@ -132,7 +135,7 @@ class Snapshot:
         return self.trail.item in (task.option, *task.alternatives)
 
     def accepts(self, work, task):
-        if (not self.trail.current(work) or self.trail.item not in _EDITABLE or type(self.before) is not bool
+        if (not self.trail.current(work) or not _editable_mark(self.trail.item) or type(self.before) is not bool
                 or not _route(self.trail.labels) or not re.fullmatch("[0-9a-f]{32}", self.trail.scope or "")
                 or not re.fullmatch("[0-9a-f]{64}", self.stamp)):
             return False
@@ -152,14 +155,36 @@ def follow_option(work):
         return trail
 
 
+def _custom_panel(name):
+    # Four short words leave space for both "show " and " panel" in a
+    # six-word native label. A custom panel must identify itself as such.
+    return (len(name) <= 37 and re.fullmatch(r"[a-z]+(?: [a-z]+){0,3}", name)
+            and not re.search(r"\b(?:panels?|panes?|control|admin|terminal|shell|macros?|favorites|profiles?)\b", name)
+            and _valid((name,)))
+
+
+def _editable_mark(label):
+    if label in _EDITABLE:
+        return True
+    if type(label) is str and label.endswith((" panel", " pane")):
+        stem = label.removeprefix("show ").rsplit(" ", 1)[0]
+        return stem.title() in PANELS or _custom_panel(stem)
+    return False
+
+
 def panel_request(text, image):
     if (not tree_goals.eligible(image) or type(text) is not str or len(text) > 100
             or not text.isascii() or not text.isprintable()):
         return None
     match = re.fullmatch(r"(?:please )?(open|show|hide) (?:the )?([a-z ]+) (?:panel|pane)\.?",
                          " ".join(text.lower().split()))
-    if match and match[2].title() in PANELS:
-        return Edit(match[2], match[1] != "hide", _ALTERNATIVES[match[2]])
+    if match:
+        name = match[2]
+        variants = (name + " panel", "show " + name + " panel", name + " pane", "show " + name + " pane")
+        if name.title() in PANELS:
+            return Edit(name, match[1] != "hide", ("show " + name, *variants))
+        if _custom_panel(name):
+            return Edit(variants[0], match[1] != "hide", variants[1:])
 
 
 def edit_request(text, image):
@@ -459,14 +484,14 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
                     if not re.fullmatch("[0-9a-f]{64}", reference):
                         raise ProbeError("native_incomplete")
                 if len(options) > 1 and reply.startswith(receipt + " "):
-                    answer = re.fullmatch(rf"{receipt} {len(labels)} ([0-3])", reply)
+                    answer = re.fullmatch(rf"{receipt} {len(labels)} ([0-5])", reply)
                     if not answer or int(answer[1]) >= len(options):
                         raise ProbeError("native_incomplete")
                     index = int(answer[1])
                     reply = f"{receipt} {len(labels)}"
                 if containing and labels and reply == f"{receipt} {len(labels)}":
                     matched = options[index]
-                    if reference and matched not in _EDITABLE:
+                    if reference and not _editable_mark(matched):
                         raise ProbeError("native_incomplete")
                     if follow and (labels != follow.labels or reference != follow.reference):
                         return "changed"

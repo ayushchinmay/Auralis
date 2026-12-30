@@ -1307,11 +1307,25 @@ The assistant searches the menus for **Layers** or **Show Layers**,
 checks the current state, then changes it only if needed. Try **Hide the
 Layers panel** to reverse it. The app may remember the layout.
 
-Supported names are Layers, Properties, History, Navigator, Toolbox,
+The 0.231.0 installer supports Layers, Properties, History, Navigator, Toolbox,
 Output, Solution Explorer, Project Explorer, Error List and Timeline.
 The menu must expose a checkmark. The assistant verifies that checkmark
 and cannot tell whether another window covers the panel. Custom menus
 and ordinary command rows are unsupported.
+
+**Development build.** You can also type a panel name outside this list.
+For example, **Open the Spectrum Analyzer panel** looks for a checkable
+row called **Spectrum Analyzer Panel**, **Show Spectrum Analyzer Panel**,
+**Spectrum Analyzer Pane** or **Show Spectrum Analyzer Pane**. The
+assistant uses the live menu tree to find the path. Two matching rows in
+one menu stop the search. The first verified match in separate branches
+wins.
+
+Use up to four short English words for the name. Keep **panel** or
+**pane** at the end. For the ten built-in names, the app can omit that
+suffix and voice requests still work. For other names, type the command
+and use a menu that labels the control as a panel or pane. **Review undo**
+checks the original control again before restoring it.
 
 For hands-free use, enable automatic navigation in the picked window,
 then **Also show or hide tool panels on Enter or voice**. Say **Open the

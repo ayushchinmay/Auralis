@@ -1746,9 +1746,9 @@ class Panel(RoutinePanel, QuickVoice):
         if pane := menu_path.panel_request(self.text.get(), self.target_image):
             verb = "Open" if pane.desired else "Hide"
             if self.auto_panels.get():
-                return self.message(f"{verb} the {pane.option.title()} panel?",
+                return self.message(f"{verb} the {pane.panel_title()}?",
                                     "Enter or voice changes panel visibility immediately. The app may save this layout.")
-            return self.message(f"{verb} the {pane.option.title()} panel?",
+            return self.message(f"{verb} the {pane.panel_title()}?",
                                 "The button changes the matching menu checkmark if needed. The app may save this layout.")
         if task == "undo":
             saved = self.work.menu_receipt

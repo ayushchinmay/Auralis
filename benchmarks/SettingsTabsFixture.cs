@@ -167,6 +167,9 @@ static class SettingsTabsFixture
                         night.IsChecked = !wrapping;
                         if (mode.Contains("-edit-panel")) {
                             night.Header = "Show _Layers";
+                            if (mode.EndsWith("-bare")) night.Header = "_Layers";
+                            if (mode.EndsWith("-renamed-panel")) night.Header = "Show _Layers Pane";
+                            if (mode.Contains("-custom-")) night.Header = "Show Spectrum _Analyzer Pane";
                             night.IsChecked = false;
                             example = new TextBox { Text = "Layers", Visibility = Visibility.Collapsed };
                             example.IsVisibleChanged += delegate {
@@ -221,6 +224,7 @@ static class SettingsTabsFixture
                     if (option && mode.EndsWith("-disabled")) night.IsEnabled = false;
                     if (option && mode.EndsWith("-duplicate")) {
                         decoyItem.Header = natural ? "_Line Numbers" : purpose ? "Wrap _Lines" : "Dark Mode";
+                        if (mode.Contains("-panel-custom-")) decoyItem.Header = "Spectrum Analyzer Panel";
                         themes.Items.Add(decoyItem);
                     }
                     if (option && mode.EndsWith("-replace")) {

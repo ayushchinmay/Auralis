@@ -150,6 +150,10 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-natural-duplicate",
                    "menu-uia-path-option-mark-edit-panel",
                    "menu-uia-path-option-mark-edit-panel-voice",
+                   "menu-uia-path-option-mark-edit-panel-bare",
+                   "menu-uia-path-option-mark-edit-panel-renamed-panel",
+                   "menu-uia-path-option-mark-edit-panel-custom-unknown",
+                   "menu-uia-path-option-mark-edit-panel-custom-duplicate",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
@@ -1162,7 +1166,7 @@ def exercise_tree(name, home, job, task):
 
             if "-edit-panel" in task:
                 spoken_panel = task.endswith("-voice")
-                panel.text.set("Open the Layers panel")
+                panel.text.set("Open the Spectrum Analyzer panel" if "-custom-" in task else "Open the Layers panel")
                 panel.preview()
                 check(panel.open_button.cget("text") == "Open panel" and not observed(), "panel preview")
                 if spoken_panel:
@@ -1179,6 +1183,11 @@ def exercise_tree(name, home, job, task):
                     else:
                         panel.open_button.invoke()
                     wait()
+                    if task.endswith("-duplicate"):
+                        check(status() == ["unavailable"] and not observed() and not panel.work.menu_receipt
+                              and not (home/"panel.txt").exists(), "ambiguous panels")
+                        results.extend(status())
+                        return
                     check(status() == expected and observed() == "1" and (home/"panel.txt").read_text() == "1",
                           f"panel visibility {status()} {panel.summary.cget('text')}")
                 if spoken_panel:

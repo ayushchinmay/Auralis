@@ -1276,7 +1276,7 @@ class Workspace:
             result = self.apply_menu(text, snapshot, boundary=boundary, stop=stop)
         if result.outcome in ("changed", "present"):
             state = "on" if pane.desired else "off"
-            return Review("navigation", f"{pane.option.title()} panel is {state}", result.detail, result.outcome)
+            return Review("navigation", f"{pane.panel_title()} is {state}", result.detail, result.outcome)
         return result
 
     def apply_menu(self, text, snapshot, *, boundary, stop):

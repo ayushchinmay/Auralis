@@ -400,9 +400,10 @@ static partial class TreeNav
         if (firstMode == "setmark") return SetMark(line);
         bool containing = firstMode == "containing" || firstMode == "checkmenu" || firstMode == "inspectmark";
         bool searchMenu = firstMode == "seek" || containing;
-        // Three additional base64 labels, two commas, marker and space.
+        // Up to five base64 aliases for explicitly requested display rows.
         // Keep the original budget for the search path and its opaque tags.
-        Require(line != null && line.Length <= (containing ? 1024 + 196 : searchMenu ? 1024 : 340));
+        int extras = firstMode == "inspectmark" ? 326 : containing ? 196 : 0;
+        Require(line != null && line.Length <= (searchMenu ? 1024 + extras : 340));
         if (searchMenu) {
             var tokens = line.Split(' ');
             Require(owner == IntPtr.Zero && tokens.Length >= 6 && tokens.Length <= 69 && tokens[0] == firstMode &&

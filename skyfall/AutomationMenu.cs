@@ -575,7 +575,7 @@ static partial class TreeNav
         string[] alternatives = null;
         if (containing && tokens[at].StartsWith("+", StringComparison.Ordinal)) {
             alternatives = tokens[at++].Substring(1).Split(',').Select(Label).ToArray();
-            Require(alternatives.Length >= 1 && alternatives.Length <= 3 &&
+            Require(alternatives.Length >= 1 && alternatives.Length <= (tokens[0] == "inspectmark" ? 5 : 3) &&
                     !alternatives.Any(s => SensitiveBranch.IsMatch(s)) && at < tokens.Length);
         }
         if (search) {
@@ -714,23 +714,48 @@ static partial class TreeNav
     // can change a reviewed checkmark, without using Invoke or a click.
     static bool readCheckmark, inspectMark;
 
+    static bool StandardPanel(string name)
+    {
+        return name == "layers" || name == "properties" || name == "history" ||
+               name == "navigator" || name == "toolbox" || name == "output" ||
+               name == "solution explorer" || name == "project explorer" ||
+               name == "error list" || name == "timeline";
+    }
+
+    static string PanelStem(string name)
+    {
+        var match = Regex.Match(name, @"\A(?:show )?([a-z]+(?: [a-z]+){0,3}) (?:panel|pane)\z");
+        if (!match.Success) return null;
+        string stem = match.Groups[1].Value;
+        if (StandardPanel(stem)) return stem;
+        return stem.Length <= 37 && PublicMenuHeading(stem) &&
+               !Regex.IsMatch(stem, @"\b(?:control|panes?|panels?|hide|show|disable|enable)\b") ? stem : null;
+    }
+
     static bool DisplayMark(string name)
     {
+        if (PanelStem(name) != null) return true;
         if (name == "word wrap" || name == "soft wrap" || name == "dark mode") return true;
         if (name.StartsWith("show ", StringComparison.Ordinal)) name = name.Substring(5);
         return name == "line numbers" || name == "grid lines" || name == "status bar" ||
                name == "minimap" || name == "ruler" || name == "guides" ||
-               name == "layers" || name == "properties" || name == "history" ||
-               name == "navigator" || name == "toolbox" || name == "output" ||
-               name == "solution explorer" || name == "project explorer" ||
-               name == "error list" || name == "timeline";
+               StandardPanel(name);
     }
 
     static bool DisplaySearch(string name)
     {
         if (!DisplayMark(name)) return false;
         if (optionAliases == null) return true;
-        // Only one predeclared synonym may participate in read-only review.
+        if (StandardPanel(name) && optionAliases.Length == 6)
+            return optionAliases.SequenceEqual(new[] {name, "show " + name,
+                name + " panel", "show " + name + " panel", name + " pane", "show " + name + " pane"});
+        // The app supplies the nesting. Only the requested stem can vary
+        // between pane/panel and the optional Show prefix during discovery.
+        string stem = PanelStem(name);
+        if (stem != null)
+            return name == stem + " panel" && optionAliases.SequenceEqual(new[] {
+                name, "show " + name, stem + " pane", "show " + stem + " pane"
+            });
         // SetMark always takes one exact name and one reviewed row identity.
         return optionAliases.Length == 2 && optionAliases[0] == name &&
                DisplayMark(optionAliases[1]) &&
@@ -787,7 +812,7 @@ static partial class TreeNav
         // Neither a row label nor an action grant crosses this boundary.
         // Send the matched position in the vetted vocabulary, never a UI string.
         string suffix = optionAliases == null ? "" : " " + Array.IndexOf(optionAliases, name);
-        if (DisplayMark(name))
+        if (DisplayMark(name) && (inspectMark || PanelStem(name) == null))
             suffix += " #" + MarkIdentity(path, opened, name, row.Item1, reference: true);
         Console.WriteLine((readCheckmark ? "state " : "row ") + opened.Count + suffix);
         Console.Out.Flush();
