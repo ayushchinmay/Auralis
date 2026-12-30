@@ -19,17 +19,31 @@ OPTIONS = {
     "sidebar": ("Primary Side Bar", ("Hide primary side bar", "Show primary side bar")),
     "panel": ("Panel", ("Hide panel", "Show panel")),
     "statusbar": ("Status Bar", ("Hide status bar", "Show status bar")),
+    # Visibility mask: primary sidebar = 1, panel = 2.
+    "layout": ("Editor layout", ("Hide the side bar and panel", "Show the side bar and hide the panel",
+                                 "Hide the side bar and show the panel", "Show the side bar and panel")),
 }
 LAYOUT = {"side bar": "sidebar", "sidebar": "sidebar", "primary side bar": "sidebar",
           "primary sidebar": "sidebar", "panel": "panel", "bottom panel": "panel"}
 COMMANDS = {choice.lower(): (key, i) for key, (_, pair) in OPTIONS.items() for i, choice in enumerate(pair)}
 COMMANDS["undo vs code change"] = ("undo", None)
+LAYOUT_PHRASES = {
+    "Give me more room to code": 0,
+    "Show only the side bar": 1,
+    "Show only the panel": 2,
+    "Show both panels": 3,
+}
+_LAYOUT_GOALS = {phrase.lower(): mask for phrase, mask in LAYOUT_PHRASES.items()}
 _APP = r"(?:vs code|vscode|visual studio code)"
 _CHANGE = re.compile(
     rf"(?:please )?(show|hide|enable|disable|turn on|turn off|open|close) (?:the )?"
     rf"(?:({_APP}) )?(minimap|mini map|breadcrumbs|sticky scroll|status bar|(?:primary )?side ?bar|(?:bottom )?panel)(?: in ({_APP}))?[.!]?"
 )
-_READY = re.compile(r"ready ([a-f0-9]{64}) ([01])")
+_PAIR = re.compile(
+    rf"(?:please )?(show|open|hide|close) (?:the )?((?:primary )?side ?bar|panel) "
+    rf"(?:and|then) (?:(show|open|hide|close) )?(?:the )?((?:primary )?side ?bar|panel)(?: in {_APP})?[.!]?"
+)
+_READY = re.compile(r"ready ([a-f0-9]{64}) ([0-3])")
 _VERIFIED = re.compile(r"verified ([a-f0-9]{64})")
 
 
@@ -40,6 +54,14 @@ def request(text, image):
     text = " ".join(text.lower().split())
     if re.fullmatch(rf"(?:please )?undo {_APP} change[.!]?", text):
         return "undo", None
+    goal = text.removeprefix("please ").rstrip(".!")
+    if goal in _LAYOUT_GOALS:
+        return "layout", _LAYOUT_GOALS[goal]
+    pair = _PAIR.fullmatch(text)
+    if pair and LAYOUT[pair[2]] != LAYOUT[pair[4]]:
+        states = {LAYOUT[pair[2]]: pair[1], LAYOUT[pair[4]]: pair[3] or pair[1]}
+        return "layout", sum(bit for key, bit in (("sidebar", 1), ("panel", 2))
+                             if states[key] in ("show", "open"))
     match = _CHANGE.fullmatch(text)
     if match and not (match[2] and match[4]):
         if match[3] in LAYOUT:
@@ -59,7 +81,8 @@ class Receipt:
 
     def valid(self):
         return (self.key in OPTIONS and type(self.before) is int and type(self.after) is int
-                and self.before in (0, 1) and self.after == 1 - self.before
+                and self.before != self.after
+                and all(0 <= value < len(OPTIONS[self.key][1]) for value in (self.before, self.after))
                 and type(self.identity) is str and bool(re.fullmatch("[a-f0-9]{64}", self.identity)))
 
 
@@ -67,7 +90,8 @@ def ready(work, key, before, identity, stop):
     """Revalidate the grant while the native process waits at its single mutation boundary."""
     work._verify(stop)
     if (not work.writable or not work.handle or (work.check.image_name() or "").casefold() != "code.exe"
-            or key not in OPTIONS or before not in (0, 1) or not re.fullmatch("[a-f0-9]{64}", identity)):
+            or key not in OPTIONS or before not in range(len(OPTIONS[key][1]))
+            or not re.fullmatch("[a-f0-9]{64}", identity)):
         raise ProbeError("tabs_window")
 
 
@@ -108,8 +132,9 @@ def run_option(work, task, boundary, stop, *, reference=None):
         command = f"undo {key} {desired} {old.after} {old.identity}"
     else:
         command = f"set {key} {desired}"
-    # Two expansions, one toggle, two expansions to verify and up to two closes.
-    if work.session.config["safety"]["max_batch"] < 7:
+    # Layout uses at most two menu paths of three actions each, with
+    # independent workbench visibility checks instead of reopening menus.
+    if work.session.config["safety"]["max_batch"] < (6 if key == "layout" else 7):
         return "limit"
     run = work.session.run
     dispatched = False

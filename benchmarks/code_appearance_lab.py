@@ -50,7 +50,8 @@ def exercise_options(task, home, desk, name, panel, wait, speech=None):
     from skyfall import code_appearance
 
     keys = tuple(OPTIONS) if task in ("options", "options-follow") else (task.removeprefix("options-"),)
-    check(task in ("options-baseline", "options-layout") or all(key in OPTIONS for key in keys), "unknown appearance trial")
+    layouts = ("options-layout", "options-pair", "options-toolbar", "options-remap")
+    check(task == "options-baseline" or task in layouts or all(key in OPTIONS for key in keys), "unknown appearance trial")
     work = panel.work
     session = work.session
     pid, hwnd = work.pid, work.handle
@@ -137,11 +138,14 @@ def exercise_options(task, home, desk, name, panel, wait, speech=None):
               and re.fullmatch("[a-f0-9]{64}", receipt.identity), "unverified undo receipt")
         return receipt
 
-    if task == "options-layout":
+    if task in layouts:
+        from benchmarks.code_menu_lab import expand_fixture
         panel.auto_toggle.invoke()
         check(panel.panel_toggle.winfo_manager() and not panel.auto_panels.get(), "missing layout opt-in")
         panel.panel_toggle.invoke()
-        for key, phrase in (("sidebar", "Show primary side bar"), ("panel", "Show panel")):
+        trials = (("layout", "Show the side bar and panel"),) if task == "options-pair" else (
+            ("sidebar", "Show primary side bar"), ("panel", "Show panel"))
+        for key, phrase in trials:
             for expected in ("changed", "present"):
                 panel.voice_draft(speech[phrase])
                 wait()
@@ -149,8 +153,39 @@ def exercise_options(task, home, desk, name, panel, wait, speech=None):
                 check(states == statuses + [expected], f"{key} {expected}: {states} {panel.summary.cget('text')}")
                 statuses.append(expected)
                 check(snapshot()[1] == baseline and not session.router, "profile or model changed")
+            if task == "options-pair":
+                check((work.code_receipt.before, work.code_receipt.after) == (0, 3), "layout snapshot")
+                check(expand_fixture(hwnd, pid, name, "layout")[0] == "sidebar=True panel=True", "layout mismatch")
+                for text in ("Show primary side bar", "Show panel"):
+                    panel.text.set(text)
+                    submit("present")
             review(UNDO)
             submit("undone")
+            if task == "options-pair":
+                for text in ("Hide primary side bar", "Hide panel"):
+                    panel.text.set(text)
+                    submit("present")
+                panel.text.set("Show only the side bar")
+                submit("changed")
+                check((work.code_receipt.before, work.code_receipt.after) == (0, 1), "single change")
+                panel.voice_draft(speech["Show only the panel"])
+                wait()
+                statuses.append("changed")
+                check([e["status"] for e in session.run.events if e["event"] == "code_appearance"] == statuses
+                      and (work.code_receipt.before, work.code_receipt.after) == (1, 2), "mixed layout")
+                review(UNDO)
+                submit("undone")
+                panel.text.set("Show only the side bar")
+                submit("present")
+                panel.text.set("Give me more room to code")
+                submit("changed")
+                check((work.code_receipt.before, work.code_receipt.after) == (1, 0), "focus layout")
+        controls = expand_fixture(hwnd, pid, name, "layout")
+        check(controls[0] == "sidebar=False panel=False", "unexpected restored layout")
+        if task == "options-remap":
+            check(len(controls) == 1, "layout controls still visible")
+        if task == "options-toolbar":
+            check("codicon-panel-right-off" in " ".join(controls), "sidebar did not move")
         return dict(statuses=statuses, speech=True, model_calls=0)
 
     first = keys[0]

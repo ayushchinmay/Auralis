@@ -82,9 +82,10 @@ def main():
                 from skyfall.windows import compiled_helper
                 with compiled_helper(Run(), "SpeechSample") as sample:
                     audio = synthesize(sample, SPEECH[task], "Zira")
-            elif app == "code" and task == "options-layout":
+            elif app == "code" and task in ("options-layout", "options-pair", "options-toolbar", "options-remap"):
                 from benchmarks.code_appearance_lab import display_speech
-                audio = display_speech(Run(), "code.exe", ("Show primary side bar", "Show panel"))
+                audio = display_speech(Run(), "code.exe", ("Show the side bar and panel", "Show only the panel")
+                                       if task == "options-pair" else ("Show primary side bar", "Show panel"))
             elif app == "code" and task == "options-follow":
                 from benchmarks.code_appearance_lab import QUESTIONS, display_speech
                 audio = display_speech(Run(), "code.exe", (*QUESTIONS, "Turn it off"))
@@ -175,7 +176,7 @@ def main():
                 if task == "layout-stop":
                     layout = "compact"
                 if app == "code" and (task == "options" or task.startswith("options-")):
-                    layout = "options-baseline" if task == "options-baseline" else "options"
+                    layout = task if task in ("options-baseline", "options-toolbar", "options-remap") else "options"
                 result = code_menu_lab.measure(name, home, "nested" if app == "code" else app, exercise=run, layout=layout)
             else:
                 check(app in ("pcb", "schematic"), "unknown app")

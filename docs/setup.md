@@ -1330,11 +1330,27 @@ the panel**. The assistant checks **View → Appearance** and the live
 editor layout before and after a change. Asking twice leaves an already
 visible panel open. **Review undo** restores the last verified change.
 
-Use the English custom title bar and the default Ctrl+B and Ctrl+J
-menu labels. The commands change visibility without choosing a particular
+For the 0.231.0 installer use the English custom title bar and the default
+Ctrl+B and Ctrl+J menu labels. The commands change visibility without choosing a particular
 tool. To bring a specific view forward, try **Open Problems** instead.
 **Hide status bar** and **Show status bar** require **Change VS Code**
 because the setting can sync across devices.
+
+**Development build.** To change both parts of the layout, try **Show
+the side bar and panel**, **Show only the panel**, **Show only the side
+bar** or **Give me more room to code**. The last request hides both.
+These commands leave the secondary sidebar and status bar alone. One
+**Review undo** restores the previous pair after a verified change.
+Interruption can leave a partially changed layout. Check the window
+before trying again.
+
+The assistant looks for accessible layout toggles on the toolbar, even
+with a hidden menu bar or a sidebar on the right. If the toggles are
+unavailable before it starts, it tries the English **View → Appearance**
+menu and accepts recognized shortcut changes. It checks the live editor
+layout between steps and skips controls already in the requested state.
+If both routes change beyond recognition, the assistant stops. It does
+not learn a new control by clicking around.
 
 ### Ask about a display setting
 

@@ -643,16 +643,23 @@ class Workspace:
             title = "Change verified"
             old = OPTIONS[task[0]][1][self.code_receipt.before]
             note = f"VS Code confirmed the new setting. Choose Review undo to restore “{old}”."
+            if task[0] == "layout":
+                title = "Layout verified"
+                sidebar = "visible" if task[1] & 1 else "hidden"
+                panel = "visible" if task[1] & 2 else "hidden"
+                note = f"Side bar {sidebar} · Panel {panel}. Choose Review undo to restore both."
         else:
             title, note = {
                 "present": ("Already set", "The menu already shows this value. No setting changed."),
                 "undone": ("Restored", "Verified the previous VS Code setting."),
-                "limit": ("Batch limit", "This request needs a budget of seven menu actions."),
+                "limit": ("Batch limit", "This request exceeds the menu action budget."),
                 "interrupted": ("Stopped", "No setting change was sent. The View menu may still be open."),
                 "stale": ("Cannot restore", "The window, menu or setting no longer matches the last change."),
                 "unavailable": ("Control unavailable", "Check the English View menu and the custom title bar."),
-                "uncertain": ("Check View → Appearance", "A change may have taken effect. Nothing will be retried."),
+                "uncertain": ("Check View → Appearance", "Some changes may have taken effect. Nothing will be retried."),
             }[state]
+        if task[0] == "layout" and state == "present":
+            title, note = "Layout already set", "The side bar and panel already match your request."
         return Review("code_appearance", title, note, state)
 
     def chrome_appearance(self, text, *, boundary, stop, progress=None, checked=None):

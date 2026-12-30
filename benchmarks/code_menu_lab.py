@@ -118,6 +118,19 @@ while($queue.Count){
 }
 $group=Match-Child $doc Group '' ''
 $work=Match-Child $group Pane '' 'monaco-workbench'
+if('MODE_VALUE' -eq 'layout'){
+    $classes=$work.Current.ClassName.Split(' ')
+    "sidebar=$($classes -notcontains 'nosidebar') panel=$($classes -notcontains 'nopanel')"
+    foreach($t in $work.FindAll([System.Windows.Automation.TreeScope]::Children,
+            [System.Windows.Automation.Automation]::ControlViewCondition)){
+        if($t.Current.ControlType.ProgrammaticName -ne 'ControlType.ToolBar'){continue}
+        foreach($b in $t.FindAll([System.Windows.Automation.TreeScope]::Children,
+            [System.Windows.Automation.Automation]::ControlViewCondition)){
+            if($b.Current.ClassName -match 'codicon-panel-'){ $b.Current.ClassName }
+        }
+    }
+    exit 0
+}
 $bar=Match-Child $work MenuBar '' 'menubar'
 $top=Match-Child $bar MenuItem 'ROOT_VALUE' 'menubar-menu-button'
 if($top.Current.IsOffscreen){throw 'Menu hidden'}
@@ -186,11 +199,14 @@ if($leaf.Current.Name -cnotmatch '(^| )Minimap$'){throw 'Unexpected item'}
     result = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command",
                              script.replace("HWND_VALUE", str(hwnd)).replace("PID_VALUE", str(pid))
                              .replace("TITLE_VALUE", name).replace("ROOT_VALUE", AUDITS.get(style, "View"))
-                             .replace("MODE_VALUE", "options" if style in ("audit-options", "audit-unchecked") else
+                             .replace("MODE_VALUE", "layout" if style == "layout" else
+                                      "options" if style in ("audit-options", "audit-unchecked") else
                                       "audit" if style in AUDITS else "nested")],
                             capture_output=True, timeout=15,
                             creationflags=subprocess.CREATE_NO_WINDOW)
     check(not result.returncode, "lab expansion failed " + result.stderr[:70].decode("ascii", "replace"))
+    if style == "layout":
+        return result.stdout.decode("ascii").splitlines()
     if style in AUDITS:
         from skyfall.app_guide import CODE_MENUS
         rows = result.stdout.decode("ascii").splitlines()
@@ -236,11 +252,19 @@ def measure(name, home, style, *, exercise=None, layout=None):
             settings[key] = style == "audit-options"
     if exercise is not None:
         settings.pop("editor.accessibilitySupport", None)
-    if layout in ("options", "options-baseline"):
+    if layout in ("options", "options-baseline", "options-toolbar", "options-remap"):
         from benchmarks.code_appearance_lab import SEED
         check(style == "nested" and exercise is not None, "appearance trial requires a blank custom window")
         settings.update(SEED)
-        if layout == "options":
+        if layout == "options-toolbar":
+            settings["window.menuBarVisibility"] = "hidden"
+            settings["workbench.sideBar.location"] = "right"
+        if layout == "options-remap":
+            settings["workbench.layoutControl.enabled"] = False
+            shortcuts = [{"key": "ctrl+alt+f9", "command": "workbench.action.toggleSidebarVisibility"},
+                         {"key": "ctrl+alt+f10", "command": "workbench.action.togglePanel"}]
+            (profile/"User/keybindings.json").write_text(json.dumps(shortcuts), encoding="ascii")
+        if layout != "options-baseline":
             settings["extensions.autoUpdate"] = "off"
     elif layout:
         check(nested and layout in ("hidden", "top", "bottom", "remap", "minimal", "compact", "narrow", "tabs", "single", "none"), "unknown layout")
@@ -275,11 +299,11 @@ def measure(name, home, style, *, exercise=None, layout=None):
         with decoy.open("xb") as output:
             output.write(b"Ordinary test document.")
         args.append(str(decoy))
-    if layout in ("options", "options-baseline"):
+    if layout in ("options", "options-baseline", "options-toolbar", "options-remap"):
         args.extend(["--sync", "off", "--locale", "en-US"])
         # An editor-specific action such as Sticky Scroll needs an active document.
         # This plain text sample belongs exclusively to the isolated test profile.
-        if layout == "options":
+        if layout != "options-baseline":
             from benchmarks.code_appearance_lab import SAMPLE
             fixture = home / "view-test.txt"
             with fixture.open("xb") as output:

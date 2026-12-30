@@ -84,7 +84,7 @@ def _code_task(panel):
     from .code_appearance import request
     text = panel.text.get()
     task = request(text, "code.exe")
-    if (task and task[0] in ("minimap", "statusbar", "sidebar", "panel") and _picked_window(panel) and not _picked_code(panel)
+    if (task and task[0] in ("minimap", "statusbar", "sidebar", "panel", "layout") and _picked_window(panel) and not _picked_code(panel)
             and not re.search(r"\b(?:vs ?code|visual studio code|code)\b", text, re.I)):
         return None  # A different picked app can expose its own display controls.
     return task
@@ -1217,7 +1217,7 @@ class Panel(RoutinePanel, QuickVoice):
         action = self.navigation_action()
         if action == "Change VS Code":
             task = _code_task(self)
-            return bool(task and task[0] in ("sidebar", "panel") and _picked_code(self)
+            return bool(task and task[0] in ("sidebar", "panel", "layout") and _picked_code(self)
                         and self.auto_open.get() is True and self.auto_panels.get() is True)
         if action == "Preview copy":
             return self.auto_open.get() is True
@@ -1983,7 +1983,7 @@ class Panel(RoutinePanel, QuickVoice):
             key, value = receipt.key, receipt.before
         title, choices = OPTIONS[key]
         verb = "Restore" if task[0] == "undo" else "Apply"
-        if task[0] in ("sidebar", "panel") and self.automatic_action():
+        if task[0] in ("sidebar", "panel", "layout") and self.automatic_action():
             return self.message(title, f"Enter or voice will run “{choices[value]}” in the picked VS Code window.")
         note = "Keep a text file open. " if key == "sticky" else ""
         self.detail.configure(height=0)

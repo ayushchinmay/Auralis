@@ -71,6 +71,23 @@ class CodeAppearanceTests(TestCase):
         self.focus.assert_not_called()
         self.helper.assert_not_called()
 
+    def test_layout_phrases_and_undo_retain_both_original_states(self):
+        for text, desired in (("Give me more room to code", 0), ("Show only the side bar", 1),
+                              ("Open the panel then hide the sidebar", 2), ("Show both panels", 3),
+                              ("Show the primary sidebar and the panel in VS Code", 3)):
+            self.assertEqual(code.request(text, "code.exe"), ("layout", desired))
+            self.assertIsNone(code.request(text, "chrome.exe"))
+        for text in ("Hide panel and show panel", "Hide sidebar then run terminal", "Hide side bar and minimap"):
+            self.assertIsNone(code.request(text, "code.exe"))
+        with patch.dict(self.work.session.config["safety"], max_batch=5):
+            self.assertEqual(self.apply("Show both panels"), "limit")
+        with patch.dict(self.work.session.config["safety"], max_batch=6):
+            self.assertEqual(self.apply("Show only the panel", SNAPSHOT, VERIFIED, None), "changed")
+            self.assertEqual(self.work.code_receipt, code.Receipt("layout", 1, 2, POST))
+            self.assertEqual(self.apply("Undo VS Code change", "ready "+POST+" 2", VERIFIED, None), "undone")
+        self.assertEqual(self.writes(), [b"set layout 2\n", b"continue\n",
+                                        f"undo layout 1 2 {POST}\n".encode(), b"continue\n"])
+
     def test_scope_budget_identity_and_foreground_gate(self):
         for key, value in (("writable", False), ("handle", 0), ("pid", None)):
             with patch.object(self.work, key, value), self.assertRaisesRegex(ProbeError, "tabs_window"):

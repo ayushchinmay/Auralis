@@ -645,7 +645,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=No
                 for phrase in (*SPOKEN[browser], *FOLLOW):
                     phrases[phrase.lower()] = phrase
             if browser == "code.exe":
-                from .code_appearance import COMMANDS
+                from .code_appearance import COMMANDS, LAYOUT_PHRASES
+                phrases.update((phrase.lower(), phrase) for phrase in LAYOUT_PHRASES)
                 for phrase in COMMANDS:
                     phrases[phrase] = phrase.capitalize().replace("vs code", "VS Code")
                 for verb in ("Open", "Close", "Show", "Hide"):

@@ -28,7 +28,11 @@ Enable automatic navigation and **Also show or hide tool panels on Enter
 or voice**. Say “Show panel” or “Hide primary side bar”. The assistant
 checks the layout before and after each change. Choose **Review undo**
 to restore the previous layout. Use English menus, the custom title bar
-and default Ctrl+B and Ctrl+J shortcuts.
+and default Ctrl+B and Ctrl+J shortcuts in the 0.231.0 installer.
+
+The development build can also use live toolbar toggles with the menu
+hidden or follow the menu after shortcuts change. “Show only the panel”
+hides the primary sidebar. “Give me more room to code” hides both.
 
 In Windows apps with standard WPF menus, try “Open the Layers panel”.
 The app must expose a checkmark for Layers or Show Layers. Custom menus
