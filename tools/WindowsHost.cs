@@ -8,6 +8,10 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Windows.Forms;
 
+[assembly: AssemblyTitle("Open Computer Use")]
+[assembly: AssemblyProduct("Open Computer Use")]
+[assembly: AssemblyDescription("Open Computer Use for Windows")]
+
 static class WindowsHost
 {
     static readonly Assembly Self = Assembly.GetExecutingAssembly();

@@ -189,6 +189,62 @@ def _wait(desktop, app, path, allowed, boundary, stop):
     raise ProbeError("launch_timeout")
 
 
+def open_only(app, origin, stop):
+    """One named launch or switch. No typing, clicks, or queued follow-up actions."""
+    desktop = named_window.Desktop()
+    def current():
+        if stop.is_set() or input_boundary()[1] != origin:
+            raise ProbeError("tabs_cancelled")
+
+    current()
+    with target.caller(origin) as caller, executable(app, desktop) as path:
+        paths = {str(path).lower()}
+        def ready():
+            caller()
+            current()
+        try:
+            existing = named_window._single(desktop, app, paths, stop)
+        except ProbeError as error:
+            if str(error) != "named_missing":
+                raise
+            existing = None
+        if existing:
+            with named_window.select(app, stop, expected_path=path) as window:
+                if window[:2] != existing[:2]:
+                    raise ProbeError("named_changed")
+                window[2](stop)
+                ready()
+                if not desktop.activate(existing[1]):
+                    raise ProbeError("named_focus")
+                pid = existing[0]
+        elif app in store_apps.APPS:
+            with store_apps.manager() as activate:
+                if Path(store_apps.path(app, desktop.folder(named_window.PROGRAMS))) != path:
+                    raise ProbeError("named_changed")
+                ready()
+                pid = activate(app)
+        else:
+            shell = _shell_pid(desktop, path) if app == "explorer" else None
+            ready()
+            pid = _spawn(path).pid
+            if shell:
+                pid = shell
+        # Observe only after dispatch. Windows can briefly focus a splash or
+        # shell broker. A pointer move cannot undo an already dispatched launch.
+        deadline = time.monotonic() + 12
+        while not stop.is_set() and time.monotonic() < deadline:
+            try:
+                found = named_window._single(desktop, app, paths, stop)
+                if (found[0] == pid and input_boundary()[1] == found[1]
+                        and (existing is None or existing == found)):
+                    return CATALOG[app].title
+            except ProbeError as error:
+                if str(error) not in ("named_missing", "named_hidden", "tabs_input_unavailable"):
+                    raise
+            stop.wait(.06)
+    raise ProbeError("tabs_cancelled" if stop.is_set() else "launch_timeout")
+
+
 def start(app, boundary, stop):
     """One launch at most. A stop never kills an app that may now contain user work."""
     if os.name != "nt" or app not in CATALOG or not boundary or stop.is_set():

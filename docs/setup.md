@@ -1,4 +1,27 @@
-# Install Open Computer Use 0.238.0
+# Windows preview setup
+
+## Local development build 0.240.0
+
+The Windows EXE includes the English-capable Parakeet Ultra speech pack
+and runs transcription on the CPU. A floating bar appears near the top
+of the screen. With the bar focused, wait for **Listening** and say
+“Hey cursor, open Paint” in a single utterance. Or type **Open Paint**
+and press Enter. Drag the rim to move the bar. Click the microphone to mute,
+or press Esc when idle. Listening pauses when the bar loses focus and
+resumes on return unless muted. Muting lasts for the session.
+
+Right-click the bar or press **Ctrl+,** for settings. **Local AI models**
+opens model setup and **Advanced controls** opens the earlier workbench.
+Try **Show my RAM** to open
+the Windows About page. Known website requests without a browser name
+default to Chrome and may use the browser's signed-in profile.
+The underlying app remains a preview. See the [audit](windows-product-audit.md).
+
+For a local build, run `python -B tools/fetch_speech.py` before the Windows
+build scripts. This downloads approximately 651 MB. Standalone Python
+source setups do not bundle these assets.
+
+## Published 0.238.0 installer
 
 ## Install the Windows preview
 

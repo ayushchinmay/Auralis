@@ -1,0 +1,438 @@
+"""Foreground Windows command bar. No server, browser UI or microphone recordings."""
+import ctypes
+from ctypes import wintypes as w
+from pathlib import Path
+from time import monotonic
+from queue import SimpleQueue
+import re
+from threading import Event, Thread
+import tkinter as tk
+
+from . import launch, theme, websites, parakeet_cpu
+from .config import valid_phrase
+from .windows import compiled_helper
+
+
+def normalize(text):
+    words = " ".join(text.split()).rstrip(".!?")
+    lower = words.lower()
+    if lower in ("open settings", "show settings", "launch settings"):
+        return "Open Windows Settings"
+    if lower in ("show my ram", "show me my ram", "how much ram do i have", "show my pc specs"):
+        return "Open device specifications in Windows Settings"
+    if re.fullmatch(r"(?:open|launch|start) (?:ms |microsoft )?paint", lower):
+        return "Open Paint"
+    if lower in ("open note pad", "launch note pad", "start note pad"):
+        return "Open Notepad"
+    match = re.fullmatch(r"(?:open (chrome|edge) (?:and |then ))?(?:open|visit|go to) (.+)", lower)
+    if match and match[2] in websites.ALIASES and not launch.request(words):
+        return "Open " + websites.ALIASES[match[2]] + " in " + (match[1] or "chrome").title()
+    return words
+
+
+def speech_loop(run, lifetime, requests, events):
+    installed = Path(__file__).resolve().parent.parent / "runtime" / "speech"
+    pack = installed if installed.is_dir() else run.root / "runs" / "parakeet-cpu"
+    try:
+        with parakeet_cpu.recognizer(pack, lifetime) as decode, compiled_helper(run, "VoiceInput") as device:
+            while not lifetime.is_set():
+                ticket = requests.get()
+                if ticket is None:
+                    return
+                focus, stop = ticket
+                def emit(stage, value=None):
+                    events.put((stop, stage, value))
+                try:
+                    if not stop.is_set():
+                        pcm = parakeet_cpu.hear(device, focus, stop, emit)
+                        if pcm and not stop.is_set():
+                            emit("processing")
+                            text = decode(pcm)
+                            if not stop.is_set():
+                                emit("text", text)
+                                continue
+                except Exception:
+                    if not stop.is_set():
+                        emit("device")
+                        continue
+                emit("end")
+    except Exception:
+        if not lifetime.is_set():
+            events.put((None, "failed", None))
+
+
+class DesktopBar:
+    def __init__(self, panel, *, mic=True):
+        self.panel = panel
+        self.root = root = panel.root
+        self.user = ctypes.WinDLL("user32")
+        self.user.GetForegroundWindow.restype = w.HWND
+        self.user.GetAncestor.argtypes = (w.HWND, w.UINT)
+        self.user.GetAncestor.restype = w.HWND
+        self.user.GetWindowLongW.argtypes = (w.HWND, ctypes.c_int)
+        self.user.SetWindowLongW.argtypes = (w.HWND, ctypes.c_int, ctypes.c_long)
+        self.events, self.requests = SimpleQueue(), SimpleQueue()
+        self.lifetime, self.ticket = Event(), None
+        self.thread = None
+        self.muted, self.listening, self.advanced = not mic, False, False
+        self.working = self.direct = self.failed = False
+        self.direct_until = 0
+        self.phrase = panel.session.config["voice"]["wake_phrase"]
+        self.text = tk.StringVar()
+        panel.body.pack_forget()
+        self.scale = max(1, self.user.GetDpiForWindow(w.HWND(root.winfo_id())) / 96)
+        self.width, self.height = self.px(300), self.px(45)
+        self.key = "#010203"
+        self.fill = "#403f42"
+        self.frame = tk.Frame(root, bg=self.key)
+        self.surface = tk.Canvas(self.frame, width=self.width, height=self.height,
+                                 bd=0, highlightthickness=0, bg=self.key)
+        self.surface.pack()
+        self.rings = [self.ring(c) for c in ("#858387", "#63bec6", "#93eae1")]
+        self.outline = self.surface.create_image(0, 0, image=self.rings[0], anchor="nw")
+        self.surface.bind("<Button-1>", self.start_drag)
+        self.surface.bind("<B1-Motion>", self.drag)
+        font = ("Segoe UI", -self.px(15), "bold")
+        self.entry = tk.Entry(self.surface, textvariable=self.text, bg=self.fill, fg="#fafafa",
+                              relief="flat", bd=0, highlightthickness=0, insertwidth=1,
+                              insertbackground="#f4f4f4", selectbackground="#32676e", font=font)
+        self.entry.place(x=self.px(18), rely=.5, anchor="w", width=self.px(238))
+        self.placeholder = tk.Label(self.entry, text="Control computer", fg="#d3d2d4", bd=0, padx=0, pady=0,
+                                    bg=self.fill, font=("Segoe UI Semibold", -self.px(15)))
+        self.placeholder.place(x=2, rely=.5, anchor="w")
+        self.placeholder.bind("<Button-1>", lambda e: self.entry.focus_set())
+        self.text.trace_add("write", self.edited)
+        self.mic = tk.Button(self.surface, command=self.primary, font=("Segoe MDL2 Assets", -self.px(17)),
+                             cursor="hand2", bd=0, bg=self.fill, activebackground=self.fill, fg="#dedde0",
+                             activeforeground="white", relief="flat", highlightthickness=0, takefocus=True)
+        self.mic.place(x=self.px(277), rely=.5, anchor="center", width=self.px(28), height=self.px(28))
+        self.note = tk.Label(self.frame, anchor="w", justify="left", padx=12, pady=8, bg=theme.SURFACE,
+                             fg=theme.TEXT, font=("Segoe UI", -self.px(13)), wraplength=self.width-28)
+        self.clear_note = None
+        self.options = tk.Frame(self.frame, bg=theme.SURFACE, padx=12, pady=11)
+        self.wake = tk.StringVar(value=self.phrase)
+        line = tk.Frame(self.options, bg=theme.SURFACE)
+        line.pack(fill="x")
+        tk.Label(line, text="Wake phrase", bg=theme.SURFACE, fg=theme.TEXT,
+                 font=("Segoe UI", -self.px(13))).pack(side="left")
+        tk.Entry(line, textvariable=self.wake, width=12, bg=theme.FIELD, fg=theme.TEXT,
+                 insertbackground=theme.TEXT, relief="flat", font=font).pack(side="left", padx=6, ipady=4)
+        self.button(line, "Save", self.save, True)
+        self.voice_button = self.button(self.options, "Mute microphone", self.toggle_mic)
+        for label, callback in (("Local AI models", lambda: panel.open_settings(check_ai=True)),
+                                ("Advanced controls", self.expand), ("Exit Open Computer Use", self.close)):
+            self.button(self.options, label, callback)
+        root.bind("<Button-3>", lambda event: self.settings() if not self.advanced else None)
+        root.bind("<Control-comma>", lambda event: self.settings() if not self.advanced else None)
+        self.refresh_icon()
+        self.back = tk.Button(root, text="↑   Back to command bar", command=self.compact, relief="flat",
+                              fg=theme.ACCENT, bg=theme.SURFACE, font=("Segoe UI", 10, "bold"))
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind("<Escape>", self.escape)
+        root.bind("<KeyRelease-Return>", self.enter)
+        root.bind("<FocusOut>", lambda e: root.after_idle(self.check_focus))
+        self.compact()
+        root.after(60, self.poll)
+
+    def button(self, parent, text, callback, primary=False):
+        b = tk.Button(parent, text=text, command=callback, bd=0, relief="flat", cursor="hand2",
+                      font=("Segoe UI", 10, "bold"), padx=10, pady=6, activebackground=theme.HOVER,
+                      activeforeground=theme.TEXT, fg=theme.ON_PRIMARY if primary else theme.TEXT,
+                      bg=theme.PRIMARY if primary else theme.SURFACE)
+        if parent is self.options:
+            b.configure(anchor="w", padx=0)
+            b.pack(fill="x", pady=(4, 0))
+        else:
+            b.pack(side="right")
+        return b
+
+    def px(self, size):
+        return round(self.scale * size)
+
+    def ring(self, color):
+        # Two antialiased semicircles joined by straight edges, at monitor DPI.
+        width, height = self.width, self.height
+        radius = height / 2
+        photo = tk.PhotoImage(width=width, height=height)
+        edge = bytes.fromhex(color[1:])
+        fill = bytes.fromhex(self.fill[1:])
+        def pixel(x, y):
+            dx = max(0, radius - x - .5, x + .5 - width + radius)
+            inside = radius - (dx**2 + (y + .5 - radius)**2)**.5
+            if inside < 0:
+                return self.key
+            alpha = min(1, inside + .25, max(0, self.px(3) + .5 - inside))
+            return "#" + bytes(round(a*alpha + b*(1-alpha)) for a, b in zip(edge, fill)).hex()
+        photo.put(" ".join("{" + " ".join(pixel(x,y) for x in range(width)) + "}"
+                           for y in range(height)))
+        return photo
+
+    def primary(self):
+        if self.working or self.text.get().strip():
+            self.submit()
+        else:
+            self.toggle_mic()
+            self.notify("Microphone muted" if self.muted else "Listening for " + self.phrase, 1800)
+
+    def refresh_icon(self):
+        icon = ("\ue71a" if self.working else "\ue74a" if self.text.get().strip() else
+                "\uec54" if self.muted else "\ue720")
+        self.mic.configure(text=icon, fg="#dedde0" if self.listening or self.muted or self.text.get() else "#aaa9ad")
+        index = 2 if isinstance(self.listening, str) else 1 if self.listening or self.text.get() else 0
+        self.surface.itemconfigure(self.outline, image=self.rings[index])
+
+    def notify(self, text, delay=5500):
+        if self.clear_note:
+            self.root.after_cancel(self.clear_note)
+        self.note.configure(text=text)
+        self.note.pack(after=self.surface, fill="x", pady=(5, 0))
+        self.clear_note = self.root.after(delay, self.note.pack_forget)
+
+    def start_drag(self, event):
+        self.offset = event.x, event.y
+        self.entry.focus_set()
+
+    def drag(self, event):
+        x, y = self.offset
+        self.root.geometry(f"+{max(0,event.x_root-x)}+{max(0,event.y_root-y)}")
+
+    def compact(self):
+        p, root = self.panel, self.root
+        if p.busy or p.closing:
+            return
+        if p.work.pid or p.voice_open or p.voice_shortcut is not None or p.drawing:
+            return p.message("Return to Ask", "Disconnect the picked window and close voice or drawing first.")
+        self.advanced = False
+        p.body.pack_forget()
+        self.back.pack_forget()
+        self.frame.pack(fill="both", expand=True)
+        root.configure(bg=self.key)
+        root.attributes("-transparentcolor", self.key)
+        root.overrideredirect(True)
+        root.attributes("-topmost", True)
+        root.update_idletasks()
+        self.hwnd = self.user.GetAncestor(root.winfo_id(), 2)
+        style = self.user.GetWindowLongW(self.hwnd, -20)
+        self.user.SetWindowLongW(self.hwnd, -20, (style & ~0x80) | 0x40000)
+        radius = ctypes.c_int(2)
+        ctypes.WinDLL("dwmapi").DwmSetWindowAttribute(w.HWND(self.hwnd), 33, ctypes.byref(radius), 4)
+        root.geometry(f"+{max(0,(root.winfo_screenwidth()-self.width)//2)}+16")
+        self.entry.focus_set()
+        root.after(150, lambda: self.entry.focus_force() if not self.advanced and not self.panel.closing else None)
+
+    def expand(self):
+        if self.panel.busy:
+            return
+        self.pause()
+        self.advanced = True
+        self.options.pack_forget()
+        self.frame.pack_forget()
+        self.root.attributes("-transparentcolor", "")
+        self.root.configure(bg=theme.BASE)
+        self.root.overrideredirect(False)
+        self.root.attributes("-topmost", False)
+        self.back.pack(fill="x")
+        self.panel.body.pack(fill="both")
+        self.root.geometry("+60+45")
+        self.panel.entry.focus_set()
+
+    def settings(self):
+        if self.panel.busy:
+            return
+        self.pause()
+        if self.options.winfo_manager():
+            self.options.pack_forget()
+            self.entry.focus_set()
+        else:
+            self.note.pack_forget()
+            self.voice_button.configure(text="Enable microphone" if self.muted else "Mute microphone")
+            self.options.pack(fill="x", pady=(6,0))
+
+    def save(self):
+        from .preferences import save, snapshot
+        from .config import load_config
+        value = " ".join(self.wake.get().split())
+        if not valid_phrase(value):
+            return self.notify("Choose two to four short words, such as Hey Cursor.")
+        path = self.panel.session.run.preferences
+        config = self.panel.session.config
+        voice = dict(config["voice"], wake_phrase=value)
+        try:
+            if path is None:
+                raise ValueError()
+            original = snapshot(path)
+            saved = load_config(path) if original else config
+            save(path, original, dict(saved, voice=dict(saved["voice"], wake_phrase=value)))
+        except (ValueError, OSError):
+            return self.notify("Could not save. Check advanced settings.")
+        config["voice"], self.phrase = voice, value
+        self.settings()
+        self.notify(f"Try “{value}, open Paint”")
+
+    def edited(self, *_):
+        if not self.panel.busy:
+            self.direct = False
+            if self.listening in ("Hearing you…", "Transcribing locally…"):
+                self.pause()
+        self.note.pack_forget()
+        self.refresh_icon()
+        if self.text.get():
+            self.placeholder.place_forget()
+        else:
+            self.placeholder.place(x=2, rely=.5, anchor="w")
+
+    def pause(self):
+        if self.ticket:
+            self.ticket.set()
+            self.ticket = None
+        self.listening = False
+
+    def check_focus(self):
+        if self.user.GetForegroundWindow() != self.hwnd:
+            self.pause()
+            self.direct = False
+
+    def toggle_mic(self):
+        self.pause()
+        self.muted = not self.muted
+        self.options.pack_forget()
+        self.failed = False
+        self.direct = False
+        self.entry.focus_set()
+
+    def poll(self):
+        if self.panel.closing or self.lifetime.is_set():
+            return
+        self.root.after(60, self.poll)
+        if self.advanced:
+            return
+        self.check_focus()
+        if self.direct and monotonic() > self.direct_until:
+            self.direct = False
+            self.notify(f"Try “{self.phrase}, open Paint”")
+        active = self.user.GetForegroundWindow() == self.hwnd and not self.options.winfo_manager()
+        if self.working and not self.panel.busy:
+            self.working = False
+            self.entry.configure(state="normal")
+            self.text.set("")
+            summary = self.panel.summary.cget("text")
+            detail = self.panel.detail.cget("text").split("\n")[0]
+            self.notify((summary + "   " + detail)[:170])
+            if self.panel.tool_offer or self.panel.file_choice:
+                self.expand()
+                return
+        while not self.events.empty():
+            ticket, stage, value = self.events.get()
+            if stage == "failed":
+                self.pause()
+                self.failed = self.muted = True
+                self.notify("Parakeet could not load. Type a command or click the mic to retry.")
+            elif ticket is self.ticket and not ticket.is_set():
+                if stage == "ready":
+                    self.listening = True
+                elif stage == "speech":
+                    self.listening = "Hearing you…"
+                elif stage == "processing":
+                    self.listening = "Transcribing locally…"
+                else:
+                    self.pause()
+                    if stage == "device":
+                        self.muted = True
+                        self.notify("Check Windows microphone access and default input, then click the mic.")
+                    elif stage == "text" and active:
+                        words = parakeet_cpu.command(value, self.phrase, direct=self.direct)
+                        self.direct = words == ""
+                        self.direct_until = monotonic() + 9
+                        if words:
+                            self.text.set(words)
+                            self.submit()
+                        elif self.direct:
+                            self.notify("Go ahead. Say one command.")
+        ready = active and not self.panel.busy and not self.advanced and not self.muted
+        if ready and self.ticket is None:
+            if not self.thread or not self.thread.is_alive():
+                self.thread = Thread(target=speech_loop, args=(self.panel.session.run, self.lifetime,
+                                     self.requests, self.events), daemon=True)
+                self.thread.start()
+            self.ticket = Event()
+            self.requests.put((self.hwnd, self.ticket))
+        if not ready:
+            self.pause()
+        label = ("Working…   Esc to stop" if self.panel.busy else "Microphone off" if self.muted else
+                 "Click here to resume voice" if not active else "Starting Parakeet…" if not self.listening else
+                 self.listening if isinstance(self.listening, str) else
+                 "Listening for a command" if self.direct else f"Listening for “{self.phrase}”   ·   On device")
+        hint = self.listening if isinstance(self.listening, str) else "Listening..." if self.direct else "Control computer"
+        self.placeholder.configure(text=hint)
+        self.refresh_icon()
+        if self.root.title() != "Open Computer Use · " + label:
+            self.root.title("Open Computer Use · " + label)
+
+    def submit(self):
+        p = self.panel
+        if p.busy:
+            return self.escape()
+        if self.user.GetForegroundWindow() != self.hwnd:
+            return
+        self.pause()
+        self.direct = False
+        raw = self.text.get().strip()
+        if not raw:
+            return
+        text = normalize(raw)
+        p.text.set(text)
+        request = launch.request(text)
+        action = p.navigation_action()
+        if request and not request[1]:
+            app = request[0]
+            p.stop.clear()
+            self.notify("Opening " + launch.CATALOG[app].title + "…")
+            p.dispatch(lambda: launch.open_only(app, self.hwnd, p.stop),
+                       lambda name: p.message(name + " is open", "Window verified."), cancellable=True)
+        elif action in ("Open Settings", "Read status", "Open site", "Open app", "Run tools",
+                        "Open apps", "Switch app", "Run choice", "Open", "Open folder", "Show file"):
+            self.notify(text)
+            p.open_destination()
+        elif action:
+            self.expand()
+            p.preview()
+            return
+        else:
+            self.notify("I can't run that yet. Try Open Paint, Open Chrome, or Show my RAM.")
+            self.entry.selection_range(0, "end")
+            return
+        if p.busy:
+            self.working = True
+            self.refresh_icon()
+            self.entry.selection_range(0, "end")
+            self.entry.configure(state="readonly", readonlybackground=self.fill)
+        else:
+            self.notify(p.summary.cget("text") + "   " + p.detail.cget("text")[:125])
+
+    def enter(self, event):
+        if self.advanced:
+            self.panel.enter(event)
+        elif self.root.focus_get() == self.entry:
+            self.submit()
+
+    def escape(self, event=None):
+        if self.advanced:
+            return self.panel.cancel()
+        self.pause()
+        self.direct = False
+        if self.panel.busy:
+            self.panel.cancel()
+        elif self.options.winfo_manager():
+            self.settings()
+        else:
+            self.muted = True
+            self.text.set("")
+            self.notify("Paused. Click the mic to resume or type a command.")
+
+    def close(self):
+        self.lifetime.set()
+        self.pause()
+        self.requests.put(None)
+        if self.thread:
+            self.thread.join(timeout=1)
+        self.panel.close()

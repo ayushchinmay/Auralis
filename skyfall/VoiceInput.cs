@@ -53,7 +53,8 @@ static partial class VoiceInput
         string mode = args.Length == 3 ? args[2] : "";
         bool folder = mode == "folder-meter" || mode == "folder-still";
         bool meter = mode == "meter" || mode == "folder-meter";
-        if ((args.Length != 2 && !folder && !meter && mode != "still") ||
+        bool bar = mode == "bar";
+        if ((args.Length != 2 && !folder && !meter && mode != "still" && !bar) ||
             !UInt32.TryParse(args[0], out pid) || pid == 0 ||
             !Int64.TryParse(args[1], out window) || window <= 0) return 2;
         var focus = new IntPtr(window);
@@ -67,7 +68,7 @@ static partial class VoiceInput
             finally { cancelled.Set(); }
         })) { IsBackground = true }.Start();
         var lifetime = Stopwatch.StartNew();
-        Func<bool> allowed = () => !cancelled.IsSet && lifetime.ElapsedMilliseconds < 7500 &&
+        Func<bool> allowed = () => !cancelled.IsSet && lifetime.ElapsedMilliseconds < (bar ? 121000 : 7500) &&
                                     Focus(pid, focus);
         // Also stop a helper blocked inside a driver or a full stdout pipe.
         new Thread(new ThreadStart(delegate {
@@ -77,13 +78,13 @@ static partial class VoiceInput
             Environment.Exit(3);
         })) { IsBackground = true }.Start();
 #if !VOICE_FIXTURE
-        if (args.Length == 3) badge = VoiceBadge.Prepare(meter ? "meter" : "still", focus, false, allowed, folder);
+        if (!bar && args.Length == 3) badge = VoiceBadge.Prepare(meter ? "meter" : "still", focus, false, allowed, folder);
 #endif
-        try { return Capture(allowed, meter); }
+        try { return Capture(allowed, meter, bar ? 6000 : MaxFrames); }
         catch (Exception) { return 4; }
     }
 
-    static int Capture(Func<bool> allowed, bool meter)
+    static int Capture(Func<bool> allowed, bool meter, int limit)
     {
         var format = new Format { type = 1, channels = 1, rate = 16000,
             bytesPerSecond = 32000, alignment = 2, bits = 16 };
@@ -112,7 +113,7 @@ static partial class VoiceInput
             {
                 output.WriteByte(1);
                 output.Flush();
-                for (int count = 0; count < MaxFrames && allowed(); count++)
+                for (int count = 0; count < limit && allowed(); count++)
                 {
                     IntPtr ptr = ring[count % ring.Length];
                     Header header;

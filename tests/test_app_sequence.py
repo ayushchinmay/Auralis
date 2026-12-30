@@ -277,7 +277,39 @@ class AppSequenceTests(TestCase):
                       "Open Downloads in my browser then open Insert tab in my Office app"):
             result = self.send(query, startup=True)
             self.assertEqual(result.outcome, "abstain")
-            self.assertFalse(self.focus or self.opened or self.signed)
+            self.assertFalse(self.focus or self.opened or self.tools)
+            self.assertTrue(result.app_options)
+            self.assertTrue(all(option.start == ("Office" in query) for option in result.app_options))
+
+    def test_choose_each_missing_app_before_starting_either(self):
+        self.windows.clear()
+        query = "Open Downloads in my browser then open Problems"
+        first = self.send(query, startup=True)
+        self.assertEqual([item.app for item in first.app_options], ["chrome", "msedge"])
+        second = self.send(query, selection=first.app_options[0])
+        self.assertEqual([item.app for item in second.app_options], ["code"])
+        self.assertFalse(self.focus or self.opened or self.tools)
+        result = self.send(query, selection=second.app_options[0])
+        self.assertEqual(result.outcome, "opened")
+        self.assertEqual(self.opened, ["chrome", "code"])
+        self.assertEqual(self.tools, [(("chrome", "downloads"),), (("code", "problems"),)])
+        self.assertFalse(self.work.app_replay)
+        self.work.session.model_call.assert_not_called()
+
+    def test_missing_app_choice_cannot_replace_a_window_or_change_request(self):
+        self.windows.pop("code")
+        query = "Open Downloads in my browser then open Problems"
+        choice, = self.send(query).app_options
+        self.assertTrue(choice.start)
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.send(query.replace("Downloads", "Extensions"), selection=choice)
+        with patch.dict(self.windows, {"code": (105, 32)}):
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                self.send(query, selection=choice)
+        self.windows.pop("chrome")
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.send(query, selection=choice, startup=True)
+        self.assertFalse(self.focus or self.opened or self.tools)
 
     def test_discovery_rechecks_identity_and_does_not_replace_a_window(self):
         original = self.signed_image

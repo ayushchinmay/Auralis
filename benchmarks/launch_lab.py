@@ -72,7 +72,7 @@ INSPECTIONS = {
     "sequence-extensions": ("Open VS Code to troubleshoot extensions", ("code",), ("addons", "output")),
 }
 SWITCH_TASKS = {"sequence-switch-edge": ("chrome", "msedge"), "sequence-switch-rank": ("chrome",)}
-SEQUENCES = (*DESIGN, *INSPECTIONS, *SWITCH_TASKS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-remaining", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+SEQUENCES = (*DESIGN, *INSPECTIONS, *SWITCH_TASKS, "sequence-choice-start", "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-remaining", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-late", "sequence-focus", "sequence-discovery-ai", "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-plan-stop", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
@@ -1100,6 +1100,25 @@ def file_sequence(panel, children, requested, run, desk, wait, home):
 def sequence(panel, task, children, requested, run, desk, wait):
     """Cold start two different apps, then reuse them in reverse order."""
     wait()
+    if task == "sequence-choice-start":
+        query = "Open Downloads in my browser then open Problems"
+        panel.allow_start.set(False)
+        panel.text.set(query)
+        panel.open_button.invoke()
+        wait()
+        for key, label in (("chrome", "Chrome"), ("code", "VS Code")):
+            button = panel.tool_buttons[key]
+            check(not children and not requested and button.winfo_ismapped()
+                  and button.cget("text") == "Start " + label and panel.text.get() == query,
+                  "missing launch choice " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
+            button.invoke()
+            wait()
+        check(len(children) == len(requested) == 2 and panel.summary.cget("text") == "Verified 2 apps"
+              and not panel.allow_start.get() and not panel.work.app_replay and not panel.tool_offer,
+              "one-time start " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
+        check(dict(lab.windows(desk, children[0].pid))[requested[0]].startswith("Download history"), "downloads")
+        check_code(requested[1], children[1].pid, "problems")
+        return dict(verified=["downloads", "problems"], startup_saved=False, launches=len(children))
     command = "Open Chrome then open Downloads then start VS Code then open Search then Problems"
     panel.text.set(command + " then run a terminal")
     check(not panel.navigation_action(), "partial command")
@@ -1488,6 +1507,9 @@ def sequence(panel, task, children, requested, run, desk, wait):
 
 
 def exercise_start(name, home, job, task):
+    bar_test = task == "command-bar"
+    if bar_test:
+        task = "app"
     trace = task == "chrome-trace"
     motion = trace or task == "chrome-motion"
     shortcut = task == "chrome-shortcut"
@@ -1555,7 +1577,7 @@ def exercise_start(name, home, job, task):
         profiles = {"code": home/"code", "pcbnew": home}
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
-    if task == "sequence-focus":
+    if task in ("sequence-focus", "sequence-choice-start"):
         # An inactive lab desktop is always occluded. Keep Chrome rendering
         # the document so its URL is available to the normal UIA verifier.
         flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
@@ -1782,6 +1804,54 @@ def exercise_start(name, home, job, task):
             stack.enter_context(patch.object(launch, "_start_checked", late_start))
         try:
             check(not panel.allow_start.get() and panel.launch_toggle.winfo_ismapped(), "initial permission")
+            if bar_test:
+                from skyfall.desktop_bar import DesktopBar
+                from skyfall.parakeet_cpu import recognizer
+                from skyfall import store_apps
+                check(not store_apps._input_desktop(), "private desktop only")
+                bar = DesktopBar(panel, mic=False)
+                root.update()
+                bar.user.GetForegroundWindow = lambda: bar.hwnd
+                check(bar.frame.winfo_ismapped() and not panel.body.winfo_ismapped(), "bar layout")
+                check(root.winfo_width() == bar.width and root.winfo_height() == bar.height,
+                      f"unexpected bar size {root.winfo_width()}x{root.winfo_height()}")
+                from benchmarks.bar_capture import capture
+                bar.muted, bar.listening = False, True
+                bar.refresh_icon()
+                root.update_idletasks()
+                capture(bar, run.directory / "desktop-bar.bmp")
+                bar.muted, bar.listening = True, False
+                bar.settings()
+                root.update()
+                check(bar.options.winfo_ismapped(), "settings")
+                bar.settings()
+                # Real speech decoder. Only the final Store activation is replaced.
+                with compiled_helper(run, "SpeechSample") as sample, recognizer(Path("artifacts/runs/parakeet-cpu"), Event()) as decode:
+                    audio = synthesize(sample, "hey cursor open paint", "Zira")
+                    spoken = decode(audio[:len(audio)//640*640])
+                    with patch.object(launch, "open_only", return_value="Paint") as activate_paint:
+                        bar.ticket = Event()
+                        bar.events.put((bar.ticket, "text", spoken))
+                        bar.poll()
+                        wait()
+                        activate_paint.assert_called_once_with("mspaint", bar.hwnd, panel.stop)
+                        check(panel.summary.cget("text") == "Paint is open", "command not recognized")
+                # The inactive desktop cannot gain foreground. Its Chrome window is real.
+                def foreground():
+                    for child in children:
+                        for pid, hwnd, _ in desktop.roots(named_window.CHROMIUM):
+                            if pid == child.pid:
+                                return 99, hwnd
+                    return 70, bar.hwnd
+                with patch.object(launch, "input_boundary", foreground):
+                    bar.poll()
+                    bar.text.set("Open Chrome")
+                    bar.mic.invoke()
+                    wait()
+                    check(len(children) == 1 and panel.summary.cget("text") == "Chrome is open",
+                          "Chrome launch " + panel.detail.cget("text"))
+                bar.lifetime.set()
+                return dict(synthetic_paint=True, store_activation=False, chrome=True, mic=False)
             if puzzle:
                 from skyfall import puzzle_window
                 from benchmarks.sudoku_lab import named_puzzle

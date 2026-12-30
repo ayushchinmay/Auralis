@@ -612,7 +612,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.238.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.240.0") if "--installed" in sys.argv else None
         if any(flag in sys.argv for flag in ("--text", "--occurrences", "--context", "--sections", "--topics")):
             if "--topics" in sys.argv:
                 os.environ["OCU_TOPIC_TRIAL"] = "1"

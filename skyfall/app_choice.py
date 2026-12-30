@@ -25,11 +25,15 @@ class Discovery:
 @dataclass(frozen=True, repr=False)
 class Selection:
     request: Discovery
-    windows: tuple  # (app, pid, hwnd) for each clause through the chosen tool
+    windows: tuple  # (app, pid, hwnd) for a window, (app,) for a one-time start, None for inference
 
     @property
     def app(self):
         return self.windows[-1][0]
+
+    @property
+    def start(self):
+        return len(self.windows[-1]) == 1
 
 
 def _specific_tools(choices):
@@ -178,6 +182,24 @@ def _interpret(session, live, guard):
     return tuple(resolved)
 
 
+def _start_options(options, resolved, group, guard):
+    """Offer only installed, verified apps. Execution verifies each image again."""
+    desktop = named_window.Desktop()
+    choices = []
+    for step in group:
+        guard.check()
+        if step.app not in launch.CATALOG:
+            continue
+        try:
+            with launch.executable(step.app, desktop):
+                choices.append(Selection(options, resolved + ((step.app,),)))
+        except ProbeError as exc:
+            if str(exc) not in ("launch_missing", "launch_untrusted", "launch_ambiguous"):
+                raise
+    guard.check()
+    return tuple(choices)
+
+
 def _resolve(work, options, boundary, stop, progress, selection):
     from .ask import Review
     if selection is not None and (
@@ -202,6 +224,8 @@ def _resolve(work, options, boundary, stop, progress, selection):
                             step.app, stop, preferences=bool(navigation.preference_page(step.routes()))))
                     except ProbeError as exc:
                         if str(exc) == "named_missing":
+                            if expected == (step.app,):
+                                found.append(replace(step, explicit=True))
                             continue
                         raise
                     found.append(replace(step, identity=window[:2]))
@@ -209,6 +233,11 @@ def _resolve(work, options, boundary, stop, progress, selection):
                 if expected and (len(found) != 1 or found[0].identity != expected[1:]):
                     raise ProbeError("named_changed")
                 if not found:
+                    choices = _start_options(options, resolved, group, guard)
+                    if choices:
+                        return Review("navigation", "No matching window",
+                                      f"Start an app for “{group[0].command}” and continue this request?",
+                                      "abstain", app_options=choices)
                     names = " or ".join(navigation.APP_NAMES[s.app] for s in group)
                     return Review("navigation", "No matching window", "Open " + names + " and try again.", "abstain")
                 keys = [key for s in found for key, _ in s.purposes[0].choices] if found[0].purposes else []
@@ -238,8 +267,14 @@ def _resolve(work, options, boundary, stop, progress, selection):
         if len({s.app for s in steps}) != len(steps):
             return Review("navigation", "Same app twice", "Group tools for the same app together.", "abstain")
         # Keep process handles live through signed executable and window checks.
-        return app_sequence.execute(work, tuple(steps), boundary, stop, ai=False, startup=False,
-                                    explicit=False, progress=progress)
+        start = any(step.explicit for step in steps)
+        try:
+            return app_sequence.execute(work, tuple(steps), boundary, stop, ai=False, startup=False,
+                                        explicit=start, progress=progress)
+        finally:
+            # A choice applies only to this request, even if every app was closed.
+            if start:
+                work.app_replay = None
 
 
 def run(work, options, boundary, stop, progress, selection=None, *, ai=False):

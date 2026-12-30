@@ -565,7 +565,7 @@ class Panel(RoutinePanel, QuickVoice):
             dialog.model_setup.start()
 
     def draw(self):
-        body = tk.Frame(self.root, bg=theme.BASE, padx=24, pady=20)
+        self.body = body = tk.Frame(self.root, bg=theme.BASE, padx=24, pady=20)
         body.pack(fill="both")
         header = tk.Frame(body, bg=theme.BASE)
         header.pack(fill="x", pady=(0, 16))
@@ -2203,13 +2203,15 @@ class Panel(RoutinePanel, QuickVoice):
         self.dispatch(lambda: self.work.open_windows_settings(text, boundary=boundary, stop=self.stop, ai=ai), done)
 
     def show_tool_result(self, text, result):
+        from .navigation import APP_NAMES
         self.message(result.title, result.detail)
         if not result.app_options or self.stop.is_set() or self.text.get().strip() != text:
             return
         self.tool_offer = (text, {choice.app: choice for choice in result.app_options})
         for button in self.tool_buttons.values():
             button.grid_forget()
-        for i, app in enumerate(self.tool_offer[1]):
+        for i, (app, choice) in enumerate(self.tool_offer[1].items()):
+            self.tool_buttons[app].configure(text=("Start " if choice.start else "") + APP_NAMES[app])
             self.tool_buttons[app].grid(row=i//2, column=i%2, sticky="ew", padx=2, pady=2)
         self.tool_options.pack(after=self.detail, fill="x", pady=(0, 8))
 
@@ -4195,10 +4197,14 @@ class Panel(RoutinePanel, QuickVoice):
 def launch(config, run):
     session = Session(config, run)
     try:
+        if os.name == "nt":
+            import ctypes
+            ctypes.WinDLL("shell32").SetCurrentProcessExplicitAppUserModelID("OpenComputerUse.Desktop")
         root = tk.Tk()
         panel = Panel(root, session, start_in_ask=os.name == "nt")
         if os.name == "nt":
-            root.after_idle(lambda: panel.tour(first=True))
+            from .desktop_bar import DesktopBar
+            panel.desktop_bar = DesktopBar(panel)
         root.after_idle(panel.start_inventory)
         root.mainloop()
     finally:

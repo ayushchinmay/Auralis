@@ -43,6 +43,18 @@ def runtime():
             if re.fullmatch(r"pypdf/(?:[a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+[.]py", name):
                 files["Lib/" + name] = z.read(name)
         files["LICENSE-pypdf.txt"] = z.read("pypdf-7.4.2.dist-info/licenses/LICENSE")
+    from runpy import run_path
+    for name, expected in run_path("skyfall/parakeet_cpu.py")["PACK"].items():
+        data = Path("artifacts/runs/parakeet-cpu", name).read_bytes()
+        if sha256(data).hexdigest() != expected:
+            raise ValueError("Parakeet archive mismatch")
+        files["speech/" + name] = data
+    files["speech/NOTICE.txt"] = (
+        "Parakeet Ultra by Moondream, derived from NVIDIA Parakeet TDT 0.6B v3. "
+        "INT8 ONNX conversion by mldecode. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/\n"
+        "https://huggingface.co/mldecode/parakeet-ultra-onnx-int8/tree/3282a6e32885b431c1543d58c7710e6e3412eac0\n"
+        "Sherpa ONNX 2.0.4, Apache 2.0. License included in wheel. ONNX Runtime by Microsoft, MIT.\n"
+    ).encode()
     return files
 
 

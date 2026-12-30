@@ -1,5 +1,20 @@
 # Open Computer Use
 
+**Windows development preview.** The download below is 0.238.0. In hands-on
+testing, that version cancelled a spoken Paint launch and its Quick bar
+required a supported foreground window. It is not a general desktop agent.
+
+The 0.240.0 development build opens a floating text and microphone bar. It
+listens for “Hey cursor” locally while the bar is focused. Click the microphone
+to mute it or press Esc while idle. Right-click for settings and exit.
+On a clean development checkout the
+speech pack must be prepared separately. The Windows EXE build includes it.
+Real microphone accuracy, end-to-end Paint activation, drawing in Paint and
+free-form Notepad dictation have not been demonstrated. See the
+[hands-on review and test coverage](docs/windows-product-audit.md).
+
+## Previous Windows build
+
 [![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.238.0/Open-Computer-Use-0.238.0-Windows-x64-Setup.exe)
 
 [Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.238.0) ·
