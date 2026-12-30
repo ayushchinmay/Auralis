@@ -1434,8 +1434,27 @@ def sequence(panel, task, children, requested, run, desk, wait):
         check_code(requested[1], children[1].pid, "bindings")
         return dict(verified=keys, model=model, replay_without_model=True)
     if task == "sequence-discovery-ai":
-        panel.checkbox.invoke()
+        from benchmarks.cursor_preview_lab import children as widgets
+        from tkinter import Button
+        panel.tour()
+        panel.root.update()
+        for caption in ("Preview example", "Start sample", "Stop sample", "Next", "Check local AI",
+                        "Enable local AI in Ask"):
+            deadline = time.monotonic() + 65
+            while True:
+                panel.root.update()
+                dialog = panel.root.grab_current()
+                check(dialog and not panel.ai.get(), "unexpected activation")
+                buttons = [b for b in widgets(dialog) if isinstance(b, Button) and b.winfo_ismapped()
+                           and b.cget("text") == caption]
+                if buttons:
+                    button, = buttons
+                    button.invoke()
+                    break
+                check(time.monotonic() < deadline, "missing setup action " + caption)
+                time.sleep(.03)
         wait()
+        check(panel.ai.get() and not panel.root.grab_current(), "tour did not enable AI")
         handles = requested.copy()
         requested.clear()
         panel.text.set("Where can I change the folder for downloads in a running app "
@@ -1454,7 +1473,7 @@ def sequence(panel, task, children, requested, run, desk, wait):
               "app discovery " + str(actions) + " " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
         check_code(requested[1], children[1].pid, "scm")
         return dict(verified=keys, model=panel.session.router.row["selected_model"], discovered=actions,
-                    discovery_calls=calls.call_count)
+                    discovery_calls=calls.call_count, tour_activation=True)
     # Return the simulated foreground to the panel for a fresh request.
     handles = requested.copy()
     requested.clear()

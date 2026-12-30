@@ -97,6 +97,8 @@ class SetupCard:
         self.test = _button(bar, "Test installed", self.start, True)
         self.test.pack(side="left")
         self.action = _button(bar, "", None)
+        self.activate = _button(box, "Enable local AI in Ask", self.enable, True)
+        self.on_enable = None
         self.select(self.role)
         self.win.bind("<Destroy>", self.destroy, add="+")
 
@@ -157,10 +159,30 @@ class SetupCard:
         self.message.configure(fg=color)
 
     def clear(self):
+        self.activate.pack_forget()
         self.action.pack_forget()
         self.action.configure(command="", text="")
         for widget in self.rows.winfo_children():
             widget.destroy()
+
+    def offer_activation(self, callback):
+        self.on_enable = callback
+        def edited(*_):
+            # An edited draft may differ from the running session. Keep
+            # Settings open so the user can save and restart normally.
+            self.on_enable = None
+            self.activate.pack_forget()
+        for field in self.dialog.fields.values():
+            field.trace_add("write", edited)
+
+    def enable(self):
+        if (self.busy or not self.on_enable or self.role != "reflex_router"
+                or not self.activate.winfo_ismapped()):
+            return
+        callback = self.on_enable
+        self.on_enable = None
+        self.dialog.dismiss()
+        callback()
 
     def offer(self, caption, callback):
         self.action.configure(text=caption, command=callback)
@@ -258,6 +280,8 @@ class SetupCard:
         elif report.status == "ok":
             chosen = next(row["selected_model"] for row in report.rows if row.get("selected_model"))
             self.say(f"Ready   ·   {chosen} passed. All test models released.", theme.ACCENT)
+            if self.on_enable and self.role == "reflex_router":
+                self.activate.pack(fill="x", pady=(10, 0))
             field = self.fields[self.role, "candidates"]
             fastest = report.fastest
             if self.dialog.path and fastest and fastest != field.get().split(",")[0].strip():

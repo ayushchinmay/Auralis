@@ -41,6 +41,16 @@ running it. You can skip the tour or reopen it with **Tour**. It stores a
 completion marker in the local profile. No model, microphone or browser is
 needed for the lesson.
 
+In the development build, choose **Check local AI** on the last tour page
+to open Models and test installed routing models. If Ollama is missing,
+choose **Get Ollama**, install it and choose **Test installed** again.
+If a download is available, the button shows its estimated size. Testing
+alone never downloads a model.
+
+After a successful check, choose **Enable local AI in Ask** to use local
+AI for this session. This leaves automatic navigation off if it was off.
+If you edit settings, save and restart to use those changes instead.
+
 **Try the animated pointer in Windows 0.166.0.** With an English Chrome
 window open, type “Where is the Task Manager in Chrome?” in Ask.
 Review the destination and choose **Open**. The on-screen pointer

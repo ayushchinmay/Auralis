@@ -83,7 +83,26 @@ def exercise(home):
         press(tour, "Start sample")
         sample, = [w for w in children(tour) if isinstance(w, tk.Canvas)]
         check(cursor(sample) > sample.winfo_width()*.4, "instant still moving")
-        press(tour, "Skip tour")
+        press(tour, "Stop sample")
+        press(tour, "Next")
+        from skyfall.panel import Panel
+        from skyfall.model_setup import Report
+        panel.reset = Mock()
+        panel.ai = tk.BooleanVar(root, False)
+        panel.change_ai = Mock()
+        panel.open_settings = lambda **kw: Panel.open_settings(panel, **kw)
+        tag = config["roles"]["reflex_router"]["candidates"][0]
+        ready = Report("ok", (dict(candidate=tag, status="ok", selected_model=tag, probe_ms=120.),))
+        with patch("skyfall.model_setup_ui.check_role", return_value=ready) as check_role:
+            press(tour, "Check local AI")
+            pump(.25)
+            check(check_role.call_count == 1 and check_role.call_args.args[1] == "reflex_router"
+                  and check_role.call_args.kwargs["download"] is None, "unexpected first-run setup")
+            check(not panel.ai.get(), "test enabled AI")
+            press(root.grab_current(), "Enable local AI in Ask")
+            check(panel.ai.get() and not root.grab_current() and not path.exists(), "session activation")
+            panel.change_ai.assert_called_once_with()
+            panel.quick.assert_not_called()
         settings = SettingsDialog(root, config, path)
         pump()
         settings.select("Models")
@@ -151,7 +170,7 @@ def exercise(home):
         settings.win.destroy()
         pump(.5)
         check(not path.exists(), "preview wrote preferences")
-        return dict(input_check=result, model_sizes=True, escape=True, replay=True, modes=4,
+        return dict(input_check=result, model_sizes=True, escape=True, replay=True, modes=4, tour_activation=True,
                     glide=True, drawing=True, external_actions=0)
     finally:
         root.destroy()

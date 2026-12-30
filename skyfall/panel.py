@@ -547,13 +547,22 @@ class Panel(RoutinePanel, QuickVoice):
         from .welcome import show
         show(self, first=first)
 
-    def open_settings(self):
+    def open_settings(self, *, check_ai=False):
         if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
             return
         from .preferences import SettingsDialog
         self.reset()
-        SettingsDialog(self.root, self.session.config, getattr(self.session.run, "preferences", None),
-                       artifact_root=getattr(self.session.run, "root", None))
+        dialog = SettingsDialog(self.root, self.session.config, getattr(self.session.run, "preferences", None),
+                                artifact_root=getattr(self.session.run, "root", None))
+        if check_ai and dialog.model_setup:
+            def enable():
+                if not self.ai.get() and not self.busy and not self.closing:
+                    self.ai.set(True)
+                    self.change_ai()
+            dialog.select("Models")
+            if not self.ai.get() and self.ask_mode.get() and dialog.config == self.session.config:
+                dialog.model_setup.offer_activation(enable)
+            dialog.model_setup.start()
 
     def draw(self):
         body = tk.Frame(self.root, bg=theme.BASE, padx=24, pady=20)

@@ -18,8 +18,8 @@ STEPS = (
     ("Choose when to automate", "In Ask, enable opening tools on Enter or voice for supported requests. "
      "Starting apps and visiting sites have separate switches. Leave them off to review first.",
      "Sample stopped    ·    No browser opened", "Next"),
-    ("Make it yours", "For local AI, open Settings → Models → Test installed. Adjust cursor speed in "
-     "Cursor & overlays. To listen, choose Voice → Arm wake phrase. Replay this lesson with Tour.",
+    ("Make it yours", "Choose Check local AI to test installed models for unfamiliar requests. Downloads are optional. "
+     "Adjust speed in Cursor & overlays or choose Voice → Arm wake phrase.",
      "Try the example in Ask. Review it before running.", "Finish"),
 )
 
@@ -82,6 +82,10 @@ def show(panel, *, first=False):
         return (panel.ask_mode.get() and not panel.pid_text.get() and not panel.work.pid
                 and not panel.text.get() and not panel.busy and not panel.closing)
 
+    def setup():
+        close()
+        panel.open_settings(check_ai=True)
+
     def move(delta):
         nonlocal index, pointer
         if pointer is not None:
@@ -93,6 +97,10 @@ def show(panel, *, first=False):
         index = max(0, index + delta)
         heading, copy, example, action = STEPS[index]
         final = index == len(STEPS)-1
+        if final and os.name == "nt":
+            models.pack(side="left", padx=(8, 0))
+        else:
+            models.pack_forget()
         step.configure(text=f"QUICK TOUR     {index+1} of {len(STEPS)}")
         progress.place(relwidth=(index+1)/len(STEPS), relheight=1)
         title.configure(text=heading)
@@ -121,13 +129,14 @@ def show(panel, *, first=False):
 
     skip = button("Skip tour", close)
     skip.pack(side="left")
+    models = button("Check local AI", setup)
     forward = button("", lambda: move(1), True)
     forward.pack(side="right")
     back = button("Back", lambda: move(-1))
     back.pack(side="right", padx=8)
     win.protocol("WM_DELETE_WINDOW", close)
     win.bind("<Escape>", lambda _: move(1) if index == 2 else close())
-    for widget in (back, skip, forward):
+    for widget in (back, skip, forward, models):
         widget.bind("<Return>", lambda _: "break")
     win.bind("<KeyRelease-Return>", lambda e: e.widget.invoke() if isinstance(e.widget, tk.Button) else None)
     win.bind("<Left>", lambda _: move(-1))
