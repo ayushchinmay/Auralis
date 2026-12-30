@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.230.0
+# Install Open Computer Use 0.231.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.230.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.230.0.txt)
+1. Get **Open-Computer-Use-0.231.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.231.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1299,7 +1299,7 @@ For two minutes, **Open that menu again** uses temporary identifiers to
 check the route in the same picked window. A renamed heading stops replay.
 Repeat the original question to search the updated layout.
 
-### Open or hide a tool panel (development build)
+### Open or hide a tool panel (Windows 0.231.0)
 
 In **Ask → Pick window**, select a trusted Windows app with a standard
 WPF menu bar. Type **Open the Layers panel** and click **Open panel**.
@@ -1322,7 +1322,7 @@ and waits for **Apply change**. Other menu edits still need review.
 After a verified change, use **Review undo** and **Restore setting**
 within two minutes.
 
-### Show or hide VS Code panels (development build)
+### Show or hide VS Code panels (Windows 0.231.0)
 
 Pick VS Code in **Ask**. Enable automatic navigation and **Also show or
 hide tool panels on Enter or voice**. Try **Open the side bar** or **Hide
