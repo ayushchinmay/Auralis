@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.229.0/Open-Computer-Use-0.229.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.230.0/Open-Computer-Use-0.230.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.229.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.230.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -22,6 +22,23 @@ work without a language model.
 [Run from source](#run-from-the-repository-root)
 
 ## Features
+
+**Prepare a spreadsheet or presentation.** In Ask, type “Convert the latest
+PDF in Downloads to Excel” or “Change the pie chart in my latest PowerPoint
+in Documents to bars”. Press Enter to preview the result. Review the data
+and approve a new file beside the original. Use a trusted one-page text
+table or a PPTX with a single 2D pie chart and legend.
+
+**Solve a Sudoku from a snip.** Press **Win + Shift + S** and snip the
+board. In Ask, try “Solve Sudoku from the clipboard”. For saved PNG files,
+try “Solve Sudoku from my latest screenshot”. The solver runs locally and
+pauses for review when it detects uncertain clues.
+
+**Find a passage or compare tabs.** In Chrome or Edge, open Quick bar and
+try “Find return window under Online orders” or “Which three tabs use the
+most memory?” The comparison uses visible Task Manager readings. With
+local AI enabled, you can also search by topic with “Find return window
+in the section about getting my money back”.
 
 **Open tools across apps in one request.** With Chrome and VS Code running,
 type “Open Chrome downloads and VS Code problems” in Ask. The cursor
@@ -49,7 +66,7 @@ in the same window. Combine descriptions with **then** and only new steps
 need local AI. [Try it in VS Code](docs/setup.md#type-in-the-quick-bar).
 
 **Open tools by voice in the current window.** In the
-[0.229.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.229.0/Open-Computer-Use-0.229.0-Windows-x64-Setup.exe),
+[0.230.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.230.0/Open-Computer-Use-0.230.0-Windows-x64-Setup.exe),
 turn on the voice shortcut in Ask. Start in Excel,
 hold **Ctrl + left Alt + Space**, release the keys and wait for
 **Listening · Excel**. Say “Open freeze panes here.” The assistant opens
@@ -58,7 +75,7 @@ in the prompt, or enable automatic navigation in Ask. Try the same
 shortcut in Word, PowerPoint or KiCad.
 [See supported commands](docs/setup.md#open-a-tool-in-the-window-you-are-using).
 
-**Choose a local model.** Available in the 0.229.0 preview.
+**Choose a local model.** Available in the 0.230.0 preview.
 Open **Settings → Models → Test installed**. See which models fit,
 how long they take to load, and how fast they answer a small sample.
 If none are installed, review the suggested download before starting it.
@@ -106,7 +123,7 @@ the original entries. **Sudoku hint** explains one move without editing.
 
 ![The Windows Quick bar awaiting approval to fill empty Sudoku cells](docs/quick-bar-sudoku.png)
 
-[Download the unsigned 0.229.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.229.0/Open-Computer-Use-0.229.0-Windows-x64-Setup.exe) ·
+[Download the unsigned 0.230.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.230.0/Open-Computer-Use-0.230.0-Windows-x64-Setup.exe) ·
 [Quick bar instructions](docs/setup.md#type-in-the-quick-bar) ·
 [Sudoku controls](docs/setup.md#solve-sudoku-in-the-current-window) ·
 [See a three-step request](docs/quick-bar-three.png)
@@ -580,12 +597,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.229.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.230.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.229.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.230.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then

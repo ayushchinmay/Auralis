@@ -21,7 +21,8 @@ def exercise(home):
     # Source Python lacks the embedded PDF reader. Use the released runtime
     # only for the isolated PDF worker, keeping the current app under test.
     python = Path(sys.executable)
-    if not (python.parent / "pypdf").is_dir():
+    from skyfall.windows import bundled_helpers
+    if not bundled_helpers():
         from benchmarks.installed_menu_lab import install
         app, _ = install(home / "private", "0.229.0")
         python = app / "runtime" / "python.exe"
