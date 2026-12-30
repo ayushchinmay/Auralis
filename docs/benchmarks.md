@@ -1,5 +1,52 @@
 # Open Computer Use measurements
 
+## Windows 0.236.0 control selection and interruption
+
+The [released installer](SHA256SUMS-0.236.0.txt) placed 57 rings on the
+right controls and declined 15 requests with no valid target. No control
+was activated. Each ring was observed as a click-through overlay on a
+private Windows desktop and its center checked against independent
+WinForms fixture coordinates within two pixels.
+
+| Query | Windows 0.236.0 | Archived Freefall matcher |
+| --- | ---: | ---: |
+| Exact label and role | 15/15 | 15/15 |
+| Ordinal | 15/15 | 15/15 |
+| Relative position | 18/18 | 5/18 |
+| Partial label | 9/9 | 9/9 |
+| Correct refusal | 15/15 | 6/15 |
+| Total | 72/72 | 50/72 |
+
+The [Freefall observations](grounding-evidence.json) came from a pinned
+matching function on equivalent GTK layouts. The 72 questions are a known
+development set. Neither competitor ran here. There is no Skydive score
+for these grids or comparable competitor timing for these measurements.
+
+| Windows operation | Samples | Median | 95th percentile |
+| --- | ---: | ---: | ---: |
+| Parse and look up the control | 72 | 107.7 ms | 177.8 ms |
+| Parse through first verified ring position | 57 | 232.9 ms | 299.6 ms |
+| Stop a stalled handoff | 12 | 3.4 ms | 27.1 ms |
+
+The first two clocks start before parsing, after helper startup. Ring
+position was polled at 10 ms intervals with Instant motion and no model.
+The interruption test simulated Stop and an input tick change at three
+stages each for Settings and Explorer. It measured from signal injection
+to controller return and confirmed the stalled helper exited without a
+retry. It excludes physical keyboard and mouse detection time.
+
+To rescore the [recorded observations](windows-release-0.236.0.json) on
+Windows, run the following from the lab checkout.
+
+```powershell
+python -B -c "import json,pathlib,benchmarks.windows_release_check as b; print(b.summarize(json.loads(pathlib.Path('docs/windows-release-0.236.0.json').read_bytes())))"
+```
+
+For a fresh run put the matching installer in `artifacts/distributions`
+and run `python -B -m benchmarks.windows_release_check` on a Windows lab
+branch. The test installs in a temporary profile and writes a new report
+under `artifacts/runs`.
+
 ## Windows 0.227.0 voice shortcuts for editors
 
 The [Windows installer](SHA256SUMS-0.227.0.txt) passed offline

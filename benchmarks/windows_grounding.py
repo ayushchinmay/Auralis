@@ -58,6 +58,7 @@ def exercise(name, home, *, corners=False):
     run = Run()
     run.motion = "instant"
     rows = []
+    rings = []
     with compiled_helper(run, "ControlBridge") as program:
         for n, order in enumerate(grids.ORDERS):
             baseline = history["grids"][n]
@@ -92,6 +93,7 @@ def exercise(name, home, *, corners=False):
                                        if abs(point[0]-x) <= 2 and abs(point[1]-y) <= 2]
                             check(len(matches) == 1, "unattributed layer " + str((point,cells[4])))
                             actual, = matches
+                            rings.append([len(rows), round((time.perf_counter_ns()-started)/1e6, 3)])
                         else:
                             check(answer.state in ("missing", "ambiguous"), "lookup "+answer.state+" "+text)
                         finder.clear()
@@ -109,7 +111,7 @@ def exercise(name, home, *, corners=False):
     if corners:
         return dict(verified=sum(row[2] is not None for row in rows),
                     refusals=sum(row[2] is None for row in rows), activations=0)
-    return dict(rows=rows, activations=0)
+    return dict(rows=rows, activations=0, rings_ms=rings)
 
 def summarize(data):
     """Validate every ordered question and the archived comparator before counting."""

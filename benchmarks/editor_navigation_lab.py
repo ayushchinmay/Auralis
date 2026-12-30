@@ -98,6 +98,10 @@ def main():
             elif app == "web":
                 from benchmarks.website_lab import exercise_sites
                 result = exercise_sites(name, home, job, task)
+            elif app == "grid" and task == "interrupt":
+                from benchmarks.handoff_stop_lab import trial as stall
+                result = [stall(target, phase, cause) for target in ("settings", "explorer")
+                          for phase in ("result", "eof", "exit") for cause in ("stop", "input")]
             elif app == "grid" and task in ("grounding", "corners"):
                 from benchmarks.windows_grounding import exercise as exercise_grid
                 result = exercise_grid(name, home, corners=task == "corners")

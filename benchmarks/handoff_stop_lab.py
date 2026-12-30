@@ -80,6 +80,7 @@ def trial(app, phase, cause):
     elapsed = (perf_counter() - stopped[0]) * 1000
     check(elapsed < 250, "stalled helper held the controller")
     print(app, phase, cause, round(elapsed, 2), "ms")
+    return [app, phase, cause, round(elapsed, 3)]
 
 
 if __name__ == "__main__":
