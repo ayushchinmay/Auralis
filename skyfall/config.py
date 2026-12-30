@@ -85,10 +85,11 @@ def validate_config(config):
             require(local_tag(tag), "candidate tag")
         require(len(tags) == len(set(tags)), "duplicate candidates")
         require(type(role["allow_pull"]) is bool, "allow_pull")
-        integer(role, "num_ctx", 512, 8192 if name == "planner_critic" else 4096)
+        integer(role, "num_ctx", 512, 8192)
         ttl = role["keep_alive"]
-        limit = 300 if name == "reflex_router" else 60
-        require(type(ttl) is str and re.fullmatch(r"[1-9][0-9]{0,2}s", ttl) and int(ttl[:-1]) <= limit,
+        limit = 1800 if name == "reflex_router" else 60
+        require(type(ttl) is str and re.fullmatch(r"[1-9][0-9]{0,3}[sm]", ttl)
+                and int(ttl[:-1]) * (60 if ttl.endswith("m") else 1) <= limit,
                 "keep_alive")
     integer(roles["reflex_router"], "max_probe_ms", 1, 1000)
 

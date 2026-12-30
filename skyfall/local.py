@@ -35,6 +35,8 @@ def private_server(settings, executable, *, retry_after=None, preferred=None):
     env = dict(os.environ, OLLAMA_HOST=f"127.0.0.1:{port}", OLLAMA_NO_CLOUD="1",
                OLLAMA_MAX_LOADED_MODELS="1", OLLAMA_NUM_PARALLEL="1",
                OLLAMA_NOPRUNE="1", OLLAMA_NOHISTORY="1")
+    env.setdefault("OLLAMA_FLASH_ATTENTION", "1")
+    env.setdefault("OLLAMA_KV_CACHE_TYPE", "q8_0")
     if library:
         env["OLLAMA_LLM_LIBRARY"] = library
     try:
