@@ -13,7 +13,7 @@ static partial class EditorNav
     sealed class AppearanceMenu
     {
         readonly AutomationElement work;
-        readonly string key, label;
+        readonly string key, label, menuName;
         readonly long started;
         AutomationElement bar, view, menu, branch, nested, option;
         int actions;
@@ -46,7 +46,16 @@ static partial class EditorNav
         public AppearanceMenu(string key)
         {
             this.key = key;
-            label = key == "minimap" ? "Minimap" : key == "breadcrumbs" ? "Breadcrumbs" : "Sticky Scroll";
+            switch (key) {
+                case "minimap": label = "Minimap"; break;
+                case "breadcrumbs": label = "Breadcrumbs"; break;
+                case "sticky": label = "Sticky Scroll"; break;
+                case "sidebar": label = "Primary Side Bar"; break;
+                case "panel": label = "Panel"; break;
+                case "statusbar": label = "Status Bar"; break;
+                default: throw new InvalidOperationException();
+            }
+            menuName = label + (key == "panel" ? " Ctrl+J" : key == "sidebar" ? " Ctrl+B" : "");
             stage = "window";
             started = Started();
             work = WaitFor(Workbench,1700);
@@ -100,7 +109,7 @@ static partial class EditorNav
             return Children(nested,ControlType.CheckBox).SingleOrDefault(n => {
                 if (!Has(n,"action-menu-item") || Has(n,"monaco-submenu-item")) return false;
                 string name = n.Current.Name;
-                return name == label || name == "\ueab2 " + label;
+                return name == menuName || name == "\ueab2 " + menuName;
             });
         }
 
@@ -110,7 +119,7 @@ static partial class EditorNav
             Require(Automation.Compare(nested,Popup(menu)) && Popup(nested) == null &&
                     Automation.Compare(option,Option()) && option.Current.IsEnabled &&
                     option.Current.ControlType == ControlType.CheckBox);
-            // Electron also advertises ValuePattern on these three menu
+            // Electron also advertises ValuePattern on these menu
             // checkboxes. Never request that pattern or its value here.
             object unused;
             Require(!option.TryGetCurrentPattern(TextPattern.Pattern,out unused));
@@ -125,7 +134,9 @@ static partial class EditorNav
             // Require agreement between the provider, checked class and
             // VS Code's codicon. A missing pattern never implies off.
             Require((on || state == ToggleState.Off) && Has(option,"checked") == on &&
-                    option.Current.Name == (on ? "\ueab2 " : "") + label);
+                    option.Current.Name == (on ? "\ueab2 " : "") + menuName);
+            if (key == "sidebar" || key == "panel")
+                Require(Has(work, key == "sidebar" ? "nosidebar" : "nopanel") != on);
             Check();
             return on;
         }
@@ -234,7 +245,7 @@ static partial class EditorNav
         stage = "control";
         string line = Console.ReadLine();
         Require(line != null && Regex.IsMatch(line,
-            @"\A(?:read (?:minimap|breadcrumbs|sticky)|set (?:minimap|breadcrumbs|sticky) [01]|(?:undo|follow) (?:minimap|breadcrumbs|sticky) [01] [01] [a-f0-9]{64})\z"));
+            @"\A(?:read [a-z]+|set [a-z]+ [01]|(?:undo|follow) [a-z]+ [01] [01] [a-f0-9]{64})\z"));
         string[] parts = line.Split(' ');
         if (parts[0] == "read") return new AppearanceMenu(parts[1]).Inspect();
         bool bound = parts[0] != "set", requested = parts[2] == "1";

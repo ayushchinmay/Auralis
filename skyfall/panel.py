@@ -84,9 +84,9 @@ def _code_task(panel):
     from .code_appearance import request
     text = panel.text.get()
     task = request(text, "code.exe")
-    if (task and task[0] == "minimap" and _picked_window(panel) and not _picked_code(panel)
+    if (task and task[0] in ("minimap", "statusbar", "sidebar", "panel") and _picked_window(panel) and not _picked_code(panel)
             and not re.search(r"\b(?:vs ?code|visual studio code|code)\b", text, re.I)):
-        return None  # A different picked app can expose its own minimap checkbox.
+        return None  # A different picked app can expose its own display controls.
     return task
 
 
@@ -870,6 +870,10 @@ class Panel(RoutinePanel, QuickVoice):
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “Open the Playback tab”. '
                                              + mode)
         elif _picked_code(self):
+            if self.auto_panels.get():
+                self.voice_detail.configure(text='Try “Show panel” or “Hide primary side bar”. '
+                                                 'Panel and sidebar requests run immediately.')
+                return
             mode = "Tools open automatically. " if self.auto_open.get() else ""
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “Hide minimap”. '
                                              + mode + "Appearance changes always need a click.")
@@ -1109,7 +1113,7 @@ class Panel(RoutinePanel, QuickVoice):
         if rule_request(draft.text) or new_game(draft.text):
             prompt("review")
             return self.preview_rules()
-        if _code_task(self):
+        if _code_task(self) and not self.automatic_action():
             prompt("review")
             return self.preview_code()
         if self.automatic_action() is True:
@@ -1211,6 +1215,10 @@ class Panel(RoutinePanel, QuickVoice):
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action == "Change VS Code":
+            task = _code_task(self)
+            return bool(task and task[0] in ("sidebar", "panel") and _picked_code(self)
+                        and self.auto_open.get() is True and self.auto_panels.get() is True)
         if action == "Preview copy":
             return self.auto_open.get() is True
         if action in IMAGE_ACTIONS:
@@ -1975,6 +1983,8 @@ class Panel(RoutinePanel, QuickVoice):
             key, value = receipt.key, receipt.before
         title, choices = OPTIONS[key]
         verb = "Restore" if task[0] == "undo" else "Apply"
+        if task[0] in ("sidebar", "panel") and self.automatic_action():
+            return self.message(title, f"Enter or voice will run “{choices[value]}” in the picked VS Code window.")
         note = "Keep a text file open. " if key == "sticky" else ""
         self.detail.configure(height=0)
         self.message(title, f"{verb} “{choices[value]}” in the picked window? {note}"
@@ -2194,7 +2204,7 @@ class Panel(RoutinePanel, QuickVoice):
             return sudoku_image.preview(self, action)
         if action == "Change VS Code":
             task = _code_task(self)
-            if (preview or automatic or not task or not _picked_code(self)
+            if (preview or (automatic and not self.automatic_action()) or not task or not _picked_code(self)
                     or (task[0] == "undo" and not self.work.code_receipt)):
                 return self.preview_code()
         if action in TAB_ACTIONS:
@@ -2618,7 +2628,7 @@ class Panel(RoutinePanel, QuickVoice):
         self.auto_toggle.configure(state=state)
         if hasattr(self, "panel_toggle"):
             self.panel_toggle.configure(state=state)
-            if self.auto_open.get() and _tree_window(self) and self.note.winfo_manager():
+            if self.auto_open.get() and (_tree_window(self) or _picked_code(self)) and self.note.winfo_manager():
                 if not self.panel_toggle.winfo_manager():
                     self.panel_toggle.pack(anchor="w", before=self.note)
             else:

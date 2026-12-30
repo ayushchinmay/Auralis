@@ -22,12 +22,13 @@ OPTIONS = {
     "minimap": ("the minimap in VS Code", "editor.minimap.enabled"),
     "breadcrumbs": ("breadcrumbs", "breadcrumbs.enabled"),
     "sticky": ("sticky scroll", "editor.stickyScroll.enabled"),
+    "statusbar": ("status bar", "workbench.statusBar.visible"),
 }
 SEED = {key: True for _, key in OPTIONS.values()}
 SEED.update({"editor.tabSize": 3, "editor.lineNumbers": "relative"})
 UNDO = "Undo VS Code change"
 SAMPLE = b"Sample heading\n" + b"    Synthetic text\n"*96
-QUESTIONS = ("Is my minimap enabled", "Are breadcrumbs visible", "Is sticky scroll on")
+QUESTIONS = ("Is my minimap enabled", "Are breadcrumbs visible", "Is sticky scroll on", "Is the status bar visible")
 
 
 def display_speech(run, image, phrases):
@@ -49,7 +50,7 @@ def exercise_options(task, home, desk, name, panel, wait, speech=None):
     from skyfall import code_appearance
 
     keys = tuple(OPTIONS) if task in ("options", "options-follow") else (task.removeprefix("options-"),)
-    check(task == "options-baseline" or all(key in OPTIONS for key in keys), "unknown appearance trial")
+    check(task in ("options-baseline", "options-layout") or all(key in OPTIONS for key in keys), "unknown appearance trial")
     work = panel.work
     session = work.session
     pid, hwnd = work.pid, work.handle
@@ -111,7 +112,7 @@ def exercise_options(task, home, desk, name, panel, wait, speech=None):
             check(snapshot() == before, status + " wrote to profile")
             return
         # Persisted preferences are an independent witness. VS Code can remove an
-        # explicit override when restoring the shipped default (on for all three).
+        # explicit override when restoring the shipped default (on).
         deadline = time.monotonic() + 3
         while True:
             try:
@@ -135,6 +136,22 @@ def exercise_options(task, home, desk, name, panel, wait, speech=None):
         check(receipt and receipt.key == key and receipt.before == int(not visible) and receipt.after == int(visible)
               and re.fullmatch("[a-f0-9]{64}", receipt.identity), "unverified undo receipt")
         return receipt
+
+    if task == "options-layout":
+        panel.auto_toggle.invoke()
+        check(panel.panel_toggle.winfo_manager() and not panel.auto_panels.get(), "missing layout opt-in")
+        panel.panel_toggle.invoke()
+        for key, phrase in (("sidebar", "Show primary side bar"), ("panel", "Show panel")):
+            for expected in ("changed", "present"):
+                panel.voice_draft(speech[phrase])
+                wait()
+                states = [e["status"] for e in session.run.events if e["event"] == "code_appearance"]
+                check(states == statuses + [expected], f"{key} {expected}: {states} {panel.summary.cget('text')}")
+                statuses.append(expected)
+                check(snapshot()[1] == baseline and not session.router, "profile or model changed")
+            review(UNDO)
+            submit("undone")
+        return dict(statuses=statuses, speech=True, model_calls=0)
 
     first = keys[0]
     text = "Hide " + OPTIONS[first][0]

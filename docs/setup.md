@@ -1322,6 +1322,20 @@ and waits for **Apply change**. Other menu edits still need review.
 After a verified change, use **Review undo** and **Restore setting**
 within two minutes.
 
+### Show or hide VS Code panels (development build)
+
+Pick VS Code in **Ask**. Enable automatic navigation and **Also show or
+hide tool panels on Enter or voice**. Try **Open the side bar** or **Hide
+the panel**. The assistant checks **View → Appearance** and the live
+editor layout before and after a change. Asking twice leaves an already
+visible panel open. **Review undo** restores the last verified change.
+
+Use the English custom title bar and the default Ctrl+B and Ctrl+J
+menu labels. The commands change visibility without choosing a particular
+tool. To bring a specific view forward, try **Open Problems** instead.
+**Hide status bar** and **Show status bar** require **Change VS Code**
+because the setting can sync across devices.
+
 ### Ask about a display setting
 
 In **Ask**, pick a trusted window. Try a question followed by a short
@@ -1334,6 +1348,9 @@ my minimap enabled?” and then “Switch it off”. You can also say
 | VS Code | Is the minimap on? | Turn it off |
 | VS Code | Are breadcrumbs visible? | Show it |
 | VS Code | Is Sticky Scroll on? | Turn it on |
+| VS Code | Is the side bar visible? | Hide it |
+| VS Code | Is the panel visible? | Show it |
+| VS Code | Is the status bar visible? | Turn it on |
 | Chrome | Is the Home button on? | Turn it on |
 | Chrome | Check the bookmarks bar | Show it on new tabs only |
 | Chrome | Check tab groups in the bookmarks bar | Hide it |

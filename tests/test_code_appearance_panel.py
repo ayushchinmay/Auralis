@@ -31,6 +31,7 @@ class CodeAppearancePanelTests(TestCase):
         p.text = Value("Show minimap")
         p.ask_mode, p.ai = Value(True), Value(True)
         p.auto_open, p.auto_sites, p.auto_sudoku, p.allow_start = (Value(True) for _ in range(4))
+        p.auto_panels = Value(False)
         p.find_mode, p.view_mode, p.move_mode = (Value(False) for _ in range(3))
         p.busy = p.closing = p.drawing = False
         p.plan = p.review_ticket = p.review_hint = None
@@ -47,7 +48,7 @@ class CodeAppearancePanelTests(TestCase):
         p.shortcuts, p.swatches = [], []
         p.buttons = [p.open_button, p.undo, p.replay, p.apply]
 
-    def test_voice_and_enter_preview_even_with_all_auto_options_enabled(self):
+    def test_voice_and_enter_preview_without_panel_opt_in(self):
         p = self.p
         commands = voice.vocabulary(False, ask=True, browser="code.exe")
         voice.grammar_frame(commands)
@@ -68,6 +69,20 @@ class CodeAppearancePanelTests(TestCase):
         p.dispatch.assert_not_called()
         for browser in ("named", "chrome.exe", "msedge.exe", None):
             self.assertTrue(code_appearance.COMMANDS.keys().isdisjoint(voice.vocabulary(False, ask=True, browser=browser)))
+
+    def test_auto_panels_only_runs_layout_commands(self):
+        p = self.p
+        p.auto_panels.set(True)
+        for text in ("Open the sidebar", "Close the panel", "Show primary side bar"):
+            p.text.set(text)
+            self.assertTrue(p.automatic_action())
+            p.enter(None)
+            self.assertEqual(p.work.code_appearance.call_args.args, (text,))
+        for text in ("Hide status bar", "Show breadcrumbs", "Hide minimap", "Undo VS Code change"):
+            p.text.set(text)
+            self.assertFalse(p.automatic_action())
+            p.enter(None)
+        self.assertEqual(p.work.code_appearance.call_count, 3)
 
     def test_explicit_click_only_dispatches_the_requested_change(self):
         p = self.p

@@ -147,7 +147,7 @@ if('MODE_VALUE' -eq 'options'){
         if($x.ProcessId -ne PID_VALUE -or $x.IsPassword -or
            $x.ControlType.ProgrammaticName -notin 'ControlType.MenuItem','ControlType.CheckBox'){continue}
         $name=$x.Name -replace '^[^\x00-\x7f] ',''
-        if($name -cnotin 'Minimap','Breadcrumbs','Sticky Scroll'){continue}
+        if($name -cnotmatch '^(Minimap|Breadcrumbs|Sticky Scroll|Primary Side Bar|Panel|Status Bar)( Ctrl\+[BJ])?$'){continue}
         $glyph=if($x.Name -ceq $name){0}else{[int]$x.Name[0]}
         $role=$x.ControlType.ProgrammaticName.Split('.')[-1]
         $pat=$null
@@ -195,7 +195,7 @@ if($leaf.Current.Name -cnotmatch '(^| )Minimap$'){throw 'Unexpected item'}
         from skyfall.app_guide import CODE_MENUS
         rows = result.stdout.decode("ascii").splitlines()
         if style in ("audit-options", "audit-unchecked"):
-            check(len(rows) == 5, "expected exact appearance settings")
+            check(len(rows) == 8, f"expected exact appearance settings, found {len(rows)}")
             return dict(options=rows)
         verified, missing = [], []
         for title, path, key, _ in CODE_MENUS:

@@ -82,6 +82,9 @@ def main():
                 from skyfall.windows import compiled_helper
                 with compiled_helper(Run(), "SpeechSample") as sample:
                     audio = synthesize(sample, SPEECH[task], "Zira")
+            elif app == "code" and task == "options-layout":
+                from benchmarks.code_appearance_lab import display_speech
+                audio = display_speech(Run(), "code.exe", ("Show primary side bar", "Show panel"))
             elif app == "code" and task == "options-follow":
                 from benchmarks.code_appearance_lab import QUESTIONS, display_speech
                 audio = display_speech(Run(), "code.exe", (*QUESTIONS, "Turn it off"))

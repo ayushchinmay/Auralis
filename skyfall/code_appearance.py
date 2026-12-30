@@ -1,4 +1,4 @@
-"""One manually approved change in a picked VS Code View → Appearance menu."""
+"""One reversible change in a picked VS Code View → Appearance menu."""
 
 from dataclasses import dataclass
 import os
@@ -16,13 +16,18 @@ OPTIONS = {
     "minimap": ("Minimap", ("Hide minimap", "Show minimap")),
     "breadcrumbs": ("Breadcrumbs", ("Hide breadcrumbs", "Show breadcrumbs")),
     "sticky": ("Sticky Scroll", ("Hide sticky scroll", "Show sticky scroll")),
+    "sidebar": ("Primary Side Bar", ("Hide primary side bar", "Show primary side bar")),
+    "panel": ("Panel", ("Hide panel", "Show panel")),
+    "statusbar": ("Status Bar", ("Hide status bar", "Show status bar")),
 }
+LAYOUT = {"side bar": "sidebar", "sidebar": "sidebar", "primary side bar": "sidebar",
+          "primary sidebar": "sidebar", "panel": "panel", "bottom panel": "panel"}
 COMMANDS = {choice.lower(): (key, i) for key, (_, pair) in OPTIONS.items() for i, choice in enumerate(pair)}
 COMMANDS["undo vs code change"] = ("undo", None)
 _APP = r"(?:vs code|vscode|visual studio code)"
 _CHANGE = re.compile(
-    rf"(?:please )?(show|hide|enable|disable|turn on|turn off) (?:the )?"
-    rf"(?:({_APP}) )?(minimap|mini map|breadcrumbs|sticky scroll)(?: in ({_APP}))?[.!]?"
+    rf"(?:please )?(show|hide|enable|disable|turn on|turn off|open|close) (?:the )?"
+    rf"(?:({_APP}) )?(minimap|mini map|breadcrumbs|sticky scroll|status bar|(?:primary )?side ?bar|(?:bottom )?panel)(?: in ({_APP}))?[.!]?"
 )
 _READY = re.compile(r"ready ([a-f0-9]{64}) ([01])")
 _VERIFIED = re.compile(r"verified ([a-f0-9]{64})")
@@ -37,6 +42,10 @@ def request(text, image):
         return "undo", None
     match = _CHANGE.fullmatch(text)
     if match and not (match[2] and match[4]):
+        if match[3] in LAYOUT:
+            return LAYOUT[match[3]], int(match[1] in ("open", "show", "enable", "turn on"))
+        if match[1] in ("open", "close"):
+            return None
         action = "show " if match[1] in ("show", "enable", "turn on") else "hide "
         return COMMANDS.get(action + match[3].replace("mini map", "minimap"))
 

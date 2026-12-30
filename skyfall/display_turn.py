@@ -8,6 +8,7 @@ from subprocess import TimeoutExpired
 from time import monotonic
 
 from . import chrome_status, launch, named_window
+from .code_appearance import LAYOUT
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 from .windows import compiled_helper, helper_process
@@ -15,13 +16,15 @@ from .windows import compiled_helper, helper_process
 
 CODE = "code.exe"
 CHROME = "chrome.exe"
-_CODE = {"minimap": "minimap", "mini map": "minimap", "breadcrumbs": "breadcrumbs", "sticky scroll": "sticky"}
+_CODE = {**LAYOUT, "minimap": "minimap", "mini map": "minimap", "breadcrumbs": "breadcrumbs",
+         "sticky scroll": "sticky", "status bar": "statusbar"}
 _CHROME = {"readhome": "home", "readgroups": "groups", "readrecent": "recent"}
 _BAR = ("always visible", "shown on new tabs only", "hidden")
 SPOKEN = {
     CODE: ("Is the minimap on", "Are breadcrumbs visible", "Is sticky scroll on",
            "Is my minimap enabled", "Is the minimap enabled", "Is my minimap on",
-           "Are my breadcrumbs enabled", "Are breadcrumbs on", "Is sticky scroll enabled"),
+           "Are my breadcrumbs enabled", "Are breadcrumbs on", "Is sticky scroll enabled",
+           "Is the side bar visible", "Is the panel visible", "Is the status bar visible"),
     CHROME: ("Check the bookmarks bar", "Is the Home button on", "Check recent tab switching",
              "Check tab groups in the bookmarks bar", "Show it on new tabs only",
              "Is my Home button enabled", "Is my Home button on", "Is the Home button visible",

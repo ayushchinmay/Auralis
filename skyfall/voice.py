@@ -648,6 +648,10 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=No
                 from .code_appearance import COMMANDS
                 for phrase in COMMANDS:
                     phrases[phrase] = phrase.capitalize().replace("vs code", "VS Code")
+                for verb in ("Open", "Close", "Show", "Hide"):
+                    for name in ("side bar", "panel"):
+                        prompt = f"{verb} the {name}"
+                        phrases[prompt.lower()] = prompt
             if browser in ("chrome.exe", "msedge.exe"):
                 from .rule_play import COMMANDS as opening_commands
                 for phrase in opening_commands:
