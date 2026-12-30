@@ -1093,7 +1093,9 @@ class Panel(RoutinePanel, QuickVoice):
                     and self.review_spoken_tools(draft.text, origin)):
                 return
             prompt("review")
-            if _tree_window(self) and (pane := menu_path.panel_request(draft.text, self.target_image)):
+            if (getattr(self, "shortcut_popup", None) is None
+                    and (pane := menu_path.panel_request(draft.text, getattr(self, "target_image", None)))
+                    and _tree_window(self)):
                 verb = "Open" if pane.desired else "Hide"
                 self.message("Review what I heard", f"Check the panel name, then choose {verb} panel. "
                              "After verification, you can use this name by voice in this window.")
