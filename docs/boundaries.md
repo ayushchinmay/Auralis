@@ -1297,16 +1297,28 @@ stop during an unverified write, may prevent restoration.
   Word, Excel, PowerPoint, KiCad PCB or KiCad Schematic Editor window.
   Prefixes can show suggestions. Only a complete unambiguous match
   is preselected. The entry accepts up to 120 printable ASCII characters.
-  Normal searches stay in the popup. Query text is never passed to a
-  native tool as an instruction.
+  The popup searches the local tool catalog. Only approved requests can
+  reach a worker.
   The popup closes after 60 seconds or on observed loss of foreground.
-- For navigation, clicking a visible row or releasing Enter on a selected row approves
+- For tool navigation, clicking a visible row or releasing Enter on a selected row approves
   that row once, even if automatic navigation in Ask is disabled. The
   command, app and action IDs must match the fixed catalog and current
   navigation parser again in the worker. Each step uses the existing
   window identity, signature, input and batch checks. It cannot change a
   setting, run a terminal command, start an app or grant microphone access.
   Opening a tool such as History may reveal private information on screen.
+- A tab or page request uses the original regular Chrome or Edge window.
+  Title and phrase matching run locally through a private helper pipe.
+  The helper receives the necessary search terms as data. The command
+  line, audit events and language model receive no search terms or page
+  text. A combined request checks the tab before finding static text.
+  It can leave the tab selected even if the text is missing. A literal
+  match keeps the phrase and a document fingerprint in memory for up to
+  two minutes for next and previous requests. The Quick bar leaves the
+  Ask draft alone. A spoken draft can remain visible in Ask.
+  Undo requires a click, the same window, and a matching tab strip.
+  Selecting a tab can expose content, run site scripts or load a
+  suspended page. Undo restores only the selection.
 - Sudoku has a separate approval. The shortcut holds the original Chrome
   or Edge process and window and checks the visible supported grid before
   any action. A previous board or undo must still match. Hints and checks

@@ -48,6 +48,10 @@
    `python -B -m benchmarks.editor_navigation_lab --installed tools/sudoku-chrome tools/sudoku-msedge tools/sudoku-voice-chrome tools/sudoku-voice-msedge`.
    The speech cases feed synthetic Zira audio into the local recognizer.
    An independent UI Automation reader checks both grids.
+   For [tab and text shortcuts](setup.md#find-a-tab-or-phrase-in-the-current-window),
+   run `python -B -m benchmarks.editor_navigation_lab --installed tools/browser-chrome tools/browser-msedge tools/browser-voice-chrome tools/browser-voice-msedge`.
+   Both browser windows have the same destination titles. A separate
+   reader checks tab selection and the visible paragraph in each window.
    The unfamiliar-menu trials use a synthetic WPF app on an inactive
    desktop. To run the source checks separately on a Windows lab branch,
    run `python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-unknown-voice tree/menu-uia-path-option-unknown-back tree/menu-uia-path-option-unknown-renamed tree/menu-uia-path-find-unknown-budget`.

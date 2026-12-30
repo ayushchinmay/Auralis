@@ -1,5 +1,33 @@
 # Open Computer Use measurements
 
+## Windows 0.225.0 tab and page shortcuts
+
+The [Windows build](SHA256SUMS-0.225.0.txt) passed the four shortcut
+cases below. Chrome and Edge each opened two windows in a shared
+disposable profile and browser process. Both windows contained offline
+tabs with the same destination titles. The task started in one window.
+A separate Windows UI Automation reader checked the selected browser
+tab and the visible paragraph in each window after each action.
+
+| Input | Chrome | Edge | What the reader verified |
+| --- | --- | --- | --- |
+| Quick bar | Pass | Pass | Escape cancelled a pending switch. A fresh switch selected the GitHub fixture. Enter could not undo it, and a click restored the initial selection. A combined request found the first matching paragraph in Meeting Notes. Next, previous and a fresh literal search moved to the expected passages. |
+| Voice shortcut | Pass | Pass | Synthetic Zira speech went through the local recognizer. Escape dismissed one review. After approval, a fresh request selected the requested tab, another found the first passage in Meeting Notes, and a follow-up reached the second passage. |
+
+The second window stayed on its initial tab. The typed tests preserved
+the Ask draft. Neither path launched an app or called a language model.
+Audit events contained none of the test title, phrase or draft markers.
+
+The fixtures simulated shortcut delivery, focus, the physical input clock
+and microphone input on inactive desktops. They exercised the actual
+Quick bar, browser tab strip, page accessibility tree and native helpers.
+The tests verify selection and scrolling. They do not measure overlay
+appearance, real-world microphone accuracy, or competitor performance.
+
+The installer passed update from 0.224.0, native overlay self-tests,
+restart, recovery and uninstall in a temporary profile. It retained the
+test settings, saved routine and synthetic note.
+
 ## Windows 0.224.0 Sudoku shortcuts
 
 The [Windows installer](SHA256SUMS-0.224.0.txt) passed four isolated

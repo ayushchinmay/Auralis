@@ -23,10 +23,20 @@ work without a language model.
 
 ## Features
 
-**Quick bar in the 0.224.0 prerelease** · In Ask, leave the window
+**Quick bar in the 0.225.0 prerelease** · In Ask, leave the window
 picker empty and choose **Quick bar**. In the app you want to use,
 hold **Ctrl + left Alt + Space** until the bar appears. Release the keys,
 type a request and press **Enter** on the highlighted destination.
+
+**Find a passage in another tab.** In Chrome or Edge, try
+`Find "action items" in the Meeting Notes tab`. The assistant switches
+tabs in the same window, scrolls to the passage if needed and underlines
+the match. Press the shortcut again and type **Find next match**.
+To switch back, type **Undo tab switch** and click the result.
+
+![Windows Quick bar offering to switch tabs and find a phrase](docs/quick-bar-find.png)
+
+[More tab and page examples](docs/setup.md#find-a-tab-or-phrase-in-the-current-window)
 
 ![Quick bar showing the path to the Freeze Panes menu in Excel](docs/quick-bar-excel.png)
 
@@ -52,7 +62,7 @@ the original entries. **Sudoku hint** explains one move without editing.
 
 ![The Windows Quick bar awaiting approval to fill empty Sudoku cells](docs/quick-bar-sudoku.png)
 
-[Download the unsigned Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.224.0/Open-Computer-Use-0.224.0-Windows-x64-Setup.exe) ·
+[Download the unsigned Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.225.0/Open-Computer-Use-0.225.0-Windows-x64-Setup.exe) ·
 [Quick bar instructions](docs/setup.md#type-in-the-quick-bar) ·
 [Sudoku controls](docs/setup.md#solve-sudoku-in-the-current-window) ·
 [See a three-step request](docs/quick-bar-three.png)

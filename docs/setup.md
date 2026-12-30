@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.224.0
+# Install Open Computer Use 0.225.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.224.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.224.0.txt)
+1. Get **Open-Computer-Use-0.225.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.225.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -3550,6 +3550,42 @@ Word, Excel, PowerPoint and the KiCad PCB and Schematic editors.
 3. Press **Enter** to open the highlighted result, or click a row.
    A partial search needs **↑** or **↓** to choose a result before Enter.
    You can browse the first five tools with the field empty.
+
+### Find a tab or phrase in the current window
+
+Bring up Quick bar in a regular Chrome or Edge window with visible
+horizontal tabs. Type one request and check the browser name and action
+before pressing **Enter**. Searches use the tabs already open in that
+window. You can leave another window of the same browser open.
+
+![Quick bar showing a request to find action items in Meeting Notes](quick-bar-find.png)
+
+| Try typing | What happens |
+| --- | --- |
+| `tab GitHub` | Switch to the one matching tab. If several match, give more title words. |
+| `Switch to the second Project tab` | Select the second matching title in the strip. |
+| `Find "delivery time"` | Underline the phrase on the current page. |
+| `Find "delivery time" after "shipping"` | Look for the phrase after the specified text. |
+| `Find "action items" in the Meeting Notes tab` | Verify the tab, switch to it, then find and underline the phrase. |
+| `Go to the Installation section in the Documentation tab` | Find the named heading in the matching tab. |
+| `Find next match` or `Find previous match` | Continue the most recent literal search within two minutes. |
+| `Undo tab switch` | Click the result to restore the prior tab after the strip and selection are checked again. |
+
+Tab titles need enough words to identify a match. A combined request
+needs a two-step action budget. If the phrase is missing, the selected tab
+can stay open. Undo restores tab selection only. It cannot reverse a page
+load or restore its scroll position. Use Esc or move the mouse to stop.
+Searches cover accessible, read-only page text. Forms, private windows,
+some PDFs and content drawn on a canvas can be unavailable. Leave
+sensitive details out of queries.
+
+For hands-free navigation, switch to the [voice shortcut](#ask-from-another-app).
+In the target Chrome window, wait for **Listening** and say “Switch to
+GitHub tab in Chrome” or “Find action items in the Meeting Notes tab in
+Chrome”. Say “in Edge” in an Edge window. Review **Switch** or **Find**
+in the prompt unless automatic navigation is on. To continue, say “Find
+the next one”. Voice recognizes a fixed set of examples. For a custom
+title or phrase, use the keyboard.
 
 ### Solve Sudoku in the current window
 
