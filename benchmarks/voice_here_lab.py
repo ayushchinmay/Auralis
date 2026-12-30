@@ -141,8 +141,28 @@ def exercise_switch(name, home, job, task):
                           "ambiguous switch " + panel.detail.cget("text"))
             check(transfers == [sibling] and desktop.ready(first) and desktop.ready(sibling)
                   and panel.summary.cget("text").startswith("Switched to "), "restore " + panel.detail.cget("text"))
+            foreground = root.winfo_id()
+            app, action, expected = CASES[task]
+            check(windows() == original and desktop.show_async(sibling, 6), "minimize for tools")
+            wait(lambda: desktop.iconic(sibling))
+            for title in ("OCU", "Sibling"):
+                panel.text.set(f"Switch to {app} window titled {title} then open {action}")
+                panel.preview()
+                check(panel.navigation_action() == "Switch and open" and desktop.iconic(sibling)
+                      and transfers == [sibling] and not panel.busy, "tool preview")
+                panel.open_button.invoke()
+                wait(lambda: not panel.busy)
+                if title == "OCU":
+                    check(windows() == original and desktop.iconic(sibling) and transfers == [sibling],
+                          "ambiguous tool target")
+            current = windows()
+            check(transfers == [sibling, sibling] and set(current) == set(original)
+                  and current[first] == original[first] and current[sibling][1].startswith(expected)
+                  and not panel.work.app_replay and not panel.work.tool_context,
+                  "tool handoff " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
             check("sibling" not in str(run.events).lower() and not session.router, "title or model")
-            return dict(windows=2, ambiguous_stopped=True, restored=True, focus_requests=len(transfers))
+            return dict(windows=2, ambiguous_stopped=True, restored=True, focus_requests=len(transfers),
+                        tool=action, sibling_unchanged=True)
         finally:
             panel.close()
 

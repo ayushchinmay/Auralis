@@ -1,4 +1,5 @@
-"""Bring a running app forward. Only an explicit title query reads captions."""
+"""Bring a running app forward and optionally open tools in that exact window."""
+from contextlib import ExitStack
 import ntpath
 import os
 import re
@@ -39,6 +40,26 @@ def request(text):
     return _parse(text)[0]
 
 
+def tool_request(text):
+    """Resolve the complete suffix before reading any window or changing focus."""
+    if type(text) is not str or len(text) > 224 or not text.isascii() or not text.isprintable():
+        return None
+    lead, sep, tools = " ".join(text.lower().split()).partition(" then open ")
+    if not sep or not tools:
+        return None
+    title, phrase = _parse(lead)
+    if not title:
+        return None
+    from . import tool_choices
+    app = APPS[title][0].removesuffix(".exe")
+    if app not in tool_choices.APPS:
+        return None
+    command = tool_choices.resolve(app, "open " + tools)
+    routes = tool_choices.routes(app, command)
+    if routes and all(owner == app for owner, _ in routes):
+        return title, phrase, routes
+
+
 def voice_commands():
     # One spoken form per program leaves room for user-defined routines.
     spoken = {title: title.lower() for title in APPS}
@@ -52,6 +73,13 @@ def voice_commands():
 
 
 def preview(panel):
+    if task := tool_request(panel.text.get()):
+        from .navigation import LABELS
+        title, phrase, routes = task
+        scope = "Match one title locally." if phrase else "Find one running window."
+        labels = " → ".join(LABELS[key] for _, key in routes)
+        return panel.message("Switch to " + title + " and open tools?",
+                             f"{scope} Restore if minimized, then open {labels} in that window.")
     name, phrase = _parse(panel.text.get())
     if name:
         scope = "Match one window title locally." if phrase else "Find one window."
@@ -107,31 +135,54 @@ def _single(desktop, binaries, folders, stop, pattern=None):
     return found
 
 
-def run(work, text, boundary, stop):
-    title, phrase = _parse(text)
+def run(work, text, boundary, stop, *, tools=False):
+    routes = ()
+    if tools:
+        from . import launch, navigation, voice_target
+        task = tool_request(text)
+        if not task:
+            raise ProbeError("tabs_invalid_request")
+        title, phrase, routes = task
+        app = routes[0][0]
+        spare = work.session.config["safety"]["max_batch"] - 1 - navigation.cost(routes)
+        if spare < 0:
+            raise ProbeError("sequence_limit")
+    else:
+        title, phrase = _parse(text)
     if (os.name != "nt" or not title or work.pid is not None or work.check is not None
             or not boundary or stop is None):
         raise ProbeError("tabs_window")
     desktop = named_window.Desktop()
     pattern = re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)") if phrase else None
-    with target.caller(boundary[1]) as caller:
+    with target.caller(boundary[1]) as caller, ExitStack() as leases:
         folders = tuple(_folders(desktop, title))
         def current():
             return _single(desktop, APPS[title], folders, stop, pattern)
         identity = current()
         pid, hwnd, _, path, _ = identity
-        with target.bind(pid, hwnd) as check, DispatchGuard(boundary, stop, target_focus=hwnd) as guard:
-            def verify():
-                guard.check()
-                caller()
-                if (work.pid is not None or work.check is not None or
-                        ntpath.normcase(check.image_path() or "") != path or current() != identity):
+        check = leases.enter_context(target.bind(pid, hwnd))
+
+        def verify(guard):
+            guard.check()
+            caller()
+            if (work.pid is not None or work.check is not None or
+                    ntpath.normcase(check.image_path() or "") != path or current() != identity):
+                raise ProbeError("named_changed")
+            guard.check()
+
+        with DispatchGuard(boundary, stop, target_focus=hwnd) as guard:
+            if routes:
+                installed = leases.enter_context(launch.executable(app, desktop))
+                if ntpath.normcase(installed) != path:
                     raise ProbeError("named_changed")
-                guard.check()
-            verify()
+            verify(guard)
             if not desktop.ready(hwnd):
                 if desktop.restorable(hwnd) is not True:
                     raise ProbeError("named_hidden")
+                if routes:
+                    if not spare:
+                        raise ProbeError("sequence_limit")
+                    spare -= 1
                 guard.check()
                 if not desktop.show_async(hwnd, 9):  # SW_RESTORE, once only
                     raise ProbeError("named_hidden")
@@ -142,11 +193,32 @@ def run(work, text, boundary, stop):
                     if time.monotonic() >= deadline:
                         raise ProbeError("named_hidden")
                     stop.wait(.025)
-                verify()
+                verify(guard)
             if not desktop.ready(hwnd):
                 raise ProbeError("named_hidden")
             named_window.focus_window(desktop, hwnd, stop, guard)
-            verify()
+            verify(guard)
             if guard.boundary[1] != hwnd or not desktop.ready(hwnd):
                 raise ProbeError("named_focus")
-    return title
+            if not routes:
+                return title
+            window = voice_target.capture(hwnd, tools=True)
+            if not window:
+                raise ProbeError("named_changed")
+            leases.callback(window.close)
+            if window.app != app or window.pid != pid or window.handle != hwnd:
+                raise ProbeError("named_changed")
+            verify(guard)
+            active = guard.boundary
+
+        # Keep the same input tick and process lease across both guards.
+        # The caption can legitimately change once the first tool opens.
+        def focused(nav_guard):
+            verify(nav_guard)
+            if nav_guard.boundary != active:
+                raise ProbeError("named_focus")
+            window.focus(nav_guard)
+
+        work.discard()
+        work.last_menu = work.tool_context = work.tab_context = work.app_replay = None
+        return work._navigate((routes, False), pid, hwnd, window.verify, active, stop, focused, spare=spare)

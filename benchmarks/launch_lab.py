@@ -1334,7 +1334,19 @@ def sequence(panel, task, children, requested, run, desk, wait):
         check(requested == handles[1:] and len(children) == 2 and
               panel.summary.cget("text") == "Switched to Visual Studio Code", "editor switch " + panel.detail.cget("text"))
         check_code(handles[1], children[1].pid, "problems")
-        return dict(spoken=True, switches=2, extra_starts=0)
+        requested.clear()
+        panel.text.set("Switch to VS Code then open Explorer then open Source Control")
+        panel.preview()
+        check(panel.navigation_action() == "Switch and open" and not requested and not panel.busy,
+              "switch tools preview " + panel.detail.cget("text"))
+        panel.open_button.invoke()
+        wait()
+        opened = [e["action"] for e in run.events if e["event"] == "editor_navigation"
+                  and e["status"] in ("opened", "present")]
+        check(requested == handles[1:] and len(children) == 2 and opened[-2:] == ["explorer", "scm"],
+              "switch tools " + panel.detail.cget("text"))
+        check_code(handles[1], children[1].pid, "scm")
+        return dict(spoken=True, switches=3, extra_starts=0, tools=opened[-2:])
     if task == "sequence-ai":
         model = panel.session.router.row["selected_model"]
         requested.clear()

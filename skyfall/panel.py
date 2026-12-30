@@ -1159,7 +1159,7 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_copy()
         if action in IMAGE_ACTIONS:
             return sudoku_image.preview(self, action)
-        if action == "Switch app":
+        if action in ("Switch app", "Switch and open"):
             return app_switch.preview(self)
         if action == "Run check":
             return self.preview_check()
@@ -1253,7 +1253,7 @@ class Panel(RoutinePanel, QuickVoice):
             task = _code_task(self)
             return bool(task and task[0] in ("sidebar", "panel", "layout") and _picked_code(self)
                         and self.auto_open.get() is True and self.auto_panels.get() is True)
-        if action in ("Preview copy", "Switch app"):
+        if action in ("Preview copy", "Switch app", "Switch and open"):
             return self.auto_open.get() is True
         if action in IMAGE_ACTIONS:
             return self.auto_sudoku.get() is True
@@ -1462,6 +1462,8 @@ class Panel(RoutinePanel, QuickVoice):
                 return image_action
             if named and app_switch.request(self.text.get()):
                 return "Switch app"
+            if named and app_switch.tool_request(self.text.get()):
+                return "Switch and open"
             if named and conversion(self.text.get()):
                 return "Preview copy"
             if named and system_status.conditional(self.text.get()):
@@ -2238,7 +2240,7 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_explorer()
         if action in IMAGE_ACTIONS and (preview or automatic and not self.automatic_action()):
             return sudoku_image.preview(self, action)
-        if action == "Switch app" and (preview or automatic and not self.automatic_action()):
+        if action in ("Switch app", "Switch and open") and (preview or automatic and not self.automatic_action()):
             return app_switch.preview(self)
         if action == "Change VS Code":
             task = _code_task(self)
@@ -2331,6 +2333,10 @@ class Panel(RoutinePanel, QuickVoice):
             return self.dispatch(lambda: app_switch.run(self.work, text, boundary, self.stop),
                                  lambda name: self.message("Switched to " + name, "Verified the active window."),
                                  cancellable=True)
+        if action == "Switch and open":
+            self.message("Finding window and opening tools…", "Move the mouse or press Esc to stop.")
+            return self.dispatch(lambda: app_switch.run(self.work, text, boundary, self.stop, tools=True),
+                                 lambda result: self.message(result.title, result.detail), cancellable=True)
         if action == "Open Settings":
             return self.dispatch_settings(text, boundary)
         if action in EXPLORER_ACTIONS:
@@ -2905,7 +2911,7 @@ class Panel(RoutinePanel, QuickVoice):
                     self.preview_explorer()
                 elif action in IMAGE_ACTIONS:
                     sudoku_image.preview(self, action)
-                elif action == "Switch app":
+                elif action in ("Switch app", "Switch and open"):
                     app_switch.preview(self)
                 elif action == "Preview copy":
                     self.preview_copy()
@@ -3539,7 +3545,7 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_code()
         if (action := self.navigation_action()) == "Read status":
             return self.open_destination(preview=True)
-        if action == "Switch app":
+        if action in ("Switch app", "Switch and open"):
             return app_switch.preview(self)
         if action == "Run check":
             return self.preview_check()

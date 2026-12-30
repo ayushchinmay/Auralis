@@ -41,14 +41,49 @@ class SwitchTests(unittest.TestCase):
         self.focus = Mock()
         self.work = SimpleNamespace(pid=None, check=None)
 
-    def switch(self, text="Switch to FL Studio"):
+    def switch(self, text="Switch to FL Studio", *, tools=False):
         with (patch.object(app_switch, "os", SimpleNamespace(name="nt", getpid=lambda: 99)),
               patch.object(app_switch.named_window, "Desktop", return_value=self.desktop),
               patch.object(app_switch.target, "caller", return_value=nullcontext(Mock())),
               patch.object(app_switch.target, "bind", side_effect=lambda *_: nullcontext(self.check)),
               patch.object(app_switch, "DispatchGuard", return_value=nullcontext(self.guard)),
               patch.object(app_switch.named_window, "focus_window", self.focus)):
-            return app_switch.run(self.work, text, (11, 22), self.stop)
+            return app_switch.run(self.work, text, (11, 22), self.stop, tools=tools)
+
+    def test_resolve_entire_tool_request_before_focus(self):
+        request = "Switch to Chrome window titled Project Atlas then open "
+        self.assertEqual(app_switch.tool_request(request + "Downloads")[1:],
+                         ("project atlas", (("chrome", "downloads"),)))
+        for tail in ("", "Downloads then delete", "Downloads in Edge", "Downloads then open Bogus",
+                     "Downloads\n", "Downloads then switch to Steam"):
+            self.assertIsNone(app_switch.tool_request(request + tail), tail)
+        self.assertIsNone(app_switch.tool_request("Switch to Steam then open Downloads"))
+        self.work.session = SimpleNamespace(config={"safety": {"max_batch": 1}})
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.switch(request + "Downloads", tools=True)
+        self.desktop.roots.assert_not_called()
+        self.focus.assert_not_called()
+
+    def test_recheck_title_at_navigation_handoff(self):
+        path = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+        self.check.image_path.return_value = path
+        self.desktop.window_title.return_value = "Project Atlas"
+        self.focus.side_effect = lambda *_: setattr(self.guard, "boundary", (11, 44))
+        window = Mock(app="chrome", pid=self.row[0], handle=44)
+        self.work.session = SimpleNamespace(config={"safety": {"max_batch": 8}})
+        self.work.discard = Mock()
+
+        def navigate(prepared, pid, hwnd, verify, boundary, stop, focus, *, spare):
+            self.desktop.window_title.return_value = "Project Atlas 2"
+            focus(self.guard)
+
+        self.work._navigate = navigate
+        with (patch("skyfall.launch.executable", return_value=nullcontext(path)),
+              patch("skyfall.voice_target.capture", return_value=window),
+              self.assertRaisesRegex(ProbeError, "named_changed")):
+            self.switch("Switch to Chrome window titled Project Atlas then open Downloads", tools=True)
+        window.focus.assert_not_called()
+        window.close.assert_called_once()
 
     def test_restore_once_without_title_access(self):
         self.desktop.ready.side_effect = [False, False, True, True, True]

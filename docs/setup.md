@@ -2266,6 +2266,21 @@ Use **Switch to my Project Atlas tab in Chrome** for a background tab.
 Only the typed window-title request reads captions for app switching.
 Caption matching runs locally without a model.
 
+### Switch and open tools in the same window (development build)
+
+Type **Switch to Chrome window titled Project Atlas then open Downloads**
+to target one of several windows. With just one VS Code window, try
+**Switch to VS Code then open Explorer then open Source Control**.
+Preview checks the entire command. Running it uses the same action budget
+for restoring, focusing and opening tools. It never starts a missing app.
+The title is checked again before the first tool opens. Further steps
+follow the same window even if opening the tool changes its title.
+
+These combined requests are typed only. They use the supported destinations
+for each app. For example, Chrome menu actions look up live accessibility
+controls by name and role. Moving a menu item within the same menu can
+work, but renaming it or moving it to another submenu can break a route.
+
 ### Open tools by app name
 
 Windows starts in **Ask**. Leave the PID blank and name a running Chrome,
