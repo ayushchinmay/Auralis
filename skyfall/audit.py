@@ -54,6 +54,7 @@ STATUS_CODES = frozenset("""
     unknown_residency context_unverified planner_used_gpu spill vram_budget vram_unavailable latency_budget
     unexpected_residency daemon_busy model_preparing model_draining eviction_failed unavailable http_error oversize_reply
     bad_reply bad_inventory model_changed probe_busy pull_failed degraded complete failed inventory
+    disk_unknown disk_budget setup_changed no_match
     invalid_decision invalid_observation no_router wrong
     windows_required native_incomplete native_blocked native_build_failed native_failed
     native_timeout native_unavailable native_password native_unverified native_grounding

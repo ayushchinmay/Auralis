@@ -3,6 +3,7 @@
 import base64
 from contextlib import contextmanager, nullcontext
 import json
+import os
 import struct
 import time
 import zlib
@@ -98,10 +99,15 @@ def check_planner_ram(client, config, row, size, *, resident):
 def sample_vram(client, row, config, *, resident):
     read = getattr(client, "read_free_vram", None)
     if read is None:
+        # A private server's startup sample and the configured GPU size are
+        # not evidence of free memory at the time of loading or inference.
+        if os.name == "nt" or getattr(client, "telemetry_seen", False) is True:
+            raise ProbeError("vram_unavailable")
         return
     free = read()
     if type(free) is not int or not 0 <= free < 2**50:
         raise ProbeError("vram_unavailable")
+    client.telemetry_seen = True
     if resident:
         # The resident model is already charged to the board. Check only the reserve.
         row["min_free_resident_bytes"] = min(row.get("min_free_resident_bytes", free), free)
@@ -160,6 +166,9 @@ def check_residency(client, row, config, digest, *, footprints=None):
     size, gpu = row["resident_bytes"], row["vram_bytes"]
     if type(model.get("context_length")) is not int or model["context_length"] != row["num_ctx"]:
         return "context_unverified"
+    # Once observed, a later context mismatch can indicate a different runner
+    # under the same tag and digest. Do not reset this on a failed recheck.
+    row["context_verified"] = True
     if row["role"] == "planner_critic":
         if gpu != 0:
             return "planner_used_gpu"
@@ -200,15 +209,15 @@ def eligibility(client, config, row, manifest):
 def verified_candidate(client, config, row, manifest, *, footprints=None):
     """Keep a passing candidate resident only for the caller's bounded turn."""
     check_model_stop()
+    status = eligibility(client, config, row, manifest)
+    if status != "ok":
+        yield status, None
+        return
     if row["role"] == "planner_critic":
         with _checked_candidate(client, config, row, manifest) as result:
             yield result
         return
     with getattr(client, "memory_source", nullcontext)() as read:
-        if read is None and getattr(client, "telemetry_seen", False) is True:
-            raise ProbeError("vram_unavailable")
-        if read is not None:
-            client.telemetry_seen = True
         client.read_free_vram = read
         try:
             with _checked_candidate(client, config, row, manifest, footprints=footprints) as result:
@@ -219,10 +228,6 @@ def verified_candidate(client, config, row, manifest, *, footprints=None):
 
 @contextmanager
 def _checked_candidate(client, config, row, manifest, *, footprints=None):
-    status = eligibility(client, config, row, manifest)
-    if status != "ok":
-        yield status, None
-        return
     role, tag = row["role"], row["candidate"]
     policy = config["roles"][role]
 
@@ -246,6 +251,7 @@ def _checked_candidate(client, config, row, manifest, *, footprints=None):
                 raise ProbeError("vram_budget")
 
     digest = manifest.get("digest")
+    row["load_started"] = False
     with exclusive_turn(client, tag, options, policy["keep_alive"], digest=digest,
                         evidence=row, before_load=before_load) as request:
         yield _smoke(client, config, row, digest, request, footprints=footprints)
@@ -302,6 +308,7 @@ def _smoke(client, config, row, digest, request, *, footprints=None, resident=Fa
             # Let loading finish before permitting cancellation. The second
             # request follows successful identity and residency checks.
             if sample == "cold_ms":
+                row["load_started"] = True
                 response = client.call("generate", request)
             else:
                 limit = policy["max_probe_ms"] if role == "reflex_router" else None
@@ -325,11 +332,34 @@ def _smoke(client, config, row, digest, request, *, footprints=None, resident=Fa
     return status, request if status == "ok" else None
 
 
+def _windows_pull(client, config, role, installed, emit):
+    # Import at the point of use: the Settings diagnostic also uses this
+    # module's candidate checks. Both entry points must guard the same pull.
+    from .model_setup import download_missing, offer_for
+
+    offer = offer_for(config, role, installed)
+    if offer is None:
+        return installed
+    events = []
+    try:
+        refreshed = download_missing(client, config, role, offer, events.append, lambda *_: None)
+    except ProbeError as exc:
+        # Preflight refusals and interrupted transfers each get one event.
+        emit(dict(event="pull", role=role, status=str(exc)))
+        if str(exc) in ABORT:
+            raise
+        return installed
+    for event in events:
+        emit(event)
+    return refreshed
+
+
 def sweep(client, config, emit, *, pull=False):
     """Probe every installed policy candidate. The first eligible rank wins."""
     installed = client.models("tags")
     selected = dict.fromkeys(ROLES)
     attempted = set()
+    gpu_started = False
     for role in ROLES:
         policy = config["roles"][role]
         tags = policy["candidates"]
@@ -337,13 +367,16 @@ def sweep(client, config, emit, *, pull=False):
                        and not installed.keys() & set(tags) and tags[0] not in attempted)
         if should_pull:
             attempted.add(tags[0])
-            try:
-                result = client.call("pull", {"model": tags[0], "stream": False})
-                if result.get("status") != "success":
-                    raise ProbeError("pull_failed")
-                installed = client.models("tags")
-            except ProbeError:
-                emit({"event": "pull", "role": role, "status": "pull_failed"})
+            if os.name == "nt":
+                installed = _windows_pull(client, config, role, installed, emit)
+            else:
+                try:
+                    result = client.call("pull", {"model": tags[0], "stream": False})
+                    if result.get("status") != "success":
+                        raise ProbeError("pull_failed")
+                    installed = client.models("tags")
+                except ProbeError:
+                    emit({"event": "pull", "role": role, "status": "pull_failed"})
         for rank, tag in enumerate(tags, 1):
             row = probe_row(role, tag, rank, policy)
             if tag in installed:
@@ -353,9 +386,16 @@ def sweep(client, config, emit, *, pull=False):
                 except ProbeError as exc:
                     row["status"] = str(exc)
                     emit(row)
+                    # A startup reading alone does not mean we loaded anything.
+                    # Keep CPU probes available until a GPU turn has begun.
+                    if row["status"] == "vram_unavailable" and not gpu_started and not row.get("load_started"):
+                        continue
                     if row["status"] in ABORT:
                         raise
                     continue
+                finally:
+                    if role != "planner_critic" and row.get("load_started"):
+                        gpu_started = True
                 if row["status"] == "ok" and selected[role] is None:
                     selected[role] = row["selected_model"] = tag
             emit(row)

@@ -217,6 +217,7 @@ class ModelDeadlines(unittest.TestCase):
         from skyfall.safety import BargeIn
 
         config = {"hardware": {"vram_mib": 6144, "vram_reserve_mib": 512}}
+        self.client.read_free_vram = lambda: 4096 * 1024**2
         row = {"candidate": "fixture", "role": "reflex_router", "num_ctx": 2048}
         request = {"model": "fixture", "options": {"num_ctx": 2048}, "keep_alive": "30s"}
         model = dict(name="fixture", digest=self.digest, size=1024, size_vram=1024, context_length=2048)

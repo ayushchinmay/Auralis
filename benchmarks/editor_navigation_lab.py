@@ -103,6 +103,9 @@ def main():
             elif (app, task) == ("setup", "cursor"):
                 from benchmarks.cursor_preview_lab import exercise as practice
                 result = practice(home)
+            elif (app, task) == ("setup", "models"):
+                from benchmarks.model_setup_lab import exercise as model_setup
+                result = model_setup(name, home)
             elif app == "vision" and task in ("ready", "cold", "missing", "mixed"):
                 from benchmarks.vision_lab import handoff
                 result = handoff(task)
@@ -178,7 +181,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.225.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.226.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")

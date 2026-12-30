@@ -2,6 +2,7 @@ from contextlib import nullcontext
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -13,8 +14,13 @@ CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
 
 class FakeOllama(Ollama):
-    memory_source = staticmethod(nullcontext)
     read_free_ram = staticmethod(lambda: 32000 * MIB)
+
+    def memory_source(self):
+        def read():
+            resident = sum(row["size_vram"] for row in self.running.values())
+            return max(0, getattr(self, "free_vram", 6144 * MIB) - resident)
+        return nullcontext(read)
 
     def __init__(self, config):
         super().__init__(config["ollama"])
@@ -146,6 +152,51 @@ class TestProbes(unittest.TestCase):
         self.assertEqual(self.events[-1]["status"], "ram_unavailable")
         self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
 
+    def test_windows_requires_fresh_memory_even_with_a_startup_snapshot(self):
+        for read, startup in ((None, False), (None, True), (lambda: None, True),
+                              (lambda: True, False), (lambda: -1, False)):
+            with self.subTest(read=read, startup=startup), patch("skyfall.probe.os", SimpleNamespace(name="nt")):
+                self.client = FakeOllama(self.config)
+                if startup:
+                    self.client.free_vram = 6144 * MIB
+                    self.client.telemetry_seen = True
+                self.client.memory_source = lambda read=read: nullcontext(read)
+                self.events.clear()
+                selected = self.sweep()
+                self.assertIsNone(selected["reflex_router"])
+                self.assertIsNone(selected["roi_grounder"])
+                self.assertIsNotNone(selected["planner_critic"])
+                for row in self.events:
+                    if row["role"] != "planner_critic":
+                        self.assertEqual(row["status"], "vram_unavailable")
+                        self.assertNotIn("evicted", row)
+                self.assertTrue(all(body["options"]["num_gpu"] == 0
+                                    for endpoint, body in self.client.calls if endpoint == "generate"))
+                self.assertFalse(self.client.running)
+
+    def test_eligibility_before_gpu_telemetry(self):
+        self.client.tags = {"qwen3-vl:4b"}
+        self.client.vision = False
+        with patch.object(self.client, "memory_source") as monitor:
+            self.sweep()
+        monitor.assert_not_called()
+        self.assertEqual([r["status"] for r in self.events if r["candidate"] in self.client.tags],
+                         ["missing_vision"])
+        self.assertTrue(all(r["status"] == "missing" for r in self.events if r["candidate"] not in self.client.tags))
+        self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
+
+    def test_stop_before_cold_generate_cannot_unload_another_clients_model(self):
+        tag = self.config["roles"]["reflex_router"]["candidates"][0]
+
+        def cancel(*args, **kwargs):
+            self.client.running[tag] = dict(name=tag, digest=self.client.digest, context_length=2048)
+            raise ProbeError("control_cancelled")
+
+        with patch("skyfall.probe._smoke", side_effect=cancel), self.assertRaisesRegex(ProbeError, "eviction_failed"):
+            self.sweep()
+        self.assertEqual(list(self.client.running), [tag])
+        self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
+
     def test_swaps_resample_capacity_without_charging_loaded_bytes_twice(self):
         readings = iter([4000, 750, 700, 3200, 3200, 3200, 3200, 3200, 3200])
         self.client.memory_source = lambda: nullcontext(lambda: next(readings)*MIB)
@@ -265,10 +316,87 @@ class TestProbes(unittest.TestCase):
         self.client.tags.clear()
         self.assertFalse(any(self.sweep().values()))
         self.assertFalse(any(e == "pull" for e, _ in self.client.calls))
-        self.sweep(pull=True)
+        with patch("skyfall.probe.os", SimpleNamespace(name="posix")):
+            self.sweep(pull=True)
         self.assertEqual([body["model"] for e, body in self.client.calls if e == "pull"],
                          ["qwen3.5:4b"])
         self.assertFalse(any(e["selected_model"] for e in self.events if e["role"] == "planner_critic"))
+
+    def windows_pulls(self):
+        self.client.tags.clear()
+        self.config["roles"]["planner_critic"]["allow_pull"] = True
+        self.enterContext(patch("skyfall.probe.os", SimpleNamespace(name="nt")))
+        self.disk = self.enterContext(patch("skyfall.model_setup.free_disk", return_value=100 * 1024**3))
+
+        def install(client, tag, progress):
+            progress(10, 100)
+            client.tags.add(tag)
+
+        self.pull = self.enterContext(patch("skyfall.model_download.pull_model", side_effect=install))
+        self.addCleanup(lambda: self.assertFalse(any(op == "pull" for op, _ in self.client.calls)))
+
+    def test_windows_explicit_and_auto_pull_share_one_guarded_compact_download(self):
+        self.windows_pulls()
+        for auto in (False, True):
+            self.client.settings["auto_pull"] = auto
+            self.client.tags.clear()
+            self.events.clear()
+            self.pull.reset_mock()
+            self.disk.reset_mock()
+            selected = self.sweep(pull=not auto)
+            self.pull.assert_called_once()
+            self.assertEqual(self.pull.call_args.args[:2], (self.client, "qwen3.5:4b"))
+            self.assertGreaterEqual(self.disk.call_count, 2)
+            self.assertEqual(selected, {"reflex_router": "qwen3.5:4b", "roi_grounder": "qwen3.5:4b",
+                                        "planner_critic": None})
+            self.assertEqual([r for r in self.events if r["event"] == "pull"],
+                             [dict(event="pull", role="reflex_router", status="ok")])
+            self.assertFalse(self.client.running)
+
+    def test_windows_no_unknown_oversize_or_planner_pull(self):
+        self.windows_pulls()
+        self.config["roles"]["reflex_router"]["candidates"] = ["other:4b"]
+        self.config["roles"]["roi_grounder"]["candidates"] = ["gemma4:e4b"]
+        self.config["roles"]["planner_critic"]["candidates"] = ["qwen3.5:2b"]
+        self.assertFalse(any(self.sweep(pull=True).values()))
+        self.pull.assert_not_called()
+        self.disk.assert_not_called()
+
+    def test_windows_pull_capacity_refusal_and_transfer_failure_emit_once(self):
+        self.windows_pulls()
+        self.config["roles"]["roi_grounder"]["allow_pull"] = False
+        self.disk.return_value = 1
+        self.sweep(pull=True)
+        self.pull.assert_not_called()
+        self.assertEqual([r["status"] for r in self.events if r["event"] == "pull"], ["disk_budget"])
+        self.events.clear()
+        self.disk.return_value = 100 * 1024**3
+        self.pull.side_effect = ProbeError("pull_failed")
+        self.sweep(pull=True)
+        self.pull.assert_called_once()
+        self.assertEqual([r["status"] for r in self.events if r["event"] == "pull"], ["pull_failed"])
+        self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
+
+    def test_windows_abort_on_occupied_daemon_missing_memory_or_cancelled_transfer(self):
+        self.windows_pulls()
+        self.client.running["other"] = dict(name="other", size_vram=0)
+        with self.assertRaisesRegex(ProbeError, "daemon_busy"):
+            self.sweep(pull=True)
+        self.assertEqual(self.events, [dict(event="pull", role="reflex_router", status="daemon_busy")])
+        self.assertIn("other", self.client.running)
+        self.client.running.clear()
+        self.events.clear()
+        with (patch.object(self.client, "memory_source", return_value=nullcontext()),
+              self.assertRaisesRegex(ProbeError, "vram_unavailable")):
+            self.sweep(pull=True)
+        self.pull.assert_not_called()
+        self.events.clear()
+        self.pull.side_effect = ProbeError("control_cancelled")
+        with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+            self.sweep(pull=True)
+        self.pull.assert_called_once()
+        self.assertEqual(self.events, [dict(event="pull", role="reflex_router", status="control_cancelled")])
+        self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
 
     def test_slow_router_unselected(self):
         self.client.tags = {"qwen3.5:2b"}

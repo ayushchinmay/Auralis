@@ -400,14 +400,22 @@ def exclusive_turn(client, tag, options, keep_alive, *, digest, evidence=None, b
             # model. An already empty server needs no generate request at all.
             running = client.models("ps")
             if running:
+                if set(running) != {tag} or (evidence is not None and evidence.get("load_started") is False):
+                    raise ProbeError("unexpected_residency")
                 require_identity(running.get(tag), digest)
+                context = running[tag].get("context_length")
+                # A failed first load may have negotiated the wrong context.
+                # Once the expected context was verified, a change means we
+                # can no longer safely attribute this runner to our turn.
+                if (evidence is not None and evidence.get("context_verified") is True
+                        and (type(context) is not int or context != options["num_ctx"])):
+                    raise ProbeError("unexpected_residency")
                 require_identity(client.models("tags").get(tag), digest)
                 # Stop may have interrupted the first post-load inventory.
                 # Reuse the verified cleanup snapshot without another request
                 # or changing the decision to unload.
-                context = running[tag].get("context_length")
                 if (evidence is not None and evidence.get("vram_spill") is None
-                        and len(running) == 1 and type(context) is int and context > 0
+                        and type(context) is int and context > 0
                         and context == options.get("num_ctx") == evidence.get("num_ctx")
                         and record_residency(evidence, running[tag])):
                     evidence["residency_at_unload"] = True
@@ -422,6 +430,8 @@ def exclusive_turn(client, tag, options, keep_alive, *, digest, evidence=None, b
                         evidence["evicted"] = True
                         evidence["eviction_ms"] = round((time.monotonic() - started)*1000, 3)
                     break
+                if set(running) != {tag}:
+                    raise ProbeError("unexpected_residency")
                 require_identity(running.get(tag), digest)
                 time.sleep(min(0.1, remaining))
                 running = client.models("ps")

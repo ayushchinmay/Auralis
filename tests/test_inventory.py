@@ -50,6 +50,18 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "prepare_on_voice"):
                 validate_config(self.config)
 
+    def test_quick_bar_preparation_defaults_off_even_with_other_options_enabled(self):
+        server = self.config["ollama"]
+        self.assertIs(server.pop("prepare_on_quick_bar"), False)
+        server.update(prepare_on_enable=True, prepare_after_idle=True, prepare_on_voice=True)
+        self.assertIs(validate_config(self.config)["ollama"].get("prepare_on_quick_bar", False), False)
+        server["prepare_on_quick_bar"] = True
+        validate_config(self.config)
+        for value in (1, "true", None):
+            server["prepare_on_quick_bar"] = value
+            with self.assertRaisesRegex(ValueError, "prepare_on_quick_bar"):
+                validate_config(self.config)
+
     def voice_panel(self):
         panel = self.idle_panel()
         panel.voice_open, panel.voice_focus = True, 10

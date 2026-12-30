@@ -308,6 +308,24 @@ class RouterTests(unittest.TestCase):
             self.assertTrue(self.client.running)
             self.assertNotIn("a"*64, str(self.events))
 
+    def test_context_change_or_second_runner_prevents_unload_after_admission(self):
+        for change in ("other", "context", "unknown"):
+            self.client = ViewerClient(self.config)
+            with self.subTest(change=change), self.assertRaisesRegex(ProbeError, "eviction_failed"):
+                with self.session() as router:
+                    tag = router.row["candidate"]
+                    if change == "other":
+                        self.client.running["other"] = {"name": "other"}
+                    elif change == "context":
+                        self.client.running[tag]["context_length"] = 8192
+                    else:
+                        del self.client.running[tag]["context_length"]
+                    with self.assertRaisesRegex(ProbeError, "unexpected_residency|context_unverified"):
+                        router.propose("Page ahead", VIEWER)
+            self.assertIn(tag, self.client.running)
+            self.assertEqual([b["keep_alive"] for op, b in self.client.calls if op == "generate"], ["30s", "30s"])
+            self.assertFalse(router.row["evicted"])
+
     def test_changed_manifest_during_inference_discards_the_reply(self):
         original = self.client.call
         def change(endpoint, body=None):

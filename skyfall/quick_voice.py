@@ -157,6 +157,8 @@ class QuickVoice:
         if not self.shortcut_scope() or not shortcut.active:
             self.stop_voice_shortcut()
             return
+        if self.tool_preparation is not None and self.ai.get() is not True:
+            self._cancel_tool_preparation()
         if self.shortcut_deadline is not None:
             if not self.here_review_current():
                 self.cancel()
@@ -268,6 +270,7 @@ class QuickVoice:
             if self.shortcut_kind == "type":
                 self.shortcut_deadline = time.monotonic() + 60
                 popup.activate()
+                self.prepare_tools(popup, opening=True)
                 return
             # Capture the only action boundary after the activating keys come
             # up. Never replace it with a fresh timestamp after recognition.
@@ -279,10 +282,15 @@ class QuickVoice:
         except (tk.TclError, OSError, ProbeError, ValueError, RuntimeError):
             self.cancel()
 
+    def _cancel_tool_preparation(self):
+        # Signal only this bar's synthetic load. The model worker owns cleanup.
+        # A completed admission keeps its ordinary idle deadline.
+        preparation, self.tool_preparation = self.tool_preparation, None
+        if preparation is not None:
+            preparation.cancel()
+
     def finish_shortcut(self, *, review=False):
-        if self.tool_preparation is not None:
-            self.tool_preparation.cancel()
-            self.tool_preparation = None
+        self._cancel_tool_preparation()
         self.shortcut_deadline = None
         self.release_shortcut_target()
         if self.shortcut_release is not None:
@@ -320,12 +328,17 @@ class QuickVoice:
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return False
 
-    def prepare_tools(self, popup):
-        """Share one opted-in synthetic reload after automatic idle eviction."""
+    def prepare_tools(self, popup, *, opening=False):
+        """Share one synthetic load on activation or after idle, only as opted in."""
+        policy = self.session.config.get("ollama", {})
+        if opening:
+            if policy.get("prepare_on_quick_bar") is not True:
+                return
+        elif policy.get("prepare_after_idle") is not True or self.resume_on_insert is not True:
+            return
         if (self.shortcut_popup is not popup or self.shortcut_kind != "type"
-                or self.resume_on_insert is not True or not self.busy or not self.voice_open
+                or not self.busy or not self.voice_open or self.voice_focus is not None
                 or self.ai.get() is not True or not self.here_review_current()
-                or self.session.config["ollama"].get("prepare_after_idle") is not True
                 or self.release_job is not None or self.session.release_at is not None
                 or self.session.models.busy or self.session.models.failed.is_set()
                 or self.preparing is not None or self.tool_preparation is not None):
@@ -348,6 +361,7 @@ class QuickVoice:
             return
         target = self.shortcut_target
         direct = popup.direct is True
+        preparation = self.tool_preparation
 
         def current():
             return (self.shortcut_popup is popup and self.shortcut_target is target
@@ -367,6 +381,10 @@ class QuickVoice:
 
         def suggest():
             try:
+                # If the loader already exited, ModelWait has no active job
+                # to join. Do not silently retry a failed or cancelled load.
+                if preparation is not None and (preparation.error or preparation.signal.cancelled.is_set()):
+                    raise ProbeError(preparation.error or "control_cancelled")
                 row = tool_plans.suggest(self.session, target, query, origin, self.stop)
             except ProbeError as error:
                 if self.stop.is_set() or str(error) in ("named_changed", "tabs_cancelled", "tabs_input_unavailable"):
@@ -382,6 +400,7 @@ class QuickVoice:
                 if not current() or input_boundary() != origin:
                     self.finish_shortcut()
                     return
+                self._cancel_tool_preparation()
                 command = popup.planned(*result)
                 if direct and command:
                     # Only the explicitly labelled Find and open action can
@@ -429,6 +448,7 @@ class QuickVoice:
                 self.verified_tools = None
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return self.cancel()
+        self._cancel_tool_preparation()
         self.shortcut_deadline = None
         self.busy = self.voice_open = False
         self.run_here(command, origin, typed=True, hint=hint)
@@ -471,6 +491,7 @@ class QuickVoice:
                 return self.cancel()
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return self.cancel()
+        self._cancel_tool_preparation()
         self.run_browser_here(action, origin)
 
     def run_browser_here(self, action, origin):
@@ -520,6 +541,7 @@ class QuickVoice:
                 return self.cancel()
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return self.cancel()
+        self._cancel_tool_preparation()
         self.run_puzzle_here(row[0], origin)
 
     def voice_browser_here(self, text, origin, action):

@@ -18,8 +18,8 @@ STEPS = (
     ("Choose when to automate", "In Ask, enable opening tools on Enter or voice for supported requests. "
      "Starting apps and visiting sites have separate switches. Leave them off to review first.",
      "Sample stopped    ·    No browser opened", "Next"),
-    ("Make it yours", "Use Settings for cursor speed, voice and local models. To listen for your wake phrase, "
-     "choose Voice → Arm wake phrase. Reopen this walkthrough with Tour.",
+    ("Make it yours", "For local AI, open Settings → Models → Test installed. Adjust cursor speed in "
+     "Cursor & overlays. To listen, choose Voice → Arm wake phrase. Replay this lesson with Tour.",
      "Try the example in Ask. Review it before running.", "Finish"),
 )
 

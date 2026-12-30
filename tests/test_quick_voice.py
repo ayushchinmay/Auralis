@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 from skyfall.ask import Workspace
 from skyfall import browser_shortcut, page_text, tab_titles
+from skyfall.inference import Preparation
 from skyfall.ollama import ProbeError
 from skyfall.panel import Panel
 from skyfall.quick_voice import QuickVoice, voice_puzzle
@@ -216,7 +217,7 @@ class ShortcutGrantTests(TestCase):
         self.front.assert_not_called()
         p.start_voice.assert_not_called()
 
-    def _show_tools(self, app="chrome"):
+    def _show_tools(self, app="chrome", *, activation_focus=72):
         p = self.p
         p.shortcut_kind = "type"
         p.stop, p.message, p.dispatch = Event(), Mock(), Mock()
@@ -226,7 +227,7 @@ class ShortcutGrantTests(TestCase):
         popup = ui.return_value
         popup.approved_question.return_value = None
         popup.hwnd.return_value, popup.visible.return_value = 72, True
-        self.sample.side_effect = [(4, 51)] * 3 + [(4, 72)] * 2
+        self.sample.side_effect = [(4, 51)] * 3 + [(4, 72)] * 2 + [(4, activation_focus)]
         p.shortcut_pressed(51)
         self.sample.side_effect = None
         self.sample.return_value = (12, 72)
@@ -537,15 +538,20 @@ class ShortcutGrantTests(TestCase):
         p.dispatch.call_args.args[1](Mock(outcome="uncertain"))
         self.assertIsNone(p.verified_tools)
 
-    def test_opted_in_quick_bar_can_prepare_once_after_an_idle_release(self):
+    def _preparation(self, **options):
         p = self.p
-        p.ai.get.return_value = p.resume_on_insert = True
-        p.session.config["ollama"] = {"prepare_after_idle": True}
+        p.ai.get.return_value = True
+        p.resume_on_insert = options.get("prepare_after_idle", False)
+        p.session.config["ollama"] = options
         p.release_job = p.session.release_at = p.preparing = None
         p.session.models.busy = False
         p.session.models.failed.is_set.return_value = False
         p.start_preparation = lambda: Panel.start_preparation(p)
         p.model_controls = Mock()
+        return p
+
+    def test_opted_in_quick_bar_can_prepare_once_after_an_idle_release(self):
+        p = self._preparation(prepare_after_idle=True)
         self._show_tools("code")
         reload = p.shortcut_popup.prepare_request
         p.session.config["ollama"]["prepare_after_idle"] = False
@@ -574,6 +580,125 @@ class ShortcutGrantTests(TestCase):
         p.session.prepare_model.return_value.cancel.assert_called_once()
         reload()
         p.session.prepare_model.assert_called_once()
+
+    def test_quick_bar_activation_starts_one_synthetic_load_without_reading_the_entry(self):
+        p = self._preparation(prepare_on_quick_bar=True, prepare_after_idle=True)
+        self._show_tools("code")
+        popup = p.shortcut_popup
+        p.session.prepare_model.assert_called_once_with(allow_wait=True)
+        self.assertIs(p.tool_preparation, p.session.prepare_model.return_value)
+        popup.entry.get.assert_not_called()
+        self.assertFalse(p.resume_on_insert)
+        popup.prepare_request()
+        p.prepare_tools(popup, opening=True)
+        p.session.prepare_model.assert_called_once()
+        p.dispatch.assert_not_called()
+        p.finish_shortcut()
+        p.session.prepare_model.return_value.cancel.assert_called_once()
+        p.prepare_tools(popup, opening=True)
+        p.session.prepare_model.assert_called_once()
+
+    def test_quick_bar_activation_skips_unowned_or_unavailable_loads(self):
+        other = Mock()
+        for reason in ("default", "ai", "focus", "releasing", "resident", "busy", "failed", "loading", "replay"):
+            with self.subTest(reason=reason):
+                p = self._preparation(prepare_on_quick_bar=reason != "default")
+                p.ai.get.return_value = reason != "ai"
+                p.release_job = Mock() if reason == "releasing" else None
+                p.session.release_at = time.monotonic() + 10 if reason == "resident" else None
+                p.session.models.busy = reason == "busy"
+                p.session.models.failed.is_set.return_value = reason == "failed"
+                p.preparing = other if reason == "loading" else None
+                p.verified_tools = SimpleNamespace(scope=("code", 67, 51)) if reason == "replay" else None
+                self._show_tools("code", activation_focus=65 if reason == "focus" else 72)
+                p.session.prepare_model.assert_not_called()
+                self.assertIsNone(p.tool_preparation)
+                p.finish_shortcut()
+                p.busy = p.voice_open = False
+        other.cancel.assert_not_called()
+
+    def test_direct_actions_signal_only_the_owned_load_and_do_not_wait_for_eviction(self):
+        self.enterContext(patch("skyfall.windows.bundled_helpers", return_value=False))
+        for task in ("tool", "browser", "puzzle"):
+            with self.subTest(task=task):
+                p = self._preparation(prepare_on_quick_bar=True)
+                load = p.session.prepare_model.return_value = Preparation(allow_wait=True)
+                choose, _ = self._show_tools()
+                popup = p.shortcut_popup
+                p.session.models.busy = True
+                if task == "browser":
+                    p.work.browser_here.return_value = Mock(outcome="opened")
+                    popup.entry.get.return_value = "tab meeting notes"
+                    popup.browser_request("tab meeting notes", False)
+                elif task == "puzzle":
+                    popup.entry.get.return_value = "Sudoku hint"
+                    popup.puzzle_request("Sudoku hint", False)
+                else:
+                    choose("Open Downloads")
+                p.dispatch.assert_called_once()
+                self.assertTrue(load.signal.cancelled.is_set())
+                self.assertIsNone(p.tool_preparation)
+                p.dispatch.call_args.args[0]()
+                self.assertFalse(load.done.is_set())
+                p.session.models.join.assert_not_called()
+                p.session.model_call.assert_not_called()
+                p.session.release_model.assert_not_called()
+                p.finish_shortcut()
+                p.busy = p.voice_open = False
+
+    def test_disabling_ai_during_loading_leaves_exact_tools_available(self):
+        p = self._preparation(prepare_on_quick_bar=True)
+        choose, _ = self._show_tools()
+        p.ai.get.return_value = False
+        p.poll_voice_shortcut()
+        p.session.prepare_model.return_value.cancel.assert_called_once()
+        self.assertIsNone(p.tool_preparation)
+        choose("Open Downloads")
+        p.dispatch.assert_called_once()
+        p.session.prepare_model.return_value.cancel.assert_called_once()
+
+    def test_busy_race_while_starting_does_not_retry_or_consume_a_direct_request(self):
+        p = self._preparation(prepare_on_quick_bar=True, prepare_after_idle=True)
+        p.session.prepare_model.side_effect = ProbeError("model_draining")
+        choose, _ = self._show_tools()
+        self.assertIsNone(p.tool_preparation)
+        p.shortcut_popup.prepare_request()
+        p.session.prepare_model.assert_called_once()
+        choose("Open Downloads")
+        p.dispatch.assert_called_once()
+        p.cancel.assert_not_called()
+
+    def test_ai_selection_can_share_preparation_until_the_planner_returns(self):
+        p = self._preparation(prepare_on_quick_bar=True)
+        load = p.session.prepare_model.return_value = Preparation(allow_wait=True)
+        popup, _, present = self._plan()
+        self.assertIs(p.tool_preparation, load)
+        self.assertFalse(load.signal.cancelled.is_set())
+        load.done.set()
+        present()
+        popup.planned.assert_called_once()
+        self.assertIsNone(p.tool_preparation)
+        self.assertFalse(load.signal.cancelled.is_set())
+        p.session.prepare_model.assert_called_once_with(allow_wait=True)
+
+    def test_completed_busy_failure_does_not_send_the_question_or_start_a_second_load(self):
+        p = self._preparation(prepare_on_quick_bar=True)
+        load = p.session.prepare_model.return_value = Preparation(allow_wait=True)
+        choose, _ = self._show_tools("code")
+        popup = p.shortcut_popup
+        popup.entry.get.return_value = self.question
+        popup.plan_request(self.question)
+        job, present = p.dispatch.call_args.args
+        load.error = "daemon_busy"
+        load.done.set()
+        with patch("skyfall.tool_plans.suggest", side_effect=AssertionError("unexpected retry")):
+            present(job())
+        popup.planned.assert_called_once_with(None, "Local AI unavailable. Try a tool name.")
+        self.assertIsNone(p.tool_preparation)
+        p.session.prepare_model.assert_called_once()
+        p.dispatch.reset_mock()
+        choose("Open Source Control")
+        p.dispatch.assert_called_once()
 
     def test_explicit_find_and_open_keeps_original_input_grant(self):
         p = self.p

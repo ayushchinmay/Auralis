@@ -190,8 +190,10 @@ def input_check(box, scale):
 
 
 class SettingsDialog:
-    def __init__(self, parent, config, path):
+    def __init__(self, parent, config, path, *, artifact_root=None):
         self.path, self.config = path, config
+        self.model_setup = None
+        self.artifact_root = artifact_root
         self.original = None
         warning = ""
         try:
@@ -209,7 +211,8 @@ class SettingsDialog:
         win.withdraw()
         win.title("Open Computer Use settings")
         win.transient(parent)
-        win.bind("<Escape>", lambda _: win.destroy())
+        win.bind("<Escape>", lambda _: self.dismiss())
+        win.protocol("WM_DELETE_WINDOW", self.dismiss)
         win.bind("<Control-s>", lambda _: self.apply())
         self.images = [switch_image(win, mode) for mode in (False, True)]
         self.scale = scale = min(1.6, max(1, win.winfo_fpixels("1i") / 96))
@@ -226,7 +229,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=theme.NAV)
         label(brand, "Open\nComputer Use", 11, theme.TEXT, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.225.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.226.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, theme.TEXT, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=theme.BASE)
         main.pack(fill="both", expand=True)
@@ -243,7 +246,7 @@ class SettingsDialog:
             return btn
 
         self.save_button = action("Save settings", self.apply, theme.PRIMARY, theme.ON_PRIMARY)
-        self.close_button = action("Close", win.destroy, theme.LINE, theme.TEXT)
+        self.close_button = action("Close", self.dismiss, theme.LINE, theme.TEXT)
         self.status = label(foot, warning or "Changes apply after restart.", 9, theme.ERROR if warning else theme.MUTED,
                             wraplength=int(265*scale))
         self.status.pack(side="left", fill="x", expand=True)
@@ -283,6 +286,8 @@ class SettingsDialog:
                          bg=theme.SELECTED, padx=10, pady=5).pack(side="right")
             label(page, subtitle, 10, theme.MUTED, wraplength=int(485*scale)).pack(anchor="w", pady=(5, 20))
             builder(page)
+        if self.model_setup:
+            self.model_setup.bind_fields()
         self.select("Connection")
         width = min(int(810*scale), win.winfo_screenwidth()-32)
         height = min(int(754*scale), win.winfo_screenheight()-84)
@@ -292,6 +297,13 @@ class SettingsDialog:
         win.deiconify()
         theme.titlebar(win)
         win.grab_set()
+
+    def dismiss(self):
+        if self.model_setup and self.model_setup.busy:
+            self.select("Models")
+            self.model_setup.cancel()
+        else:
+            self.win.destroy()
 
     def move(self, direction):
         if self.scroll.winfo_ismapped():
@@ -380,6 +392,9 @@ class SettingsDialog:
             self.toggle(box, "prepare_on_voice", "Prepare AI while I speak",
                         "With local AI on, load the model when Listening starts, even for direct commands. Uses GPU memory.")
             tk.Frame(box, bg=theme.LINE, height=1).pack(fill="x", pady=14)
+            self.toggle(box, "prepare_on_quick_bar", "Prepare AI when Quick bar opens",
+                        "With local AI on, start loading before you type. Even direct commands can use GPU memory.")
+            tk.Frame(box, bg=theme.LINE, height=1).pack(fill="x", pady=14)
             self.toggle(box, "windows_private_diagnostics", "Start Ollama for diagnostics",
                         "If the default port is offline, start a private server for the check.")
         label(page, "Saving settings never downloads models or starts inference.", 9,
@@ -389,6 +404,9 @@ class SettingsDialog:
         from queue import Empty, SimpleQueue
         from threading import Thread
         from .ollama import ProbeError
+        if os.name == "nt":
+            from .model_setup_ui import SetupCard
+            self.model_setup = SetupCard(self, page)
         row = tk.Frame(page, bg=theme.BASE)
         row.pack(fill="x", pady=(0, 10))
         note = label(row, "Automatic fallback stays on.", 9, theme.MUTED, wraplength=int(270*self.scale))
@@ -611,6 +629,9 @@ class SettingsDialog:
         self.win.bind("<Destroy>", lambda e: cancel.set() if e.widget == self.win else None, add="+")
 
         def start():
+            if self.model_setup and self.model_setup.busy:
+                note.configure(text="Wait for model setup to finish.", fg=theme.MUTED)
+                return
             download = not installed
             updates = SimpleQueue()
             cancel.clear()
@@ -695,8 +716,10 @@ class SettingsDialog:
             self.status.configure(text="Choose the Windows x64 Setup EXE on GitHub.", fg=theme.ACCENT)
 
     def installation(self, page):
-        for title, text in (("First run", "Try Practice without a model. For AI, install Ollama and a compatible "
-                             "model, then choose Prepare AI in the main panel."),
+        intro = ("Try Practice without a model. For local AI, install Ollama, then open Models and test Routing. "
+                 "If you need a model, review the download size there." if os.name == "nt" else
+                 "Try Practice without a model. For AI, install Ollama and a compatible model, then choose Prepare AI.")
+        for title, text in (("First run", intro),
                             ("Update or uninstall", "On Windows, close the app and reopen Setup. Use a newer file to update. "
                              "Uninstall moves the app to recovery. For a Linux .deb, use your software manager. "
                              "Settings are retained."),
@@ -704,13 +727,15 @@ class SettingsDialog:
             box = card(page, theme.SURFACE, theme.LINE)
             label(box, title, 10, theme.TEXT, True).pack(anchor="w")
             label(box, text, 9, theme.MUTED, wraplength=int(455*self.scale)).pack(anchor="w", pady=(6, 0))
+            if title == "First run" and self.model_setup:
+                self.model_setup.links(box)
             if title == "Update or uninstall" and os.name == "nt":
                 tk.Button(box, text="Open GitHub Releases ↗", command=self.open_releases, font=(FONT, 10, "bold"),
                           cursor="hand2", bg=theme.SELECTED, fg=theme.ACCENT, activebackground=theme.HOVER,
                           activeforeground=theme.TEXT, relief="flat", bd=0, padx=12, pady=8).pack(anchor="w", pady=(8, 0))
 
     def apply(self):
-        if self.path is None:
+        if self.path is None or str(self.save_button["state"]) == "disabled":
             return
         updated = deepcopy(self.config)
         current = None

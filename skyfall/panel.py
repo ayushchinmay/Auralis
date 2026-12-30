@@ -533,7 +533,8 @@ class Panel(RoutinePanel, QuickVoice):
             return
         from .preferences import SettingsDialog
         self.reset()
-        SettingsDialog(self.root, self.session.config, getattr(self.session.run, "preferences", None))
+        SettingsDialog(self.root, self.session.config, getattr(self.session.run, "preferences", None),
+                       artifact_root=getattr(self.session.run, "root", None))
 
     def draw(self):
         body = tk.Frame(self.root, bg=theme.BASE, padx=24, pady=20)
