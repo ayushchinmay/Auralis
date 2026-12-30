@@ -867,7 +867,10 @@ class Panel(RoutinePanel, QuickVoice):
             mode = "The cursor can switch tabs immediately." if self.auto_open.get() else "You can review before moving."
             if self.auto_panels.get() and _tree_window(self):
                 mode = "Tabs and tool panels can change immediately."
-            self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “Open the Playback tab”. '
+            example = "Open the Playback tab"
+            if _tree_window(self) and self.work.panel_names:
+                example = f"Open the {self.work.panel_names[0].title()} panel"
+            self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “{example}”. '
                                              + mode)
         elif _picked_code(self):
             if self.auto_panels.get():
@@ -920,6 +923,8 @@ class Panel(RoutinePanel, QuickVoice):
         self.voice_updates = SimpleQueue()
         self.busy = False
         here = {}
+        if browser == "desktop-tabs" and _tree_window(self):
+            here["panel_names"] = self.work.panel_names
         if shortcut_origin is not None and self.shortcut_target is not None and browser == "named":
             here["here_app"] = self.shortcut_target.app
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
@@ -1088,6 +1093,11 @@ class Panel(RoutinePanel, QuickVoice):
                     and self.review_spoken_tools(draft.text, origin)):
                 return
             prompt("review")
+            if _tree_window(self) and (pane := menu_path.panel_request(draft.text, self.target_image)):
+                verb = "Open" if pane.desired else "Hide"
+                self.message("Review what I heard", f"Check the panel name, then choose {verb} panel. "
+                             "After verification, you can use this name by voice in this window.")
+                return
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return
         target = getattr(self, "shortcut_target", None)

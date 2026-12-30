@@ -230,6 +230,35 @@ class VoiceTests(unittest.TestCase):
         panel.work.preview.assert_not_called()
         panel.session.preview.assert_not_called()
 
+    def test_new_panel_names_need_review_then_work_in_one_connection(self):
+        from skyfall.ask import Workspace
+        from skyfall.menu_path import panel_command
+        from skyfall.voice import decode_natural
+        work = Workspace(Mock())
+        browser = "desktop-tabs"
+        def grammar():
+            return vocabulary(False, ask=True, browser=browser, panel_names=work.panel_names)
+        reply = b"match 98 hide the spectrum analyzer panel"
+        request = "Hide the Spectrum Analyzer panel"
+        self.assertEqual(decode_natural(reply, grammar(), 70, True, browser=browser), (request, True))
+        self.assertEqual(decode_natural(reply, grammar(), 70, True, browser="chrome.exe"), (None, False))
+        self.assertEqual(decode_natural(reply, grammar(), 70, False, browser=browser), (None, False))
+        work.remember_panel(panel_command(request))
+        known = grammar()
+        self.assertEqual(decode_natural(reply, known, 70, True, browser=browser), (request, False))
+        self.assertEqual(decode_natural(reply.replace(b"98", b"82"), known, 70, True, browser=browser),
+                         (request, True))
+        self.assertNotIn(request.lower(), vocabulary(False, ask=True, browser="named", panel_names=work.panel_names))
+        for name in ("wave editor", "paint mixer", "audio meters", "color picker", "graph view",
+                     "timeline tools", "object list", "sample browser tools", "diagram tools", "paint mixer"):
+            work.remember_panel(panel_command(f"Open the {name} panel"))
+        self.assertEqual(work.panel_names[0], "paint mixer")
+        self.assertEqual(len(set(work.panel_names)), 8)
+        grammar_frame(grammar())
+        self.assertNotIn(request.lower(), grammar())
+        work.close()
+        self.assertFalse(work.panel_names)
+
     def test_folder_answer_has_no_general_commands_or_dictation(self):
         from skyfall.explorer_goals import FOLDERS
         from skyfall.voice import decode_natural

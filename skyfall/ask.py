@@ -127,6 +127,7 @@ class Workspace:
         self.preference_heading = None
         self.preference_trail = None
         self.last_menu = None
+        self.panel_names = ()
         self.menu_offer = self.menu_receipt = None
         self.menu_hints = None
         self.settings_dialog = None
@@ -212,6 +213,7 @@ class Workspace:
         self.preference_heading = None
         self.preference_trail = None
         self.last_menu = None
+        self.panel_names = ()
         self.menu_offer = self.menu_receipt = None
         self.menu_hints = None
         self.settings_dialog = None
@@ -1232,6 +1234,12 @@ class Workspace:
             return purpose.destination(record.topic)
         return None
 
+    def remember_panel(self, task):
+        """Retain only user-supplied names, never discovered menu strings or actions."""
+        if task and task.option and task.option.endswith(" panel"):
+            stem = task.option.removesuffix(" panel")
+            self.panel_names = (stem,) + tuple(n for n in self.panel_names if n != stem)[:7]
+
     def inspect_menu(self, text, *, boundary, stop, progress=None):
         from . import menu_path
         self.discard()
@@ -1248,6 +1256,7 @@ class Workspace:
         name = menu_path.display_option(trail.item)
         value = "on" if task.desired else "off"
         if result.before == task.desired:
+            self.remember_panel(task)
             self.session.run.emit(dict(event="menu_appearance", status="present"))
             return Review("navigation", f"{name} is already {value}", "Checked twice. No change needed.", "present")
         if len(trail.labels) + 1 > self.session.config["safety"]["max_batch"]:
@@ -1282,6 +1291,8 @@ class Workspace:
     def apply_menu(self, text, snapshot, *, boundary, stop):
         from . import menu_path
         state = menu_path.apply_mark(self, text, snapshot, boundary, stop)
+        if state == "changed":
+            self.remember_panel(snapshot.requested)
         self.session.run.emit(dict(event="menu_appearance", status=state))
         title, note = {
             "changed": ("Checkmark changed", "Verified the new checkmark. Review undo can restore it for two minutes."),

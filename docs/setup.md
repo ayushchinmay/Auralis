@@ -1323,9 +1323,22 @@ wins.
 
 Use up to four short English words for the name. Keep **panel** or
 **pane** at the end. For the ten built-in names, the app can omit that
-suffix and voice requests still work. For other names, type the command
-and use a menu that labels the control as a panel or pane. **Review undo**
-checks the original control again before restoring it.
+suffix and voice requests still work. Other names need a menu that labels
+the control as a panel or pane. **Review undo** checks the original
+control again before restoring it.
+
+**Teach Voice a panel name.** With the optional local Vosk speech pack,
+say **Open the Spectrum Analyzer panel**. Review the first transcript
+and correct the name if needed. Choose **Open panel**. With Windows
+Speech Recognition alone, type the first request instead.
+
+Once the app verifies the checkmark, open **Voice** and say **Hide the
+Spectrum Analyzer panel**. Use **Open**, **Show** or **Hide** followed by
+**the**, the name and **panel**. Both speech engines can use the eight
+most recently verified custom names in this connection. Picking another
+window clears them. These names stay in memory and the assistant checks
+the live menu on each request. Hands-free changes still require both
+automatic navigation and the tool panel option.
 
 For hands-free use, enable automatic navigation in the picked window,
 then **Also show or hide tool panels on Enter or voice**. Say **Open the

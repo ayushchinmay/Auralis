@@ -153,6 +153,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-panel-bare",
                    "menu-uia-path-option-mark-edit-panel-renamed-panel",
                    "menu-uia-path-option-mark-edit-panel-custom-unknown",
+                   "menu-uia-path-option-mark-edit-panel-custom-voice",
                    "menu-uia-path-option-mark-edit-panel-custom-duplicate",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
@@ -1160,12 +1161,49 @@ def exercise_tree(name, home, job, task):
                 with compiled_helper(run, "SpeechSample") as synth, compiled_helper(run, "SpeechBridge") as engine:
                     audio = synthesize(synth, words.lower(), "Zira")
                     draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
-                                       Event(), ask=True, browser="desktop-tabs")
+                                       Event(), ask=True, browser="desktop-tabs", panel_names=panel.work.panel_names)
                     check(draft.text == words and not draft.review_only, "menu speech mismatch")
                 panel.voice_draft(draft)
 
             if "-edit-panel" in task:
                 spoken_panel = task.endswith("-voice")
+                if task.endswith("-custom-voice"):
+                    from benchmarks.vosk_lab import cached
+                    from skyfall import speech_pack
+                    base = home / "speech-data"
+                    base.mkdir()
+                    with patch.object(speech_pack, "_download", cached):
+                        speech_pack.install(base, Event(), lambda _: None)
+                    with compiled_helper(run, "SpeechSample") as synth:
+                        audio = synthesize(synth, "open the spectrum analyzer panel", "Zira")
+                        draft = transcribe(None, lambda: nullcontext(chunks(audio, False)), False,
+                                           dict(DEFAULTS, vosk=True), Event(), ask=True, browser="desktop-tabs",
+                                           pack_base=base)
+                    check(draft.review_only and draft.text == "Open the Spectrum Analyzer panel",
+                          f"first draft {draft.outcome} {draft.text}")
+                    panel.auto_toggle.invoke()
+                    panel.panel_toggle.invoke()
+                    panel.voice_draft(draft)
+                    check(not panel.busy and not observed() and not panel.work.panel_names, "early panel grant")
+                    panel.open_button.invoke()
+                    wait()
+                    check(observed() == "1" and panel.work.panel_names == ("spectrum analyzer",), "panel learning")
+                    # Run the second request through the panel's normal
+                    # voice button so the grammar must come from its session.
+                    from skyfall import voice as speech
+                    with compiled_helper(run, "SpeechSample") as synth:
+                        audio = synthesize(synth, "hide the spectrum analyzer panel", "Zira")
+                    panel.offer_voice()
+                    check("Spectrum Analyzer" in panel.voice_detail.cget("text"), "missing learned example")
+                    with patch.object(speech, "microphone", return_value=nullcontext(chunks(audio, False))):
+                        panel.voice_start.invoke()
+                        wait()
+                    check(status() == ["preview", "changed"] * 2 and observed() == "10"
+                          and (home/"panel.txt").read_text() == "10" and not state()[-1] and not calls.called,
+                          f"spoken panel hide {status()} {panel.summary.cget('text')}")
+                    check("spectrum" not in str(run.events).lower(), "panel name leaked")
+                    results.extend(status())
+                    return
                 panel.text.set("Open the Spectrum Analyzer panel" if "-custom-" in task else "Open the Layers panel")
                 panel.preview()
                 check(panel.open_button.cget("text") == "Open panel" and not observed(), "panel preview")

@@ -363,7 +363,7 @@ def title_commands(browser):
             "Switch to " + site + " tab" + suffix for suffix in suffixes for site in sites}
 
 
-def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=None):
+def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=None, panel_names=()):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
     if browser == "folder-answer":
         # Never reuse the broad command grammar or accept dictation for a clarification.
@@ -568,8 +568,11 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=No
                 phrases["reopen that menu"] = "Reopen that menu"
                 phrases["open that menu again"] = "Open that menu again"
                 from .menu_intent import VOICE as menu_questions
-                from .menu_path import DISPLAY_OPTIONS, EDITABLE, PANELS, VISIBLE_ITEMS
-                for item in PANELS:
+                from .menu_path import DISPLAY_OPTIONS, EDITABLE, PANELS, VISIBLE_ITEMS, _custom_panel
+                if (type(panel_names) is not tuple or len(panel_names) > 8 or
+                        any(type(name) is not str or not _custom_panel(name) for name in panel_names)):
+                    raise ProbeError("voice_engine")
+                for item in (*PANELS, *(name.title() for name in panel_names)):
                     for verb in ("Open", "Show", "Hide"):
                         prompt = f"{verb} the {item} panel"
                         phrases[prompt.lower()] = prompt
@@ -788,6 +791,12 @@ def decode_natural(reply, phrases, minimum, ask, confirm=None, *, browser="named
         return None, False
     if text in phrases:
         return phrases[text], score < 90
+    if ask and browser == "desktop-tabs":
+        # Unseen panel names are drafts. A verified menu result can add
+        # the user's wording to this window's next recognition grammar.
+        from .menu_path import panel_command
+        if pane := panel_command(text):
+            return ("Open" if pane.desired else "Hide") + " the " + pane.panel_title(), True
     # No dictation mode. Admit short navigation questions into the Ask field only.
     if (not ask or not re.match(r"(?:where|how|find|open|show|now show me|go to|switch to|take me to|which tab|which tabs) ", text)
             or SENSITIVE.search(text) or any(re.search(pattern, text) for _, pattern in REVIEW)
@@ -862,12 +871,13 @@ def microphone(program, focus, stop, update, badge=None):
             update("processing")
 
 
-def transcribe(program, source, finder, settings, stop, *, ask=False, browser=None, routine_names=(), pack_base=None,
+def transcribe(program, source, finder, settings, stop, *, ask=False, browser=None, routine_names=(), pack_base=None, panel_names=(),
                run=None, here_app=None):
     """Feed the same frames to the endpoint and local recognizer while capture is active."""
     if browser == "folder-answer" and (ask or finder or routine_names):
         raise ProbeError("voice_cancelled")
-    phrases = vocabulary(finder, ask=ask, browser=browser, routine_names=routine_names, here_app=here_app)
+    phrases = vocabulary(finder, ask=ask, browser=browser, routine_names=routine_names, here_app=here_app,
+                         panel_names=panel_names)
     detector = Endpoint(silence_ms=settings["silence_ms"])
     detected = Event()
     natural = settings.get("vosk") is True
@@ -878,7 +888,8 @@ def transcribe(program, source, finder, settings, stop, *, ask=False, browser=No
         try:
             with compiled_helper(run, "SpeechBridge") as bridge:
                 return transcribe(bridge, lambda: nullcontext(iter(replay)), finder, dict(settings, vosk=False),
-                                  stop, ask=ask, browser=browser, routine_names=routine_names, here_app=here_app).text
+                                  stop, ask=ask, browser=browser, routine_names=routine_names, here_app=here_app,
+                                  panel_names=panel_names).text
         except (ProbeError, OSError, subprocess.SubprocessError):
             check(stop)
             return None
@@ -997,7 +1008,7 @@ def await_wake(program, phrase, focus, stop, update, badge=None):
 
 
 def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False, ask=False, browser=None,
-           routine_names=(), progress=None, origin=None, here_app=None):
+           routine_names=(), progress=None, origin=None, here_app=None, panel_names=()):
     settings = config.get("voice", DEFAULTS)
     if (approved is not True or settings["activation"] != "once" or settings["device"] != "cpu"
             or (browser == "folder-answer" and (wake or ask or finder or routine_names))
@@ -1034,7 +1045,7 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
 
                 result = transcribe(engine, lambda: microphone(device, focus, stop, stage, badge), finder, settings, stop,
                                     ask=ask, browser=browser, routine_names=routine_names, pack_base=pack_base,
-                                    run=run, here_app=here_app)
+                                    run=run, here_app=here_app, panel_names=panel_names)
         check(stop)
     except (OSError, subprocess.SubprocessError, ProbeError) as error:
         if stop.is_set() or str(error) == "voice_cancelled":

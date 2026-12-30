@@ -172,8 +172,9 @@ def _editable_mark(label):
     return False
 
 
-def panel_request(text, image):
-    if (not tree_goals.eligible(image) or type(text) is not str or len(text) > 100
+def panel_command(text):
+    """Parse a visibility request without granting access to a window."""
+    if (type(text) is not str or len(text) > 100
             or not text.isascii() or not text.isprintable()):
         return None
     match = re.fullmatch(r"(?:please )?(open|show|hide) (?:the )?([a-z ]+) (?:panel|pane)\.?",
@@ -185,6 +186,11 @@ def panel_request(text, image):
             return Edit(name, match[1] != "hide", ("show " + name, *variants))
         if _custom_panel(name):
             return Edit(variants[0], match[1] != "hide", variants[1:])
+
+
+def panel_request(text, image):
+    if tree_goals.eligible(image):
+        return panel_command(text)
 
 
 def edit_request(text, image):
