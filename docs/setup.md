@@ -1323,9 +1323,14 @@ wins.
 
 Use up to four short English words for the name. Keep **panel** or
 **pane** at the end. For the ten built-in names, the app can omit that
-suffix and voice requests still work. Other names need a menu that labels
-the control as a panel or pane. **Review undo** checks the original
-control again before restoring it.
+suffix and voice requests still work. For other names, the immediate
+parent menu can supply the missing context. For example, **Panels →
+Spectrum Analyzer** and **Tool Windows → Show Spectrum Analyzer** both
+work. The parent must be **Panels**, **Panes**, **Tool Panels** or
+**Tool Windows**. A bare **Spectrum Analyzer** under **Tools** alone
+doesn't qualify. The agent checks for a unique checkable row and verifies
+its label and identity again before changing it or restoring it with
+**Review undo**.
 
 **Teach Voice a panel name.** With the optional local Vosk speech pack,
 say **Open the Spectrum Analyzer panel**. Review the first transcript

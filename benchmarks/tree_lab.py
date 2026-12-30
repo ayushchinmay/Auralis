@@ -155,6 +155,10 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-panel-custom-unknown",
                    "menu-uia-path-option-mark-edit-panel-custom-voice",
                    "menu-uia-path-option-mark-edit-panel-custom-duplicate",
+                   "menu-uia-path-option-mark-edit-panel-custom-group",
+                   "menu-uia-path-option-mark-edit-panel-custom-group-show",
+                   "menu-uia-path-option-mark-edit-panel-custom-group-duplicate",
+                   "menu-uia-path-option-mark-edit-panel-custom-outside",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
@@ -1221,7 +1225,7 @@ def exercise_tree(name, home, job, task):
                     else:
                         panel.open_button.invoke()
                     wait()
-                    if task.endswith("-duplicate"):
+                    if task.endswith(("-duplicate", "-custom-outside")):
                         check(status() == ["unavailable"] and not observed() and not panel.work.menu_receipt
                               and not (home/"panel.txt").exists(), "ambiguous panels")
                         results.extend(status())

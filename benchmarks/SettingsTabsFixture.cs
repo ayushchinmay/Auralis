@@ -170,6 +170,11 @@ static class SettingsTabsFixture
                             if (mode.EndsWith("-bare")) night.Header = "_Layers";
                             if (mode.EndsWith("-renamed-panel")) night.Header = "Show _Layers Pane";
                             if (mode.Contains("-custom-")) night.Header = "Show Spectrum _Analyzer Pane";
+                            if (mode.Contains("-custom-group") || mode.EndsWith("-custom-outside")) {
+                                if (!mode.EndsWith("-custom-outside"))
+                                    themes.Header = mode.EndsWith("-show") ? "_Tool Windows" : "_Panels";
+                                night.Header = mode.EndsWith("-show") ? "Show Spectrum _Analyzer" : "Spectrum _Analyzer";
+                            }
                             night.IsChecked = false;
                             example = new TextBox { Text = "Layers", Visibility = Visibility.Collapsed };
                             example.IsVisibleChanged += delegate {

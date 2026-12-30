@@ -435,7 +435,8 @@ static partial class TreeNav
         }
     }
 
-    static AutomationElement NamedRow(AutomationElement parent, string name, bool ancestor, string[] aliases = null)
+    static AutomationElement NamedRow(AutomationElement parent, string name, bool ancestor, string[] aliases = null,
+                                       string grouped = null)
     {
         Func<string,Condition> exact = label =>
             new PropertyCondition(AutomationElement.NameProperty, label, PropertyConditionFlags.IgnoreCase);
@@ -449,7 +450,8 @@ static partial class TreeNav
         Require(matches.Count > 0, ancestor ? "changed" : "missing");
         Require(matches.Count == 1, "ambiguous");
         var item = matches[0];
-        Require(String.Equals(item.Current.Name, name, StringComparison.OrdinalIgnoreCase), "changed");
+        string actual = item.Current.Name.ToLowerInvariant();
+        Require(actual == name || (grouped != null && (actual == grouped || actual == "show " + grouped)), "changed");
         return item;
     }
 
@@ -642,6 +644,8 @@ static partial class TreeNav
     // A live popup limits discovery to its branch, even during replay.
     static MenuPick[] BranchChoices(AutomationElement parent, string[] choices)
     {
+        string grouped = inspectMark && optionAliases != null && optionAliases.Length == 4
+            ? GroupedPanel(parent, optionAliases[0]) : null;
         var rows = parent.FindAll(TreeScope.Children, new AndCondition(Automation.ControlViewCondition,
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
             new PropertyCondition(AutomationElement.IsPasswordProperty, false)));
@@ -655,6 +659,7 @@ static partial class TreeNav
             string name = row.Current.Name.ToLowerInvariant();
             int slot = name.StartsWith("~", StringComparison.Ordinal) ? -1 : Array.IndexOf(choices, name);
             if (optionAliases != null && optionAliases.Contains(name)) slot = 0;
+            if (grouped != null && (name == grouped || name == "show " + grouped)) slot = 0;
             object pattern;
             var state = row.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern)
                 ? ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState : ExpandCollapseState.LeafNode;
@@ -742,6 +747,19 @@ static partial class TreeNav
                StandardPanel(name);
     }
 
+    // A panel group can supply the missing suffix, but only for its
+    // direct children. Never infer a panel from a bare command elsewhere.
+    static string GroupedPanel(AutomationElement parent, string name)
+    {
+        string stem = PanelStem(name);
+        if (stem == null || StandardPanel(stem)) return null;
+        switch (parent.Current.Name.ToLowerInvariant()) {
+            case "panels": case "panes": case "tool windows": case "tool panels":
+                return stem;
+            default: return null;
+        }
+    }
+
     static bool DisplaySearch(string name)
     {
         if (!DisplayMark(name)) return false;
@@ -779,12 +797,18 @@ static partial class TreeNav
                                               out AutomationElement row)
     {
         var parent = BranchParent(path, opened);
-        row = NamedRow(parent, name, true, optionAliases);
+        string grouped = inspectMark ? GroupedPanel(parent, name) : null;
+        string[] aliases = optionAliases;
+        if (grouped != null)
+            aliases = new[] { grouped, "show " + grouped, grouped + " panel", "show " + grouped + " panel",
+                              grouped + " pane", "show " + grouped + " pane" };
+        row = NamedRow(parent, name, true, aliases, grouped);
         Require(VisibleMenuRow(parent, row), "changed");
         IntPtr surface;
         var box = MenuBounds(row, out surface);
         Require(surface == opened.Last().popup, "changed");
-        return Tuple.Create(Id(row), box);
+        // Bind the literal label too, including on re-open and undo.
+        return Tuple.Create(Id(row) + "|" + row.Current.Name.ToLowerInvariant(), box);
     }
 
     static string ReadMark(string[] path, List<BranchNode> opened, string name, Tuple<string,Rectangle> expected)
@@ -843,13 +867,13 @@ static partial class TreeNav
         string name = Label(tokens[3]);
         Require(DisplayMark(name));
         var path = MenuLabels(tokens, 4, false);
+        inspectMark = readCheckmark = true;
         var opened = new List<BranchNode>();
         OpenBranches(path, opened);
         Require(menuMoves == path.Length && !pending, "changed");
         AutomationElement item;
         var row = OptionRow(path, opened, name, out item);
         Require(MarkIdentity(path, opened, name, row.Item1) == tokens[2], "changed");
-        inspectMark = readCheckmark = true;
         bool enable = tokens[1] == "on";
         string before = enable ? "unchecked" : "checked";
         string after = enable ? "checked" : "unchecked";
@@ -942,7 +966,11 @@ static partial class TreeNav
         for (int i = 0; i < slots.Length; ++i) {
             var pick = slots[i];
             int slot = pick.slot;
-            if (slot == 0 && containing) return LocateOption(path, opened, pick.name, pick.id);
+            if (slot == 0 && containing) {
+                string label = optionAliases != null && !optionAliases.Contains(pick.name)
+                    ? optionAliases[0] : pick.name;
+                return LocateOption(path, opened, label, pick.id + "|" + pick.name);
+            }
             if (slot != 0 && (depth >= path.Length - (containing ? 0 : 1) || path.Take(depth).Contains(pick.name))) continue;
             // A crowded but unrelated subtree can exhaust the entire turn.
             // Reserve two expand/return pairs for another root, plus one
