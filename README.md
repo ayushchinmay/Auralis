@@ -26,10 +26,29 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**Quick bar in the 0.225.0 prerelease** ·
-[Download for Windows x64](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.225.0/Open-Computer-Use-0.225.0-Windows-x64-Setup.exe) ·
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.225.0)
+**Windows 0.227.0 prerelease** ·
+[Download for Windows x64](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.227.0/Open-Computer-Use-0.227.0-Windows-x64-Setup.exe) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.227.0)
 
+**Ask from the window you're using.** Enable the voice shortcut in
+Ask. In Excel, hold **Ctrl + left Alt + Space**, release the keys and
+wait for **Listening**. Say **Open freeze panes here**. Choose **Open**
+or enable automatic navigation in Ask. The assistant opens the menu
+in the same window and leaves the formatting to you.
+
+Try **Open margins here** in Word, **Open animations here** in PowerPoint
+or **Open board setup here** in KiCad. [See all 25 destinations](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.227.0/docs/setup.md#open-a-tool-in-the-window-you-are-using)
+and [what we tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.227.0/docs/benchmarks.md#windows-02270-voice-shortcuts-for-editors).
+
+**Choose a local model.** In **Settings**, open **Models** and select
+**Test installed**. Compare load time and warm response time for each
+model that passed. Keep the recommended order or choose **Prefer fastest**,
+save and restart. If you need a model, review the download size before
+choosing **Download**. [Set up local AI](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.227.0/docs/setup.md#set-up-local-ai-on-windows).
+
+![Windows Settings after testing two local models and skipping one over budget](docs/settings-models.png)
+
+**Use the keyboard instead.** Turn off the voice shortcut first.
 In **Ask**, leave the window picker empty and select **Quick bar**.
 In the app you want to use, hold **Ctrl + left Alt + Space** until the
 bar appears. Release the keys, type your request and press **Enter** to
@@ -43,8 +62,8 @@ click the result. This works without a language model.
 
 ![Windows Quick bar offering to switch tabs and find a phrase](docs/quick-bar-find.png)
 
-[Tab and page shortcuts](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.225.0/docs/setup.md#find-a-tab-or-phrase-in-the-current-window) |
-[See the Chrome and Edge tests](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.225.0/docs/benchmarks.md#windows-02250-tab-and-page-shortcuts)
+[Tab and page shortcuts](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.227.0/docs/setup.md#find-a-tab-or-phrase-in-the-current-window) |
+[See the Chrome and Edge tests](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.227.0/docs/benchmarks.md#windows-02250-tab-and-page-shortcuts)
 
 ![Quick bar showing the path to Freeze Panes in Excel](docs/quick-bar-excel.png)
 
@@ -54,8 +73,8 @@ menu. In Chrome, Edge or VS Code, combine up to three destinations.
 Try **history then downloads then extensions** in Chrome or
 **git then errors** in VS Code. Built-in requests need no model.
 
-[Set up optional local AI and automatic opening](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.225.0/docs/setup.md#type-in-the-quick-bar) ·
-[See which paths were tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.225.0/docs/benchmarks.md#windows-02230-quick-bar-in-more-editors)
+[Set up optional local AI and automatic opening](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.227.0/docs/setup.md#type-in-the-quick-bar) ·
+[See which paths were tested](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.227.0/docs/benchmarks.md#windows-02230-quick-bar-in-more-editors)
 
 **Solve a Sudoku in the current window.** Ask to **Open Sudoku in
 Chrome** or **Open Sudoku in Edge** for an offline board. Bring up
@@ -66,8 +85,8 @@ entries. Undo always needs a click.
 
 ![Windows Quick bar asking for approval to fill Sudoku cells in Chrome](docs/quick-bar-sudoku.png)
 
-[Try the keyboard and voice controls](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.225.0/docs/setup.md#solve-sudoku-in-the-current-window) |
-[See the two-window tests](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.225.0/docs/benchmarks.md#windows-02240-sudoku-shortcuts)
+[Try the keyboard and voice controls](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.227.0/docs/setup.md#solve-sudoku-in-the-current-window) |
+[See the two-window tests](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.227.0/docs/benchmarks.md#windows-02240-sudoku-shortcuts)
 
 **Windows 0.218.0 preview** · A gentle, steady mint light behind the
 arrow and two small sparkles ✨ identify the assistant. Your Windows
