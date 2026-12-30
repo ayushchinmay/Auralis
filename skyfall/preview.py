@@ -13,6 +13,7 @@ class Preview(Launcher):
         self.agent = Agent()
         self.warm = ModelStop()
         self.ready = False
+        self.visual_check = False
 
     def prepare(self):
         if self.thread is None:
@@ -81,6 +82,7 @@ class Preview(Launcher):
                     return False, "Stopped"
         # Never inherit writing authority from an earlier request or a previously focused window.
         self.agent.desktop = host
+        self.agent.visual_check = self.visual_check
         self.agent.previous = None
         self.agent.pointer = (lambda x, y: self.events.put((ticket, "point", (x, y)))) if self.thread else None
         try:

@@ -172,6 +172,21 @@ static partial class DesktopHost {
         }
         return exact.Count>0 ? exact : primary.Count>0 ? primary : partial;
     }
+    static object SwitchExisting(string query) {
+        var matches=Find(query.Trim());
+        if (matches.Count!=1) return Blocked("Please specify one installed app.");
+        var app=matches[0];
+        var windows=Windows().FindAll(h=>app.Matches(h) && GetWindow(h,4)==Zero && (GetWindowLong(h,-20)&0x80)==0);
+        if (windows.Count==0) return Blocked("No running window found. Nothing was opened.");
+        var hTarget=windows[0];
+        if (windows.Count>1 && !windows.Contains(Target()))
+            return Blocked("Several windows match. Bring the one you mean forward.");
+        if (windows.Count>1) hTarget=Target();
+        if (Interrupted() || !Focus(hTarget) || !app.Matches(hTarget) || GetForegroundWindow()!=hTarget)
+            return Blocked("I could not verify the selected window in front.");
+        return new {status="ok",hwnd=hTarget.ToInt64(),app=app.Name};
+    }
+
     static object Open(string query, bool check, int onlyPid=0) {
         List<App> candidates=Find(query.Trim());
         if (candidates.Count==0) return Failed("No matching installed app.");
@@ -217,11 +232,14 @@ static partial class DesktopHost {
             case "prepare": return new {status="ok", count=Apps().Count};
             case "resolve": case "open": return Open(value,cmd=="resolve",data.ContainsKey("pid") ? Int32.Parse(data["pid"]) : 0);
             case "snapshot": return Snapshot();
+            case "switch": return SwitchExisting(value);
+            case "scroll": return ScrollTarget(data["revision"],value);
             case "refocus": return Refocus(data["revision"]);
             case "close": return CloseTarget(data["revision"], value);
             case "search": return Search(data["revision"], value);
             case "capture": return Capture(data["revision"]);
             case "pointLabel": return PointLabel(data["revision"],value);
+            case "blank": return BlankSurface(data["revision"],Int32.Parse(data["id"]));
             case "stroke": return Stroke(data["revision"],Int32.Parse(data["id"]),value);
             case "inspect": return Inspect(value);
             case "describe": return Describe(Int32.Parse(data["id"]),data["revision"]);

@@ -53,7 +53,7 @@ class Desktop:
             if op == "stroke":
                 self.kernel.ResetEvent(self.stop_event)
                 self.drawing = ticket
-            if op in ("open", "press", "type", "undoTyping", "close", "search", "refocus"):
+            if op in ("open", "press", "type", "undoTyping", "close", "search", "refocus", "switch", "scroll"):
                 self.dispatching = ticket
             try:
                 if ticket is not None and ticket.is_set():
@@ -77,7 +77,7 @@ class Desktop:
     def _exchange(self, op, params):
         if self.proc.poll() is not None:
             raise RuntimeError("Desktop helper stopped.")
-        if op in ("open", "refocus"):
+        if op in ("open", "refocus", "switch"):
             ctypes.WinDLL("user32").AllowSetForegroundWindow(self.proc.pid)
         line = json.dumps(dict(op=op, **params), ensure_ascii=False)
         self.proc.stdin.write(line + "\n")

@@ -41,6 +41,35 @@ static partial class DesktopHost {
         }
         return Blocked("Window still open. Check for a save prompt.");
     }
+    static object ScrollTarget(string token,string direction) {
+        if ((direction!="up" && direction!="down") || !Current(token))
+            return Blocked("No verified scroll target.");
+        var condition=new AndCondition(new PropertyCondition(AutomationElement.IsScrollPatternAvailableProperty,true),
+            new PropertyCondition(AutomationElement.IsOffscreenProperty,false),
+            new PropertyCondition(AutomationElement.IsPasswordProperty,false));
+        var root=AutomationElement.FromHandle(captured);
+        var regions=root.FindAll(TreeScope.Descendants,condition).Cast<AutomationElement>()
+            .OrderByDescending(e=>e.Current.BoundingRectangle.Width*e.Current.BoundingRectangle.Height);
+        foreach (var e in regions) {
+            object obj;
+            if(!CanRead(e) || !e.TryGetCurrentPattern(ScrollPattern.Pattern,out obj))continue;
+            var scroll=(ScrollPattern)obj;
+            var before=scroll.Current.VerticalScrollPercent;
+            if (!scroll.Current.VerticallyScrollable || before<0) continue;
+            if (!Current(token))return Blocked("Window changed.");
+            revision="";
+            scroll.Scroll(ScrollAmount.NoAmount,direction=="down"?ScrollAmount.LargeIncrement:ScrollAmount.LargeDecrement);
+            for(int i=0;i<12 && GetForegroundWindow()==captured;i++) {
+                Thread.Sleep(50);
+                var after=scroll.Current.VerticalScrollPercent;
+                if (after>=0 && (direction=="down"?after>before:after<before))
+                    return new {status="ok",verified=true};
+            }
+            return Failed("No verified scroll change.");
+        }
+        return Blocked("No scrollable region exposed.");
+    }
+
     static bool InToolbar(AutomationElement e) {
         var walker=TreeWalker.ControlViewWalker;
         for(int i=0;i<12;i++) {
@@ -233,15 +262,45 @@ static partial class DesktopHost {
         using(var g=Graphics.FromImage(image))g.CopyFromScreen(b.Location,Point.Empty,b.Size);
         return image;
     }
+    static Rectangle SketchArea(TargetInfo t) {
+        var bounds=t.Element.Current.BoundingRectangle;
+        var b=Rectangle.Intersect(Frame(),new Rectangle((int)bounds.Left,(int)bounds.Top,(int)bounds.Width,(int)bounds.Height));
+        if (b.Width<180 || b.Height<160 || b.Width>6000 || b.Height>4000) return Rectangle.Empty;
+        int side=Math.Min(800,Math.Min(b.Width,b.Height)*4/5);
+        return new Rectangle(b.X+(b.Width-side)/2,b.Y+(b.Height-side)/2,side,side);
+    }
+
+    static object BlankSurface(string token,int id) {
+        if (!Current(token) || protectedContent || id<1 || id>targets.Count)
+            return Blocked("The drawing surface changed.");
+        var t=targets[id-1];
+        if (!Surface(t) || !StillCurrent(t) || t.Label.IndexOf("canvas",StringComparison.OrdinalIgnoreCase)<0)
+            return Blocked("Review this drawing area.");
+        var area=SketchArea(t);
+        if (area.IsEmpty || !Over(t,new Point(area.Left+area.Width/2,area.Top+area.Height/2)))
+            return Blocked("The canvas is covered.");
+        // Inspect only the proposed drawing area, in memory. An existing mark requires review.
+        using(var pixels=Crop(area)) {
+            var data=pixels.LockBits(new Rectangle(Point.Empty,pixels.Size),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+            try {
+                int color=Marshal.ReadInt32(data.Scan0);
+                int[] row=new int[pixels.Width];
+                for(int i=0;i<pixels.Height;i++) {
+                    Marshal.Copy(IntPtr.Add(data.Scan0,i*data.Stride),row,0,row.Length);
+                    if(row.Any(p=>p!=color)) return Blocked("There are existing marks.");
+                }
+            } finally { pixels.UnlockBits(data); }
+        }
+        return new {status="ok",blank=Current(token) && StillCurrent(t) && area==SketchArea(t)};
+    }
+
     static object Stroke(string token,int id,string value) {
         if (!Current(token) || id<1 || id>targets.Count) return Blocked("The drawing surface changed.");
         var t=targets[id-1];
         if (!Surface(t) || !StillCurrent(t)) return Blocked("No drawing surface in front.");
         var bounds=t.Element.Current.BoundingRectangle;
-        Rectangle b=Rectangle.Intersect(Frame(),new Rectangle((int)bounds.Left,(int)bounds.Top,(int)bounds.Width,(int)bounds.Height));
-        if (b.Width<180 || b.Height<160 || b.Width>6000 || b.Height>4000) return Blocked("No visible drawing surface.");
-        int side=Math.Min(800,Math.Min(b.Width,b.Height)*4/5);
-        b=new Rectangle(b.X+(b.Width-side)/2,b.Y+(b.Height-side)/2,side,side);
+        Rectangle b=SketchArea(t);
+        if (b.IsEmpty) return Blocked("No visible drawing surface.");
         var coords=Json.Deserialize<int[][]>(value);
         if (coords.Length<2 || coords.Length>32) return Blocked("Invalid path.");
         var trail=PathPoints(b,coords);

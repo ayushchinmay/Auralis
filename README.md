@@ -2,7 +2,9 @@
 
 ## Supervised preview
 
-Double-click **Open Computer Use Preview.pyw** on the configured Windows laptop. Wait for local AI to finish starting. Type a request and press Enter, or click the microphone once and speak. The gear shows the local planner. The microphone switches off after 30 idle seconds.
+Double-click **Open Computer Use Preview.pyw** on the configured Windows laptop. The preview starts local microphone capture when the speech pack is present. Wait for **Say “Hey cursor”**, then say the wake phrase and your request together or separately. Clicking the mic skips the wake phrase. You can also type and press Enter.
+
+You have 30 seconds after a spoken task for a follow-up without repeating the wake phrase. Then the bar returns to wake listening. Parakeet transcribes speech on the CPU even during wake listening. Use **Settings → Stop listening** to turn off capture or close the bar with **×**. The native capture helper has a one-hour session limit. If it stops, use the mic button to restart it.
 
 Try a request with a visible outcome.
 
@@ -10,13 +12,13 @@ Try a request with a visible outcome.
 - “Open Chrome and search for Gmail.”
 - “Open Notepad and type hello world.” Start with a blank document.
 
-Check the proposed action before you select **Allow once**. The preview can ask before a sequence of buttons, a web search, a drawing or a local image lookup. Click **Cancel**, use the square, say “stop” while listening or press Esc twice to stop a task. Windows can finish an operation it has already received. Closing a window leaves any save dialog for you.
+Speak up to three follow-up requests while the current request runs. A failure or cancellation clears the queue. Directly requested routine navigation, simple searches, recognized keypad input and sketches on a verified blank canvas can run immediately. Check the proposed action before you select **Allow once** for a guessed control, sensitive operation, or drawing over existing marks. Click **Cancel**, use the square, say “stop” while listening or press Esc twice to stop a task. Windows can finish an operation it has already received. Closing a window leaves any save dialog for you.
 
-The small pointer with mint sparkles follows accessibility targets. The physical pointer moves when the drawing tool makes strokes. Use an empty canvas. Checking for changed pixels cannot establish that the sketch resembles the requested subject. The preview can make mistakes and does not support arbitrary tasks.
+The pointer with mint sparkles rests beside the bar between actions and moves to accessibility targets. The physical pointer moves when the drawing tool makes strokes. Use an empty canvas. Checking for changed pixels cannot establish that the sketch resembles the requested subject. The preview can make mistakes and does not support arbitrary tasks.
 
-Planning uses local Qwen with thinking off. When a labeled button is missing, a model can propose local visual lookup on the foreground window. The preview asks before taking the image. It can swap to Holo, check the proposed point against the live Windows control label, ask for permission and invoke a matched button. A missing or conflicting label blocks the action. Web browsing and web search use your browser's normal internet connection.
+Planning uses local Qwen with thinking off. Windows accessibility supplies controls and labels. When a control cannot be resolved the bar can ask to check the foreground window image locally. **Settings → Check buttons with local vision** enables image checks for explicitly named buttons for this session. It allows local window images without an extra prompt. The preview swaps to Holo, verifies the label at each proposed point twice and releases Holo when the task ends or the planner is needed again. A missing or conflicting label blocks the action. Web browsing and web search use your browser's normal internet connection.
 
-See [real desktop checks and remaining gaps](docs/windows-desktop-check.md). The standard launcher and older public download do not include these changes.
+See the [voice and visual trial](docs/windows-session-trial.md) and [real desktop checks and remaining gaps](docs/windows-desktop-check.md). The standard launcher and older public download do not include these changes.
 
 ## Standard build
 

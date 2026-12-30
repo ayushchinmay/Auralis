@@ -20,8 +20,11 @@ static partial class DesktopHost {
     static string Runtime(AutomationElement e) { return String.Join(".",e.GetRuntimeId()); }
     static bool TextRole(string role) { return role=="edit" || role=="document"; }
     static bool CanRead(AutomationElement e) {
-        return Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty,true),false)
-            && e.Current.IsEnabled && !e.Current.IsOffscreen;
+        var privacy=e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty,true);
+        // Legacy providers may omit IsPassword on push buttons. Never infer it for input fields.
+        bool button=e.Current.ControlType==ControlType.Button && !e.Current.IsPassword &&
+            Object.ReferenceEquals(privacy,AutomationElement.NotSupported);
+        return (Object.Equals(privacy,false) || button) && e.Current.IsEnabled && !e.Current.IsOffscreen;
     }
     static string Read(AutomationElement e, int limit) {
         if (!CanRead(e)) return null;
@@ -118,6 +121,18 @@ static partial class DesktopHost {
         return pending;
     }
 
+    static string State(TargetInfo t) {
+        object p;
+        try {
+            if ((t.Role=="checkbox" || t.Role=="button" || t.Role=="togglebutton") &&
+                t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out p))
+                return ((TogglePattern)p).Current.ToggleState.ToString();
+            if ((t.Role=="tabitem" || t.Role=="listitem" || t.Role=="radiobutton" || t.Role=="treeitem") &&
+                t.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern,out p))
+                return ((SelectionItemPattern)p).Current.IsSelected ? "selected" : "not selected";
+        } catch (ElementNotAvailableException) {}
+        return "";
+    }
     static bool readOnly, requireFront;
 
     static object Inspect(string app) {
@@ -146,7 +161,7 @@ static partial class DesktopHost {
         if ((requireFront && Target()!=captured) || !Visible(captured) || IsIconic(captured) ||
             Pid(captured)!=capturedPid) return Failed("The active window changed.");
         var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role,
-            label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused,
+            label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused, state=State(t),
             surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
         revision=Guid.NewGuid().ToString("N");
         return new {status="ok", revision=revision, hwnd=captured.ToInt64(), window=Title(captured), elements=rows, browser=Browser(), protectedContent=protectedContent};

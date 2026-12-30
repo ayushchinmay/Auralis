@@ -7,18 +7,23 @@ from time import monotonic
 
 from .ollama import ProbeError
 
-PLAN = """Convert the user's task to an ordered list of operations. Use only necessary operations, one per line. No descriptions, code, markdown or comments.
-To launch or switch to an explicitly named app use open "name"
-For arithmetic use sequence "expression" in infix notation with digits and operators, end with =
-To draw on a canvas use draw "subject"
-To close a named app use close "name"
-For a web search use search "query" copying only the exact query
-For a list of open windows use windows
-For a literal web address use goto "address"
-To enter verbatim text use write "text"
-For any other interaction use interact
-Use only explicitly requested tasks. Never invent an app. Keep quotes. Stop after the last operation."""
+from .interaction import sensitive
+from .sketch import compose
 
+PLAN = """Convert the spoken request to an ordered list of operations. Output one command per line, with no descriptions, markup or comments. Include all requested steps in order. Resolve pronouns to the named apps. Preserve the user's wording for names, queries, labels and typed text.
+Launch or switch to an explicitly named app: open "name"
+Evaluate arithmetic with digits and infix operators. Use * for multiplication including the word into: sequence "formula"
+Draw on a canvas: draw "subject"
+Close a named running app: close "name"
+Navigate to a Windows preference page: settings "page heading"
+Search the web: search "query"
+List currently open windows only when asked for a list: windows
+Visit a literal website: goto "address"
+Type verbatim text: write "text"
+Click or select a named on-screen control, item or menu: use "exact label"
+Scroll the content: scroll "up" or scroll "down"
+For other requests use interact
+Do not add tasks. Never invent app names. Stop after the last requested operation."""
 
 def plan(agent, goal, parse):
     raw = agent.chat(PLAN, goal, first=True, tokens=160)
@@ -28,7 +33,7 @@ def plan(agent, goal, parse):
         verb, _, arg = line.partition(" ")
         if line == "interact":
             return []
-        if verb not in {"windows", "open", "write", "close", "goto", "search", "draw", "sequence"}:
+        if verb not in {"windows", "open", "write", "close", "goto", "search", "draw", "sequence", "scroll", "settings", "use"}:
             return []
         if arg and not arg.startswith(('"', '“')):
             line = verb + " " + json.dumps(arg)
@@ -63,7 +68,7 @@ def expected(expression):
             return ops[type(node.op)](value(node.left), value(node.right))
         raise ValueError()
 
-    if not 2 <= len(expression) <= 18 or not set(expression) <= set("0123456789.+-*/="):
+    if not 2 <= len(expression) <= 32 or not set(expression) <= set("0123456789.+-*/="):
         return None
     try:
         return value(ast.parse(expression.removesuffix("="), mode="eval").body)
@@ -85,6 +90,37 @@ def number_in(text, answer):
     return False
 
 
+def keypad(agent, screen, expr):
+    # Bind once per observed button set. The model cannot drop or reorder repeated characters.
+    buttons = [e["label"] for e in screen["elements"] if e["role"] == "button" and e["label"]]
+    signature = tuple(sorted(set(buttons)))
+    symbols = "0123456789+-*/.="
+    if (len(signature) < len(symbols) or len(signature) > 80 or screen.get("protectedContent")
+            or screen.get("browser") or not any(any(c.isdecimal() for c in text) for text in labels(screen))
+            or any(e.get("focused") and e["role"] in ("edit", "document") for e in screen["elements"])):
+        return None
+    if signature not in agent.key_maps:
+        schema = dict(type="object", additionalProperties=False, required=list(symbols),
+                      properties={c:dict(type="string", enum=buttons) for c in symbols})
+        raw = agent.chat("Translate each independent mathematical symbol into its exact label on this keypad. "
+                         "Output a JSON object. Every key is a single symbol. Each value must be a different button label.",
+                         "Buttons: "+json.dumps(buttons)+"\nSymbols: "+json.dumps(list(symbols)),
+                         tokens=240, schema=schema)
+        try:
+            mapped = json.loads(raw)
+        except ValueError:
+            return None
+        if (not isinstance(mapped, dict) or set(mapped) != set(symbols) or
+                any(not isinstance(x, str) or not x or len(x)>28 or not x.isprintable()
+                    or sensitive(x) or not by_label(screen, x) for x in mapped.values()) or
+                len(set(mapped.values())) != len(symbols)):
+            return None
+        if len(agent.key_maps) >= 4:
+            agent.key_maps.clear()
+        agent.key_maps[signature] = mapped
+    return [agent.key_maps[signature][c] for c in expr]
+
+
 def sequence(agent, screen, expression, stop, progress, confirm):
     expr = "".join(expression.split()).replace("×", "*").replace("÷", "/")
     answer = expected(expr)
@@ -92,16 +128,19 @@ def sequence(agent, screen, expression, stop, progress, confirm):
         return False, "I couldn’t verify that expression."
     if not expr.endswith("="):
         expr += "="
-    buttons = [e["label"] for e in screen["elements"] if e["role"] == "button"]
-    instruction = ("Transcribe each character in the input into its matching keypad button. "
-                   "One label per character, preserve order exactly. Reply with button names separated by | only.")
-    raw = agent.chat(instruction, "Buttons: " + ", ".join(buttons) + "\nInput: " + expr, tokens=128)
-    keys = [s.strip().strip('"') for s in raw.strip().split("|")]
-    if (len(keys) != len(expr) or any(not by_label(screen, key) for key in keys)
-            or any(len(k) > 36 or not k.isprintable() for k in keys)):
-        return False, "I couldn’t match all the buttons. Nothing pressed."
-    if not confirm("Press in " + screen["window"][:55] + "?\n" + " → ".join(keys)):
-        return False, "No buttons pressed."
+    progress("Matching visible buttons…")
+    keys = keypad(agent, screen, expr)
+    if keys is None:
+        # Small nonstandard button panels remain available with an explicit review.
+        buttons = [e["label"] for e in screen["elements"] if e["role"] == "button"]
+        raw = agent.chat("Transcribe one exact button label per input character. Preserve order. Separate labels with |.",
+                         "Buttons: " + ", ".join(buttons) + "\nInput: " + expr, tokens=150)
+        keys = [s.strip().strip('"') for s in raw.strip().split("|")]
+        if (len(keys) != len(expr) or any(not by_label(screen, key) for key in keys)
+                or any(len(k)>36 or not k.isprintable() for k in keys)):
+            return False, "I couldn’t match all the buttons. Nothing pressed."
+        if not confirm("Press in " + screen["window"][:55] + "?\n" + " → ".join(keys)):
+            return False, "No buttons pressed."
     host = agent.desktop
     focus(host, screen, stop)
     for i, key in enumerate(keys, 1):
@@ -183,22 +222,27 @@ def parse_paths(raw):
 
 def sketch(agent, screen, subject, stop, progress, confirm):
     surfaces = [e for e in screen["elements"] if e.get("surface")]
+    if len(surfaces) > 1:
+        surfaces = [e for e in surfaces if "canvas" in e["label"].casefold()]
     if len(surfaces) != 1:
         return False, "Please bring a single visible drawing canvas to the front."
     surface = surfaces[0]
     progress("Planning strokes…")
-    paths = paths_for(agent, subject)
+    paths = compose(agent, subject) or paths_for(agent, subject)
     if not paths:
         return False, "I could not produce a usable stroke path."
-    if not confirm(f"Draw {subject[:64]} on {surface['label'][:74]} in {screen['window'][:48]}?"):
-        return False, "Drawing cancelled."
     host = agent.desktop
     focus(host, screen, stop)
+    area = host.request("blank", revision=screen["revision"], id=str(surface["id"]))
+    if not area.get("blank"):
+        if not confirm(f"Draw over the current surface in {screen['window'][:48]}? Existing marks may overlap."):
+            return False, "Drawing cancelled."
+        focus(host, screen, stop)
     for i, path in enumerate(paths):
         stop.check()
         matches = [e for e in screen["elements"] if e.get("surface") and
                    e["label"] == surface["label"] and e["role"] == surface["role"]]
-        if len(matches) != 1:
+        if len(matches) != 1 or any(surface.get(k) != matches[0].get(k) for k in ("x", "y", "width", "height")):
             return False, "The canvas changed."
         progress(f"Drawing stroke {i+1} of {len(paths)}…")
         result = host.request("stroke", revision=screen["revision"], id=str(matches[0]["id"]),
@@ -215,10 +259,30 @@ def sketch(agent, screen, subject, stop, progress, confirm):
 
 def perform(agent, action, goal, screen, stop, progress, confirm, named):
     host, text = agent.desktop, action.text
+    if action.kind == "close":
+        if not named(text, goal):
+            return False, "Please name the app to close."
+        progress("Finding " + text + "…")
+        stop.check()
+        selected = host.request("switch", value=text)
+        if selected["status"] != "ok":
+            return False, selected["reason"]
+        stop.check()
+        screen = host.snapshot()
+        if screen.get("hwnd") != selected["hwnd"]:
+            return False, "The window changed before closing."
+        if agent.pointer:
+            anchor = host.request("anchor")
+            if anchor.get("hwnd") == selected["hwnd"]:
+                agent.point(anchor, stop)
     if not screen.get("revision"):
         return False, "Bring the target window to the front."
     if action.kind == "sequence":
         return sequence(agent, screen, text, stop, progress, confirm)
+    if action.kind == "scroll":
+        focus(host, screen, stop)
+        result = host.request("scroll", revision=screen["revision"], value=text.casefold())
+        return bool(result.get("verified")), result.get("reason", "Scroll verified")
     if not named(text, goal):
         return False, "Please include the exact subject, app name or query."
     if action.kind == "draw":
@@ -226,7 +290,8 @@ def perform(agent, action, goal, screen, stop, progress, confirm, named):
     if action.kind == "search":
         if not screen.get("browser"):
             return False, "I couldn’t identify a browser toolbar."
-        if not confirm("Search the web in a new tab for “" + text + "”?"):
+        if (sensitive(text) or len(text)>64 or "@" in text or any(c.isdigit() for c in text)) and not confirm(
+                "Search the web in a new tab for “" + text + "”?"):
             return False, "Search cancelled."
         progress("Searching in a new tab…")
         bar = next((e for e in screen["elements"] if e["role"] == "edit"), None)

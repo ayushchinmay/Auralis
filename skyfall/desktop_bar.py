@@ -9,6 +9,8 @@ from time import monotonic
 
 from . import theme
 from .voice import speech_loop
+from .activation import Conversation
+from .config import load_config
 from .runner import Launcher, launch_name
 
 
@@ -42,12 +44,17 @@ class DesktopBar:
         self.pointer = self.question = None
         self.esc_down = False
         self.last_escape = 0.0
-        self.pending = None
+        self.pending = []
         self.submitted = ""
         self.lifetime, self.ticket = Event(), None
         self.thread = self.clear_note = self.leave_timer = None
         self.voice_status = ""
         self.until = 0
+        self.mic_ready = False
+        self.conversation = None
+        if preview:
+            config = load_config(Path(__file__).resolve().parent.parent / "config.yaml")
+            self.conversation = Conversation(config["voice"]["wake_phrase"])
         self.text = tk.StringVar(root)
         root.configure(bg=self.key)
         root.overrideredirect(True)
@@ -112,9 +119,12 @@ class DesktopBar:
         self.entry.focus_set()
         root.after(40, self.poll)
         root.after(100, self.launcher.prepare)
-        if self.preview and (self.pack / "encoder.int8.onnx").is_file():
-            # Load CPU speech while the app is idle, without issuing a capture ticket.
-            self.start_decoder()
+        if self.preview:
+            from .live_pointer import LivePointer
+            self.pointer = LivePointer(root, self.scale)
+            self.pointer.park()
+            if (self.pack / "encoder.int8.onnx").is_file():
+                self.toggle_voice(idle=True)
 
     def icon(self, glyph, action, size):
         b = tk.Button(self.surface, text=glyph, command=action, font=("Segoe MDL2 Assets", -self.px(size)),
@@ -193,6 +203,8 @@ class DesktopBar:
     def drag(self, event):
         x, y = self.offset
         self.root.geometry(f"+{max(0,event.x_root-x)}+{max(0,event.y_root-y)}")
+        if self.pointer:
+            self.pointer.park()
 
     def build_options(self):
         def row(text, color, size):
@@ -202,8 +214,15 @@ class DesktopBar:
             self.model_info = tk.StringVar(self.root, value=self.model_label)
             tk.Label(self.options, textvariable=self.model_info, bg=theme.SURFACE, fg=theme.ACCENT,
                      font=("Segoe UI Semibold", -self.px(13)), anchor="w").pack(fill="x")
-            row("Review actions here before they run.", theme.MUTED, 12)
+            row(f"Say “{self.conversation.phrase}” or tap the mic.", theme.MUTED, 12)
             row("Double Esc stops a running request.", theme.MUTED, 12)
+            self.vision = tk.BooleanVar(self.root, value=False)
+            tk.Checkbutton(self.options, text="Check buttons with local vision", variable=self.vision,
+                           fg=theme.TEXT, bg=theme.SURFACE, activeforeground=theme.ACCENT,
+                           activebackground=theme.SURFACE, selectcolor=theme.SELECTED,
+                           bd=0, highlightthickness=0, font=("Segoe UI", -self.px(13)),
+                           anchor="w").pack(fill="x", pady=self.px(3))
+            row("Uses window images for this session.", theme.MUTED, 12)
         row("Voice input", theme.TEXT, 15)
         row("On this PC  ·  English  ·  Parakeet", theme.MUTED, 13)
         self.voice_button = tk.Button(self.options, bg=theme.SELECTED, fg=theme.ACCENT, relief="flat",
@@ -260,6 +279,9 @@ class DesktopBar:
         return "break"
 
     def refresh(self):
+        if self.preview:
+            state = "Mic ready" if self.mic_ready else ("Mic starting" if self.ticket else "Mic off")
+            self.root.title("Open Computer Use Preview · " + self.model_label + " · " + state)
         typed, active = bool(self.text.get().strip()), self.ticket is not None
         running = bool(self.launcher.current)
         self.mic.configure(text="\ue71a" if running else "\ue74a" if typed else "\ue720",
@@ -278,10 +300,13 @@ class DesktopBar:
     def edited(self, *_):
         self.clear()
         if self.text.get():
-            self.pending = None
+            self.pending = []
             self.launcher.cancel()
         if self.text.get() and self.ticket:
-            self.mute()
+            if self.conversation:
+                self.conversation.idle()
+            else:
+                self.mute()
         self.refresh()
 
     def primary(self):
@@ -289,10 +314,14 @@ class DesktopBar:
             self.escape()
         elif self.text.get().strip():
             self.submit()
+        elif self.ticket and self.conversation and not self.conversation.active:
+            self.conversation.activate()
+            self.voice_status = self.conversation.status
+            self.refresh()
         else:
             self.toggle_voice()
 
-    def toggle_voice(self):
+    def toggle_voice(self, idle=False):
         self.clear()
         if self.ticket:
             self.mute()
@@ -305,6 +334,11 @@ class DesktopBar:
             return
         self.entry.focus_set()
         self.ticket = Event()
+        if self.conversation:
+            if idle:
+                self.conversation.idle()
+            else:
+                self.conversation.activate()
         self.voice_status = "Starting local speech…"
         self.until = monotonic() + 30
         self.refresh()
@@ -321,7 +355,10 @@ class DesktopBar:
         if self.ticket:
             self.ticket.set()
         self.ticket = None
-        self.pending = None
+        self.mic_ready = False
+        if self.conversation:
+            self.conversation.idle()
+        self.pending = []
         self.voice_status = ""
         self.refresh()
 
@@ -339,7 +376,6 @@ class DesktopBar:
             if stage == "model":
                 self.model_label = "Local AI  ·  " + value if value else "Local AI unavailable"
                 self.model_info.set(self.model_label)
-                self.root.title("Open Computer Use Preview · " + self.model_label)
                 self.refresh()
                 continue
             if stage == "point":
@@ -376,7 +412,12 @@ class DesktopBar:
                     self.text.set(draft)
                     self.entry.icursor("end")
                 self.until = monotonic() + 30
-                pending, self.pending = self.pending, None
+                if self.conversation and self.ticket and not draft and self.conversation.deadline:
+                    self.conversation.activate()
+                    self.voice_status = self.conversation.status
+                if not ok or not self.ticket:
+                    self.pending = []
+                pending = self.pending.pop(0) if self.pending else None
                 if not self.options.winfo_manager():
                     if ok and isinstance(message, list):
                         self.show_windows(message)
@@ -393,6 +434,8 @@ class DesktopBar:
                 continue
             if ticket is not self.ticket or not ticket or ticket.is_set():
                 continue
+            if stage == "ready":
+                self.mic_ready = True
             if stage in ("device", "end"):
                 self.mute()
                 self.notify("Microphone disconnected. Check Windows microphone access.")
@@ -400,17 +443,31 @@ class DesktopBar:
                 self.notify("Missed that request. Please repeat it in a shorter sentence.")
                 self.voice_status = "Listening…"
             elif stage == "text":
+                if self.conversation:
+                    value = self.conversation.accept(value or "", bool(self.launcher.current))
+                    self.voice_status = self.conversation.status
+                    if value is None or self.text.get() or not value:
+                        self.refresh()
+                        continue
+                    if self.question and value.casefold().rstrip(".!?") != "stop":
+                        continue
                 self.voice_status = "Listening…"
                 if value:
                     self.submit(spoken=value)
                 else:
                     self.notify("I didn’t catch that. I’m still listening.")
             else:
-                self.voice_status = {"speech": "Hearing you…", "processing": "Transcribing locally…",
-                                     "ready": "Listening…"}.get(stage, "Listening…")
+                if self.conversation and not self.conversation.active:
+                    self.voice_status = self.conversation.status
+                else:
+                    self.voice_status = {"speech": "Hearing you…", "processing": "Transcribing locally…",
+                                         "ready": "Listening…"}.get(stage, "Listening…")
             self.until = monotonic() + 30
             self.refresh()
-        if (not self.launcher.current and self.ticket and self.voice_status in ("Listening…", "Starting local speech…")
+        if self.conversation and self.ticket and not self.conversation.active and self.voice_status == "Listening…":
+            self.voice_status = self.conversation.status
+            self.refresh()
+        if (not self.conversation and not self.launcher.current and self.ticket and self.voice_status in ("Listening…", "Starting local speech…")
                 and monotonic() >= self.until):
             self.mute()
             self.notify("Microphone off", 1400)
@@ -428,8 +485,8 @@ class DesktopBar:
             self.notify("Try Open followed by an app name or a full HTTPS address.")
             return "break"
         if self.launcher.current:
-            if spoken and self.pending is None:
-                self.pending = spoken
+            if spoken and len(self.pending) < 3:
+                self.pending.append(spoken)
                 self.notify("Next   " + request[:75])
             else:
                 self.notify("A request is already waiting. Ask again after it finishes.")
@@ -439,6 +496,8 @@ class DesktopBar:
         self.clear()
         self.step = "Working…" if self.preview else "Opening app…"
         self.last_escape = 0.0
+        if self.preview:
+            self.launcher.visual_check = self.vision.get()
         self.launcher.start(name)
         if self.preview:
             self.notify(request[:105], 12000)
@@ -451,9 +510,9 @@ class DesktopBar:
         if self.launcher.current:
             self.launcher.cancel()
             if self.pointer:
-                self.pointer.hide()
+                self.pointer.park()
             self.submitted = ""
-            self.pending = None
+            self.pending = []
             self.mute()
             self.notify("Stopped. Actions already sent to Windows may still finish.", 2400)
             return "break"

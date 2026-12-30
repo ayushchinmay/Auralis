@@ -1,5 +1,6 @@
 """Local image fallback. The image model proposes a point, never an input event."""
 import json
+from contextlib import contextmanager
 from time import monotonic
 
 from .ollama import ProbeError, exclusive_turn, require_identity, check_model_stop
@@ -8,7 +9,9 @@ PAIR = dict(type="array", minItems=2, maxItems=2,
             items=dict(type="integer", minimum=0, maximum=1000))
 
 
-def locate(agent, image, label):
+@contextmanager
+def visual_turn(agent):
+    """At most one resident model. A fresh image is required even on a warm turn."""
     client = agent.client
     inventory = client.models("tags")
     vision = agent.config["roles"]["roi_grounder"]
@@ -17,6 +20,15 @@ def locate(agent, image, label):
     if not tag:
         raise ProbeError("no_vision")
     running = client.models("ps")
+    if agent.vision_request is not None:
+        request, digest = agent.vision_request
+        if request["model"] != tag or set(running) - {tag}:
+            raise ProbeError("unexpected_residency")
+        require_identity(inventory[tag], digest)
+        if running:
+            require_identity(running[tag], digest)
+        yield request
+        return
     if running:
         if set(running) != {agent.tag} or not agent.owns_router:
             raise ProbeError("other_model_loaded")
@@ -31,7 +43,20 @@ def locate(agent, image, label):
     agent.owns_router = False
     agent.needs_admission = True
     options = dict(num_ctx=8192, temperature=0, num_predict=48, presence_penalty=0)
-    with exclusive_turn(client, tag, options, vision["keep_alive"], digest=inventory[tag]["digest"]) as request:
+    digest = inventory[tag]["digest"]
+    turn = exclusive_turn(client, tag, options, vision["keep_alive"], digest=digest)
+    if agent.in_task:
+        request = agent.vision_stack.enter_context(turn)
+        agent.vision_request = request, digest
+        yield request
+    else:
+        with turn as request:
+            yield request
+
+
+def locate(agent, image, label):
+    client = agent.client
+    with visual_turn(agent) as request:
         prompt = ("Locate the center of this control in the screenshot: " + label +
                   ". Return only [x,y] on one line. Use integer coordinates normalized to 0-1000 "
                   "on each axis, from the top left corner.")
@@ -52,9 +77,10 @@ def locate(agent, image, label):
 
 def identify(agent, screen, label, stop, progress, confirm):
     from .operations import focus
+    from .interaction import sensitive
     if not screen.get("revision") or screen.get("protectedContent", True):
         return None, "This window is unavailable for visual lookup."
-    if not confirm(f"Use a local image of {screen['window'][:60]} to locate “{label}”?"):
+    if not agent.visual_check and not confirm(f"Use a local image of {screen['window'][:60]} to locate “{label}”?"):
         return None, "No image taken."
     host = agent.desktop
     focus(host, screen, stop)
@@ -73,7 +99,7 @@ def identify(agent, screen, label, stop, progress, confirm):
         return None, result["reason"]
     if result["label"].strip().casefold() != label.strip().casefold():
         return None, "The label under that point did not match. Nothing pressed."
-    if not confirm(f"Press “{result['label']}” in {screen['window'][:60]}?"):
+    if (not agent.visual_check or sensitive(label)) and not confirm(f"Press “{result['label']}” in {screen['window'][:60]}?"):
         return None, "No button pressed."
     focus(host, screen, stop)
     agent.point(result, stop)
