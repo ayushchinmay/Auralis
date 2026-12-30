@@ -1,0 +1,43 @@
+{
+  "wheel_sha256": "f4beb138d3b5becc407eed6d3bc2991f6993ced7f7ea8f92cc9c625e50a66ab6",
+  "standard_pause_ms": 800,
+  "replay_pause_ms": 400,
+  "rows": [
+    {
+      "initial_ms": 894.645,
+      "standard_ms": 884.107,
+      "replay_ms": 485.746,
+      "stop_after_ms": 50,
+      "stop_ms": 1.772,
+      "selections": 11,
+      "restored": true
+    },
+    {
+      "initial_ms": 889.45,
+      "replay_ms": 479.998,
+      "standard_ms": 880.509,
+      "stop_after_ms": 150,
+      "stop_ms": 1.332,
+      "selections": 22,
+      "restored": true
+    },
+    {
+      "initial_ms": 886.395,
+      "standard_ms": 883.439,
+      "replay_ms": 493.982,
+      "stop_after_ms": 250,
+      "stop_ms": 0.952,
+      "selections": 33,
+      "restored": true
+    },
+    {
+      "initial_ms": 876.861,
+      "replay_ms": 482.61,
+      "standard_ms": 881.005,
+      "stop_after_ms": 350,
+      "stop_ms": 1.747,
+      "selections": 44,
+      "restored": true
+    }
+  ]
+}

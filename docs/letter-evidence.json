@@ -1,0 +1,843 @@
+{
+  "prior_sha256": "f9751738d3c930e292d428165367bf743e1a0bf5526b9bd58991f4ab75d2c200",
+  "wheel_sha256": "37bfbabe87dc3d281bd681cb248bb0c2a1e3ebde2bddf1ace2ab567c44def83e",
+  "results_blob": "78413ce4ae424d4af409e4ed3596ddfee420d4b1",
+  "reference": {
+    "skydive": {
+      "passed": true,
+      "ms": 10160,
+      "mode": "voice"
+    },
+    "freefall": {
+      "passed": true,
+      "ms": 7005,
+      "mode": "typed"
+    }
+  },
+  "initial": {
+    "observed_ms": [13123.04, 1265.11, 1267.14, 1267.604],
+    "stop_index": 4,
+    "reason": "invalid_decision"
+  },
+  "development": {
+    "brief_ms": [11472.133, 640.55, 651.676, 649.19, 663.533, 654.424, 835.369],
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3681.146,
+        "probe_ms": 152.524,
+        "load_ms": 3376.496,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ],
+    "rows": [
+      {
+        "draft_ms": 11482.502,
+        "observed_ms": 12617.201,
+        "read_ms": 13958.53,
+        "polls": [2.61, 254.476, 508.958, 762.753, 1014.44, 1265.64, 1520.293, 1770.994, 2024.366, 2278.154, 2529.333, 2781.283, 3035.184, 3285.939, 3537.846, 3790.251, 4040.278, 4291.809, 4545.931, 4796.819, 5049.458, 5300.995, 5553.825, 5806.549, 6060.866, 6311.001, 6565.247, 6818.161, 7070.336, 7323.953, 7574.515, 7824.623, 8075.66, 8328.311, 8581.242, 8831.587, 9082.7, 9335.559, 9586.625, 9836.944, 10090.331, 10343.292, 10593.699, 10846.864, 11098.116, 11352.254, 11604.433, 11855.977, 12108.14, 12364.412, 12617.201],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 11553.004
+      },
+      {
+        "draft_ms": 649.119,
+        "observed_ms": 756.77,
+        "read_ms": 1766.62,
+        "polls": [2.12, 252.185, 502.919, 756.77],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 712.21
+      },
+      {
+        "draft_ms": 665.771,
+        "observed_ms": 761.51,
+        "read_ms": 1775.778,
+        "polls": [2.266, 254.215, 508.697, 761.51],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 732.513
+      },
+      {
+        "draft_ms": 666.581,
+        "observed_ms": 758.238,
+        "read_ms": 1796.306,
+        "polls": [2.433, 255.186, 506.938, 758.238],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 733.692
+      },
+      {
+        "draft_ms": 686.548,
+        "observed_ms": 759.268,
+        "read_ms": 1831.866,
+        "polls": [2.188, 256.211, 508.02, 759.268],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 750.724
+      },
+      {
+        "draft_ms": 666.314,
+        "observed_ms": 759.879,
+        "read_ms": 1846.395,
+        "polls": [2.151, 254.756, 506.904, 759.879],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 733.839
+      },
+      {
+        "draft_ms": 861.379,
+        "observed_ms": 1011.565,
+        "read_ms": 2069.751,
+        "polls": [2.149, 255.939, 507.729, 759.837, 1011.565],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 929.461
+      }
+    ]
+  },
+  "prior": {
+    "brief_ms": [11566.06, 641.164, 640.624, 632.347, 681.977, 646.954, 845.979],
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3740.476,
+        "probe_ms": 142.207,
+        "load_ms": 3463.047,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ],
+    "rows": [
+      {
+        "draft_ms": 11579.058,
+        "observed_ms": 12886.534,
+        "read_ms": 14166.355,
+        "polls": [2.547, 256.117, 507.07, 758.038, 1011.788, 1264.836, 1515.75, 1766.199, 2019.649, 2273.525, 2525.367, 2776.187, 3028.704, 3282.198, 3534.047, 3786.674, 4038.71, 4289.255, 4543.656, 4794.885, 5048.732, 5303.209, 5557.357, 5809.204, 6059.814, 6311.006, 6562.242, 6815.738, 7068.708, 7321.699, 7573.401, 7826.337, 8077.887, 8331.668, 8585.301, 8835.559, 9089.6, 9342.265, 9596.699, 9847.689, 10099.518, 10353.058, 10606.934, 10858.669, 11109.139, 11360.785, 11621.662, 11872.334, 12125.47, 12378.15, 12634.068, 12886.534],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 11650.191
+      },
+      {
+        "draft_ms": 667.024,
+        "observed_ms": 759.703,
+        "read_ms": 1798.039,
+        "polls": [2.367, 252.94, 505.691, 759.703],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 735.642
+      },
+      {
+        "draft_ms": 668.155,
+        "observed_ms": 758.055,
+        "read_ms": 1768.071,
+        "polls": [2.026, 253.467, 506.829, 758.055],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 733.969
+      },
+      {
+        "draft_ms": 662.072,
+        "observed_ms": 759.763,
+        "read_ms": 1771.947,
+        "polls": [2.333, 254.216, 506.35, 759.763],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 731.738
+      },
+      {
+        "draft_ms": 710.4,
+        "observed_ms": 761.526,
+        "read_ms": 1821.35,
+        "polls": [2.822, 256.714, 508.771, 761.526],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 1831.83
+      },
+      {
+        "draft_ms": 664.372,
+        "observed_ms": 760.465,
+        "read_ms": 1858.274,
+        "polls": [2.336, 255.632, 509.057, 760.465],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 732.894
+      },
+      {
+        "draft_ms": 857.069,
+        "observed_ms": 1008.557,
+        "read_ms": 2023.621,
+        "polls": [2.223, 252.752, 505.09, 755.689, 1008.557],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "panel_ms": 921.739
+      }
+    ]
+  },
+  "prior_windows": {
+    "ai": true,
+    "draft_ms": 12340.651,
+    "lines": 5,
+    "exact": true,
+    "collision": true,
+    "revocations": 3,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4203.421,
+        "probe_ms": 150.577,
+        "load_ms": 3944.1,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  },
+  "prior_transfer": {
+    "brief_ms": [11234.402, 918.725, 744.69, 797.912, 11755.488, 999.957, 10650.167, 753.875, 11189.508, 0.27, 0.246, 0.228],
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3599.843,
+        "probe_ms": 134.425,
+        "load_ms": 3345.902,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4243.169,
+        "probe_ms": 140.888,
+        "load_ms": 3990.057,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3544.611,
+        "probe_ms": 149.743,
+        "load_ms": 3282.906,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      },
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4251.923,
+        "probe_ms": 144.439,
+        "load_ms": 3998.729,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ],
+    "rows": [
+      {
+        "draft_ms": 11247.639,
+        "panel_ms": 11322.181,
+        "observed_ms": 12610.014,
+        "read_ms": 13736.818,
+        "polls": [2.475, 255.373, 505.721, 755.901, 1006.179, 1257.038, 1508.847, 1762.598, 2014.263, 2266.824, 2517.499, 2769.137, 3022.663, 3275.735, 3528.446, 3780.945, 4033.634, 4285.843, 4537.143, 4790.762, 5041.851, 5292.664, 5543.024, 5795.257, 6047.691, 6298.618, 6551.348, 6804.165, 7055.204, 7309.248, 7563.515, 7816.683, 8067.046, 8318.902, 8570.606, 8820.682, 9074.891, 9329.149, 9580.842, 9833.634, 10085.579, 10337.023, 10588.499, 10840.4, 11091.001, 11343.956, 11595.478, 11848.723, 12104.502, 12356.015, 12610.014],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "draft_ms": 935.113,
+        "panel_ms": 1002.382,
+        "observed_ms": 1008.976,
+        "read_ms": 2154.83,
+        "polls": [2.475, 255.117, 505.637, 757.448, 1008.976],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "draft_ms": 758.542,
+        "panel_ms": 821.872,
+        "observed_ms": 1015.257,
+        "read_ms": 1906.944,
+        "polls": [2.665, 256.85, 506.986, 761.071, 1015.257],
+        "lines": 3,
+        "terms": [true, true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "declined": "invalid_decision",
+        "draft_ms": 819.245
+      },
+      {
+        "draft_ms": 11781.561,
+        "panel_ms": 11854,
+        "observed_ms": 11862.03,
+        "read_ms": 12900.766,
+        "polls": [2.713, 254.305, 508.531, 761.464, 1015.856, 1270.903, 1521.924, 1775.932, 2027.166, 2278.367, 2529.466, 2779.545, 3032.331, 3285.972, 3540.05, 3791.795, 4044.145, 4295.062, 4545.687, 4798.764, 5050.104, 5301.999, 5555.585, 5808.965, 6062.856, 6315.954, 6568.832, 6822.539, 7075.691, 7329.332, 7579.866, 7830.833, 8084.444, 8337.543, 8589.805, 8839.963, 9091.475, 9343.673, 9595.878, 9846.739, 10100.672, 10354.888, 10608.643, 10859.089, 11110.411, 11361.109, 11611.782, 11862.03],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "declined": "invalid_decision",
+        "draft_ms": 1020.128
+      },
+      {
+        "draft_ms": 10670.632,
+        "panel_ms": 10737.377,
+        "observed_ms": 10845.406,
+        "read_ms": 11841.633,
+        "polls": [2.25, 255.194, 506.973, 759.665, 1014.095, 1267.62, 1518.05, 1772.724, 2023.44, 2277.697, 2527.936, 2780.421, 3031.797, 3283.207, 3536.219, 3788.01, 4039.787, 4290.078, 4540.86, 4793.532, 5046.725, 5297.56, 5548.414, 5801.583, 6055.082, 6306.754, 6557.222, 6810.67, 7063.434, 7315.388, 7567.522, 7819.359, 8072.188, 8323.036, 8574.63, 8827.224, 9081.146, 9335.132, 9585.62, 9837.607, 10088.386, 10341.215, 10591.985, 10845.406],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "declined": "invalid_decision",
+        "draft_ms": 775.004
+      },
+      {
+        "draft_ms": 11215.505,
+        "panel_ms": 11280.04,
+        "observed_ms": 11355.772,
+        "read_ms": 12395.775,
+        "polls": [2.241, 252.992, 507.419, 760.763, 1011.664, 1264.897, 1516.674, 1769.642, 2022.058, 2274.417, 2527.13, 2781.053, 3031.082, 3283.307, 3535.156, 3789.411, 4041.996, 4294.874, 4545.771, 4795.865, 5045.891, 5299.906, 5553.491, 5804.419, 6056.578, 6307.362, 6558.938, 6812.499, 7065.373, 7317.963, 7570.16, 7822.926, 8076.43, 8329.474, 8582.782, 8832.96, 9084.661, 9338.791, 9591.343, 9841.348, 10094.228, 10345.629, 10597.453, 10848.917, 11103.188, 11355.772],
+        "lines": 3,
+        "terms": [true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "declined": "document_text",
+        "draft_ms": 27.534
+      },
+      {
+        "declined": "document_text",
+        "draft_ms": 27.558
+      },
+      {
+        "declined": "document_text",
+        "draft_ms": 27.682
+      }
+    ]
+  },
+  "release": {
+    "brief_ms": [11928.144, 649.104, 651.529, 632.328, 680.871, 638.951, 845.431],
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4257.605,
+        "probe_ms": 134.933,
+        "load_ms": 3995.683,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ],
+    "rows": [
+      {
+        "draft_ms": 11940.696,
+        "panel_ms": 12012.718,
+        "observed_ms": 13376.773,
+        "read_ms": 14587.061,
+        "polls": [2.437, 255.063, 508.408, 761.639, 1014.235, 1264.945, 1517.999, 1772.437, 2024.377, 2277.683, 2529.084, 2783.257, 3033.627, 3284.087, 3534.27, 3788.585, 4042.823, 4296.339, 4549.507, 4803.886, 5058.455, 5308.957, 5561.486, 5811.674, 6065.682, 6318.206, 6568.636, 6820.255, 7072.109, 7325.368, 7575.487, 7827.011, 8081, 8331.949, 8582.137, 8834.276, 9085.25, 9335.616, 9589.12, 9840.755, 10091.463, 10342.469, 10594.819, 10846.798, 11100.645, 11354.44, 11607.511, 11859.141, 12112.05, 12364.13, 12619.493, 12871.489, 13126.731, 13376.773],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "draft_ms": 662.482,
+        "panel_ms": 727.29,
+        "observed_ms": 764.546,
+        "read_ms": 1863.238,
+        "polls": [2.324, 253.479, 507.443, 764.546],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "draft_ms": 667.735,
+        "panel_ms": 733.698,
+        "observed_ms": 753.963,
+        "read_ms": 1792.586,
+        "polls": [2.188, 252.408, 503.683, 753.963],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "draft_ms": 644.595,
+        "panel_ms": 707.5,
+        "observed_ms": 760.924,
+        "read_ms": 1768.79,
+        "polls": [2.222, 255.223, 509.362, 760.924],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "draft_ms": 703.794,
+        "panel_ms": 1856.52,
+        "observed_ms": 754.721,
+        "read_ms": 1845.866,
+        "polls": [2.13, 252.505, 504.362, 754.721],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "draft_ms": 665.922,
+        "panel_ms": 733.101,
+        "observed_ms": 761.398,
+        "read_ms": 1829.094,
+        "polls": [2.278, 254.623, 507.963, 761.398],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true
+      },
+      {
+        "draft_ms": 857.79,
+        "panel_ms": 922.755,
+        "observed_ms": 1005.505,
+        "read_ms": 2023.379,
+        "polls": [2.092, 253.865, 505.42, 755.475, 1005.505],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true
+      }
+    ]
+  },
+  "transfer": {
+    "brief_ms": [11277.863, 930.401, 796.53, 679.059, 659.356, 668.07, 681.891, 635.034, 716.485, 0.26, 0.235, 0.257],
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3646.33,
+        "probe_ms": 147.261,
+        "load_ms": 3372.35,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ],
+    "rows": [
+      {
+        "draft_ms": 11303.718,
+        "panel_ms": 11378.063,
+        "observed_ms": 12609.127,
+        "read_ms": 13713.348,
+        "polls": [2.713, 255.23, 508.954, 761.037, 1011.305, 1262.019, 1516.254, 1769.401, 2022.66, 2272.712, 2523.866, 2774.824, 3028.859, 3279.716, 3533.655, 3783.946, 4035.103, 4288.548, 4540.071, 4790.442, 5044.454, 5296.779, 5549.362, 5802.291, 6054.292, 6308.186, 6561.496, 6813.313, 7064.991, 7315.74, 7569.649, 7821.625, 8072.72, 8324.04, 8577.34, 8828.869, 9080.838, 9333.602, 9585.544, 9838.613, 10089.263, 10340.838, 10593.439, 10843.935, 11096.466, 11349.855, 11601.066, 11853.559, 12107.474, 12357.897, 12609.127],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 947.273,
+        "panel_ms": 2089.043,
+        "observed_ms": 1009.733,
+        "read_ms": 2084.437,
+        "polls": [2.581, 252.649, 503.786, 757.91, 1009.733],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 817.009,
+        "panel_ms": 882.903,
+        "observed_ms": 1011.816,
+        "read_ms": 1955.9,
+        "polls": [2.299, 256.205, 510.407, 761.731, 1011.816],
+        "lines": 3,
+        "terms": [true, true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 687.534,
+        "panel_ms": 750.967,
+        "observed_ms": 759.792,
+        "read_ms": 1808.218,
+        "polls": [2.344, 253.204, 504.762, 759.792],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 689.914,
+        "panel_ms": 756.553,
+        "observed_ms": 756.654,
+        "read_ms": 1836.712,
+        "polls": [2.355, 252.69, 505.204, 756.654],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 683.912,
+        "panel_ms": 751.575,
+        "observed_ms": 765.388,
+        "read_ms": 1834.736,
+        "polls": [2.292, 256.639, 508.339, 765.388],
+        "lines": 2,
+        "terms": [true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 699.074,
+        "panel_ms": 1915.27,
+        "observed_ms": 761.741,
+        "read_ms": 1910.509,
+        "polls": [2.859, 254.663, 506.396, 761.741],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 643.939,
+        "panel_ms": 709.37,
+        "observed_ms": 758.08,
+        "read_ms": 1805.956,
+        "polls": [2.285, 254.589, 508.03, 758.08],
+        "lines": 2,
+        "terms": [true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 728.438,
+        "panel_ms": 791.024,
+        "observed_ms": 1017.435,
+        "read_ms": 1934.699,
+        "polls": [2.547, 254.981, 508.656, 763.894, 1017.435],
+        "lines": 3,
+        "terms": [true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "declined": "document_text",
+        "draft_ms": 27.777
+      },
+      {
+        "declined": "document_text",
+        "draft_ms": 27.127
+      },
+      {
+        "declined": "document_text",
+        "draft_ms": 30.671
+      }
+    ]
+  },
+  "fresh": {
+    "brief_ms": [12570.46, 728.144, 787.168, 646.467, 603.034, 809.39],
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4206.922,
+        "probe_ms": 147.498,
+        "load_ms": 3940.422,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ],
+    "rows": [
+      {
+        "draft_ms": 12595.136,
+        "panel_ms": 12665.712,
+        "observed_ms": 13893.535,
+        "read_ms": 14971.844,
+        "polls": [2.208, 254.798, 505.273, 757.317, 1011.64, 1263.682, 1517.733, 1769.429, 2022.185, 2272.805, 2526.078, 2777.101, 3027.48, 3281.526, 3531.934, 3782.928, 4034.618, 4286.344, 4539.475, 4792.041, 5042.329, 5296.516, 5550.107, 5800.684, 6053.049, 6303.366, 6556.309, 6809.092, 7060.168, 7311.763, 7566.073, 7818.1, 8072.031, 8326.096, 8578.428, 8829.546, 9081.549, 9333.663, 9585.956, 9836.926, 10087.699, 10338.472, 10590.093, 10842.738, 11096.354, 11346.802, 11597.307, 11849.717, 12102.443, 12355.053, 12605.991, 12856.487, 13108.843, 13373.156, 13641.957, 13893.535],
+        "lines": 3,
+        "terms": [true, true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 750.859,
+        "panel_ms": 818.131,
+        "observed_ms": 1007.261,
+        "read_ms": 1886.6,
+        "polls": [2.158, 255.413, 505.485, 757.099, 1007.261],
+        "lines": 3,
+        "terms": [true, true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 813.359,
+        "panel_ms": 881.885,
+        "observed_ms": 1010.842,
+        "read_ms": 1926.229,
+        "polls": [2.69, 255.418, 505.777, 760.006, 1010.842],
+        "lines": 3,
+        "terms": [true, true, true, true, true],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 664.052,
+        "panel_ms": 729.314,
+        "observed_ms": 760.016,
+        "read_ms": 1780.915,
+        "polls": [2.419, 256.502, 507.331, 760.016],
+        "lines": 2,
+        "terms": [true, true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 622.324,
+        "panel_ms": 687.571,
+        "observed_ms": 757.404,
+        "read_ms": 1808.978,
+        "polls": [2.539, 253.924, 506.117, 757.404],
+        "lines": 3,
+        "terms": [true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "draft_ms": 818.276,
+        "panel_ms": 886.219,
+        "observed_ms": 1008.032,
+        "read_ms": 2016.578,
+        "polls": [2.598, 254.181, 507.004, 757.023, 1008.032],
+        "lines": 3,
+        "terms": [true, true, true, true, true, true],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      }
+    ]
+  },
+  "windows": {
+    "ai": true,
+    "draft_ms": 12500.762,
+    "lines": 5,
+    "exact": true,
+    "collision": true,
+    "revocations": 3,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4207.42,
+        "probe_ms": 153.418,
+        "load_ms": 3951.445,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  },
+  "incomplete": [
+    {
+      "reason": "dbind_timeout",
+      "observed_ms": [12861.987, 1010.444, 1010.056, 759.731, 759.154, 755.12, 754.984]
+    },
+    {
+      "reason": "missing_window",
+      "observed_ms": [13109.715, 1014.777, 1011.645, 1019.401, 757.837, 755.893, 755.971, 757.215]
+    }
+  ],
+  "linux_manual": {
+    "ai": false,
+    "draft_ms": 2.078,
+    "lines": 2,
+    "exact": true,
+    "collision": true,
+    "revocations": 3,
+    "probes": []
+  },
+  "prior_linux_manual": {
+    "ai": false,
+    "draft_ms": 1.577,
+    "lines": 2,
+    "exact": true,
+    "collision": true,
+    "revocations": 3,
+    "probes": []
+  }
+}

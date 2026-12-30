@@ -1,0 +1,551 @@
+{
+  "speech": {
+    "metrics": {
+      "after_speech_ms": {
+        "n": 28,
+        "correct": 28,
+        "first": 520,
+        "p50": 520,
+        "p95": 540
+      },
+      "finish_ms": {
+        "n": 28,
+        "correct": 28,
+        "first": 38.142,
+        "p50": 35.854,
+        "p95": 42.645
+      },
+      "turn_ms": {
+        "n": 28,
+        "correct": 28,
+        "first": 1700.813,
+        "p50": 1964.244,
+        "p95": 2395.147
+      }
+    },
+    "cases": [
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 38.142,
+        "turn_ms": 1700.813
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 41.455,
+        "turn_ms": 2085.603
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 37.229,
+        "turn_ms": 1936.463
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 540,
+        "finish_ms": 35.991,
+        "turn_ms": 2337.982
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 540,
+        "finish_ms": 33.435,
+        "turn_ms": 1649.764
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 35.854,
+        "turn_ms": 2395.147
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 42.645,
+        "turn_ms": 1894.051
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 35.806,
+        "turn_ms": 2005.945
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 540,
+        "finish_ms": 32.189,
+        "turn_ms": 2238.426
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 36.207,
+        "turn_ms": 1964.244
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": false,
+        "abstained": true,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 36.968,
+        "turn_ms": 1415.763
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": false,
+        "abstained": true,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 46.908,
+        "turn_ms": 1911.004
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": false,
+        "abstained": true,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 540,
+        "finish_ms": 27.718,
+        "turn_ms": 1882.942
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": false,
+        "abstained": true,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 37.62,
+        "turn_ms": 2322.597
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 580,
+        "finish_ms": 39.296,
+        "turn_ms": 1732.331
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 40.728,
+        "turn_ms": 2129.762
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 31.415,
+        "turn_ms": 1848.324
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 40.146,
+        "turn_ms": 2339.842
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 540,
+        "finish_ms": 38.34,
+        "turn_ms": 1648.758
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 31.419,
+        "turn_ms": 2409.55
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 36.352,
+        "turn_ms": 1829.307
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 32.929,
+        "turn_ms": 2066.06
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 35.671,
+        "turn_ms": 2327.199
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": true,
+        "abstained": false,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 540,
+        "finish_ms": 34.636,
+        "turn_ms": 2068.193
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": false,
+        "abstained": true,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 33.223,
+        "turn_ms": 1522.773
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": false,
+        "abstained": true,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 33.937,
+        "turn_ms": 2117.249
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": false,
+        "abstained": true,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 540,
+        "finish_ms": 27.589,
+        "turn_ms": 1920.426
+      },
+      {
+        "event": "voice_lab",
+        "status": "verified",
+        "positive": false,
+        "abstained": true,
+        "paced": true,
+        "streaming": true,
+        "after_speech_ms": 520,
+        "finish_ms": 25.307,
+        "turn_ms": 2365.807
+      }
+    ]
+  },
+  "endpoint": {
+    "revision": "97ea463fa60fb9d44dce1b1114b1c0ff58abacb9",
+    "seed": 1,
+    "runs": 30,
+    "results": {
+      "answer": {
+        "reference": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 520,
+          "p95_ms": 520
+        },
+        "standard": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 520,
+          "p95_ms": 520
+        },
+        "short": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 440,
+          "p95_ms": 440
+        }
+      },
+      "click": {
+        "reference": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "standard": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "short": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 460,
+          "p95_ms": 460
+        }
+      },
+      "find": {
+        "reference": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "standard": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "short": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 460,
+          "p95_ms": 460
+        }
+      },
+      "pause": {
+        "reference": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 520,
+          "p95_ms": 520
+        },
+        "standard": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 520,
+          "p95_ms": 520
+        },
+        "short": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 440,
+          "p95_ms": 440
+        }
+      },
+      "scroll": {
+        "reference": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "standard": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "short": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 460,
+          "p95_ms": 460
+        }
+      },
+      "search": {
+        "reference": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 520,
+          "p95_ms": 520
+        },
+        "standard": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 520,
+          "p95_ms": 520
+        },
+        "short": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 440,
+          "p95_ms": 440
+        }
+      },
+      "trailing": {
+        "reference": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "standard": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "short": {
+          "n": 30,
+          "early": 30,
+          "miss": 0,
+          "p50_ms": null,
+          "p95_ms": null
+        }
+      },
+      "scroll+cough": {
+        "reference": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 1780,
+          "p95_ms": 1780
+        },
+        "standard": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "short": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 460,
+          "p95_ms": 460
+        }
+      },
+      "scroll+fan": {
+        "reference": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 820,
+          "p95_ms": 820
+        },
+        "standard": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        },
+        "short": {
+          "n": 30,
+          "early": 0,
+          "miss": 0,
+          "p50_ms": 540,
+          "p95_ms": 540
+        }
+      }
+    }
+  }
+}

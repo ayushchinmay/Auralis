@@ -1,0 +1,642 @@
+{
+  "results_blob": "78413ce4ae424d4af409e4ed3596ddfee420d4b1",
+  "reference": {
+    "skydive": {
+      "passed": false,
+      "ms": 180160,
+      "mode": "voice"
+    },
+    "freefall": {
+      "passed": true,
+      "ms": 22301,
+      "mode": "typed"
+    }
+  },
+  "windows": {
+    "platform": "win32",
+    "fixture_commit": "352feb01e997fd24257c2d063b8236ec1bac2302",
+    "instruction": "Rename the five files in osd-compare/photos to trip-1 to trip-5, keeping their extensions.",
+    "pause_ms": 800,
+    "direct": [
+      {
+        "status": "verified",
+        "ai": false,
+        "vote_ms": null,
+        "verified_ms": 3280.343,
+        "polls": [
+          [266.659, false],
+          [519.208, false],
+          [785.188, false],
+          [1043.96, false],
+          [1297.564, false],
+          [1564.955, false],
+          [1821.788, false],
+          [2073.556, false],
+          [2329.258, false],
+          [2593.117, false],
+          [2844.64, false],
+          [3096.652, false],
+          [3352.667, true]
+        ],
+        "final": {
+          "trip-1.jpg": 0,
+          "trip-2.jpg": 1,
+          "trip-3.png": 2,
+          "trip-4.jpg": 3,
+          "trip-5.png": 4
+        },
+        "restored": true,
+        "completed": 5
+      },
+      {
+        "status": "verified",
+        "ai": false,
+        "vote_ms": null,
+        "verified_ms": 3284.51,
+        "polls": [
+          [251.228, false],
+          [518.179, false],
+          [780.104, false],
+          [1040.437, false],
+          [1304.291, false],
+          [1558.062, false],
+          [1814.196, false],
+          [2068.49, false],
+          [2335.39, false],
+          [2592.642, false],
+          [2844.717, false],
+          [3099.322, false],
+          [3354.925, true]
+        ],
+        "final": {
+          "trip-1.jpg": 0,
+          "trip-2.jpg": 1,
+          "trip-3.png": 2,
+          "trip-4.jpg": 3,
+          "trip-5.png": 4
+        },
+        "restored": true,
+        "completed": 5
+      },
+      {
+        "status": "verified",
+        "ai": false,
+        "vote_ms": null,
+        "verified_ms": 3269.827,
+        "polls": [
+          [254.676, false],
+          [526.057, false],
+          [782.178, false],
+          [1039.238, false],
+          [1296.164, false],
+          [1560.301, false],
+          [1823.579, false],
+          [2088.018, false],
+          [2344.998, false],
+          [2603.519, false],
+          [2862.706, false],
+          [3124.903, false],
+          [3379.352, true]
+        ],
+        "final": {
+          "trip-1.jpg": 0,
+          "trip-2.jpg": 1,
+          "trip-3.png": 2,
+          "trip-4.jpg": 3,
+          "trip-5.png": 4
+        },
+        "restored": true,
+        "completed": 5
+      }
+    ],
+    "ai": [
+      {
+        "status": "verified",
+        "ai": true,
+        "vote_ms": 277.133,
+        "verified_ms": 3554.705,
+        "polls": [
+          [263.078, false],
+          [522.516, false],
+          [783.114, false],
+          [1036.93, false],
+          [1300.658, false],
+          [1559.742, false],
+          [1814.202, false],
+          [2065.867, false],
+          [2322.823, false],
+          [2578.567, false],
+          [2842.119, false],
+          [3093.104, false],
+          [3357.952, false],
+          [3613.263, true]
+        ],
+        "final": {
+          "trip-1.jpg": 0,
+          "trip-2.jpg": 1,
+          "trip-3.png": 2,
+          "trip-4.jpg": 3,
+          "trip-5.png": 4
+        },
+        "restored": true,
+        "completed": 5
+      },
+      {
+        "status": "verified",
+        "ai": true,
+        "vote_ms": 523.994,
+        "verified_ms": 3788.18,
+        "polls": [
+          [254.042, false],
+          [508.447, false],
+          [765.164, false],
+          [1024.188, false],
+          [1283.556, false],
+          [1537.662, false],
+          [1800.669, false],
+          [2057.635, false],
+          [2311.947, false],
+          [2571.703, false],
+          [2829.5, false],
+          [3082.606, false],
+          [3335.306, false],
+          [3594.877, false],
+          [3854.464, true]
+        ],
+        "final": {
+          "trip-1.jpg": 0,
+          "trip-2.jpg": 1,
+          "trip-3.png": 2,
+          "trip-4.jpg": 3,
+          "trip-5.png": 4
+        },
+        "restored": true,
+        "completed": 5
+      },
+      {
+        "status": "verified",
+        "ai": true,
+        "vote_ms": 580.777,
+        "verified_ms": 3820.219,
+        "polls": [
+          [260.874, false],
+          [517.86, false],
+          [788.968, false],
+          [1053.147, false],
+          [1317.088, false],
+          [1579.77, false],
+          [1841.117, false],
+          [2105.427, false],
+          [2365.86, false],
+          [2622.491, false],
+          [2881.187, false],
+          [3139.482, false],
+          [3407.345, false],
+          [3664.807, false],
+          [3921.325, true]
+        ],
+        "final": {
+          "trip-1.jpg": 0,
+          "trip-2.jpg": 1,
+          "trip-3.png": 2,
+          "trip-4.jpg": 3,
+          "trip-5.png": 4
+        },
+        "restored": true,
+        "completed": 5
+      }
+    ],
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3628.284,
+        "probe_ms": 158.146,
+        "load_ms": 3376.885,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  },
+  "linux": {
+    "platform": "linux",
+    "fixture_commit": "352feb01e997fd24257c2d063b8236ec1bac2302",
+    "instruction": "Rename the five files in osd-compare/photos to trip-1 to trip-5, keeping their extensions.",
+    "pause_ms": 800,
+    "direct": [
+      {
+        "status": "verified",
+        "ai": false,
+        "vote_ms": null,
+        "verified_ms": 3213.395,
+        "polls": [
+          [250.273, false],
+          [500.836, false],
+          [751.666, false],
+          [1002.032, false],
+          [1252.577, false],
+          [1503.38, false],
+          [1753.741, false],
+          [2004.1, false],
+          [2254.532, false],
+          [2504.893, false],
+          [2755.451, false],
+          [3005.847, false],
+          [3256.266, true]
+        ],
+        "final": {
+          "trip-1.jpg": 0,
+          "trip-2.jpg": 1,
+          "trip-3.png": 2,
+          "trip-4.jpg": 3,
+          "trip-5.png": 4
+        },
+        "restored": true,
+        "completed": 5
+      },
+      {
+        "status": "verified",
+        "ai": false,
+        "vote_ms": null,
+        "verified_ms": 3213.546,
+        "polls": [
+          [250.342, false],
+          [500.717, false],
+          [751.049, false],
+          [1001.444, false],
+          [1251.796, false],
+          [1502.143, false],
+          [1752.507, false],
+          [2002.86, false],
+          [2253.268, false],
+          [2503.82, false],
+          [2754.426, false],
+          [3005.018, false],
+          [3255.426, true]
+        ],
+        "final": {
+          "trip-1.jpg": 0,
+          "trip-2.jpg": 1,
+          "trip-3.png": 2,
+          "trip-4.jpg": 3,
+          "trip-5.png": 4
+        },
+        "restored": true,
+        "completed": 5
+      },
+      {
+        "status": "verified",
+        "ai": false,
+        "vote_ms": null,
+        "verified_ms": 3218.222,
+        "polls": [
+          [250.819, false],
+          [501.333, false],
+          [752.089, false],
+          [1004.513, false],
+          [1256.476, false],
+          [1507.52, false],
+          [1758.238, false],
+          [2009.065, false],
+          [2260.05, false],
+          [2510.946, false],
+          [2761.692, false],
+          [3012.762, false],
+          [3263.581, true]
+        ],
+        "final": {
+          "trip-1.jpg": 0,
+          "trip-2.jpg": 1,
+          "trip-3.png": 2,
+          "trip-4.jpg": 3,
+          "trip-5.png": 4
+        },
+        "restored": true,
+        "completed": 5
+      }
+    ],
+    "probes": []
+  },
+  "wheel_sha256": "0cb4e56143ce698221092ea1427aa59657aae32165549c2f053f6e5db61d61ea",
+  "development": {
+    "windows": {
+      "platform": "win32",
+      "fixture_commit": "352feb01e997fd24257c2d063b8236ec1bac2302",
+      "instruction": "Rename the five files in osd-compare/photos to trip-1 to trip-5, keeping their extensions.",
+      "pause_ms": 800,
+      "direct": [
+        {
+          "status": "verified",
+          "ai": false,
+          "vote_ms": null,
+          "verified_ms": 3260.695,
+          "polls": [
+            [256.171, false],
+            [510.963, false],
+            [772.173, false],
+            [1037.051, false],
+            [1290.443, false],
+            [1542.954, false],
+            [1795.661, false],
+            [2049.777, false],
+            [2306.571, false],
+            [2559.869, false],
+            [2821.212, false],
+            [3078.248, false],
+            [3334.329, true]
+          ],
+          "final": {
+            "trip-1.jpg": 0,
+            "trip-2.jpg": 1,
+            "trip-3.png": 2,
+            "trip-4.jpg": 3,
+            "trip-5.png": 4
+          },
+          "restored": true,
+          "completed": 5
+        },
+        {
+          "status": "verified",
+          "ai": false,
+          "vote_ms": null,
+          "verified_ms": 3272.161,
+          "polls": [
+            [256.14, false],
+            [515.655, false],
+            [783.52, false],
+            [1048.391, false],
+            [1304.654, false],
+            [1561.14, false],
+            [1820.267, false],
+            [2075.508, false],
+            [2339.528, false],
+            [2601.343, false],
+            [2860.613, false],
+            [3115.843, false],
+            [3368.116, true]
+          ],
+          "final": {
+            "trip-1.jpg": 0,
+            "trip-2.jpg": 1,
+            "trip-3.png": 2,
+            "trip-4.jpg": 3,
+            "trip-5.png": 4
+          },
+          "restored": true,
+          "completed": 5
+        },
+        {
+          "status": "verified",
+          "ai": false,
+          "vote_ms": null,
+          "verified_ms": 3257.265,
+          "polls": [
+            [266.377, false],
+            [518.61, false],
+            [781.573, false],
+            [1037.908, false],
+            [1301.366, false],
+            [1557.861, false],
+            [1817.742, false],
+            [2074.946, false],
+            [2332.304, false],
+            [2585.568, false],
+            [2849.484, false],
+            [3101.466, false],
+            [3366.859, true]
+          ],
+          "final": {
+            "trip-1.jpg": 0,
+            "trip-2.jpg": 1,
+            "trip-3.png": 2,
+            "trip-4.jpg": 3,
+            "trip-5.png": 4
+          },
+          "restored": true,
+          "completed": 5
+        }
+      ],
+      "ai": [
+        {
+          "status": "verified",
+          "ai": true,
+          "vote_ms": 260.466,
+          "verified_ms": 3518.466,
+          "polls": [
+            [250.372, false],
+            [508.163, false],
+            [765.827, false],
+            [1024.858, false],
+            [1285.625, false],
+            [1549.447, false],
+            [1806.257, false],
+            [2059.197, false],
+            [2323.415, false],
+            [2577.296, false],
+            [2835.666, false],
+            [3104.937, false],
+            [3355.8, false],
+            [3619.276, true]
+          ],
+          "final": {
+            "trip-1.jpg": 0,
+            "trip-2.jpg": 1,
+            "trip-3.png": 2,
+            "trip-4.jpg": 3,
+            "trip-5.png": 4
+          },
+          "restored": true,
+          "completed": 5
+        },
+        {
+          "status": "verified",
+          "ai": true,
+          "vote_ms": 454.605,
+          "verified_ms": 3700.32,
+          "polls": [
+            [256.006, false],
+            [510.543, false],
+            [766.745, false],
+            [1028.033, false],
+            [1281.276, false],
+            [1538.976, false],
+            [1802.455, false],
+            [2058.736, false],
+            [2311.508, false],
+            [2573.905, false],
+            [2826.871, false],
+            [3081.064, false],
+            [3337.529, false],
+            [3590.97, false],
+            [3844.106, true]
+          ],
+          "final": {
+            "trip-1.jpg": 0,
+            "trip-2.jpg": 1,
+            "trip-3.png": 2,
+            "trip-4.jpg": 3,
+            "trip-5.png": 4
+          },
+          "restored": true,
+          "completed": 5
+        },
+        {
+          "status": "verified",
+          "ai": true,
+          "vote_ms": 481.537,
+          "verified_ms": 3728.282,
+          "polls": [
+            [254.021, false],
+            [510.402, false],
+            [761.488, false],
+            [1018.553, false],
+            [1275.477, false],
+            [1531.959, false],
+            [1796.078, false],
+            [2053.057, false],
+            [2305.952, false],
+            [2571.114, false],
+            [2833.642, false],
+            [3088.433, false],
+            [3344.504, false],
+            [3603.998, false],
+            [3865.966, true]
+          ],
+          "final": {
+            "trip-1.jpg": 0,
+            "trip-2.jpg": 1,
+            "trip-3.png": 2,
+            "trip-4.jpg": 3,
+            "trip-5.png": 4
+          },
+          "restored": true,
+          "completed": 5
+        }
+      ],
+      "probes": [
+        {
+          "event": "probe",
+          "role": "reflex_router",
+          "rank": 1,
+          "candidate": "qwen3.5:4b",
+          "num_ctx": 2048,
+          "selected_model": "qwen3.5:4b",
+          "status": "ok",
+          "cold_ms": 3549.543,
+          "probe_ms": 133.739,
+          "load_ms": 3271.502,
+          "vram_spill": false,
+          "schema_ok": true,
+          "resident_bytes": 3071289588,
+          "vram_bytes": 3071289588
+        }
+      ]
+    },
+    "linux": {
+      "platform": "linux",
+      "fixture_commit": "352feb01e997fd24257c2d063b8236ec1bac2302",
+      "instruction": "Rename the five files in osd-compare/photos to trip-1 to trip-5, keeping their extensions.",
+      "pause_ms": 800,
+      "direct": [
+        {
+          "status": "verified",
+          "ai": false,
+          "vote_ms": null,
+          "verified_ms": 3215.025,
+          "polls": [
+            [250.316, false],
+            [500.822, false],
+            [751.371, false],
+            [1001.789, false],
+            [1252.177, false],
+            [1502.854, false],
+            [1753.51, false],
+            [2004.112, false],
+            [2254.453, false],
+            [2504.801, false],
+            [2755.34, false],
+            [3005.78, false],
+            [3256.257, true]
+          ],
+          "final": {
+            "trip-1.jpg": 0,
+            "trip-2.jpg": 1,
+            "trip-3.png": 2,
+            "trip-4.jpg": 3,
+            "trip-5.png": 4
+          },
+          "restored": true,
+          "completed": 5
+        },
+        {
+          "status": "verified",
+          "ai": false,
+          "vote_ms": null,
+          "verified_ms": 3223.758,
+          "polls": [
+            [250.47, false],
+            [501.681, false],
+            [752.549, false],
+            [1003.679, false],
+            [1255.344, false],
+            [1506.253, false],
+            [1757.396, false],
+            [2008.449, false],
+            [2259.537, false],
+            [2510.283, false],
+            [2761.524, false],
+            [3012.084, false],
+            [3263.512, true]
+          ],
+          "final": {
+            "trip-1.jpg": 0,
+            "trip-2.jpg": 1,
+            "trip-3.png": 2,
+            "trip-4.jpg": 3,
+            "trip-5.png": 4
+          },
+          "restored": true,
+          "completed": 5
+        },
+        {
+          "status": "verified",
+          "ai": false,
+          "vote_ms": null,
+          "verified_ms": 3221.316,
+          "polls": [
+            [250.799, false],
+            [502.541, false],
+            [752.909, false],
+            [1003.556, false],
+            [1254.665, false],
+            [1505.473, false],
+            [1755.977, false],
+            [2006.478, false],
+            [2257.465, false],
+            [2508.253, false],
+            [2758.879, false],
+            [3009.485, false],
+            [3261.331, true]
+          ],
+          "final": {
+            "trip-1.jpg": 0,
+            "trip-2.jpg": 1,
+            "trip-3.png": 2,
+            "trip-4.jpg": 3,
+            "trip-5.png": 4
+          },
+          "restored": true,
+          "completed": 5
+        }
+      ],
+      "probes": []
+    }
+  }
+}

@@ -1,0 +1,5 @@
+e35cac52c91fdcc487c4aef44e25f11e1d97d791b8e963029da24797c83399e3  open_computer_use-0.168.2-py3-none-any.whl
+aa9ecf6da2fc065d42cb18ff1edc0d50a3a17cb42b7abddbe3e5bf85db5c37f2  Open-Computer-Use-0.168.2-Setup.pyw
+51d03e01045025af4cd8ec8ec8659c4d952b6aad2bddce2953af73af417ecf9e  Open-Computer-Use-0.168.2-Setup.zip
+2176ecaafd03dd2c14b78ae3652e5ade1b5c72df1fac49307981c28440c40d33  Open-Computer-Use-0.168.2-Windows-x64-Setup.exe
+050aaa8542f5fae609f25bbd63f0939dddde56f63ef4b18ced89ae8a2b33c130  Open-Computer-Use-0.168.2-Windows-x64.zip

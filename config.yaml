@@ -1,6 +1,13 @@
 {
   "ollama": {
     "url": "http://127.0.0.1:11434",
+    "windows_auto_cuda": true,
+    "windows_private_diagnostics": true,
+    "panel_inventory": true,
+    "prepare_on_enable": false,
+    "prepare_on_voice": false,
+    "prepare_on_quick_bar": false,
+    "prepare_after_idle": false,
     "timeout_s": 120,
     "eviction_timeout_s": 10,
     "auto_pull": false,
@@ -23,6 +30,7 @@
       "allow_pull": true
     },
     "roi_grounder": {
+      "small_grid_first": true,
       "candidates": ["qwen3-vl:4b", "qwen3.5:4b", "qwen3.5:2b", "gemma4:e4b"],
       "num_ctx": 2048,
       "keep_alive": "15s",
@@ -35,10 +43,22 @@
       "allow_pull": false
     }
   },
+  "overlay": {"motion": "standard", "task_badge": true},
+  "voice": {
+    "device": "cpu",
+    "activation": "once",
+    "wake_phrase": "Hey cursor",
+    "cursor_badge": true,
+    "vosk": false,
+    "silence_ms": 520,
+    "min_confidence": 65
+  },
   "safety": {
     "dry_run": true,
     "exclude_password_fields": true,
     "double_esc_ms": 350,
-    "max_batch": 8
+    "max_batch": 8,
+    "step_pause_ms": 800,
+    "replay_pause_ms": 400
   }
 }

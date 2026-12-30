@@ -1,0 +1,132 @@
+{
+  "initial": {
+    "metrics": {"view_ai_ms": {"n": 16, "correct": 11, "first": 784.38, "p50": 518.345, "p95": 784.38}},
+    "rows": [
+      {"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 3870.643, "probe_ms": 137.2, "load_ms": 3605.06, "schema_ok": true, "vram_spill": false, "selected_model": 1},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 784.38, "case": 1, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 700.731, "case": 2, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 694.351, "case": 3, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 0.195, "case": 4, "positive": true, "abstained": true},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 607.531, "case": 5, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 0.224, "case": 6, "positive": true, "abstained": true},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 499.962, "case": 7, "positive": true, "abstained": true},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 592.319, "case": 8, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 687.981, "case": 9, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 640.514, "case": 10, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 628.452, "case": 11, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 487.195, "case": 12, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 506.496, "case": 13, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 518.345, "case": 14, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.198, "case": 15, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.265, "case": 16, "positive": false, "abstained": true},
+      {"event": "summary", "status": "complete", "pause_ms": 800}
+    ]
+  },
+  "dictionary": {
+    "metrics": {"view_ai_ms": {"n": 16, "correct": 13, "first": 633.407, "p50": 542.665, "p95": 633.407}},
+    "rows": [
+      {"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 3618.03, "probe_ms": 160.659, "load_ms": 3334.704, "schema_ok": true, "vram_spill": false, "selected_model": 1},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 633.407, "case": 1, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 599.135, "case": 2, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 575.009, "case": 3, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 569.279, "case": 4, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 540.336, "case": 5, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 594.826, "case": 6, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 574.289, "case": 7, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 542.665, "case": 8, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 514.186, "case": 9, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 555.263, "case": 10, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 580.351, "case": 11, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 496.286, "case": 12, "positive": false, "abstained": false},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 460.111, "case": 13, "positive": false, "abstained": false},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 514.383, "case": 14, "positive": false, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.29, "case": 15, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.198, "case": 16, "positive": false, "abstained": true},
+      {"event": "summary", "status": "complete", "pause_ms": 800}
+    ]
+  },
+  "development": {
+    "metrics": {"view_ai_ms": {"n": 16, "correct": 16, "first": 621.33, "p50": 516.386, "p95": 621.33}},
+    "rows": [
+      {"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 3600.931, "probe_ms": 156.039, "load_ms": 3324.755, "schema_ok": true, "vram_spill": false, "selected_model": 1},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 621.33, "case": 1, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 532.229, "case": 2, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 560.096, "case": 3, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 535.227, "case": 4, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 560.205, "case": 5, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 537.972, "case": 6, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 577.636, "case": 7, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 565.812, "case": 8, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 511.032, "case": 9, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 516.386, "case": 10, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 503.839, "case": 11, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.286, "case": 12, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.293, "case": 13, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.243, "case": 14, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.187, "case": 15, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.18, "case": 16, "positive": false, "abstained": true},
+      {"event": "summary", "status": "complete", "pause_ms": 800, "fresh": false}
+    ]
+  },
+  "fresh": {
+    "metrics": {"view_ai_ms": {"n": 16, "correct": 14, "first": 0.743, "p50": 505.944, "p95": 595.764}},
+    "rows": [
+      {"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 4214.428, "probe_ms": 155.769, "load_ms": 3930.375, "schema_ok": true, "vram_spill": false, "selected_model": 1},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 0.743, "case": 1, "positive": true, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 595.764, "case": 2, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "wrong", "view_ai_ms": 461.014, "case": 3, "positive": true, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 566.853, "case": 4, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 520.189, "case": 5, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 537.365, "case": 6, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 590.163, "case": 7, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 505.944, "case": 8, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 509.872, "case": 9, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 522.252, "case": 10, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 509.227, "case": 11, "positive": true, "abstained": false},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.266, "case": 12, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.284, "case": 13, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.237, "case": 14, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.246, "case": 15, "positive": false, "abstained": true},
+      {"event": "view_lab", "status": "verified", "view_ai_ms": 0.179, "case": 16, "positive": false, "abstained": true},
+      {"event": "summary", "status": "complete", "pause_ms": 800, "fresh": true}
+    ]
+  },
+  "no_pause": {
+    "metrics": {"view_turn_ms": {"n": 10, "correct": 10, "first": 712.344, "p50": 462.554, "p95": 712.344}, "view_replay_ms": {"n": 10, "correct": 10, "first": 600.203, "p50": 459.626, "p95": 600.203}},
+    "rows": [
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 712.344},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 600.203},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 462.554},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 463.768},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 492.585},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 448.861},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 473.014},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 445.399},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 450.188},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 488.05},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 437.913},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 478.644},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 448.828},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 439.549},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 506.598},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 481.214},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 476.703},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 459.626},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 448.893},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 452.579},
+      {"event": "summary", "status": "complete", "pause_ms": 0, "fresh": false}
+    ]
+  },
+  "default_pause": {
+    "metrics": {"view_turn_ms": {"n": 3, "correct": 3, "first": 2895.87, "p50": 2869.042, "p95": 2895.87}, "view_replay_ms": {"n": 3, "correct": 3, "first": 2869.666, "p50": 2841.413, "p95": 2869.666}},
+    "rows": [
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 2895.87},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 2869.666},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 2820.218},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 2829.074},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_turn_ms": 2869.042},
+      {"event": "view_lab", "status": "verified", "steps": 4, "completed": 4, "view_replay_ms": 2841.413},
+      {"event": "summary", "status": "complete", "pause_ms": 800, "fresh": false}
+    ]
+  }
+}

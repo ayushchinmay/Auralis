@@ -1,0 +1,5 @@
+1536bcbc26580e5a2abd89274120934c23cc54b1cca8e3f243e87cce231e6c29  Open-Computer-Use-0.152.0-Setup.pyw
+f97ab2d016c030c3cafc54a0af787937c6e9dab6165718618023d82228f4096e  Open-Computer-Use-0.152.0-Setup.zip
+c9bef63da363520949446fe7b61e5d225ad0362faf24c653cde5a040cff8cdcc  Open-Computer-Use-0.152.0-Windows-x64-Setup.exe
+35d53fb5e90c89d9b5385ec35b611cc651f30962221f639d6a9ebb2bc4285d69  Open-Computer-Use-0.152.0-Windows-x64.zip
+a881797e22775d25a402a2550dcb677dcc4c0450060ff8c41153f7d5bc766dae  open_computer_use-0.152.0-py3-none-any.whl

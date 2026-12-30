@@ -1,0 +1,103 @@
+{
+  "version": "0.82.0",
+  "windows": {
+    "exe_sha256": "c45ba2d5563d507c396485957b16c208c24fd3fef655f358c4c24b4e1c13726e",
+    "panel_ms": [
+      983,
+      843,
+      988
+    ],
+    "trials": [
+      {
+        "polling": false,
+        "delay_ms": 51,
+        "hide_ms": 6.071,
+        "cancel_ms": 913.991
+      },
+      {
+        "polling": true,
+        "delay_ms": 51,
+        "hide_ms": 5.955,
+        "cancel_ms": 16.94
+      },
+      {
+        "polling": true,
+        "delay_ms": 87,
+        "hide_ms": 5.979,
+        "cancel_ms": 20.187
+      },
+      {
+        "polling": false,
+        "delay_ms": 87,
+        "hide_ms": 6.545,
+        "cancel_ms": 883.834
+      },
+      {
+        "polling": false,
+        "delay_ms": 124,
+        "hide_ms": 6.29,
+        "cancel_ms": 866.114
+      },
+      {
+        "polling": true,
+        "delay_ms": 124,
+        "hide_ms": 7.201,
+        "cancel_ms": 24.273
+      }
+    ]
+  },
+  "linux": {
+    "wheel_sha256": "352577b737129ea5b969ff3aa0ad5731d639baa56409d523ef1407fbb5a5be4b",
+    "recovered": true,
+    "rows": [
+      ["standard",1,"motion",47,1.562],
+      ["standard",1,"motion",102,1.207],
+      ["standard",1,"motion",179,1.303],
+      ["standard",1,"motion",232,2.187],
+      ["standard",1,"escape",47,2.006],
+      ["standard",1,"escape",102,3.438],
+      ["standard",1,"escape",179,1.847],
+      ["standard",1,"escape",232,1.315],
+      ["standard",1,"focus",47,1.329],
+      ["standard",1,"focus",102,1.803],
+      ["standard",1,"focus",179,1.298],
+      ["standard",1,"focus",232,1.197],
+      ["standard",2,"motion",47,1.589],
+      ["standard",2,"motion",102,1.15],
+      ["standard",2,"motion",179,1.311],
+      ["standard",2,"motion",232,2.138],
+      ["standard",2,"escape",47,1.425],
+      ["standard",2,"escape",102,1.529],
+      ["standard",2,"escape",179,1.624],
+      ["standard",2,"escape",232,2.126],
+      ["standard",2,"focus",47,1.394],
+      ["standard",2,"focus",102,1.188],
+      ["standard",2,"focus",179,2.117],
+      ["standard",2,"focus",232,1.402],
+      ["instant",1,"motion",47,2.601],
+      ["instant",1,"motion",102,2.374],
+      ["instant",1,"motion",179,3.187],
+      ["instant",1,"motion",232,2.109],
+      ["instant",1,"escape",47,2.896],
+      ["instant",1,"escape",102,2.163],
+      ["instant",1,"escape",179,3.452],
+      ["instant",1,"escape",232,1.404],
+      ["instant",1,"focus",47,2.862],
+      ["instant",1,"focus",102,2.348],
+      ["instant",1,"focus",179,2.539],
+      ["instant",1,"focus",232,2.155],
+      ["instant",2,"motion",47,2.361],
+      ["instant",2,"motion",102,2.286],
+      ["instant",2,"motion",179,2.007],
+      ["instant",2,"motion",232,1.864],
+      ["instant",2,"escape",47,2.176],
+      ["instant",2,"escape",102,1.949],
+      ["instant",2,"escape",179,1.984],
+      ["instant",2,"escape",232,1.302],
+      ["instant",2,"focus",47,1.345],
+      ["instant",2,"focus",102,1.738],
+      ["instant",2,"focus",179,4.523],
+      ["instant",2,"focus",232,2.891]
+    ]
+  }
+}

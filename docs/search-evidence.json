@@ -1,0 +1,143 @@
+{
+  "direct": {
+    "probes": [],
+    "summary": {"event": "summary", "status": "complete", "pause_ms": 0, "fresh": false, "challenge": false},
+    "metrics": {"filter_ms": {"n": 20, "correct": 20, "first": 374.146, "p50": 348.142, "p95": 397.575}, "plan_ms": {"n": 20, "correct": 20, "first": 0.355, "p50": 0.018, "p95": 0.022}, "search_ms": {"n": 20, "correct": 20, "first": 483.764, "p50": 513.149, "p95": 542.144}},
+    "filter_ms": [374.146, 339.195, 379.775, 397.575, 378.395, 344.349, 350.663, 354.412, 340.788, 334.328, 369.844, 360.133, 335.18, 346.733, 341.245, 348.142, 357.503, 340.848, 338.522, 458.48],
+    "attempts": [
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.355, "search_ms": 483.764},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.022, "search_ms": 495.316},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.019, "search_ms": 486.795},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 542.144},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 522.917},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 517.833},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 509.63},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.019, "search_ms": 506.88},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 541.366},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 511.451},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.019, "search_ms": 501.56},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.02, "search_ms": 523.937},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.019, "search_ms": 517.801},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.019, "search_ms": 545.094},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 536.739},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 537.558},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 499.61},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.018, "search_ms": 513.149},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.017, "search_ms": 491.384},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 0.02, "search_ms": 517.913}
+    ]
+  },
+  "repeated": {
+    "probes": [{"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 4140.396, "probe_ms": 136.016, "load_ms": 3878.769, "schema_ok": true, "vram_spill": false, "selected_model": 1}],
+    "summary": {"event": "summary", "status": "complete", "pause_ms": 0, "fresh": false, "challenge": false},
+    "metrics": {"filter_ms": {"n": 20, "correct": 20, "first": 342.259, "p50": 359.843, "p95": 386.077}, "plan_ms": {"n": 20, "correct": 20, "first": 450.992, "p50": 376.587, "p95": 400.069}, "search_ms": {"n": 20, "correct": 20, "first": 999.558, "p50": 862.001, "p95": 991.028}},
+    "filter_ms": [342.259, 324.411, 336.881, 390.123, 375.974, 378.146, 383.321, 367.254, 386.077, 367.578, 364.734, 371.346, 348.971, 348.125, 372.113, 359.843, 317.578, 352.636, 329.147, 347.981],
+    "attempts": [
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 450.992, "search_ms": 999.558},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 371.427, "search_ms": 814.061},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 364.126, "search_ms": 766.11},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 380.002, "search_ms": 797.356},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 376.587, "search_ms": 855.579},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 400.069, "search_ms": 864.944},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 370.07, "search_ms": 991.028},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 393.536, "search_ms": 882.833},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 383.114, "search_ms": 887.998},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 375.231, "search_ms": 845.743},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 385.697, "search_ms": 863.949},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 346.754, "search_ms": 836.171},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 384.237, "search_ms": 870.247},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 371.103, "search_ms": 824.528},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 349.755, "search_ms": 862.001},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 390.878, "search_ms": 932.532},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 380.039, "search_ms": 804.347},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 360.855, "search_ms": 774.315},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 393.471, "search_ms": 863.745},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 361.168, "search_ms": 885.256}
+    ]
+  },
+  "paced": {
+    "probes": [{"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 3627.236, "probe_ms": 129.539, "load_ms": 3372.111, "schema_ok": true, "vram_spill": false, "selected_model": 1}],
+    "summary": {"event": "summary", "status": "complete", "pause_ms": 800, "fresh": false, "challenge": false},
+    "metrics": {"filter_ms": {"n": 3, "correct": 3, "first": 1223.089, "p50": 1194.781, "p95": 1223.089}, "plan_ms": {"n": 3, "correct": 3, "first": 454.265, "p50": 373.005, "p95": 454.265}, "search_ms": {"n": 3, "correct": 3, "first": 2540.447, "p50": 2431.444, "p95": 2540.447}},
+    "filter_ms": [1223.089, 1154.164, 1194.781],
+    "attempts": [
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 454.265, "search_ms": 2540.447},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 373.005, "search_ms": 2415.667},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 370.688, "search_ms": 2431.444}
+    ]
+  },
+  "variants": {
+    "probes": [{"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 3586.02, "probe_ms": 133.241, "load_ms": 3337.712, "schema_ok": true, "vram_spill": false, "selected_model": 1}],
+    "summary": {"event": "summary", "status": "complete", "pause_ms": 0, "fresh": false, "challenge": false},
+    "metrics": {"filter_ms": {"n": 2, "correct": 2, "first": 361.507, "p50": 361.507, "p95": 386.463}, "plan_ms": {"n": 9, "correct": 9, "first": 435.262, "p50": 411.78, "p95": 435.262}, "search_ms": {"n": 9, "correct": 9, "first": 952.359, "p50": 962.458, "p95": 1086.143}},
+    "filter_ms": [361.507, 386.463],
+    "attempts": [
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 435.262, "search_ms": 952.359},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 412.997, "search_ms": 1086.143},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 386.343, "search_ms": 1004.403},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 401.993, "search_ms": 1010.729},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 405.011, "search_ms": 1034.354},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 426.293, "search_ms": 962.458},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 411.78, "search_ms": 869.178},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 394.482, "search_ms": 841.876},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 424.033, "search_ms": 919.562}
+    ]
+  },
+  "fresh": {
+    "probes": [{"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 3594.224, "probe_ms": 136.901, "load_ms": 3329.808, "schema_ok": true, "vram_spill": false, "selected_model": 1}],
+    "summary": {"event": "summary", "status": "complete", "pause_ms": 0, "fresh": true, "challenge": false},
+    "metrics": {"filter_ms": {"n": 2, "correct": 2, "first": 369.139, "p50": 369.139, "p95": 384.016}, "plan_ms": {"n": 9, "correct": 9, "first": 451.839, "p50": 427.288, "p95": 451.839}, "search_ms": {"n": 9, "correct": 9, "first": 903.288, "p50": 903.288, "p95": 986.075}},
+    "filter_ms": [369.139, 384.016],
+    "attempts": [
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 451.839, "search_ms": 903.288},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 439.163, "search_ms": 899.444},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 427.288, "search_ms": 906.71},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 430.247, "search_ms": 939.116},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 443.585, "search_ms": 936.746},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 372.061, "search_ms": 986.075},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 388.647, "search_ms": 852.928},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 411.697, "search_ms": 854.904},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 399.912, "search_ms": 879.483}
+    ]
+  },
+  "challenge": {
+    "probes": [{"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 3640.895, "probe_ms": 151.203, "load_ms": 3372.586, "schema_ok": true, "vram_spill": false, "selected_model": 1}],
+    "summary": {"event": "summary", "status": "degraded", "pause_ms": 0, "fresh": false, "challenge": true},
+    "metrics": {"filter_ms": {"n": 2, "correct": 2, "first": 392.513, "p50": 343.005, "p95": 392.513}, "plan_ms": {"n": 12, "correct": 11, "first": 481.77, "p50": 394.495, "p95": 481.77}, "search_ms": {"n": 12, "correct": 11, "first": 956.712, "p50": 893.47, "p95": 956.712}},
+    "filter_ms": [392.513, 343.005],
+    "attempts": [
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 481.77, "search_ms": 956.712},
+      {"status": "wrong", "abstained": false, "term_ok": true, "position_ok": false, "plan_ms": 426.726, "search_ms": 905.882},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 443.107, "search_ms": 933.524},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 455.899, "search_ms": 921.321},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 375.889, "search_ms": 861.22},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 387.218, "search_ms": 893.47},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 429.819, "search_ms": 888.08},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 382.015, "search_ms": 864.237},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 373.741, "search_ms": 868.296},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 394.495, "search_ms": 860.934},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 380.873, "search_ms": 919.171},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 434.685, "search_ms": 905.487}
+    ]
+  },
+  "challenge_retest": {
+    "probes": [{"event": "probe", "role": "reflex_router", "status": "ok", "rank": 1, "num_ctx": 2048, "cold_ms": 4237.834, "probe_ms": 131.686, "load_ms": 3988.368, "schema_ok": true, "vram_spill": false, "selected_model": 1}],
+    "summary": {"event": "summary", "status": "complete", "pause_ms": 0, "fresh": false, "challenge": true},
+    "metrics": {"filter_ms": {"n": 2, "correct": 2, "first": 382.512, "p50": 353.857, "p95": 382.512}, "plan_ms": {"n": 12, "correct": 12, "first": 456.878, "p50": 397.309, "p95": 456.878}, "search_ms": {"n": 12, "correct": 12, "first": 951.704, "p50": 872.032, "p95": 1000.253}},
+    "filter_ms": [382.512, 353.857],
+    "attempts": [
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 456.878, "search_ms": 951.704},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 417.463, "search_ms": 869.046},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 439.156, "search_ms": 903.632},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 445.411, "search_ms": 1000.253},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 396.047, "search_ms": 850.732},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 357.163, "search_ms": 832.819},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 397.309, "search_ms": 889.701},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 368.935, "search_ms": 814.486},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 419.103, "search_ms": 887.971},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 372.994, "search_ms": 872.032},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 379.776, "search_ms": 806.665},
+      {"status": "verified", "abstained": false, "term_ok": true, "position_ok": true, "plan_ms": 403.993, "search_ms": 901.564}
+    ]
+  }
+}

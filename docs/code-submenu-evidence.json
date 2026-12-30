@@ -1,0 +1,133 @@
+{
+  "editor": "VS Code 1.143.1",
+  "editor_trials": [
+    {
+      "style": "nested",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          190.745
+        ]
+      ],
+      "visible": [
+        "File",
+        "Terminal",
+        "View"
+      ]
+    },
+    {
+      "style": "nested",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          201.952
+        ]
+      ],
+      "visible": [
+        "File",
+        "Terminal",
+        "View"
+      ]
+    },
+    {
+      "style": "nested",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          226.076
+        ]
+      ],
+      "visible": [
+        "File",
+        "Terminal",
+        "View"
+      ]
+    },
+    {
+      "style": "custom",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          216.791
+        ],
+        [
+          "File",
+          "scheduled",
+          59.313
+        ],
+        [
+          "Terminal",
+          "missing",
+          26.752
+        ],
+        [
+          "Nonexistent",
+          "missing",
+          28.802
+        ]
+      ],
+      "visible": [
+        "File",
+        "View"
+      ]
+    },
+    {
+      "style": "native",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          198.846
+        ],
+        [
+          "File",
+          "scheduled",
+          57.571
+        ],
+        [
+          "Terminal",
+          "scheduled",
+          63.239
+        ],
+        [
+          "Nonexistent",
+          "missing",
+          29.088
+        ]
+      ],
+      "visible": [
+        "File",
+        "Terminal",
+        "View"
+      ]
+    }
+  ],
+  "synthetic_fixture": {
+    "middle_ms": 284.835,
+    "leaf_ms": 208.975,
+    "positions": [
+      [
+        295
+      ],
+      [
+        317
+      ],
+      [
+        342
+      ]
+    ],
+    "activations": 0,
+    "covered_hidden": true,
+    "duplicate_declined": true,
+    "wrong_branch_declined": true
+  }
+}

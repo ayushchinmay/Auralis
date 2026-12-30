@@ -1,0 +1,146 @@
+{
+  "rows": [
+    {
+      "phase": "probe",
+      "calls": {
+        "probe": 1,
+        "user": 0,
+        "unload": 1
+      },
+      "direct_ms": 267.615,
+      "offset_ms": 69.296,
+      "return_ms": 7.62,
+      "empty_ms": 4284.991
+    },
+    {
+      "phase": "user",
+      "calls": {
+        "probe": 0,
+        "user": 1,
+        "unload": 1
+      },
+      "direct_ms": 258.789,
+      "offset_ms": 68.421,
+      "return_ms": 0.588,
+      "empty_ms": 177.571
+    },
+    {
+      "phase": "user",
+      "calls": {
+        "probe": 0,
+        "user": 1,
+        "unload": 1
+      },
+      "direct_ms": 222.439,
+      "offset_ms": 77.214,
+      "return_ms": 7.795,
+      "empty_ms": 166.74
+    },
+    {
+      "phase": "user",
+      "calls": {
+        "probe": 0,
+        "user": 1,
+        "unload": 1
+      },
+      "direct_ms": 324.754,
+      "offset_ms": 61.327,
+      "return_ms": 0.516,
+      "empty_ms": 168.72
+    }
+  ],
+  "probes": [
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": null,
+      "status": "control_cancelled",
+      "cold_ms": 4237.277,
+      "probe_ms": null,
+      "load_ms": 3917.309,
+      "vram_spill": null,
+      "schema_ok": true,
+      "free_before_bytes": 6285164544,
+      "evicted": true,
+      "eviction_ms": 134.946
+    },
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": "qwen3.5:4b",
+      "status": "ok",
+      "cold_ms": 4524.998,
+      "probe_ms": 133.633,
+      "load_ms": 4261.988,
+      "vram_spill": false,
+      "schema_ok": true,
+      "free_before_bytes": 6285164544,
+      "resident_bytes": 3071289588,
+      "vram_bytes": 3071289588,
+      "min_free_resident_bytes": 2404724736
+    },
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": "qwen3.5:4b",
+      "status": "ok",
+      "cold_ms": 4153.301,
+      "probe_ms": 132.907,
+      "load_ms": 3897.356,
+      "vram_spill": false,
+      "schema_ok": true,
+      "free_before_bytes": 6285164544,
+      "resident_bytes": 3071289588,
+      "vram_bytes": 3071289588,
+      "min_free_resident_bytes": 2404724736
+    },
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": "qwen3.5:4b",
+      "status": "ok",
+      "cold_ms": 4126.948,
+      "probe_ms": 135.159,
+      "load_ms": 3854.202,
+      "vram_spill": false,
+      "schema_ok": true,
+      "free_before_bytes": 6285164544,
+      "resident_bytes": 3071289588,
+      "vram_bytes": 3071289588,
+      "min_free_resident_bytes": 2404724736
+    },
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": "qwen3.5:4b",
+      "status": "ok",
+      "cold_ms": 5319.875,
+      "probe_ms": 137.632,
+      "load_ms": 5036.911,
+      "vram_spill": false,
+      "schema_ok": true,
+      "free_before_bytes": 6285164544,
+      "resident_bytes": 3071289588,
+      "vram_bytes": 3071289588,
+      "min_free_resident_bytes": 2404724736
+    }
+  ],
+  "activations": 0,
+  "resumed": true,
+  "wheel_sha256": "dbbd4188952a83c0084af1fe5c2d5d534bf4e7d791987fbb2d9d0efc89c9885c"
+}

@@ -1,0 +1,121 @@
+{
+  "reference": "855d3eeb535fd69f07bb223c2dac695e5e71addf",
+  "source_sha256": "a61e392211c09142875e2e5a6e807a1ba0be5e3b0ec8b61bc8e1284a497b40ff",
+  "traces": {
+    "quiet": [],
+    "one_move": [
+      [
+        "motion",
+        0
+      ]
+    ],
+    "two_moves": [
+      [
+        "motion",
+        0
+      ],
+      [
+        "motion",
+        90
+      ]
+    ],
+    "three_quick": [
+      [
+        "motion",
+        0
+      ],
+      [
+        "motion",
+        80
+      ],
+      [
+        "motion",
+        160
+      ]
+    ],
+    "three_slow": [
+      [
+        "motion",
+        0
+      ],
+      [
+        "motion",
+        180
+      ],
+      [
+        "motion",
+        360
+      ]
+    ],
+    "button": [
+      [
+        "button",
+        0
+      ]
+    ],
+    "wheel": [
+      [
+        "scroll",
+        0
+      ]
+    ],
+    "key": [
+      [
+        "key",
+        0
+      ]
+    ],
+    "escape": [
+      [
+        "escape",
+        0
+      ]
+    ],
+    "double_escape": [
+      [
+        "escape",
+        0
+      ],
+      [
+        "escape",
+        170
+      ]
+    ]
+  },
+  "drive": {
+    "quiet": 0,
+    "one_move": 0,
+    "two_moves": 0,
+    "three_quick": 3,
+    "three_slow": 0,
+    "button": 1,
+    "wheel": 1,
+    "key": 1,
+    "escape": 1,
+    "double_escape": 1
+  },
+  "guide": {
+    "quiet": 0,
+    "one_move": 0,
+    "two_moves": 0,
+    "three_quick": 0,
+    "three_slow": 0,
+    "button": 0,
+    "wheel": 0,
+    "key": 0,
+    "escape": 0,
+    "double_escape": 2
+  },
+  "skyfall": {
+    "quiet": 0,
+    "one_move": 1,
+    "two_moves": 1,
+    "three_quick": 1,
+    "three_slow": 1,
+    "button": 1,
+    "wheel": 1,
+    "key": 1,
+    "escape": 1,
+    "double_escape": 1
+  }
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "speaker": "David",
+    "results": [
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined"
+    ]
+  },
+  {
+    "speaker": "Zira",
+    "results": [
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "declined",
+      "declined",
+      "declined",
+      "declined",
+      "declined"
+    ]
+  }
+]
