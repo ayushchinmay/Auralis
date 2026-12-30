@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.227.0
+# Install Open Computer Use 0.228.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.227.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.227.0.txt)
+1. Get **Open-Computer-Use-0.228.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.228.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -2356,7 +2356,7 @@ different capitalizations of a sponsor name so its letters can also supply
 element symbols. It counts the elements in the Roman numerals too and
 balances the total to 200.
 **Solve opening** and **Open & solve** also include an egg and an estimated
-moon phase in supported editors. In the Windows development build,
+moon phase in supported editors. In Windows 0.228.0,
 **Play opening** and **Continue opening** include them in the final move
 when Rule 9 appears with the expected entry. If the first move reveals
 Rules 1 and 2 in stages, the cursor waits up to about two seconds for
@@ -3454,7 +3454,7 @@ and leaves existing servers and GPU environment settings alone.
    Automatic preparation is off by default. **Prepare AI while I type**
    starts loading when you enable local AI. **Prepare AI again after idle**
    starts loading on the first insertion or paste in the request box after
-   an automatic release. In the Windows development build, a paste or
+   an automatic release. In Windows 0.228.0, a paste or
    insertion during automatic release also counts. The panel waits for
    release to succeed before starting the next load. Esc cancels pending
    preparation. In Quick bar, an unfamiliar description can also start
@@ -3736,7 +3736,7 @@ and replace Problems with Output without asking the model. Check the
 new list and press Enter. Windows preview 0.227.0 remembers the latest
 successful AI plan. Turn off local AI or Quick bar to clear matches.
 
-In the development build, try **Show me the files that have errors**
+In Windows 0.228.0, try **Show me the files that have errors**
 again after switching to Output. The bar remembers up to 12 verified
 matches in one window, so it can reopen Problems even after the model
 unloads. Combine descriptions from separate requests using **then**.
@@ -3807,7 +3807,7 @@ When you see the app name beside **Listening**, say one of these requests.
 | KiCad PCB Editor | “Open board setup here” |
 | KiCad Schematic Editor | “Open schematic setup here” |
 
-In the Windows development build, you can also describe what you need.
+In Windows 0.228.0, you can also describe what you need.
 
 | Start in | Say | What opens |
 | --- | --- | --- |
