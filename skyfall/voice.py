@@ -596,7 +596,7 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=No
                         prompt = f"Turn {value} {option} in the menu"
                         phrases[prompt.lower()] = prompt
                 for option in DISPLAY_OPTIONS:
-                    verb = "Are" if option in ("Grid Lines", "Line Numbers", "Guides") else "Is"
+                    verb = "Are" if option in ("Grid Lines", "Line Numbers", "Guides", "Indent Guides") else "Is"
                     for prompt in (f"Open the menu containing {option}", f"Which menu has {option}",
                                    f"Where is the {option} option", f"{verb} {option} on",
                                    f"{verb} {option} checked"):

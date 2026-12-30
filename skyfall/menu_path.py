@@ -36,18 +36,23 @@ _BLOCK = re.compile(r"\b(?:menu|submenu|containing|and|or|then|instead|not|never
 # Prioritize relevant families, then custom submenus, then unrelated
 # standard groups. The provider supplies the actual nesting.
 _TAG = re.compile(r"~[0-9a-f]{32}")
-# Keep in sync with TreeNav.DisplayMark. Inference never supplies a write target.
+# Keep in sync with AutomationMenu.cs. Inference never supplies a write target.
 EDITABLE = ("Word Wrap", "Soft Wrap", "Line Numbers", "Grid Lines", "Dark Mode",
-            "Status Bar", "Minimap", "Ruler", "Guides")
+            "Status Bar", "Minimap", "Ruler", "Guides", "Toolbar", "Sidebar", "Indent Guides")
 PANELS = ("Layers", "Properties", "History", "Navigator", "Toolbox", "Output",
           "Solution Explorer", "Project Explorer", "Error List", "Timeline")
-VISIBLE_ITEMS = ("Line Numbers", "Grid Lines", "Status Bar", "Minimap", "Ruler", "Guides") + PANELS
+VISIBLE_ITEMS = ("Line Numbers", "Grid Lines", "Status Bar", "Minimap", "Ruler", "Guides",
+                 "Toolbar", "Sidebar", "Indent Guides") + PANELS
 _ALTERNATIVES = {name.lower(): ("show " + name.lower(),) for name in VISIBLE_ITEMS}
-_ALTERNATIVES["word wrap"] = ("soft wrap",)
-_EXACT = frozenset(name.lower() for name in EDITABLE)
+for _label in ("word wrap", "line numbers", "grid lines", "guides", "sidebar", "indent guides"):
+    _ALTERNATIVES[_label] = tuple(dict.fromkeys((*_ALTERNATIVES.get(_label, ()),
+                                                *menu_intent.display_names(_label)[1:])))
+_EXACT = frozenset(name.lower() for name in EDITABLE).union(
+    *(labels for name, labels in _ALTERNATIVES.items() if name.title() not in PANELS))
 _EDITABLE = _EXACT.union(_ALTERNATIVES, *_ALTERNATIVES.values())
 DISPLAY_OPTIONS = EDITABLE + ("Light Mode", "Snap to Grid", "Full Screen", "Presentation Mode", "High Contrast")
 _OPTION_NAMES = {name.lower(): name for name in (*DISPLAY_OPTIONS, *("Show " + x for x in VISIBLE_ITEMS))}
+_OPTION_NAMES.update({name: name.title() for name in _EXACT})
 _GROUPS = (
     ("view display appearance layout workspace panels window interface toolbars themes style colors fonts zoom",
      "theme colour colours color font sizes styles panes panel toolbar workspaces contrast grid dark light screen"),

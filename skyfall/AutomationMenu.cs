@@ -758,13 +758,24 @@ static partial class TreeNav
                !Regex.IsMatch(stem, @"\b(?:control|panes?|panels?|hide|show|disable|enable)\b") ? stem : null;
     }
 
+    // Only these complete groups may be used to discover a changeable row.
+    // Apply and undo still require the exact row name and identity.
+    static readonly Dictionary<string, string[]> DisplayGroups = new Dictionary<string, string[]> {
+        {"word wrap", new[] {"word wrap", "wrap lines", "soft wrap", "wrap text"}},
+        {"line numbers", new[] {"line numbers", "show line numbers", "display line numbers"}},
+        {"grid lines", new[] {"grid lines", "show grid lines", "gridlines", "show grid", "show gridlines"}},
+        {"guides", new[] {"guides", "show guides", "display guides"}},
+        {"sidebar", new[] {"sidebar", "show sidebar", "side bar", "show side bar"}},
+        {"indent guides", new[] {"indent guides", "show indent guides", "indentation guides", "show indentation guides"}}
+    };
+
     static bool DisplayMark(string name)
     {
         if (PanelStem(name) != null) return true;
-        if (name == "word wrap" || name == "soft wrap" || name == "dark mode") return true;
+        if (name == "dark mode" || DisplayGroups.Values.Any(group => group.Contains(name))) return true;
         if (name.StartsWith("show ", StringComparison.Ordinal)) name = name.Substring(5);
-        return name == "line numbers" || name == "grid lines" || name == "status bar" ||
-               name == "minimap" || name == "ruler" || name == "guides" ||
+        return name == "toolbar" || name == "status bar" ||
+               name == "minimap" || name == "ruler" ||
                StandardPanel(name);
     }
 
@@ -785,6 +796,8 @@ static partial class TreeNav
     {
         if (!DisplayMark(name)) return false;
         if (optionAliases == null) return true;
+        string[] group;
+        if (DisplayGroups.TryGetValue(name, out group)) return optionAliases.SequenceEqual(group);
         if (StandardPanel(name) && optionAliases.Length == 6)
             return optionAliases.SequenceEqual(new[] {name, "show " + name,
                 name + " panel", "show " + name + " panel", name + " pane", "show " + name + " pane"});
@@ -798,7 +811,7 @@ static partial class TreeNav
         // SetMark always takes one exact name and one reviewed row identity.
         return optionAliases.Length == 2 && optionAliases[0] == name &&
                DisplayMark(optionAliases[1]) &&
-               optionAliases[1] == (name == "word wrap" ? "soft wrap" : "show " + name);
+               optionAliases[1] == "show " + name;
     }
 
     static string MarkIdentity(string[] path, List<BranchNode> opened, string name, string row, bool reference = false)

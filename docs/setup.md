@@ -1465,15 +1465,17 @@ Try one of these requests in English.
 
 | Say or type | What Ask checks |
 | --- | --- |
-| **Wrap long lines** or **Stop wrapping long lines** | Word Wrap or Soft Wrap |
-| **Hide Line Numbers in this window** | Line Numbers or Show Line Numbers |
-| **Show Grid Lines in this window** | Grid Lines or Show Grid Lines |
+| **Wrap long lines** or **Stop wrapping long lines** | Word Wrap, Soft Wrap, Wrap Lines or Wrap Text |
+| **Hide Line Numbers in this window** | Line Numbers, Show Line Numbers or Display Line Numbers |
+| **Show Grid Lines in this window** | Grid Lines, Gridlines, Show Grid, Show Grid Lines or Show Gridlines |
+| **Hide Sidebar in this window** | Sidebar or Side Bar, with or without Show |
+| **Show Indent Guides in this window** | Indent Guides or Indentation Guides, with or without Show |
 | **Turn off Dark Mode in the menu** | The exact Dark Mode label |
 
-You can also show or hide Status Bar, Minimap, Ruler or Guides in this
-window. If both candidate names appear in the same menu, Ask stops.
-To choose one explicitly, use its exact name, such as **Turn on Soft
-Wrap in the menu**. These direct commands work without a model.
+You can also show or hide Toolbar, Status Bar, Minimap, Ruler or Guides in this
+window. If several matching rows appear in the same menu, Ask stops.
+To choose one explicitly, type the exact name, such as **Turn on Wrap
+Lines in the menu**. These direct commands work without a model.
 
 After **Is Word Wrap on?** or **Which menu has Dark Mode?**, try
 **Turn it on** or **Turn it off** within two minutes in the same

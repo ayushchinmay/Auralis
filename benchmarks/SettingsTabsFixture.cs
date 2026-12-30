@@ -164,6 +164,7 @@ static class SettingsTabsFixture
                     if (mode.Contains("-wording-")) night.Header = "Show Phase-_Correlation Meter";
                     bool natural = mode.Contains("-edit-natural-");
                     if (natural) night.Header = "Show _Line Numbers";
+                    if (mode.EndsWith("-natural-sidebar")) night.Header = "Show _Side Bar";
                     if (mode.Contains("-mark-") && !mode.EndsWith("-plain")) {
                         night.IsCheckable = true;
                         bool wrapping = mode.EndsWith("-wrap");
@@ -189,6 +190,7 @@ static class SettingsTabsFixture
                         }
                         if (wrapping) {
                             night.Header = natural ? "_Soft Wrap" : "_Word Wrap";
+                            if (mode.EndsWith("-renamed-wrap")) night.Header = "_Wrap Lines";
                             example = new TextBox {
                                 Width = 190, Height = 120, IsReadOnly = true, FontSize = 16,
                                 Text = "The editor should wrap this long sentence across several lines inside its narrow text area."

@@ -151,6 +151,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-follow-intent-unknown-voice",
                    "menu-uia-path-option-mark-edit-follow-unknown",
                    "menu-uia-path-option-mark-edit-natural-wrap", "menu-uia-path-option-mark-edit-natural-voice",
+                   "menu-uia-path-option-mark-edit-natural-renamed-wrap", "menu-uia-path-option-mark-edit-natural-sidebar",
                    "menu-uia-path-option-mark-edit-natural-duplicate",
                    "menu-uia-path-option-mark-edit-panel",
                    "menu-uia-path-option-mark-edit-panel-voice",
@@ -1257,6 +1258,10 @@ def exercise_tree(name, home, job, task):
             if natural:
                 command = "Wrap long lines" if wrap else "Hide Line Numbers in this window"
                 option = "Soft Wrap" if wrap else "Show Line Numbers"
+                if task.endswith("-renamed-wrap"):
+                    option = "Wrap Lines"
+                if task.endswith("-sidebar"):
+                    command, option = "Hide Sidebar in this window", "Show Side Bar"
             changed = "1" if wrap else "0"
             if follow:
                 if menu_purpose:

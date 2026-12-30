@@ -323,27 +323,41 @@ class MenuPathTests(TestCase):
         for stem in ("save", "delete", "password", "control", "terminal", "scripts", "tools then run"):
             self.assertIsNone(menu_path.panel_request(f"Show {stem} panel", APP))
 
-    def test_display_requests_match_only_a_bounded_pair_in_the_picked_app(self):
+    def test_display_requests_match_only_reviewed_labels_in_the_picked_app(self):
         commands = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        variants = {
+            "Line Numbers": ("show line numbers", "display line numbers"),
+            "Grid Lines": ("show grid lines", "gridlines", "show grid", "show gridlines"),
+            "Guides": ("show guides", "display guides"),
+            "Sidebar": ("show sidebar", "side bar", "show side bar"),
+            "Indent Guides": ("show indent guides", "indentation guides", "show indentation guides"),
+        }
         for item in menu_path.VISIBLE_ITEMS:
             for verb in ("show", "hide"):
                 prompt = commands[f"{verb} {item.lower()} in this window"]
                 self.assertEqual(menu_path.edit_request(prompt, APP),
-                                 menu_path.Edit(item.lower(), verb == "show", ("show " + item.lower(),)))
+                                 menu_path.Edit(item.lower(), verb == "show",
+                                                variants.get(item, ("show " + item.lower(),))))
                 for image in ("Code.exe", "chrome.exe", "bitwarden.exe"):
                     self.assertIsNone(menu_path.edit_request(prompt, image))
         for prompt in ("Wrap long lines", "Stop wrapping long lines in this editor"):
             self.assertEqual(menu_path.edit_request(prompt, APP),
-                             menu_path.Edit("word wrap", prompt.startswith("Wrap"), ("soft wrap",)))
+                             menu_path.Edit("word wrap", prompt.startswith("Wrap"), ("wrap lines", "soft wrap", "wrap text")))
         for prompt in ("Wrap selected text", "Show ruler and guides in this window",
                        "Wrap long lines then save", "Hide updates in this window", "Hide line numbers in Chrome",
                        "Hide passwords in this editor", "Stop wrapping long lines in the file"):
             self.assertIsNone(menu_path.edit_request(prompt, APP))
 
+    def test_disambiguate_by_exact_display_name(self):
+        for label in ("wrap lines", "show side bar", "display line numbers", "show indentation guides"):
+            self.assertEqual(menu_path.edit_request(f"Turn off {label} in the menu", APP),
+                             menu_path.Edit(label, False))
+        self.assertIsNone(menu_path.edit_request("Turn off show permissions in the menu", APP))
+
     def test_review_binds_only_the_matched_row_and_original_direction(self):
         stamp = "a"*64
         text = "Wrap long lines"
-        for index, label in ((0, "word wrap"), (1, "soft wrap")):
+        for index, label in enumerate(("word wrap", "wrap lines", "soft wrap", "wrap text")):
             snap = self.navigate(["seek 1 1", f"state 1 {index} #" + "b"*64, "unchecked " + stamp],
                                  text=text, inspect=True, ai=True)
             self.assertEqual(snap.trail.item, label)
@@ -361,7 +375,7 @@ class MenuPathTests(TestCase):
         self.work.session.model_call.assert_not_called()
 
     def test_mixed_or_missing_synonym_evidence_cannot_create_a_review(self):
-        for evidence in ("state 1", "state 1 2", "state 1 01"):
+        for evidence in ("state 1", "state 1 4", "state 1 01"):
             self.pipe = BytesIO()
             with self.assertRaisesRegex(ProbeError, "native_incomplete"):
                 self.navigate(["seek 1 1", evidence], text="Wrap long lines", inspect=True)
