@@ -114,7 +114,7 @@ def exercise(name, home, job, task):
         _turns(desk, name, app, run, first, sibling, original, windows, speech, topic)
     run.finish(False)
     if topic:
-        return dict(app=app, topic_in_tab=True, scoped_retry=True, sibling_unchanged=True, escape=True,
+        return dict(app=app, topic_in_tab=True, scoped_retry=True, topic_passage=True, sibling_unchanged=True, escape=True,
                     model_calls=1, reused_after_unload=True)
     verified = (dict(synthetic_speech=True, microphone=False, reviewed=True) if speech else
                 dict(click_only_undo=True, previous_match=True, find_on_page=True, draft_preserved=True))
@@ -314,6 +314,13 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech, topi
                 infer.side_effect = AssertionError("unnecessary reload")
                 turn("switch", switch, "1,0", selected)
                 turn("topic_tab", query, "2,3", selected + [("pagetext", "present")])
+                turn("find", 'Find "Earlier action items"', "2,1", scroll)
+                turn("switch", switch, "1,0", selected)
+                passage = 'Find "return window" in the section about getting my money back under the Online orders heading in the Meeting Notes tab'
+                turn("topic_tab", passage, "2,3", selected + scroll)
+                turn("next", "Find next match", "2,4", scroll)
+                turn("next", "Find next match", "2,4", [("pagetext", "missing")])
+                turn("previous", "Find previous match", "2,3", scroll)
                 turn("find", 'Find "Earlier action items"', "2,1", scroll)
                 turn("find", "Go to the Refund policy heading on this page", "2,1", [("pagetext", "ambiguous")])
                 turn("find", "Under Online orders", "2,3", scroll)

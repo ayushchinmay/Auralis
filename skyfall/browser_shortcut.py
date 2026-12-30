@@ -51,6 +51,9 @@ class Action:
             return self.task, "Task Manager · " + MEASURE_LABELS[self.metric], False
         if self.refinement:
             return self.task, "Narrow previous section search", False
+        if self.topic and page_text.topic_text(self.command):
+            label = "Switch tabs and find text by topic" if self.task == "topic_tab" else "Find text by topic"
+            return self.task, label + " · local AI", False
         return self.task, _LABELS[self.task], self.task == "undo_tab"
 
     def detail(self, app):
@@ -91,6 +94,15 @@ def parse(app, query, *, ai=False):
     words = " ".join(text.lower().split())
     if words.startswith("tab "):
         text = "Switch to the " + words[4:] + " tab"
+    elif words.startswith("find ") and re.search(r" in (?:the )?section about ", words):
+        if not ai or re.search(r"\b(?:page|tab) and (?:chrome|edge)$", words):
+            return None
+        if not re.search(r"\b(?:page|tab)\b", words):
+            text += " on this page"
+        if '"' not in text:
+            text = page_text.spoken_request(text.lower(), app + ".exe")
+            if not text:
+                return None
     elif (scoped := re.fullmatch(r"go to (?:the )?([a-z -]{3,64}?) under (?:the )?([a-z -]{3,64})", words)):
         if not re.search(r"\b(?:section|heading|tab|page|in|on)\b", words):
             text = f'Go to the "{scoped[1]}" heading under "{scoped[2]}" on this page'

@@ -3692,6 +3692,23 @@ Check the underlined heading. The model can guess wrong. To narrow the
 search in advance, try **Find the section about getting my money back
 under the Online orders heading in the Help tab**.
 
+**Go straight to a phrase by topic (Windows development build).** With
+the same local AI option enabled, try one of these in Quick bar.
+
+| Request | What the assistant does |
+| --- | --- |
+| Find return window in the section about getting my money back | Looks for “return window” inside a section such as Refund policy. |
+| Find "return window" in the section about getting my money back under the Online orders heading in the Help tab | Switches to Help, checks for one matching section under Online orders, then goes to the phrase. |
+| Find next match | Continues inside that section for up to two minutes. |
+
+The model gets the topic description alone. Windows checks the tab,
+heading and exact phrase through accessibility data. If more than one
+section matches, include a parent heading. If the suggestion is wrong,
+try an [exact section search](#search-within-a-section-windows-development-build).
+Repeating the topic in the same window can reuse its last verified
+suggestions for two minutes, even when the phrase changes. The assistant
+checks the live page again each time.
+
 With the optional Vosk pack and voice shortcut, try “Find the section
 about shipping in the orders tab in Chrome”. Name the current browser.
 Review the topic and click **Find**, even with automatic opening enabled.

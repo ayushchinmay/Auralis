@@ -10,6 +10,18 @@ from skyfall.ollama import ProbeError
 
 
 class BrowserShortcutTests(TestCase):
+    def test_topic_passage_requires_local_ai_and_both_steps_in_a_named_tab(self):
+        text = "Find return window in the section about getting my money back"
+        self.assertEqual(self.turn.choice(self.work, text, 1), ())
+        action = self.turn.resolve(self.work, text, ai=True)
+        self.assertTrue(action.topic)
+        self.assertEqual(action.command, 'Find "return window" in the section about getting my money back on this page')
+        self.assertIn("text", action.row()[1])
+        text += " in the Help tab"
+        self.assertEqual(self.turn.choice(self.work, text, 1, ai=True), ())
+        self.assertEqual(self.turn.choice(self.work, text, 2, ai=True)[0], "topic_tab")
+        self.assertIsNone(bar.parse("chrome", text + " in Edge", ai=True))
+
     def setUp(self):
         self.work = SimpleNamespace(title_receipt=None, passage=None)
         self.window = SimpleNamespace(app="chrome", pid=101, handle=44)

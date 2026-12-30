@@ -18,6 +18,41 @@ LABELS = ("refunds", "refund policy", "refunds", "abstain")
 
 
 class PageText(TestCase):
+    def test_find_phrase_by_topic_sends_only_description_and_reuses_verified_scope(self):
+        query = ('Find "shipping details" in the section about getting my money back '
+                 'under the Online orders heading in the Store Help tab')
+        self.assertEqual(self.exchange([], query=query, budget=2), "no_ai")
+        self.assertFalse(self.pipe.getvalue())
+        self.router.labels.assert_not_called()
+        stamp = "a" * 64
+        self.assertEqual(self.exchange(["ready", "present", "present 1 " + stamp],
+                                       query=query, budget=2, ai=True), "present")
+        prompt, count = self.router.labels.call_args.args
+        self.assertEqual(count, 4)
+        self.assertIn("getting my money back", prompt)
+        for private in ("shipping details", "store help", "online orders"):
+            self.assertNotIn(private, prompt.lower())
+        fields = b" ".join(map(b64encode, (b"shipping details", b"refunds", b"refund policy", b"Online orders")))
+        self.assertTrue(self.pipe.getvalue().endswith(b"select\nV 1 " + fields + b"\n"))
+        saved = self.work.passage
+        self.assertIsNone(saved.task.description)
+        self.assertEqual(self.exchange(["present 2 " + "b"*64], query="Find next match", passage=saved), "present")
+        self.router.labels.assert_not_called()
+        self.assertEqual(self.pipe.getvalue(), b"V N 1 " + stamp.encode() + b" " + fields + b"\n")
+
+    def test_new_phrase_in_verified_topic_rechecks_page_without_inference(self):
+        self.assertEqual(self.exchange(["present"], query=TOPIC, ai=True), "present")
+        saved = self.work.suggestions
+        query = 'Find the last occurrence of "waiting period" in the section about getting my money back on this page'
+        self.assertEqual(self.exchange(["ambiguous"], query=query, saved=saved, ai=True), "ambiguous")
+        self.assertTrue(self.pipe.getvalue().startswith(b"T L "))
+        self.router.labels.assert_not_called()
+        self.assertIsNone(self.work.passage)
+        for invalid in (query.replace("waiting period", "private key"),
+                        query.replace("money back", "money back then click"),
+                        query.replace("money back", "money back under Orders")):
+            self.assertIsNone(page_text.request(invalid, "chrome.exe"))
+
     def test_topic_scope_and_review(self):
         from skyfall import tab_titles
         from skyfall.voice import decode_natural

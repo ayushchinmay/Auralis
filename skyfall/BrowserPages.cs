@@ -289,7 +289,7 @@ static partial class BrowserNav
 
     static AutomationElement FindOccurrence(AutomationElement doc, string phrase, int remaining,
                                             string after, out AutomationElement anchor, out int local, out int position,
-                                            string within = null)
+                                            string[] within, string parent)
     {
         anchor = null;
         local = 0;
@@ -302,7 +302,7 @@ static partial class BrowserNav
             body = new HashSet<string>();
             string name;
             AutomationElement unused;
-            anchor = FindHeading(doc, new[] {within}, null, out name, out unused, body);
+            anchor = FindHeading(doc, within, parent, out name, out unused, body);
             if (anchor == null) return null;
         }
         bool last = remaining == -1;
@@ -371,24 +371,27 @@ static partial class BrowserNav
             Require(System.Text.RegularExpressions.Regex.IsMatch(previousPage, @"\A[a-f0-9]{64}\z"));
             line = line.Substring(67);
         }
-        bool scopedText = line != null && line.StartsWith("S ", StringComparison.Ordinal);
+        bool nestedText = line != null && line.StartsWith("V ", StringComparison.Ordinal);
+        bool inferredText = nestedText || (line != null && line.StartsWith("T ", StringComparison.Ordinal));
+        bool scopedText = inferredText || (line != null && line.StartsWith("S ", StringComparison.Ordinal));
         if (scopedText) line = line.Substring(2);
         Require(line != null && line.Length >= 6 &&
-                line.Length <= (line[0] == 'U' ? 350 : line[0] == 'M' ? 261 : 247) && line[1] == ' ');
+                line.Length <= (inferredText ? 508 : line[0] == 'U' ? 350 : line[0] == 'M' ? 261 : 247) && line[1] == ' ');
         bool follow = line[0] == 'N' || line[0] == 'P';
         bool topic = line[0] == 'M' || line[0] == 'U';
         bool heading = line[0] == 'H' || topic;
         var fields = line.Substring(2).Split(' ');
         string parent = null;
-        if (line[0] == 'U' || (line[0] == 'H' && fields.Length == 2)) {
+        if (nestedText || line[0] == 'U' || (line[0] == 'H' && fields.Length == 2)) {
             Require(fields.Length >= 2);
             parent = SearchPhrase(fields.Last());
             fields = fields.Take(fields.Length - 1).ToArray();
         }
-        Require(previousPage == null || parent != null);
+        Require(previousPage == null || (parent != null && heading));
         int offset = follow ? 2 : 0;
-        Require(!scopedText || (!heading && fields.Length == offset + 2));
-        Require(topic ? fields.Length <= 4 : fields.Length == offset + 1 || fields.Length == offset + 2);
+        if (scopedText)
+            Require(!heading && fields.Length >= offset + 2 && fields.Length <= offset + (inferredText ? 5 : 2));
+        else Require(topic ? fields.Length <= 4 : fields.Length == offset + 1 || fields.Length == offset + 2);
         int prior = 0, ordinal;
         if (follow) {
             Require(selected == null && Int32.TryParse(fields[0], out prior) && prior >= 1 && prior <= 64 &&
@@ -403,10 +406,11 @@ static partial class BrowserNav
             ordinal = line[0] == 'L' ? -1 : line[0] - '0';
         }
         var labels = heading ? fields.Select(SearchPhrase).ToArray() : null;
-        if (topic) Require(labels.Distinct(StringComparer.OrdinalIgnoreCase).Count() == labels.Length &&
-            labels.All(x => x.Length <= 48 && System.Text.RegularExpressions.Regex.IsMatch(x, @"\A[a-z]+(?:[ -][a-z]+){0,4}\z")));
+        var within = scopedText ? fields.Skip(offset + 1).Select(SearchPhrase).ToArray() : null;
+        var inferred = topic ? labels : inferredText ? within : null;
+        if (inferred != null) Require(inferred.Distinct(StringComparer.OrdinalIgnoreCase).Count() == inferred.Length &&
+            inferred.All(x => x.Length <= 48 && System.Text.RegularExpressions.Regex.IsMatch(x, @"\A[a-z]+(?:[ -][a-z]+){0,4}\z")));
         string phrase = heading ? labels[0] : SearchPhrase(fields[offset]);
-        string within = scopedText ? SearchPhrase(fields[offset + 1]) : null;
         string after = !heading && !scopedText && fields.Length == offset + 2 ? SearchPhrase(fields[offset + 1]) : null;
         Check();
         string title = Title(root);
@@ -436,7 +440,8 @@ static partial class BrowserNav
         // Bind a continuation to this mounted document and the previous
         // occurrence. Only a digest leaves the helper, never the URL or title.
         string page = Digest(pid + "|" + root + "|" + RuntimeKey(doc) + "|" + Digest(title) + "|" +
-                             Digest(address) + "|" + Digest(phrase) + "|" + Digest(within == null ? after ?? "" : "S:" + within));
+                             Digest(address) + "|" + Digest(phrase) + "|" +
+                             Digest(within == null ? after ?? "" : "S:" + String.Join("|", within) + ":" + parent));
         if (previousPage != null && previousPage != page) return "stale";
         Func<AutomationElement, AutomationElement, int, int, string> stamp = (node, reference, index, number) =>
             Digest(page + "|" + RuntimeKey(node) + "|" + (reference == null ? "" : RuntimeKey(reference)) +
@@ -445,7 +450,7 @@ static partial class BrowserNav
             if (!follow) return true;
             int index, number;
             AutomationElement reference;
-            var previous = FindOccurrence(doc, phrase, prior, after, out reference, out index, out number, within);
+            var previous = FindOccurrence(doc, phrase, prior, after, out reference, out index, out number, within, parent);
             return previous != null && stamp(previous, reference, index, number) == fields[1];
         };
         try { if (!samePrior()) return "stale"; }
@@ -457,7 +462,7 @@ static partial class BrowserNav
             try { item = FindHeading(doc, labels, parent, out phrase, out section); }
             catch (DuplicateHeading) { return "ambiguous " + page; }
         } else {
-            try { item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local, out position, within); }
+            try { item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local, out position, within, parent); }
             catch (DuplicateHeading) { return "ambiguous"; }
         }
         string prefix = anchor != null && anchor == item ? after : null;
@@ -484,7 +489,7 @@ static partial class BrowserNav
             if (!follow && ordinal == 1 && after == null && within == null) return;
             int currentIndex, currentPosition;
             AutomationElement fresh;
-            var current = FindOccurrence(doc, phrase, ordinal, after, out fresh, out currentIndex, out currentPosition, within);
+            var current = FindOccurrence(doc, phrase, ordinal, after, out fresh, out currentIndex, out currentPosition, within, parent);
             Require(currentPosition == position);
             if (after != null || within != null) Require(fresh != null && Automation.Compare(fresh, anchor));
             Require(current != null && Automation.Compare(item, current) && currentIndex == local);

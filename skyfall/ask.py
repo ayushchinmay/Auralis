@@ -526,7 +526,16 @@ class Workspace:
         return self._page_review(text, state)
 
     def _page_review(self, text, state):
-        from .page_text import is_heading, is_topic
+        from .page_text import is_heading, is_topic, topic_text
+        if topic_text(text):
+            result = {
+                "opened": ("Text found", "Scrolled to the phrase in a suggested section. Check the match."),
+                "present": ("Text found", "The phrase is visible in a suggested section. Check the match."),
+                "missing": ("No match in the suggested section", "Try another description or use an exact heading."),
+                "ambiguous": ("Several sections match", "Include a parent heading to narrow the search."),
+            }.get(state)
+            if result:
+                return Review("navigation", *result, state)
         if is_topic(text):
             result = {
                 "no_ai": ("Describe a section", "Enable local AI for unfamiliar phrases or give the exact heading."),

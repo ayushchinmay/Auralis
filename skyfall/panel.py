@@ -1662,15 +1662,18 @@ class Panel(RoutinePanel, QuickVoice):
         self.message(title, plan + " No buttons will be pressed.")
 
     def preview_tab_switch(self):
-        from .page_text import is_heading, is_topic
+        from .page_text import is_heading, is_topic, topic_text
         if self.navigation_action() in ("Find in tab", "Locate text") and is_heading(self.text.get()):
             tab = self.navigation_action() == "Find in tab"
             topic = is_topic(self.text.get())
             if topic and not self.ai.get():
                 return self.message("Describe a section", "Enable local AI for unfamiliar phrases or give the exact heading.")
-            self.message("Go to section", ("Local AI uses only your description to suggest headings. " if topic else "") +
+            passage = topic_text(self.text.get())
+            self.message("Find text by topic" if passage else "Go to section",
+                         ("Local AI uses only your description to suggest headings. " if topic else "") +
                          ("Select the requested tab. " if tab else "") +
-                         "Find a unique read-only heading and scroll once if needed. No links will be opened." +
+                         ("Find the phrase inside one matching section. " if passage else "Find a unique read-only heading. ") +
+                         "Scroll once if needed. No links will be opened." +
                          (" Undo restores the tab selection only." if tab else ""))
             return
         if self.navigation_action() == "Find in tab":

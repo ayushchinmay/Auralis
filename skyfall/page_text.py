@@ -28,8 +28,10 @@ _HEADING = re.compile(
     r'(?:(?:"([^"]{3,64})"|([a-z][a-z -]{1,62}?[a-z])) (?:section|heading)|(?:section|heading) "([^"]{3,64})")'
     + _PARENT + r' on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _TOPIC = re.compile(
-    r'(?:please )?(?:go to|jump to|take me to|find|locate) (?:the )?section about '
-    r'([a-z][a-z -]{1,88}?[a-z])' + _PARENT + r' on (?:this|the) page'
+    r'(?:please )?(?:(?:go to|jump to|take me to|find|locate) |'
+    r'(?:find|locate) (?:the (?P<position>first|second|third|fourth|fifth|last) occurrence of )?'
+    r'"(?P<needle>[a-z][a-z -]{1,62}[a-z])" in )(?:the )?section about '
+    r'(?P<description>[a-z][a-z -]{1,88}?[a-z])' + _PARENT + r' on (?:this|the) page'
     r'(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _IN_TAB = re.compile(
     r'(.+(?:"| heading| section| section about [a-z -]{3,90})) in (?:the )?([^"]{2,90}) tab'
@@ -48,16 +50,33 @@ def _safe_topic(phrase):
 
 class Section(NamedTuple):
     heading: str
+    alternatives: tuple[str, ...] = ()
+    parent: str | None = None
+    inferred: bool = False
 
     def __repr__(self):
         return "Section()"
+
+
+class TopicSection(NamedTuple):
+    description: str
+    parent: str | None
+
+    def __repr__(self):
+        return "TopicSection()"
 
 
 class PageSearch(NamedTuple):
     app: str
     phrase: str
     ordinal: int | str
-    after: str | Section | None
+    after: str | Section | TopicSection | None
+
+    @property
+    def description(self):
+        if isinstance(self.after, TopicSection):
+            return self.after.description
+        return self.phrase if self.ordinal == "topic" else None
 
     def __repr__(self):
         return f"PageSearch(app={self.app!r}, ordinal={self.ordinal}, contextual={self.after is not None})"
@@ -113,8 +132,14 @@ def request(text, image=None):
             return None
         app = picked
     if topic:
-        phrase = topic[1].lower()
+        phrase = topic["description"].lower()
         if app and _safe_topic(phrase) and re.fullmatch(r"[a-z]+(?:[ -][a-z]+){0,14}", phrase):
+            if needle := topic["needle"]:
+                if _PRIVATE.search(needle) or " under " in phrase:
+                    return None
+                position = (topic["position"] or "first").lower()
+                ordinal = "last" if position == "last" else _ORDINALS.index(position) + 1
+                return PageSearch(app, needle, ordinal, TopicSection(phrase, parent))
             return PageSearch(app, phrase, "topic", parent)
         return None
     if heading:
@@ -144,7 +169,7 @@ def tab_request(text, image=None):
         return None
     suffix = match[3] or ""
     search = request(match[1] + " on this page" + suffix, image)
-    if search and search.ordinal == "topic" and " in " in search.phrase:
+    if search and search.description and " in " in search.description:
         return None  # an ambiguous description / tab title boundary
     switch = tab_titles.request("Switch to the " + match[2] + " tab" + suffix, image)
     if search and switch and switch[0] == search.app and switch[1]:
@@ -163,7 +188,7 @@ def browser_task(app, text, *, ai=False):
     combined = tab_request(text, image)
     search = combined[0] if combined else request(text, image)
     if search:
-        if search.ordinal == "topic":
+        if search.description:
             return ("topic_tab" if combined else "topic") if ai is True else None
         return "find_tab" if combined else "find"
     tab = tab_titles.request(text, image)
@@ -191,6 +216,11 @@ def is_topic(text):
     return bool(_TOPIC.fullmatch(_section_scope(text)))
 
 
+def topic_text(text):
+    match = _TOPIC.fullmatch(_section_scope(text))
+    return bool(match and match["needle"])
+
+
 def is_heading(text):
     scope = _section_scope(text)
     return bool(_HEADING.fullmatch(scope) or _TOPIC.fullmatch(scope))
@@ -201,6 +231,15 @@ def spoken_request(text, image=None):
     # Vosk can hear the final "in Chrome" as "and Chrome". Only this
     # review-only path may repair it, after a complete page or tab scope.
     text = re.sub(r"\b(page|tab) and (chrome|edge)$", r"\1 in \2", text)
+    passage = re.fullmatch(
+        r'find (the (?:first|second|third|fourth|fifth|last) occurrence of )?'
+        r'([a-z][a-z -]{1,62}?[a-z]) in (?:the )?section about (.+)', text)
+    if passage:
+        needle = passage[2]
+        if (_UNSAFE_HEADING.search(needle) or re.search(r"\b(?:section|heading|occurrence|under)\b", needle)):
+            return None
+        command = f'Find {passage[1] or ""}"{needle}" in the section about {passage[3]}'
+        return command if request(command, image) or tab_request(command, image) else None
     if re.search(r"\b(?:heading|section) (?:on|in|about) ", text):
         if request(text, image) or tab_request(text, image):
             return text.capitalize()
@@ -313,7 +352,7 @@ def locate(work, text, boundary, stop, *, ai=False, window=None, refinement=None
         task = combined[0] if combined else request(text, image)
     if not task or work.session.config["safety"]["max_batch"] < (2 if combined else 1):
         raise ProbeError("tabs_window")
-    topic = task.ordinal == "topic"
+    topic = task.description is not None
     if topic and ai is not True:
         return "no_ai"
     app = task.app
@@ -338,7 +377,7 @@ def locate(work, text, boundary, stop, *, ai=False, window=None, refinement=None
             guard.check()
             # Remember only the last verified interpretation, never a node,
             # page, title or authorization. Even a hit requires fresh UIA checks.
-            key = sha256(f"{app}|{pid}|{handle}|{text.lower()}".encode()).digest()
+            key = sha256(f"{app}|{pid}|{handle}|{task.description}".encode()).digest()
             saved = work.suggestions
             work.suggestions = None
             if refinement is not None:
@@ -346,11 +385,13 @@ def locate(work, text, boundary, stop, *, ai=False, window=None, refinement=None
             elif type(saved) is Suggestions and saved.key == key and saved.expires > monotonic():
                 labels = saved.labels
             else:
-                labels = suggest(work.session, task.phrase, guard.check)
+                labels = suggest(work.session, task.description, guard.check)
             if stop.is_set():
                 raise ProbeError("tabs_cancelled")
             if not labels:
                 return "abstain"
+            if isinstance(task.after, TopicSection):
+                task = task._replace(after=Section(labels[0], labels[1:], task.after.parent, True))
         program = stack.enter_context(compiled_helper(run, "BrowserNav"))
         verify(stop)
         guard.check()
@@ -389,7 +430,7 @@ def locate(work, text, boundary, stop, *, ai=False, window=None, refinement=None
                 guard.check()
                 if stop.is_set():
                     raise ProbeError("tabs_cancelled")
-            if topic:
+            if task.ordinal == "topic":
                 fields = [b"U" if task.after else b"M", *(b64encode(label.encode("ascii")) for label in labels)]
             else:
                 position = {"last": b"L", "heading": b"H"}.get(task.ordinal, str(task.ordinal).encode("ascii"))
@@ -400,8 +441,11 @@ def locate(work, text, boundary, stop, *, ai=False, window=None, refinement=None
                 fields[:1] = [b"N" if step > 0 else b"P", str(previous.task.ordinal).encode("ascii"),
                               previous.stamp.encode("ascii")]
             if isinstance(task.after, Section):
-                fields.insert(0, b"S")
-                fields.append(b64encode(task.after.heading.encode("ascii")))
+                section = task.after
+                fields.insert(0, b"V" if section.parent else b"T" if section.inferred else b"S")
+                fields.extend(b64encode(s.encode("ascii")) for s in (section.heading, *section.alternatives))
+                if section.parent:
+                    fields.append(b64encode(section.parent.encode("ascii")))
             elif task.after:
                 fields.append(b64encode(task.after.encode("ascii")))
             if refinement is not None:
