@@ -26,7 +26,6 @@ static partial class VoiceInput
         public IntPtr next, reserved;
     }
 #if !VOICE_FIXTURE
-    static VoiceBadge badge;
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
@@ -99,9 +98,6 @@ static partial class VoiceInput
             Thread.Sleep(150);
             Environment.Exit(3);
         })) { IsBackground = true }.Start();
-#if !VOICE_FIXTURE
-        if (!bar && args.Length == 3) badge = VoiceBadge.Prepare(meter ? "meter" : "still", focus, false, allowed, folder);
-#endif
         try { return Capture(allowed, meter, bar ? 180000 : MaxFrames); }
         catch (Exception) { return 4; }
     }
@@ -127,9 +123,6 @@ static partial class VoiceInput
                 if (waveInAddBuffer(handle, ring[i], size) != 0) return 4;
             }
             if (!allowed() || waveInStart(handle) != 0) return 4;
-#if !VOICE_FIXTURE
-            if (badge != null) badge.Ready();
-#endif
             var data = new byte[Bytes];
             using (var output = Console.OpenStandardOutput())
             {
@@ -150,9 +143,6 @@ static partial class VoiceInput
                     Marshal.Copy(header.data, data, 0, Bytes);
                     output.Write(data, 0, Bytes);
                     output.Flush();
-#if !VOICE_FIXTURE
-                    if (meter && badge != null) badge.Meter(data);
-#endif
                     if (waveInAddBuffer(handle, ptr, size) != 0) return 4;
                 }
             }

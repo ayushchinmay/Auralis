@@ -3,7 +3,6 @@ from hashlib import file_digest, sha256
 from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
-import re
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -16,16 +15,6 @@ PACK = {
     "joiner.int8.onnx": "20ae4350c2484ba607d94f08ef25ae3ead762d8aaf70753758ffcc504e255ebb",
     "encoder.int8.onnx": "181382735a719c75076d13658dc4418de4b566aef39935ca0f8f55da16928f4e",
 }
-
-
-def command(text, phrase="Hey cursor", *, direct=False):
-    words = " ".join(re.sub(r"[.,!?…:]+", " ", text).split())
-    prefix = phrase.casefold() + " "
-    if words.casefold().startswith(prefix):
-        return words[len(prefix):]
-    if words.casefold() == phrase.casefold():
-        return ""
-    return words if direct and words else None
 
 
 def hear(device, focus, stop, status):
@@ -46,13 +35,18 @@ def hear(device, focus, stop, status):
 
 def utterances(frames, stop, status):
     from collections import deque
-    from .endpoint import Endpoint
+    from .endpoint import Endpoint, level
     detector = Endpoint()
-    lead = deque(maxlen=12)
+    lead = deque(maxlen=15)
     pcm = bytearray()
+    discard = 0
     for frame in frames:
         if stop.is_set() or len(frame) != 640:
             return
+        if discard:
+            # The end of an overlong sentence is not a new instruction.
+            discard = discard - 1 if level(frame) < 180 else 30
+            continue
         if not detector.active:
             detector.elapsed = 0
             lead.append(frame)
@@ -63,11 +57,14 @@ def utterances(frames, stop, status):
                 pcm.extend(b"".join(lead))
             else:
                 pcm.extend(frame)
+        if state == "timeout" or len(pcm) >= 960000 and state != "end":
+            state = "timeout"
+            discard = 30
         if state:
             if state == "end":
-                yield pcm[:224000]
+                yield pcm
             else:
-                status("ready")
+                status("too_long" if state == "timeout" else "ready")
             detector = Endpoint()
             lead.clear()
             pcm = bytearray()
@@ -108,7 +105,7 @@ def recognizer(pack, stop):
             def decode(pcm):
                 proc.stdin.write(len(pcm).to_bytes(4, "little") + pcm)
                 proc.stdin.flush()
-                line = proc.stdout.readline(1024)
+                line = proc.stdout.readline(8192)
                 if not line.endswith(b"\n"):
                     raise RuntimeError("Incomplete transcription")
                 return line.decode("utf8").strip()
@@ -126,7 +123,7 @@ def worker(folder, model):
     print("ready", flush=True)
     while header := sys.stdin.buffer.read(4):
         size = int.from_bytes(header, "little")
-        if not 640 <= size <= 224000 or size % 640:
+        if not 640 <= size <= 960000 or size % 640:
             return
         pcm = sys.stdin.buffer.read(size)
         if len(pcm) != size:

@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 from skyfall.config import load_config
-from skyfall.lab import exercise
+from benchmarks.safety_lab import exercise
 from skyfall.safety import Action, BargeIn, Blocked, Control, Fixture, RISK, Sandbox
 
 ROOT = Path(__file__).resolve().parents[1]

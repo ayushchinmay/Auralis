@@ -7,7 +7,7 @@ import sys
 
 
 FRAME_MS = 20
-MAX_MS = 7000
+MAX_MS = 30000
 IDLE_MS = 3000
 
 
@@ -21,7 +21,7 @@ def level(frame):
 class Endpoint:
     """One terminal state. The caller owns the PCM. Only recent energy values are retained."""
 
-    def __init__(self, rate=16000, silence_ms=520):
+    def __init__(self, rate=16000, silence_ms=600):
         if (rate not in (16000, 24000) or type(silence_ms) is not int or
                 not 320 <= silence_ms <= 1200 or silence_ms % FRAME_MS):
             raise ValueError("invalid audio format or endpoint interval")

@@ -77,7 +77,7 @@ def number(version):
 
 
 def valid_names(names):
-    require({"__init__.py", "cli.py", "maintenance.py", "panel.py"} <= set(names))
+    require({"__init__.py", "cli.py", "maintenance.py", "desktop_bar.py"} <= set(names))
     require(len(set(n.lower() for n in names)) == len(names))
     for name in names:
         require(re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]{0,80}\.(?:py|cs|schema\.json)", name)

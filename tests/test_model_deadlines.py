@@ -213,8 +213,7 @@ class ModelDeadlines(unittest.TestCase):
         self.assertEqual(self.timeouts, [.25, .25])
 
     def test_idle_close_rechecks_residency_before_one_warm_request(self):
-        from skyfall.router import ViewerRouter
-        from skyfall.safety import BargeIn
+        from skyfall.probe import checked_generate
 
         config = {"hardware": {"vram_mib": 6144, "vram_reserve_mib": 512}}
         self.client.read_free_vram = lambda: 4096 * 1024**2
@@ -225,7 +224,8 @@ class ModelDeadlines(unittest.TestCase):
                  ({"context_length": 4096}, "context_unverified"), ({"size_vram": 0}, "spill"))
         for changes, reason in cases:
             with self.subTest(reason=reason), self.client.turn_connection(), ModelStop():
-                router = ViewerRouter(self.client, config, row, request, BargeIn(350), digest=self.digest)
+                def turn():
+                    return checked_generate(self.client, config, row, dict(request, prompt="fixture question"), self.digest)
                 old = self.connected()
                 old.shutdown(socket.SHUT_WR)
                 self.assertTrue(select.select([self.client._idle], [], [], 1)[0])
@@ -253,9 +253,9 @@ class ModelDeadlines(unittest.TestCase):
                 try:
                     if reason:
                         with self.assertRaisesRegex(ProbeError, reason):
-                            router.choose("fixture question", ["next"])
+                            turn()
                     else:
-                        self.assertEqual(router.choose("fixture question", ["next"])[0], "next")
+                        self.assertEqual(json.loads(turn()["response"])["target"], "next")
                 finally:
                     worker.join(3)
                 self.assertFalse(worker.is_alive())

@@ -400,3 +400,16 @@ def sweep(client, config, emit, *, pull=False):
                     selected[role] = row["selected_model"] = tag
             emit(row)
     return selected
+
+
+def checked_generate(client, config, row, request, digest):
+    """Revalidate the model identity, context and GPU residency on both sides of a turn."""
+    def verify():
+        check_model_stop()
+        status = check_residency(client, row, config, digest)
+        if status != "ok":
+            raise ProbeError(status)
+    verify()
+    response = generate(client, request)
+    verify()
+    return response

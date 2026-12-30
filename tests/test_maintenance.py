@@ -26,7 +26,7 @@ class SetupTests(unittest.TestCase):
         self.path = self.root / "data/config.local.yaml"
         self.settings = load_config(CONFIG)
         self.release = dict(version="0.29.0", files={k+".py": "# example" for k in (
-            "panel", "maintenance", "__init__", "cli")}, config=CONFIG.read_text(encoding="utf8"))
+            "desktop_bar", "maintenance", "__init__", "cli")}, config=CONFIG.read_text(encoding="utf8"))
         self.update = dict(self.release, version="0.30.0")
 
     def run_action(self, action, release=None):
@@ -72,7 +72,7 @@ class SetupTests(unittest.TestCase):
         self.run_action("install")
         with locked(self.root), self.assertRaises(ValueError):
             self.run_action("uninstall")
-        (self.app / "skyfall/panel.py").write_bytes(b"changed")
+        (self.app / "skyfall/desktop_bar.py").write_bytes(b"changed")
         with self.assertRaises(ValueError):
             self.run_action("uninstall")
 
@@ -88,7 +88,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(inspect_app(self.app), "0.29.0")
 
     def test_no_escape_or_case_collisions(self):
-        for name in ("../file.py", "x/y.py", "x\\y.py", "NUL.py", "x.py:stream", "PANEL.py", "foreign.exe"):
+        for name in ("../file.py", "x/y.py", "x\\y.py", "NUL.py", "x.py:stream", "DESKTOP_BAR.py", "foreign.exe"):
             with self.subTest(name), self.assertRaises(ValueError):
                 valid_names([*self.release["files"], name])
 
@@ -108,12 +108,10 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(next(self.path.parent.glob("previous-*")).read_bytes(), original)
         with self.assertRaises(ValueError):
             save(self.path, original, self.settings)
-        with chdir(self.path.parent), patch("skyfall.panel.launch") as panel, redirect_stdout(StringIO()):
+        with chdir(self.path.parent), patch("skyfall.desktop_bar.launch") as panel, redirect_stdout(StringIO()):
             self.assertEqual(main(["panel"]), 0)
-            self.assertEqual(panel.call_args.args[0], self.settings)
-            self.assertEqual(main(["panel", "--config", "config.yaml"]), 0)
-            self.assertIsNone(panel.call_args.args[1].preferences)
-            self.assertEqual(panel.call_args.args[0], json.loads(self.release["config"]))
+            panel.assert_called_once_with()
+            self.assertEqual(snapshot(self.path), self.path.read_bytes())
 
     def test_refuse_hardlinks(self):
         self.run_action("install")
