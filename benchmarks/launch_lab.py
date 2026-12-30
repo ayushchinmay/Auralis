@@ -1277,7 +1277,11 @@ def sequence(panel, task, children, requested, run, desk, wait):
     check(not panel.work.pid and not panel.work.check, "leaked connection")
     keys = [e["action"] for e in run.events if e["event"] in ("browser_navigation", "editor_navigation")
             and e["status"] in ("present", "opened")]
-    check(keys and keys[0] == "downloads", "missing first step " + panel.detail.cget("text"))
+    if not keys or keys[0] != "downloads":
+        windows = dict(lab.windows(desk, children[0].pid)) if children else {}
+        reached = bool(requested and windows.get(requested[0], "").startswith("Download history"))
+        raise RuntimeError(f"missing first step, windows={len(windows)}, downloads_title={reached} " +
+                           panel.detail.cget("text"))
     check(dict(lab.windows(desk, children[0].pid))[requested[0]].startswith("Download history"), "wrong page")
     if task in ("sequence-stop", "sequence-remaining"):
         check(keys == ["downloads"] and len(children) == len(requested) == 1 and panel.stop.is_set(),
@@ -1441,6 +1445,10 @@ def exercise_start(name, home, job, task):
         profiles = {"code": home/"code", "pcbnew": home}
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
+    if task == "sequence-focus":
+        # An inactive lab desktop is always occluded. Keep Chrome rendering
+        # the document so its URL is available to the normal UIA verifier.
+        flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
     if task in SWITCH_TASKS:
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
         for key in apps:
