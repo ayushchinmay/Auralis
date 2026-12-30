@@ -2,12 +2,13 @@
 from contextlib import ExitStack
 from dataclasses import dataclass
 import json
+import shlex
 from pathlib import Path
 from time import monotonic
 
 from .config import load_config
 from .host import Desktop
-from . import operations, grounding, interaction
+from . import operations, grounding, interaction, session, screen_task
 from .web_navigation import requested_url, navigate
 from .runner import launch_name, matching_app
 from .local import panel_client
@@ -24,7 +25,9 @@ press #N         invoke one visible control
 sequence "formula"   evaluate a numeric expression in infix notation on a keypad
 settings "heading"   open a user-requested Windows Settings page
 scroll "direction"   scroll up or down
-close "App"      bring the named running window forward and request a normal close
+tab "close"      close only the current tab. Use tab "next" or tab "previous" to change tabs.
+decide           solve a visible challenge or make a requested decision using the current screen
+close "App"      bring the named running application forward and request a normal window close. Never use for a tab
 draw "subject"   sketch the requested subject with the current drawing tool on a visible canvas
 type #N "text"   type the user's exact words into a blank document or field
 look "label"     locate a requested button by image only if its label is absent from this list
@@ -54,7 +57,15 @@ def parse(line, elements):
     rest = rest.strip().replace("“", '"').replace("”", '"')
     if verb == "click":
         verb = "press"
-    if verb == "windows" and not rest:
+    if verb == "tab":
+        try:
+            parts = " ".join(shlex.split(rest)).split(maxsplit=1)
+        except ValueError:
+            return None
+        if not parts or parts[0] not in {"close", "next", "previous"}:
+            return None
+        return Step("tab", " ".join(parts))
+    if verb in ("windows", "decide") and not rest:
         return Step(verb)
     index = 0
     if verb in ("press", "type"):
@@ -67,7 +78,7 @@ def parse(line, elements):
             return None
         if verb == "press":
             return Step("press", index=index) if not rest.strip() else None
-    if verb not in ("open", "goto", "type", "ask", "done", "search", "close", "draw", "sequence", "look", "write", "say", "settings", "scroll", "use"):
+    if verb not in ("open", "tab", "goto", "type", "ask", "done", "search", "close", "draw", "sequence", "look", "write", "say", "settings", "scroll", "use"):
         return None
     if verb in ("open", "close") and rest and rest[0].isalnum() and all(c.isalnum() or c in " .-" for c in rest):
         return Step(verb, rest)
@@ -103,9 +114,11 @@ class Agent:
         self.config = config
         self.client = self.tag = None
         self.previous = None
+        self.memory = session.Memory()
         self.pending = None
         self.pointer = None
         self.visual_check = False
+        self.hands_free = False
         self.vision_stack = ExitStack()
         self.vision_request = None
         self.in_task = False
@@ -129,12 +142,12 @@ class Agent:
             self.stack.close()
 
     def point(self, item, stop):
+        stop.check()
         if self.pointer and "x" in item:
             self.pointer(item["x"], item["y"])
-            stop.cancelled.wait(.105)
-        stop.check()
+            stop.check()
 
-    def chat(self, system, content, *, first=False, tokens=80, schema=None):
+    def chat(self, system, content, *, first=False, tokens=80, schema=None, image=None):
         self.release_vision()
         if self.client is None:
             path = Path(__file__).resolve().parent.parent / "config.yaml"
@@ -162,7 +175,7 @@ class Agent:
         extra = {"format": schema} if schema else {}
         reply = self.client.call("chat", dict(model=self.tag, stream=False, think=False, keep_alive="30m", **extra,
             options=dict(num_ctx=8192, temperature=0, presence_penalty=0, num_predict=tokens),
-            messages=[dict(role="system", content=system), dict(role="user", content=content)]))
+            messages=[dict(role="system", content=system), dict(role="user", content=content, **({"images": [image]} if image else {}))]))
         check_model_stop()
         if not reply.get("done") or reply.get("done_reason") == "length":
             raise ProbeError("incomplete_turn")
@@ -202,11 +215,12 @@ class Agent:
 
     def predict(self, goal, screen, steps, notes):
         if self.pending is None and not steps and not notes:
-            self.pending = operations.plan(self, goal, parse)
+            self.pending = operations.plan(self, goal, parse, screen)
             if len(self.pending) == 1 and self.pending[0].kind == "open":
                 self.only_open = self.single_action(goal)
         if self.pending:
             action = self.pending.pop(0)
+            self.user_operation = action
             if action.kind == "write":
                 fields = [e for e in screen["elements"] if e["role"] in ("edit", "document") and e["focused"]]
                 if len(fields) == 1:
@@ -214,12 +228,13 @@ class Agent:
                 # A planned write with no unique focused field can only proceed after live grounding.
                 notes.append("The planned text needs an editable control. Inspect the current window first.")
                 self.pending.insert(0, action)
-            elif action.kind == "windows":
-                return "windows"
+            elif action.kind in ("windows", "decide"):
+                return action.kind
             else:
                 return action.kind + " " + json.dumps(action.text, ensure_ascii=False)
+        self.user_operation = None
         self.adaptive = True
-        content = (f"Request: {goal}\nSteps already done: " + json.dumps(steps[-12:], ensure_ascii=False)
+        content = ("Request: " + self.memory.prompt(goal, screen) + "\nSteps already done: " + json.dumps(steps[-12:], ensure_ascii=False)
                    + "\nNotes: " + json.dumps(notes[-6:], ensure_ascii=False)
                    + "\nScreen:\n" + observation(screen))
         return self.chat(SYSTEM, content, first=not steps)
@@ -233,9 +248,19 @@ class Agent:
     def run(self, request, stop, progress, confirm=lambda message: False, *, preview=False):
         """Share a vision model only between adjacent observations in this request."""
         self.in_task = True
+        self.context_screen, self.executed = {}, []
         try:
-            return self._execute(request, stop, progress, confirm, preview=preview)
+            result = self._execute(request, stop, progress, confirm, preview=preview)
+            if preview and self.verified and not stop.cancelled.is_set():
+                self.memory.remember(self.context_screen, request, self.executed)
+            else:
+                self.memory.clear()
+            return result
+        except BaseException:
+            self.memory.clear()
+            raise
         finally:
+            self.context_screen = {}
             self.in_task = False
             self.release_vision()
 
@@ -274,6 +299,7 @@ class Agent:
             if matching_app(choice, subject):
                 initial = Step("open", subject)
         for turn in range(15):
+            self.user_operation = None
             stop.check()
             if initial:
                 action = initial
@@ -292,6 +318,39 @@ class Agent:
                         return "I couldn’t identify a reliable next step."
                     continue
             stop.check()
+            self.context_screen = screen
+            if action.kind not in ("ask", "done"):
+                self.executed.append(action.kind)
+            if action.kind == "close" and session.tab_scope(goal):
+                # An over-broad proposal can never be dispatched as a window close.
+                return "I couldn’t confirm the tab target. I left the window open."
+            if action.kind == "tab":
+                ok, message = session.tab_operation(self, screen, goal, action.text, stop, progress, named)
+                if not ok:
+                    return message
+                stop.check()
+                fresh = host.snapshot()
+                if not interaction.same_request(screen, fresh):
+                    return "Browser focus changed. I stopped."
+                self.context_screen = screen = fresh
+                steps.append(message)
+                if not self.pending:
+                    self.verified = not unverified_press
+                    return " · ".join(steps)
+                continue
+            if action.kind == "decide":
+                # Delegation must come from the user-only planner, never from the web page.
+                if self.adaptive:
+                    return "I couldn’t establish the scope of the screen task."
+                screen, receipt = screen_task.run(self, goal, screen, stop, progress)
+                if not screen:
+                    return receipt
+                self.context_screen = screen
+                steps.append(receipt)
+                if not self.pending:
+                    self.verified = not unverified_press
+                    return " · ".join(steps)
+                continue
             if action.kind == "say":
                 fresh = host.snapshot()
                 if (not screen.get("revision") or fresh.get("hwnd") != screen.get("hwnd") or
@@ -329,6 +388,7 @@ class Agent:
                 screen, reason = interaction.open_page(host, page, stop)
                 if not screen:
                     return reason
+                self.context_screen = screen
                 heading = next((e for e in screen["elements"] if e["role"] in ("text", "header")
                                 and interaction.normalize(e["label"]) == interaction.normalize(page.heading)), None)
                 if heading:
@@ -356,7 +416,7 @@ class Agent:
                 return "I couldn’t identify a focused editor."
             via_image = False
             if action.kind in ("look", "use"):
-                if not named(action.text, goal):
+                if not named(action.text, goal) and not (self.hands_free and action.kind == "use" and not self.adaptive):
                     return "Please specify the control label."
                 matching = interaction.controls(screen, action.text)
                 if len(matching) > 1:
@@ -380,7 +440,8 @@ class Agent:
                     action = Step("press", action.text, hit["id"])
                     via_image = True
             if action.kind == "goto":
-                if preview and steps and not confirm("Open the requested address in your default browser?"):
+                requested = self.hands_free and self.user_operation == action
+                if preview and not requested and steps and not confirm("Open the requested address in your default browser?"):
                     return "Navigation cancelled."
                 url = requested_url(goal, action.text)
                 if not url:
@@ -436,7 +497,8 @@ class Agent:
                 target = screen["hwnd"]
                 control = next(e for e in screen["elements"] if e["id"] == action.index)
                 if action.kind == "type":
-                    if preview and (not steps or control["role"] != "document" or not control["focused"]):
+                    requested = self.hands_free and self.user_operation == Step("write", action.text)
+                    if preview and (not (steps or requested) or control["role"] != "document" or not control["focused"]):
                         if not confirm("Type the requested text in " + screen["window"][:60] + "?"):
                             return "Typing cancelled."
                     if action.text not in goal or control["role"] not in ("edit", "document"):
@@ -447,7 +509,13 @@ class Agent:
                     progress("Typing in the empty field…")
                 else:
                     exact = bool(action.text) and interaction.normalize(action.text) == interaction.normalize(control["label"])
-                    review = not exact or interaction.sensitive(control["label"]) or control["role"] in ("checkbox", "togglebutton")
+                    if session.tab_scope(goal) and interaction.sensitive(control["label"]):
+                        return "I didn’t use a generic button for a tab request."
+                    anchored = named(control["label"], goal) and len(interaction.controls(screen, control["label"])) == 1
+                    routine = (self.hands_free and self.user_operation is not None
+                               and interaction.routine_control(screen, control))
+                    review = (not (exact or anchored or routine) or interaction.sensitive(control["label"]) or
+                              control["role"] in ("checkbox", "togglebutton"))
                     if not control["label"] or (not via_image and review and not confirm("Press “" + control["label"][:80] + "”?")):
                         return "No button pressed."
                     progress("Checking the control…")
@@ -470,11 +538,11 @@ class Agent:
                     if not fresh:
                         return reason
                     steps.append("Screen changed after pressing " + control["label"][:48])
-                    screen = fresh
+                    self.context_screen = screen = fresh
                     if action.text and not self.pending and not self.adaptive:
                         self.verified = not unverified_press
                         return " · ".join(steps)
-                    unverified_press |= not action.text
+                    unverified_press |= not (action.text or anchored or routine)
                     continue
                 if stop.cancelled.wait(.2):
                     stop.check()

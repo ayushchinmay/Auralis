@@ -232,11 +232,14 @@ static partial class DesktopHost {
             case "prepare": return new {status="ok", count=Apps().Count};
             case "resolve": case "open": return Open(value,cmd=="resolve",data.ContainsKey("pid") ? Int32.Parse(data["pid"]) : 0);
             case "snapshot": return Snapshot();
+            case "tabAction": return TabAction(data["revision"],Int32.Parse(data["id"]),value,data["app"]);
             case "switch": return SwitchExisting(value);
             case "scroll": return ScrollTarget(data["revision"],value);
             case "refocus": return Refocus(data["revision"]);
             case "close": return CloseTarget(data["revision"], value);
             case "search": return Search(data["revision"], value);
+            case "content": return Capture(data["revision"],true);
+            case "checkControl": return CheckControl(data["revision"],Int32.Parse(data["id"]));
             case "capture": return Capture(data["revision"]);
             case "pointLabel": return PointLabel(data["revision"],value);
             case "blank": return BlankSurface(data["revision"],Int32.Parse(data["id"]));

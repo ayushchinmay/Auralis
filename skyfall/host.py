@@ -53,7 +53,7 @@ class Desktop:
             if op == "stroke":
                 self.kernel.ResetEvent(self.stop_event)
                 self.drawing = ticket
-            if op in ("open", "press", "type", "undoTyping", "close", "search", "refocus", "switch", "scroll"):
+            if op in ("open", "press", "type", "undoTyping", "close", "search", "refocus", "switch", "scroll", "tabAction"):
                 self.dispatching = ticket
             try:
                 if ticket is not None and ticket.is_set():

@@ -8,13 +8,15 @@ from time import monotonic
 from .ollama import ProbeError
 
 from .interaction import sensitive
+from .session import tab_scope
 from .sketch import compose
 
 PLAN = """Convert the spoken request to an ordered list of operations. Output one command per line, with no descriptions, markup or comments. Include all requested steps in order. Resolve pronouns to the named apps. Preserve the user's wording for names, queries, labels and typed text.
 Launch or switch to an explicitly named app: open "name"
 Evaluate arithmetic with digits and infix operators. Use * for multiplication including the word into: sequence "formula"
 Draw on a canvas: draw "subject"
-Close a named running app: close "name"
+Act on an active browser tab: tab "close" or tab "next" or tab "previous". If a browser is named append its name INSIDE the quotes after the verb. Never use close or open for an active tab.
+Close an entire named running application window only: close "name"
 Navigate to a Windows preference page: settings "page heading"
 Search the web: search "query"
 List currently open windows only when asked for a list: windows
@@ -22,20 +24,22 @@ Visit a literal website: goto "address"
 Type verbatim text: write "text"
 Click or select a named on-screen control, item or menu: use "exact label"
 Scroll the content: scroll "up" or scroll "down"
+Use judgement to complete a visible task, solve a challenge, or choose an answer on screen: decide
 For other requests use interact
 Do not add tasks. Never invent app names. Stop after the last requested operation."""
 
-def plan(agent, goal, parse):
-    raw = agent.chat(PLAN, goal, first=True, tokens=160)
+def plan(agent, goal, parse, screen=None):
+    prompt = agent.memory.prompt(goal, screen) if screen else goal
+    raw = agent.chat(PLAN, prompt, first=True, tokens=160)
     commands = []
     for line in raw.strip().splitlines():
         line = line.strip()
         verb, _, arg = line.partition(" ")
         if line == "interact":
             return []
-        if verb not in {"windows", "open", "write", "close", "goto", "search", "draw", "sequence", "scroll", "settings", "use"}:
+        if verb not in {"windows", "tab", "decide", "open", "write", "close", "goto", "search", "draw", "sequence", "scroll", "settings", "use"}:
             return []
-        if arg and not arg.startswith(('"', '“')):
+        if verb != 'tab' and arg and not arg.startswith(('"', '“')):
             line = verb + " " + json.dumps(arg)
         action = parse(line, [])
         if not action or len(commands) >= 8:
@@ -260,6 +264,8 @@ def sketch(agent, screen, subject, stop, progress, confirm):
 def perform(agent, action, goal, screen, stop, progress, confirm, named):
     host, text = agent.desktop, action.text
     if action.kind == "close":
+        if tab_scope(goal):
+            return False, "A tab request can’t close an application window."
         if not named(text, goal):
             return False, "Please name the app to close."
         progress("Finding " + text + "…")
@@ -290,7 +296,7 @@ def perform(agent, action, goal, screen, stop, progress, confirm, named):
     if action.kind == "search":
         if not screen.get("browser"):
             return False, "I couldn’t identify a browser toolbar."
-        if (sensitive(text) or len(text)>64 or "@" in text or any(c.isdigit() for c in text)) and not confirm(
+        if (sensitive(text) or len(text)>80 or "@" in text or sum(c.isdigit() for c in text) >= 7) and not confirm(
                 "Search the web in a new tab for “" + text + "”?"):
             return False, "Search cancelled."
         progress("Searching in a new tab…")

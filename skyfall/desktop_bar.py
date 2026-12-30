@@ -217,12 +217,12 @@ class DesktopBar:
             row(f"Say “{self.conversation.phrase}” or tap the mic.", theme.MUTED, 12)
             row("Double Esc stops a running request.", theme.MUTED, 12)
             self.vision = tk.BooleanVar(self.root, value=False)
-            tk.Checkbutton(self.options, text="Check buttons with local vision", variable=self.vision,
+            tk.Checkbutton(self.options, text="Double-check named buttons visually", variable=self.vision,
                            fg=theme.TEXT, bg=theme.SURFACE, activeforeground=theme.ACCENT,
                            activebackground=theme.SURFACE, selectcolor=theme.SELECTED,
                            bd=0, highlightthickness=0, font=("Segoe UI", -self.px(13)),
                            anchor="w").pack(fill="x", pady=self.px(3))
-            row("Uses window images for this session.", theme.MUTED, 12)
+            row("Screen tasks use images on this PC.", theme.MUTED, 12)
         row("Voice input", theme.TEXT, 15)
         row("On this PC  ·  English  ·  Parakeet", theme.MUTED, 13)
         self.voice_button = tk.Button(self.options, bg=theme.SELECTED, fg=theme.ACCENT, relief="flat",
@@ -358,6 +358,7 @@ class DesktopBar:
         self.mic_ready = False
         if self.conversation:
             self.conversation.idle()
+            self.launcher.agent.memory.clear()
         self.pending = []
         self.voice_status = ""
         self.refresh()
@@ -471,7 +472,7 @@ class DesktopBar:
                 and monotonic() >= self.until):
             self.mute()
             self.notify("Microphone off", 1400)
-        self.root.after(40, self.poll)
+        self.root.after(16 if self.launcher.current else 40, self.poll)
 
     def submit(self, event=None, *, spoken=None):
         request = (self.text.get() if spoken is None else spoken).strip()

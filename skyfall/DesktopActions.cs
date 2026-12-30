@@ -81,9 +81,59 @@ static partial class DesktopHost {
     }
     static bool Browser() {
         try {
-            return targets.Any(t=>t.Role=="tabitem") &&
+            return targets.Any(t=>t.Role=="tabitem" && !t.Content) &&
                    targets.Any(t=>t.Role=="edit" && InToolbar(t.Element));
         } catch (ElementNotAvailableException) { return false; }
+    }
+    static bool TabMatch(TargetInfo item,string tab) {
+        return item.Role=="tabitem" && !item.Content && item.Runtime==tab && State(item)=="selected";
+    }
+    static object TabAction(string token,int id,string verb,string app) {
+        if (!Current(token) || !Browser() || id<1 || id>targets.Count)
+            return Blocked("No active browser tab to act on.");
+        if (app.Length>0) {
+            var matches=Find(app);
+            if(matches.Count!=1 || !matches[0].Matches(captured)) return Blocked("That browser is not in front.");
+        }
+        var item=targets[id-1];
+        var tabs=targets.Where(t=>t.Role=="tabitem" && !t.Content).ToList();
+        var active=tabs.Where(t=>State(t)=="selected").ToList();
+        if (active.Count!=1 || item.Content || item.Tab.Length==0)
+            return Blocked("I can’t identify the active tab.");
+        var selected=active[0].Runtime;
+        bool closing=verb=="close";
+        if (closing && tabs.Count<2) return Blocked("That’s the last tab. I left the window open.");
+        if (closing) {
+            if (item.Role!="button" || item.Tab!=selected ||
+                !new[]{"Close","Close tab"}.Contains(item.Label,StringComparer.OrdinalIgnoreCase))
+                return Blocked("This button does not belong to the active tab.");
+        } else if (verb!="select" || item.Role!="tabitem") return Blocked("Not a tab action.");
+        // Re-read ownership and selection after the animated approach. Never send a window
+        // shortcut or WM_CLOSE if the tab provider is missing or changes under us.
+        var fresh=Scan(captured).ToList();
+        if (!fresh.Any(t=>TabMatch(t,selected)) ||
+            !fresh.Any(t=>t.Runtime==item.Runtime && t.Tab==item.Tab && !t.Content) ||
+            !fresh.Where(t=>t.Role=="tabitem" && !t.Content).Select(t=>t.Runtime)
+                .SequenceEqual(tabs.Select(t=>t.Runtime)) || !Current(token) ||
+            !StillCurrent(item) || !TabMatch(active[0],selected))
+            return Blocked("The tabs changed before I could act.");
+        object pattern;
+        revision="";
+        if (closing && item.Element.TryGetCurrentPattern(InvokePattern.Pattern,out pattern)) {
+            ((InvokePattern)pattern).Invoke();
+        } else if (!closing && item.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern,out pattern)) {
+            ((SelectionItemPattern)pattern).Select();
+        } else return Blocked("The browser did not expose this tab action.");
+        var expected=tabs.Where(t=>!closing || t.Runtime!=selected).Select(t=>t.Runtime).ToArray();
+        for (int i=0;i<12;i++) {
+            Thread.Sleep(95);
+            if (GetForegroundWindow()!=captured || Pid(captured)!=capturedPid) break;
+            var remaining=Scan(captured).Where(t=>t.Role=="tabitem" && !t.Content).ToList();
+            if (expected.SequenceEqual(remaining.Select(t=>t.Runtime)) &&
+                remaining.Any(t=>State(t)=="selected" && (closing || t.Runtime==item.Runtime)))
+                return new {status="ok", verified=true, count=remaining.Count};
+        }
+        return Failed("Tab change not verified. I won’t repeat it.");
     }
     static bool KeyPair(ushort key, bool ctrl) {
         var keys=ctrl ? new[]{Virtual(17,false),Virtual(key,false),Virtual(key,true),Virtual(17,true)}
@@ -149,7 +199,27 @@ static partial class DesktopHost {
         return new Rectangle((int)b.Left,(int)b.Top,(int)b.Width,(int)b.Height);
     }
     static Rectangle imageFrame;
-    static object Capture(string token) {
+    static object CheckControl(string token,int id) {
+        if (!Current(token) || protectedContent || id<1 || id>targets.Count)
+            return Blocked("The window changed.");
+        var t=targets[id-1];
+        if (!StillCurrent(t) || t.Label.Length==0 || t.Role!="button")
+            return Blocked("The control changed.");
+        var pos=new System.Windows.Point(t.Left+t.Width/2,t.Top+t.Height/2);
+        if (!t.Element.Current.BoundingRectangle.Contains(pos))
+            return Blocked("The target moved.");
+        var e=AutomationElement.FromPoint(pos);
+        for (int depth=0;depth<6 && e!=null;depth++) {
+            if(e.Current.IsPassword) break;
+            if (Runtime(e)==t.Runtime && e.Current.Name==t.Label && Current(token))
+                return new {status="ok",id=id,label=t.Label};
+            if (e.Current.ControlType==ControlType.Button || e.Current.ControlType==ControlType.Hyperlink)
+                return Blocked("A different control is under the pointer. Nothing pressed.");
+            e=TreeWalker.ControlViewWalker.GetParent(e);
+        }
+        return Blocked("I can’t read that control. Please select it yourself.");
+    }
+    static object Capture(string token,bool contentOnly=false) {
         if (!Current(token) || protectedContent) return Blocked("The window is unavailable or protected.");
         var root=AutomationElement.FromHandle(captured);
         if(root.FindFirst(TreeScope.Descendants, new PropertyCondition(
@@ -165,8 +235,17 @@ static partial class DesktopHost {
             bool ok;
             try { ok=PrintWindow(captured,dc,2); } finally { g.ReleaseHdc(dc); }
             if(!ok || !Current(token) || Frame()!=b) return Blocked("Window capture failed.");
-            double scale=Math.Min(1,1500.0/Math.Max(b.Width,b.Height));
-            using(var scaled=new Bitmap(pixels,(int)(b.Width*scale),(int)(b.Height*scale)))
+            var crop=new Rectangle(0,0,b.Width,b.Height);
+            if (contentOnly) {
+                var doc=targets.Where(t=>t.Content && t.Role=="document")
+                               .OrderByDescending(t=>(long)t.Width*t.Height).FirstOrDefault();
+                if(doc==null || !StillCurrent(doc)) return Blocked("Document not visible.");
+                crop.Intersect(new Rectangle(doc.Left-b.Left,doc.Top-b.Top,doc.Width,doc.Height));
+                if(crop.Width<100 || crop.Height<70) return Blocked("Document too small.");
+            }
+            double scale=Math.Min(1,(contentOnly?1050.0:1500.0)/Math.Max(crop.Width,crop.Height));
+            using(var source=pixels.Clone(crop,pixels.PixelFormat))
+            using(var scaled=new Bitmap(source,(int)(crop.Width*scale),(int)(crop.Height*scale)))
             using(var stream=new MemoryStream()) {
                 scaled.Save(stream,ImageFormat.Jpeg);
                 if (stream.Length>700000) return Blocked("Image too large.");

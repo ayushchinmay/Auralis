@@ -80,7 +80,7 @@ def identify(agent, screen, label, stop, progress, confirm):
     from .interaction import sensitive
     if not screen.get("revision") or screen.get("protectedContent", True):
         return None, "This window is unavailable for visual lookup."
-    if not agent.visual_check and not confirm(f"Use a local image of {screen['window'][:60]} to locate “{label}”?"):
+    if not (agent.visual_check or agent.hands_free) and not confirm(f"Use a local image of {screen['window'][:60]} to locate “{label}”?"):
         return None, "No image taken."
     host = agent.desktop
     focus(host, screen, stop)
@@ -99,7 +99,7 @@ def identify(agent, screen, label, stop, progress, confirm):
         return None, result["reason"]
     if result["label"].strip().casefold() != label.strip().casefold():
         return None, "The label under that point did not match. Nothing pressed."
-    if (not agent.visual_check or sensitive(label)) and not confirm(f"Press “{result['label']}” in {screen['window'][:60]}?"):
+    if (not (agent.visual_check or agent.hands_free) or sensitive(label)) and not confirm(f"Press “{result['label']}” in {screen['window'][:60]}?"):
         return None, "No button pressed."
     focus(host, screen, stop)
     agent.point(result, stop)

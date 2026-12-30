@@ -29,8 +29,18 @@ def controls(screen, name):
             and normalize(e["label"]) == normalize(name)]
 
 
+def routine_control(screen, control):
+    """Permit one clearly identified navigation control, never a generic write or consent."""
+    label = control["label"]
+    if (not label or sensitive(label) or len(label) > 80 or screen.get("protectedContent")
+            or control.get("state") in {"On", "Off", "Indeterminate"}
+            or control["role"] not in {"button", "tabitem", "menuitem", "listitem", "treeitem", "combobox"}):
+        return False
+    return len(controls(screen, label)) == 1
+
+
 def bind(agent, screen, label):
-    """Ask for an existing id only. A semantic match always requires explicit review."""
+    """Only propose a live control ID. The caller reviews its role and consequences."""
     rows = [e for e in screen.get("elements", ()) if e.get("label")
             and e["role"] not in {"text", "image", "edit", "document", "pane", "group"}][:96]
     if not rows:
@@ -71,10 +81,23 @@ def settings_page(text, goal):
     # Resolve only built-in OS destinations. An app title or a model-generated URI is not a destination.
     def words(s):
         return {w.strip(".,!?") for w in normalize(s).split()} - {"windows", "settings"}
-    requested = words(text)
-    matched = [p for p in PAGES.values() if requested and words(p.heading) == requested]
-    if len(matched) == 1 and requested <= words(goal):
-        return matched[0]
+    requested, spoken = words(text), words(goal)
+    if not requested:
+        return None
+    # Prefer an exact heading, then the most specific uniquely matching directory entry.
+    # A parent category can have a longer formal name than the spoken description.
+    ranked = []
+    for key, page in PAGES.items():
+        heading = words(page.heading)
+        common = heading & requested & spoken
+        if common and (heading <= requested or requested <= heading):
+            ranked.append(((heading == requested, key in spoken, len(common),
+                            -len(heading - common), -page.path.count("→")), page))
+    if ranked:
+        best = max(score for score, _ in ranked)
+        candidates = [page for score, page in ranked if score == best]
+        if len(candidates) == 1:
+            return candidates[0]
     return None
 
 

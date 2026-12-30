@@ -1,5 +1,6 @@
 """Shared voice and text session for the supervised Windows preview."""
 from threading import Event, Thread
+from time import monotonic
 from subprocess import SubprocessError
 
 from .agent import Agent
@@ -50,10 +51,12 @@ class Preview(Launcher):
     def open(self, host, ticket, request):
         subject = launch_name(request)
         if subject.lower().startswith("https://"):
+            self.agent.memory.clear()
             return super().open(host, ticket, subject)
         if subject:
             choice = host.request("resolve", value=subject)
             if matching_app(choice, subject):
+                self.agent.memory.clear()
                 ok, message = super().open(host, ticket, subject)
                 if ok and self.thread is not None:
                     point = host.request("anchor")
@@ -83,8 +86,16 @@ class Preview(Launcher):
         # Never inherit writing authority from an earlier request or a previously focused window.
         self.agent.desktop = host
         self.agent.visual_check = self.visual_check
+        self.agent.hands_free = True
         self.agent.previous = None
-        self.agent.pointer = (lambda x, y: self.events.put((ticket, "point", (x, y)))) if self.thread else None
+        def approach(x, y):
+            arrived = Event()
+            self.events.put((ticket, "point", (x, y, arrived)))
+            deadline = monotonic() + 1.8
+            while not arrived.wait(.02):
+                if ticket.is_set() or monotonic() >= deadline:
+                    raise InterruptedError("Pointer movement interrupted.")
+        self.agent.pointer = approach if self.thread else None
         try:
             with ModelStop() as job:
                 job.cancelled = ticket

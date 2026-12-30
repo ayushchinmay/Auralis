@@ -11,7 +11,8 @@ static partial class DesktopHost {
         public AutomationElement Element;
         public string Role, Label, Runtime;
         public int Top, Left, Width, Height;
-        public bool Focused;
+        public bool Focused, Content;
+        public string Tab="";
     }
     static List<TargetInfo> targets=new List<TargetInfo>();
     static string revision="";
@@ -43,28 +44,39 @@ static partial class DesktopHost {
         var results=new List<TargetInfo>();
         var root=AutomationElement.FromHandle(h);
         var walker=TreeWalker.ControlViewWalker;
-        var queue=new Queue<AutomationElement>();
-        queue.Enqueue(root);
+        // Finish the native controls before entering a potentially unbounded document.
+        var queue=new Queue<Tuple<AutomationElement,bool,string>>();
+        var documents=new Queue<Tuple<AutomationElement,bool,string>>();
+        int textCount=0;
+        queue.Enqueue(Tuple.Create(root,false,""));
         var clock=Stopwatch.StartNew();
         int budget=650;
-        while(queue.Count>0 && results.Count<150 && budget>0 && clock.ElapsedMilliseconds<1800) {
-            AutomationElement parent=queue.Dequeue();
+        while((queue.Count>0 || documents.Count>0) && results.Count<150 && budget>0 && clock.ElapsedMilliseconds<1800) {
+            var branch=queue.Count>0 ? queue.Dequeue() : documents.Dequeue();
+            AutomationElement parent=branch.Item1;
             try {
                 var e=walker.GetFirstChild(parent);
                 while(e!=null && --budget>0 && results.Count<150 && clock.ElapsedMilliseconds<1800) {
                     if (e.Current.IsPassword) { protectedContent=true; e=walker.GetNextSibling(e); continue; }
                     string role=e.Current.ControlType.ProgrammaticName.Substring(12).ToLowerInvariant();
-                    if (CanRead(e)) {
-                        string label=e.Current.Name??"";
+                    bool content=branch.Item2 || role=="document";
+                    string tab=content ? "" : (role=="tabitem" ? Runtime(e) : branch.Item3);
+                    // Animated or styled pages can expose one UIA Text node per glyph.
+                    // Static fragments must not consume the budget for executable controls.
+                    string label=content && role=="text" ? e.Current.Name??"" : null;
+                    bool fragment=label!=null && (label.Length<=1 || ++textCount>52);
+                    if (!fragment && CanRead(e)) {
+                        if (label==null) label=e.Current.Name??"";
                         var bounds=e.Current.BoundingRectangle;
                         if (!bounds.IsEmpty && bounds.Width>0 && bounds.Height>0 &&
                             (label.Length>0 || TextRole(role))) {
                             results.Add(new TargetInfo { Element=e, Role=role, Label=label, Runtime=Runtime(e),
-                                Focused=e.Current.HasKeyboardFocus, Top=(int)bounds.Top, Left=(int)bounds.Left,
+                                Content=content, Tab=tab, Focused=e.Current.HasKeyboardFocus, Top=(int)bounds.Top, Left=(int)bounds.Left,
                                 Width=(int)bounds.Width, Height=(int)bounds.Height });
                         }
                     }
-                    if (role!="edit" && role!="text") queue.Enqueue(e);
+                    if (role!="edit" && role!="text")
+                        (content ? documents : queue).Enqueue(Tuple.Create(e,content,tab));
                     e=walker.GetNextSibling(e);
                 }
             } catch (ElementNotAvailableException) {}
@@ -158,13 +170,20 @@ static partial class DesktopHost {
         protectedContent=false;
         targets=Scan(captured).ToList();
         if (targets.Count<5) { Thread.Sleep(200); targets=Scan(captured).ToList(); }
+        // Some browsers create the page provider asynchronously after the first UIA request.
+        if (Browser() && !targets.Any(t=>t.Content)) {
+            for(int wait=0;wait<3 && !targets.Any(t=>t.Content);wait++) {
+                Thread.Sleep(125);
+                targets=Scan(captured).ToList();
+            }
+        }
         if ((requireFront && Target()!=captured) || !Visible(captured) || IsIconic(captured) ||
             Pid(captured)!=capturedPid) return Failed("The active window changed.");
         var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role,
             label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused, state=State(t),
-            surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
+            content=t.Content, tab=t.Tab, surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
         revision=Guid.NewGuid().ToString("N");
-        return new {status="ok", revision=revision, hwnd=captured.ToInt64(), window=Title(captured), elements=rows, browser=Browser(), protectedContent=protectedContent};
+        return new {status="ok", revision=revision, hwnd=captured.ToInt64(), pid=capturedPid, window=Title(captured), elements=rows, browser=Browser(), protectedContent=protectedContent};
     }
     // A question yields live facts from one control. The model cannot send a click or free-form answer.
     static object Describe(int id,string token) {

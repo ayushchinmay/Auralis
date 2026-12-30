@@ -1,6 +1,6 @@
 # Open Computer Use for Windows
 
-## Supervised preview
+## Windows preview
 
 Double-click **Open Computer Use Preview.pyw** on the configured Windows laptop. The preview starts local microphone capture when the speech pack is present. Wait for **Say “Hey cursor”**, then say the wake phrase and your request together or separately. Clicking the mic skips the wake phrase. You can also type and press Enter.
 
@@ -9,14 +9,22 @@ You have 30 seconds after a spoken task for a follow-up without repeating the wa
 Try a request with a visible outcome.
 
 - “Open Calculator and add eight plus nine.”
-- “Open Chrome and search for Gmail.”
+- “Go to the next tab.” Then try “Now close it.” Use a browser window with at least two tabs.
+- “Solve this.” Try a multiple-choice page with visible labeled buttons.
+- “Show network settings.”
 - “Open Notepad and type hello world.” Start with a blank document.
 
-Speak up to three follow-up requests while the current request runs. A failure or cancellation clears the queue. Directly requested routine navigation, simple searches, recognized keypad input and sketches on a verified blank canvas can run immediately. Check the proposed action before you select **Allow once** for a guessed control, sensitive operation, or drawing over existing marks. Click **Cancel**, use the square, say “stop” while listening or press Esc twice to stop a task. Windows can finish an operation it has already received. Closing a window leaves any save dialog for you.
+Speak up to three follow-up requests while the current request runs. A failure or cancellation clears the queue. Directly requested routine navigation, simple searches, recognized keypad input and sketches on a verified blank canvas can run immediately. Check the proposed action before you select **Allow once** for sensitive operations, uncertain controls or drawing over existing marks. Click **Cancel**, use the square, say “stop” while listening or press Esc twice to stop a task. Windows can finish an operation it has already received. Closing a window leaves any save dialog for you.
 
 The pointer with mint sparkles rests beside the bar between actions and moves to accessibility targets. The physical pointer moves when the drawing tool makes strokes. Use an empty canvas. Checking for changed pixels cannot establish that the sketch resembles the requested subject. The preview can make mistakes and does not support arbitrary tasks.
 
-Planning uses local Qwen with thinking off. Windows accessibility supplies controls and labels. When a control cannot be resolved the bar can ask to check the foreground window image locally. **Settings → Check buttons with local vision** enables image checks for explicitly named buttons for this session. It allows local window images without an extra prompt. The preview swaps to Holo, verifies the label at each proposed point twice and releases Holo when the task ends or the planner is needed again. A missing or conflicting label blocks the action. Web browsing and web search use your browser's normal internet connection.
+The bar keeps up to three recent requests in memory for 90 seconds to interpret follow-ups on the same window, process and selected browser tab. A change of target invalidates the reference. Selecting a tab and closing it use Windows controls belonging to that tab. The preview refuses to close the last tab.
+
+### How the preview sees the screen
+
+Local Qwen plans with thinking disabled. For an on-screen decision it can use the visible document image and accessibility labels without another prompt. It chooses from live buttons, checks the label at the proposed point, moves the AI pointer, rechecks the label and then invokes the control. A task can take up to eight such steps. A page change alone does not prove a correct answer. Say “stop” to interrupt.
+
+When a named button is missing the preview can pass an image of the foreground window to local Holo. **Settings → Double-check named buttons visually** also enables this check when a native button exists. The models take separate turns on the GPU. A missing or conflicting label blocks the action. Browser requests and searches use your browser’s internet connection.
 
 See the [voice and visual trial](docs/windows-session-trial.md) and [real desktop checks and remaining gaps](docs/windows-desktop-check.md). The standard launcher and older public download do not include these changes.
 
