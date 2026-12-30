@@ -1074,6 +1074,9 @@ class Panel(RoutinePanel, QuickVoice):
             return
         target = getattr(self, "shortcut_target", None)
         if origin is not None and getattr(self, "shortcut_popup", None) is not None:
+            from .browser_shortcut import voice_action
+            if target is not None and (action := voice_action(target.app, draft.text)):
+                return self.voice_browser_here(draft.text, origin, action)
             if target is not None and voice_puzzle(target.app, draft.text):
                 return self.voice_puzzle_here(draft.text, origin)
             if (draft.text.lower().endswith((" here", " in this window"))
@@ -2318,16 +2321,8 @@ class Panel(RoutinePanel, QuickVoice):
         if action in ("Locate text", "Find in tab"):
             from .page_text import is_heading
             self.message("Finding section" if is_heading(text) else "Finding text", "Move the mouse or press Esc to stop.")
-            def show_passage(result):
-                self.message(result.title, result.detail)
-                saved = getattr(self.work.passage, "expires", None)
-                if saved:
-                    def expire():
-                        if getattr(self.work.passage, "expires", None) == saved:
-                            self.work.passage = None
-                    self.root.after(120000, expire)
             self.dispatch(lambda: self.work.locate_text(text, boundary=boundary, stop=self.stop, ai=ai),
-                          show_passage, cancellable=True)
+                          lambda result: self.message(result.title, result.detail), cancellable=True)
             return
         if action in ("Switch tab", "Restore tab"):
             self.message("Checking tabs…", "Move the mouse or press Esc to stop.")
@@ -2924,6 +2919,7 @@ class Panel(RoutinePanel, QuickVoice):
             if not future.done():
                 self.root.after(25, poll)
                 return
+            self.expire_browser_search()
             self.busy = False
             if self.voice_focus is not None:
                 failed = self.discard_result or future.cancelled() or future.exception() is not None

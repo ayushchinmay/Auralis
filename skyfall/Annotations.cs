@@ -233,6 +233,26 @@ internal sealed class Annotations : ApplicationContext
         return new Ink("point", Color.FromArgb(59, 220, 166), label + "\n" + detail, at) { Verified = true };
     }
 
+    static Ink LookupMark(string state, Rectangle area, float scale)
+    {
+        string caption;
+        switch (state) {
+            case "notab": caption = "No matching tab\nTry a word from its title"; break;
+            case "manytabs": caption = "Several tabs match\nAdd more title words"; break;
+            case "notext": caption = "No matching text\nTry a shorter phrase"; break;
+            case "manyheadings": caption = "Several headings match\nTry a unique phrase"; break;
+            case "first": caption = "No earlier match\nTry Find next match"; break;
+            case "last": caption = "No later match\nTry Find previous match"; break;
+            case "expired": caption = "Search expired\nEnter the phrase again"; break;
+            case "changed": caption = "The page or tabs changed\nCheck before retrying"; break;
+            case "limited": caption = "Search limit reached\nTry a specific phrase"; break;
+            case "unavailable": caption = "Search unavailable\nCheck the browser window"; break;
+            default: throw new InvalidOperationException();
+        }
+        var at = new Point(area.Left + (int)(34 * scale), area.Bottom - (int)(135 * scale));
+        return new Ink("point", Color.FromArgb(148, 200, 255), caption, at);
+    }
+
     static InkLayer Confirmation(string label, bool opened, Rectangle area, float scale, Func<bool> valid,
                                  bool devices = false, bool timing = false, bool switches = false)
     {
@@ -248,7 +268,7 @@ internal sealed class Annotations : ApplicationContext
         if (args.Length != 6 || !UInt32.TryParse(args[1], out pid) || pid == 0 ||
             !Int64.TryParse(args[2], out id) || id < 1 || !UInt32.TryParse(args[3], out tick) ||
             (args[4] != "opened" && args[4] != "present" && args[4] != "devices" &&
-             args[4] != "timing" && args[4] != "switches") ||
+               args[4] != "timing" && args[4] != "switches" && args[4] != "lookup") ||
             (!System.Text.RegularExpressions.Regex.IsMatch(args[5], @"\A[A-Za-z0-9 ]{2,40}\z") &&
              !(args[4] == "devices" && (args[5] == "Pop-ups allow" || args[5] == "Pop-ups block"))))
             throw new InvalidOperationException();
@@ -256,6 +276,7 @@ internal sealed class Annotations : ApplicationContext
         uint thread = GetWindowThreadProcessId(root, out ownerId);
         Edges box;
         if (active != null || thread == 0 || ownerId != pid || target == IntPtr.Zero ||
+            (args[4] == "lookup" && target != root) ||
             (target != root && GetWindow(target, 4) != root) || !GetWindowRect(target, out box)) return false;
         Func<bool> valid = delegate {
             Edges fresh;
@@ -272,8 +293,13 @@ internal sealed class Annotations : ApplicationContext
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(target) / 96f));
         if (area.Width < 340 * scale || area.Height < 185 * scale) return false;
         HidePractice();
-        practice = Confirmation(args[5], args[4] == "opened", area, scale, valid,
-                                args[4] == "devices", args[4] == "timing", args[4] == "switches");
+        if (args[4] == "lookup") {
+            var mark = LookupMark(args[5], area, scale);
+            practice = InkLayer.Present(mark, area, scale, Math.Max(2200, mark.ReadMs), valid, true);
+        } else {
+            practice = Confirmation(args[5], args[4] == "opened", area, scale, valid,
+                                    args[4] == "devices", args[4] == "timing", args[4] == "switches");
+        }
         return !practice.IsDisposed;
     }
 
@@ -1686,6 +1712,13 @@ internal sealed class Annotations : ApplicationContext
             using (var test = new Annotations(0))
             {
                 bool keep = true;
+                foreach (string state in new[] { "notab", "manytabs", "notext", "manyheadings", "first",
+                                                "last", "expired", "changed", "limited", "unavailable" }) {
+                    var notice = LookupMark(state, area, 1);
+                    if (notice.Verified || notice.Caption.Split('\n').Length != 2) return 2;
+                }
+                try { LookupMark("unknown", area, 1); return 2; }
+                catch (InvalidOperationException) { }
                 if (ResultMark("readmemory off readgraphics on",false,area,1,switches:true).Caption !=
                     "Memory Saver   Off\nGraphics acceleration   On" ||
                     ResultMark("readhome on",false,area,1,switches:true).Caption !=

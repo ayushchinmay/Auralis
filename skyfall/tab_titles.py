@@ -150,11 +150,21 @@ def selection_result(state, window, previous, undo):
     return "uncertain", None
 
 
-def switch(work, text, boundary, stop):
+def captured_image(work, window):
+    """A one-turn shortcut must never borrow a picked or rediscovered window."""
+    if (work.pid is not None or work.check is not None or not window or window.app not in ("chrome", "msedge")
+            or not window.pid or not window.handle):
+        raise ProbeError("tabs_window")
+    return window.app + ".exe"
+
+
+def switch(work, text, boundary, stop, *, window=None):
     if os.name != "nt" or stop is None or not boundary or stop.is_set():
         raise ProbeError("tabs_cancelled")
     picked = work.pid is not None
-    if picked:
+    if window is not None:
+        task = request(text, captured_image(work, window))
+    elif picked:
         work._verify(stop)
         if not work.handle or not work.writable:
             raise ProbeError("tabs_window")
@@ -166,13 +176,20 @@ def switch(work, text, boundary, stop):
     app, query = task
     previous = work.title_receipt
     undo = query is None
-    if undo and (not previous or previous.app != app):
+    if undo and (type(previous) is not Receipt or previous.app != app):
         return "stale"
-    grouped = not picked and (previous.grouped if undo else across(text))
+    if window is not None and undo and (previous.grouped
+            or (previous.pid, previous.handle) != (window.pid, window.handle)):
+        return "stale"
+    grouped = window is None and not picked and (previous.grouped if undo else across(text))
     run = work.session.run
     with ExitStack() as stack:
-        path = stack.enter_context(launch.executable(app, named_window.Desktop()))
-        if grouped:
+        if window is None:
+            path = stack.enter_context(launch.executable(app, named_window.Desktop()))
+        if window is not None:
+            stack.enter_context(window.trusted_image(stop))
+            pid, handle, verify, focus = window.pid, window.handle, window.verify, window.focus
+        elif grouped:
             desktop = named_window.Desktop()
             guard = stack.enter_context(DispatchGuard(boundary, stop))
             group = named_window.browser_group(desktop, app, path, stop)
@@ -234,15 +251,22 @@ def switch(work, text, boundary, stop):
             guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=handle))
             program = stack.enter_context(compiled_helper(run, "BrowserNav"))
 
+        expected = previous
+
         def authorize():
+            nonlocal expected
             verify(stop)
             guard.check()
+            if window is not None and work.title_receipt is not previous:
+                raise ProbeError("tabs_cancelled")
             if focus:
                 focus(guard)
                 verify(stop)
             guard.check()
+            if stop.is_set() or (window is not None and work.title_receipt is not previous):
+                raise ProbeError("tabs_cancelled")
             # A stop after the selection was sent must not leave a stale undo.
-            work.title_receipt = None
+            work.title_receipt = expected = None
 
         verify(stop)
         guard.check()
@@ -250,6 +274,8 @@ def switch(work, text, boundary, stop):
             state, receipt = exchange(channel, command, authorize, stop, (app, pid, handle), previous, undo)
         verify(None)
         guard.check()
+        if window is not None and work.title_receipt is not expected:
+            raise ProbeError("tabs_cancelled")
         work.title_receipt = replace(receipt, grouped=True) if grouped and state == "opened" else receipt
         run.emit(dict(event="browser_navigation", action="tabtitle", status="opened" if state == "undone" else state))
         if state in ("opened", "present", "undone") and bundled_helpers() and not stop.is_set():

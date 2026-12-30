@@ -29,6 +29,10 @@ def purposes(app, query, limit):
             or not query.isascii() or not query.isprintable()
             or type(limit) is not int or limit <= 0 or tool_choices.choices(app, query)):
         return ()
+    if app in ("chrome", "msedge"):
+        from .browser_shortcut import reserved
+        if reserved(app, query):
+            return ()
     parts = _clauses(query)
     if not 1 <= len(parts) <= (1 if app in tool_choices.SINGLE_APPS else 3):
         return ()

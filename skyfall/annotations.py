@@ -90,6 +90,16 @@ class Annotations:
         self.open()
         return self._send(f"confirm {pid} {handle} {tick} {state} {LABELS[action]}")
 
+    def lookup(self, pid, handle, tick, status):
+        """Only a fixed explanation may be shown over a failed in-window search."""
+        if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63
+                or type(tick) is not int or not 0 <= tick < 2**32 or type(status) is not str
+                or status not in ("notab", "manytabs", "notext", "manyheadings", "first", "last",
+                                  "expired", "changed", "limited", "unavailable")):
+            raise ProbeError("ink_invalid")
+        self.open()
+        return self._send(f"confirm {pid} {handle} {tick} lookup {status}")
+
     def audio_timing(self, pid, handle, tick, sample):
         from .tree_navigation import AudacityTiming
         if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63

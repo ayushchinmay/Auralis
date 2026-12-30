@@ -64,6 +64,7 @@ class QuickVoice:
     shortcut_kind = "voice"
     verified_tools = None
     tool_preparation = None
+    _passage_deadline = None
 
     def shortcut_scope(self):
         return (not self.closing and self.ask_mode.get() and not self.find_mode.get()
@@ -211,7 +212,12 @@ class QuickVoice:
                                   lambda command: self.choose_tool(popup, command))
                 popup.max_batch = self.session.config["safety"]["max_batch"]
                 if app in ("chrome", "msedge"):
+                    from . import browser_shortcut
                     target = self.shortcut_target
+                    turn = browser_shortcut.Turn(self.work, target)
+                    popup.browser_choice = lambda query: turn.choice(self.work, query, popup.max_batch)
+                    popup.browser_request = lambda query, clicked: self.choose_browser(
+                        popup, turn, query, clicked)
                     board, receipt = self.work.sudoku_target, self.work.sudoku_receipt
                     popup.puzzle_choice = lambda query: self.puzzle_choice(target, board, receipt, query)
                     popup.puzzle_request = lambda query, clicked: self.choose_puzzle(
@@ -440,35 +446,109 @@ class QuickVoice:
         click = task in ("undo", "resume") or (task in ("solve", "step") and self.auto_sudoku.get() is not True)
         return task, _PUZZLE_LABELS[task], click
 
+    def _typed_grant(self, popup, target, query, clicked, row):
+        """Recheck both the displayed choice and the release at the point of handoff."""
+        origin = input_boundary()
+        if (not row or type(clicked) is not bool or (row[2] and not clicked)
+                or self.shortcut_target is not target or not self.voice_open or not self.busy
+                or self.voice_focus is not None or popup.entry.get() != query or origin[1] != popup.hwnd()
+                or not self.here_review_current() or not ready_for_voice() or input_boundary() != origin):
+            return None
+        return origin
+
+    def choose_browser(self, popup, turn, query, clicked):
+        from . import browser_shortcut
+        if (self.shortcut_popup is not popup or self.shortcut_kind != "type"
+                or self.shortcut_deadline is None):
+            return
+        try:
+            action = browser_shortcut.parse(turn.target.app, query)
+            limit = self.session.config["safety"]["max_batch"]
+            if not action or not turn.eligible(self.work, action, limit):
+                return self.cancel()
+            origin = self._typed_grant(popup, turn.target, query, clicked, action.row())
+            if not origin:
+                return self.cancel()
+        except (OSError, ProbeError, tk.TclError, RuntimeError):
+            return self.cancel()
+        self.run_browser_here(action, origin)
+
+    def run_browser_here(self, action, origin):
+        from .windows import bundled_helpers
+        self.shortcut_deadline = None
+        self.busy = self.voice_open = False
+        self.message("Checking tabs…" if action.task in ("switch", "undo_tab") else "Finding text…",
+                     "Move the mouse or press Esc to stop.")
+        target, self.shortcut_target = self.shortcut_target, None
+
+        def run():
+            with closing(target):
+                result = self.work.browser_here(action.command, target, boundary=origin, stop=self.stop)
+                notice = action.notice(result.outcome)
+                if notice and bundled_helpers() and not self.stop.is_set():
+                    try:
+                        if input_boundary() == (origin[0], target.handle):
+                            target.verify(self.stop)
+                            self.session.ink.lookup(target.pid, target.handle, origin[0], notice)
+                    except (ProbeError, OSError):
+                        pass  # Never retry a search just because its caption failed.
+                return result
+
+        self.dispatch(run, lambda result: self.message(result.title, result.detail), cancellable=True)
+
+    def expire_browser_search(self):
+        """A late cancellation may discard the result even after the worker stored a match."""
+        saved = getattr(self.work.passage, "expires", None)
+        if not isinstance(saved, (float, int)) or self._passage_deadline == saved:
+            return
+        self._passage_deadline = saved
+
+        def expire():
+            if getattr(self.work.passage, "expires", None) == saved:
+                self.work.passage = None
+
+        self.root.after(max(0, int((saved - time.monotonic()) * 1000) + 1), expire)
+
     def choose_puzzle(self, popup, target, board, receipt, query, clicked):
         if (self.shortcut_popup is not popup or self.shortcut_kind != "type"
                 or self.shortcut_deadline is None):
             return
         try:
-            origin = input_boundary()
             row = self.puzzle_choice(target, board, receipt, query)
-            if (not row or type(clicked) is not bool or (row[2] and not clicked)
-                    or not self.voice_open or not self.busy or self.voice_focus is not None
-                    or popup.entry.get() != query or origin[1] != popup.hwnd()
-                    or not self.here_review_current() or not ready_for_voice()
-                    or input_boundary() != origin):
+            origin = self._typed_grant(popup, target, query, clicked, row)
+            if not origin:
                 return self.cancel()
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return self.cancel()
         self.run_puzzle_here(row[0], origin)
 
+    def voice_browser_here(self, text, origin, action):
+        from .browser_shortcut import Turn
+        turn = Turn(self.work, self.shortcut_target)
+
+        def allowed():
+            return turn.eligible(self.work, action, self.session.config["safety"]["max_batch"])
+
+        return self._voice_review(text, origin, action.detail(turn.target.app), allowed,
+                                  self.auto_open, lambda clock: self.run_browser_here(action, clock),
+                                  browser=action.task)
+
     def voice_puzzle_here(self, text, origin):
+        task, detail = voice_puzzle(self.shortcut_target.app, text)
+        return self._voice_review(text, origin, detail,
+                                  lambda: self.work.sudoku_target is None and self.work.sudoku_receipt is None,
+                                  self.auto_sudoku, lambda clock: self.run_puzzle_here(task, clock), puzzle=task)
+
+    def _voice_review(self, text, origin, detail, allowed, automatic, execute, **scope):
         """Keep the voice grant on the original browser until handoff or a reviewed click."""
         popup, target = self.shortcut_popup, self.shortcut_target
-        task, detail = voice_puzzle(target.app, text)
 
         def current():
             return (self.shortcut_popup is popup and self.shortcut_target is target
                     and self.shortcut_kind == "voice" and self.voice_focus is None
                     and self.voice_shortcut is not None and self.voice_shortcut.active
                     and self.shortcut_scope() and not self.stop.is_set() and popup.visible()
-                    and self.text.get() == text and self.work.sudoku_target is None
-                    and self.work.sudoku_receipt is None)
+                    and self.text.get() == text and allowed())
 
         def approve():
             if self.shortcut_popup is not popup or self.shortcut_deadline is None:
@@ -479,16 +559,16 @@ class QuickVoice:
                         or click[1] != popup.hwnd() or not ready_for_voice() or input_boundary() != click):
                     return self.cancel()
                 popup.stage("working")
-                self.run_puzzle_here(task, click)
+                execute(click)
             except (OSError, ProbeError, tk.TclError, RuntimeError):
                 self.cancel()
 
         if (not current() or self.busy or self.voice_open or input_boundary() != origin
                 or origin[1] != popup.hwnd() or not ready_for_voice()):
             return self.message("Voice stopped", "Try the shortcut again in the original window.")
-        if self.auto_sudoku.get() is True:
-            return self.run_puzzle_here(task, origin)
-        popup.review(detail, approve, puzzle=task)
+        if automatic.get() is True:
+            return execute(origin)
+        popup.review(detail, approve, **scope)
         self.shortcut_deadline = time.monotonic() + 30
         self.busy = self.voice_open = True
         self.message("Waiting for approval", detail + ". Confirm in the prompt or press Esc.")

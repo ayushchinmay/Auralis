@@ -8,6 +8,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from skyfall.ask import Workspace
+from skyfall import browser_shortcut, page_text, tab_titles
 from skyfall.ollama import ProbeError
 from skyfall.panel import Panel
 from skyfall.quick_voice import QuickVoice, voice_puzzle
@@ -22,7 +23,7 @@ class ShortcutGrantTests(TestCase):
         p.busy = p.voice_open = p.closing = p.drawing = False
         p.voice_focus = p.countdown = p.review_frame = None
         p.root = Mock()
-        p.work = Mock(sudoku_target=None, sudoku_receipt=None)
+        p.work = Mock(sudoku_target=None, sudoku_receipt=None, title_receipt=None, passage=None)
         p.auto_sudoku = Mock()
         p.auto_sudoku.get.return_value = False
         self.capture = self.enterContext(patch("skyfall.quick_voice.voice_target.capture", return_value=None))
@@ -237,6 +238,125 @@ class ShortcutGrantTests(TestCase):
         return ui.call_args.args[3], target
 
     question = "Show me which files I changed then show me the files that have errors"
+
+    def test_browser_turn_carries_only_the_approved_window_and_clock(self):
+        p = self.p
+        p.ai.get.return_value = p.auto_open.get.return_value = True
+        _, target = self._show_tools()
+        popup = p.shortcut_popup
+        query = "Find action items in the meeting notes tab"
+        popup.entry.get.return_value = query
+        self.assertEqual(popup.browser_choice(query)[::2], ("find_tab", False))
+        self.assertFalse(popup.can_plan(query))
+        request = popup.browser_request
+        request(query, False)
+        request(query, True)
+        p.dispatch.assert_called_once()
+        p.finish_shortcut()
+        target.close.assert_not_called()
+        p.work.browser_here.return_value = Mock(outcome="opened")
+        job, done = p.dispatch.call_args.args
+        done(job())
+        target.close.assert_called_once()
+        p.work.browser_here.assert_called_once_with(
+            'Find "action items" in the meeting notes tab', target, boundary=(12, 72), stop=p.stop)
+        p.work.navigate_here.assert_not_called()
+        p.start_voice.assert_not_called()
+
+    def test_browser_undo_checks_same_receipt_and_requires_a_real_click(self):
+        p = self.p
+        p.auto_open.get.return_value = True
+        r = p.work.title_receipt = tab_titles.Receipt("chrome", 67, 51, 0, 1, "a" * 64)
+        self._show_tools()
+        popup = p.shortcut_popup
+        q = popup.entry.get.return_value = "Undo tab switch"
+        self.assertEqual(popup.browser_choice(q)[::2], ("undo_tab", True))
+        popup.browser_request(q, False)
+        popup.browser_request(q, 1)
+        p.work.title_receipt = tab_titles.Receipt("chrome", 67, 51, 0, 1, "a" * 64)
+        self.assertFalse(popup.browser_choice(q))
+        popup.browser_request(q, True)
+        p.dispatch.assert_not_called()
+        p.work.title_receipt = r
+        popup.browser_request(q, True)
+        p.dispatch.assert_called_once()
+
+    def test_browser_turn_rejects_changed_budget_approval_or_origin(self):
+        p = self.p
+        self._show_tools()
+        popup = p.shortcut_popup
+        q = popup.entry.get.return_value = 'Find "action items" in the Notes tab'
+        self.assertEqual(popup.browser_choice(q)[0], "find_tab")
+        p.session.config["safety"]["max_batch"] = 1
+        popup.browser_request(q, False)
+        p.session.config["safety"]["max_batch"] = 8
+        popup.browser_request("tab GitHub", True)
+        self.sample.side_effect = [(12, 72), (12, 72), (13, 72)]
+        popup.browser_request(q, False)
+        self.sample.side_effect = None
+        p.shortcut_target = Mock(app="chrome", pid=67, handle=78)
+        popup.browser_request(q, False)
+        self.assertEqual(p.cancel.call_count, 4)
+        p.dispatch.assert_not_called()
+
+    def test_match_expiration_cannot_clear_a_new_search_or_extend_the_old_one(self):
+        p = self.p
+        first = page_text.Passage(page_text.PageSearch("chrome", "budget", 1, None),
+                                  67, 51, "f" * 64, time.monotonic() + 60)
+        p.work.passage = first
+        p.expire_browser_search()
+        p.expire_browser_search()
+        p.root.after.assert_called_once()
+        ms, callback = p.root.after.call_args.args
+        self.assertTrue(0 < ms <= 60001)
+        second = p.work.passage = first._replace(expires=first.expires + 30)
+        p.expire_browser_search()
+        callback()
+        self.assertIs(p.work.passage, second)
+        p.root.after.call_args.args[1]()
+        self.assertIsNone(p.work.passage)
+
+    def test_missing_search_uses_a_fixed_caption_only_after_handoff(self):
+        p = self.p
+        _, target = self._show_tools()
+        popup = p.shortcut_popup
+        q = popup.entry.get.return_value = 'Find "team planning"'
+        p.work.browser_here.return_value = Mock(outcome="missing")
+        with patch("skyfall.windows.bundled_helpers", return_value=True):
+            popup.browser_request(q, False)
+            self.sample.return_value = (12, 51)
+            p.dispatch.call_args.args[0]()
+        p.session.ink.lookup.assert_called_once_with(67, 51, 12, "notext")
+        target.close.assert_called_once()
+
+    def test_voice_browser_review_stays_on_named_origin(self):
+        p = self.p
+        p.auto_sudoku.get.return_value = True
+        q = 'Find "action items" in the meeting notes tab in Chrome'
+        popup = self._voice_puzzle(q)
+        target = p.shortcut_target
+        self.assertEqual(popup.review.call_args.kwargs, {"browser": "find_tab"})
+        self.assertIn("action items", popup.review.call_args.args[0])
+        p.dispatch.assert_not_called()
+        self.sample.return_value = (7, 72)
+        popup.review.call_args.args[1]()
+        p.work.browser_here.return_value = Mock(outcome="opened")
+        p.dispatch.call_args.args[0]()
+        p.work.browser_here.assert_called_once_with(q, target, boundary=(7, 72), stop=p.stop)
+        target.close.assert_called_once()
+
+    def test_voice_switch_uses_navigation_grant_and_never_approves_undo(self):
+        p = self.p
+        p.auto_open.get.return_value = True
+        for text in ("Switch to GitHub tab in Edge", "Undo tab switch in Chrome",
+                     "Switch to GitHub tab across Chrome windows", "Switch to GitHub tab"):
+            self.assertIsNone(browser_shortcut.voice_action("chrome", text))
+        q = "Switch to GitHub tab in Chrome"
+        popup = self._voice_puzzle(q)
+        popup.review.assert_not_called()
+        p.work.browser_here.return_value = Mock(outcome="opened")
+        p.dispatch.call_args.args[0]()
+        self.assertEqual(p.work.browser_here.call_args.kwargs["boundary"], (4, 72))
 
     def test_sudoku_row_is_exact_and_separate_from_navigation_or_ai(self):
         p = self.p

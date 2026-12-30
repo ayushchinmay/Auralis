@@ -1,0 +1,133 @@
+"""One-window tab and text requests. No live titles, page content or model input."""
+from dataclasses import dataclass
+import re
+import time
+
+from . import page_text, tab_titles
+
+
+_NAMES = {"chrome": "Chrome", "msedge": "Edge"}
+_LABELS = {
+    "switch": "Switch to matching tab",
+    "undo_tab": "Undo tab switch · restore the previous tab",
+    "find": "Find on this page",
+    "find_tab": "Switch tabs and find text",
+    "next": "Find next match",
+    "previous": "Find previous match",
+}
+# A malformed title or phrase must not become a tool suggestion. Keep tool
+# questions like "Which tab is taking all the memory?" available to the router.
+_RESERVED = re.compile(
+    r'"|\b(?:on (?:this|the) page|in (?:the )?.+ tab\b|tab (?:called|titled|containing|named|with)\b|'
+    r'undo tab switch|find (?:the )?(?:next|previous) (?:one|match)\b)|'
+    r'^(?:please )?(?:tab\b|(?:open|show|find|go to|switch to|bring up) .+ tab(?:$|[.!?]| in | across | then ))',
+    re.ASCII | re.I)
+
+
+def reserved(app, query):
+    if type(app) is not str or type(query) is not str:
+        return False
+    words = " ".join(query.lower().split())
+    return (app in _NAMES and words.removeprefix("open ") != "find on this page"
+            and bool(_RESERVED.search(words)))
+
+
+@dataclass(frozen=True, repr=False)
+class Action:
+    task: str
+    command: str
+
+    def row(self):
+        return self.task, _LABELS[self.task], self.task == "undo_tab"
+
+    def detail(self, app):
+        """Show the recognized request without copying any live browser content."""
+        if self.task in ("next", "previous"):
+            return _LABELS[self.task]
+        text = self.command.removesuffix(" in " + _NAMES[app])
+        if self.task == "switch":
+            return text.removeprefix("Switch to ").removeprefix("the ")
+        return (text.removeprefix("Find ").removeprefix("Go to the ")
+                .replace("the last occurrence of ", "Last ").replace(" in the ", " in "))
+
+    def notice(self, state):
+        """Static result codes only, never forward titles or search terms to the overlay."""
+        if self.task in ("undo_tab", "switch"):
+            state = "tab_" + state
+        if self.task == "next" and state == "missing":
+            return "last"
+        if self.task == "previous" and state == "missing":
+            return "first"
+        return {
+            "tab_missing": "notab", "tab_ambiguous": "manytabs", "tab_stale": "changed",
+            "tab_uncertain": "changed", "tab_unavailable": "unavailable", "ambiguous": "manyheadings",
+            "missing": "notext", "first": "first", "limit": "limited", "changed": "changed",
+            "stale": "expired", "unavailable": "unavailable",
+        }.get(state)
+
+
+def parse(app, query):
+    """Expand short typed forms only inside the bar. Reparse in the worker."""
+    if (type(app) is not str or app not in _NAMES or type(query) is not str or not 1 <= len(query) <= 120
+            or not query.isascii() or not query.isprintable()):
+        return None
+    text = query.strip()
+    words = " ".join(text.lower().split())
+    if words.startswith("tab "):
+        text = "Switch to the " + words[4:] + " tab"
+    elif re.fullmatch(r'(?:find|locate|highlight) "[^"]+"(?: after "[^"]+")?', words):
+        text += " on this page"
+    elif ('"' not in words and words.startswith("find ")
+          and re.search(r"\b(?:on this page|in the .+ tab)\b", words)):
+        # spoken_request can repair an ASR error in a browser suffix.
+        # Typed commands never get that repair.
+        if re.search(r"\b(?:page|tab) and (?:chrome|edge)$", words):
+            return None
+        text = page_text.spoken_request(words, app + ".exe")
+        if not text:
+            return None
+    task = page_text.browser_task(app, text)
+    return Action(task, text) if task else None
+
+
+def voice_action(app, text):
+    """Only a named browser or an existing scoped continuation can use the lease."""
+    if type(app) is not str or app not in _NAMES or type(text) is not str:
+        return None
+    if not (text.endswith(" in " + _NAMES[app]) or page_text.direction(text)):
+        return None
+    task = page_text.browser_task(app, text)
+    return Action(task, text) if task and task != "undo_tab" else None
+
+
+class Turn:
+    """Bind the approval to the history present when the prompt opened."""
+    def __init__(self, work, target):
+        self.target = target
+        self.receipt = work.title_receipt
+        # Retain no search phrase in a pending approval.
+        self.passage_id = id(work.passage)
+        self.expires = getattr(work.passage, "expires", None)
+
+    def eligible(self, work, action, limit):
+        if type(limit) is not int or limit < (2 if action.task == "find_tab" else 1):
+            return False
+        target = self.target
+        window = target.app, target.pid, target.handle
+        if action.task == "undo_tab":
+            r = self.receipt
+            return (type(r) is tab_titles.Receipt and work.title_receipt is r and not r.grouped
+                    and (r.app, r.pid, r.handle) == window)
+        if action.task in ("next", "previous"):
+            p = work.passage
+            return (type(p) is page_text.Passage and type(p.task) is page_text.PageSearch
+                    and id(p) == self.passage_id and self.expires == p.expires and time.monotonic() < p.expires
+                    and (p.task.app, p.pid, p.handle) == window)
+        return True
+
+    def choice(self, work, query, limit):
+        app = self.target.app
+        action = parse(app, query)
+        if action:
+            return action.row() if self.eligible(work, action, limit) else ()
+        return () if type(query) is str and reserved(app, query) else None

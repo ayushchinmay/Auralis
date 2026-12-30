@@ -493,10 +493,37 @@ class Workspace:
         }[state]
         return Review("navigation", title, detail, state)
 
+    def browser_here(self, text, window, *, boundary, stop):
+        """One approved local tab switch or text search on the shortcut's browser."""
+        from . import page_text, tab_titles
+        if os.name != "nt" or not boundary or stop is None or stop.is_set():
+            raise ProbeError("tabs_cancelled")
+        tab_titles.captured_image(self, window)
+        task = page_text.browser_task(window.app, text)
+        if not task:
+            raise ProbeError("tabs_invalid_request")
+        if self.session.config["safety"]["max_batch"] < (2 if task == "find_tab" else 1):
+            return Review("navigation", "Batch limit", "Try one action at a time.", "abstain")
+        self.discard()
+        self.last_menu = self.tool_context = self.tab_context = self.app_replay = None
+        if task in ("switch", "undo_tab"):
+            state = tab_titles.switch(self, text, boundary, stop, window=window)
+            if state in ("opened", "undone", "uncertain"):
+                self.passage = None
+            if state == "opened":
+                return Review("navigation", "Tab selected", "Type “Undo tab switch” to go back.", state)
+            return self._tab_review(state)
+        state = page_text.locate(self, text, boundary, stop, window=window)
+        return self._page_review(text, state)
+
     def locate_text(self, text, *, boundary, stop, ai=False):
-        from .page_text import is_heading, is_topic, locate
+        from .page_text import locate
         self.discard()
         state = locate(self, text, boundary, stop, ai=ai)
+        return self._page_review(text, state)
+
+    def _page_review(self, text, state):
+        from .page_text import is_heading, is_topic
         if is_topic(text):
             result = {
                 "no_ai": ("Describe a section", "Enable local AI for unfamiliar phrases or give the exact heading."),
@@ -542,6 +569,10 @@ class Workspace:
         from .tab_titles import switch
         self.discard()
         state = switch(self, text, boundary, stop)
+        return self._tab_review(state)
+
+    @staticmethod
+    def _tab_review(state):
         title, detail = {
             "opened": ("Tab selected", "Verified the switch. Choose Review undo to go back."),
             "present": ("Already selected", "The requested title matches the selected tab."),

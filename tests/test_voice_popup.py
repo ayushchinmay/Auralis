@@ -20,6 +20,20 @@ class VoicePopupTests(TestCase):
         p.stage("working")
         return p
 
+    def test_browser_reviews_show_the_exact_recognized_target_and_cannot_grant_undo(self):
+        for task, button in (("switch", "Switch"), ("find", "Find"), ("find_tab", "Find"),
+                             ("next", "Find"), ("previous", "Find")):
+            p = self.review_prompt("msedge")
+            p.review("Public example", Mock(), browser=task)
+            p._detail.configure.assert_called_with(text="Public example")
+            self.assertTrue(p._title.configure.call_args.kwargs["text"].endswith(" in Edge?"))
+            self.assertEqual(p._open.configure.call_args.kwargs["text"], button)
+        for args in (dict(browser="undo_tab"), dict(browser="switch", puzzle="solve")):
+            with self.assertRaises(ValueError):
+                self.review_prompt().review("Example", Mock(), **args)
+        with self.assertRaises(ValueError):
+            self.review_prompt("code").review("Example", Mock(), browser="switch")
+
     def test_scoped_puzzle_review_discloses_writes_and_confirms_once(self):
         for app, name in (("chrome", "Chrome"), ("msedge", "Edge")):
             for task, title, detail, button in (

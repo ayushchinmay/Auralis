@@ -28,6 +28,13 @@ _PUZZLE = {
     "check": ("Check Sudoku", "Check"),
 }
 _EDIT_WARNING = " · The site may see edits"
+_BROWSER = {
+    "switch": ("Switch tabs", "Switch"),
+    "find": ("Find on page", "Find"),
+    "find_tab": ("Switch and find", "Find"),
+    "next": ("Find on page", "Find"),
+    "previous": ("Find on page", "Find"),
+}
 
 
 class _MonitorInfo(c.Structure):
@@ -143,6 +150,7 @@ class VoicePopup:
             width = max(width, detail.measure("Extensions → Browser Task Manager") + px(10))
             if self.here_app in ("chrome", "msedge"):
                 width = max(width, title.measure("Next Sudoku move in Chrome?") + px(8),
+                            detail.measure('Last "action items" in meeting notes tab') + px(12),
                             detail.measure("Fill one empty cell" + _EDIT_WARNING) + px(12))
             self._readable = width
             width += self._open.winfo_reqwidth() + px(8)
@@ -178,13 +186,18 @@ class VoicePopup:
         if name == "cancelling":
             self._button.configure(state="disabled")
 
-    def review(self, detail, confirm, *, puzzle=None):
+    def review(self, detail, confirm, *, puzzle=None, browser=None):
         """Present one bounded destination after the microphone has closed."""
         if (self._closed or self._stage != "working" or self._open is None
                 or self.here_app not in _HERE or not callable(confirm)
                 or type(detail) is not str or not detail.strip() or not detail.isprintable()):
             raise ValueError("Voice review unavailable")
         title, button = "Open", "Open"
+        if browser is not None:
+            if (puzzle is not None or self.here_app not in ("chrome", "msedge")
+                    or type(browser) is not str or browser not in _BROWSER):
+                raise ValueError("Voice review unavailable")
+            title, button = _BROWSER[browser]
         if puzzle is not None:
             if self.here_app not in ("chrome", "msedge") or type(puzzle) is not str or puzzle not in _PUZZLE:
                 raise ValueError("Voice review unavailable")

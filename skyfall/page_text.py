@@ -122,6 +122,35 @@ def tab_request(text, image=None):
         return search, switch[1]
 
 
+def browser_task(app, text):
+    """Classify only exact, local Quick bar requests for one captured browser."""
+    if (app not in ("chrome", "msedge") or type(text) is not str or len(text) > 290
+            or not text.isprintable() or _PRIVATE.search(" ".join(text.replace("-", " ").split()))):
+        return None
+    step = direction(text)
+    if step:
+        return "next" if step > 0 else "previous"
+    image = app + ".exe"
+    combined = tab_request(text, image)
+    search = combined[0] if combined else request(text, image)
+    if search:
+        if search.ordinal == "topic":
+            return None
+        return "find_tab" if combined else "find"
+    tab = tab_titles.request(text, image)
+    if tab:
+        query = tab[1]
+        if query is None:
+            return "undo_tab"
+        # Missing quotes around a passage must not turn both clauses into
+        # a single title and silently select a tab instead of finding text.
+        words = query.words if isinstance(query, tab_titles.OrderedTitle) else query
+        if (re.match(r"^(?:please )?find ", " ".join(text.lower().split()))
+                and re.search(r"\b(?:in|before|after|on (?:this|the) page)\b", words)):
+            return None
+        return "switch"
+
+
 def _section_scope(text):
     """Use only to label a parsed browser search, never to authorize one."""
     text = text.strip().replace(chr(8220), '"').replace(chr(8221), '"')
@@ -204,11 +233,16 @@ def suggest(session, description, check):
     return tuple(choices)
 
 
-def locate(work, text, boundary, stop, *, ai=False):
+def locate(work, text, boundary, stop, *, ai=False, window=None):
     if os.name != "nt" or stop is None or not boundary or stop.is_set():
         raise ProbeError("tabs_cancelled")
+    image = tab_titles.captured_image(work, window) if window is not None else None
     step = direction(text)
     previous = getattr(work, "passage", None) if step else None
+    if step and window is not None and (type(previous) is not Passage or type(previous.task) is not PageSearch
+            or (previous.task.app, previous.pid, previous.handle) != (window.app, window.pid, window.handle)
+            or type(previous.task.ordinal) is not int or not 1 <= previous.task.ordinal <= 64):
+        return "stale"
     work.passage = None
     if step:
         if type(previous) is not Passage or monotonic() >= previous.expires:
@@ -222,8 +256,9 @@ def locate(work, text, boundary, stop, *, ai=False):
         work._verify(stop)
         if not work.handle or not work.writable:
             raise ProbeError("tabs_window")
-    image = (work.check.image_name() or "") if picked else None
+        image = work.check.image_name() or ""
     combined = tab_request(text, image)
+    prior_tab = work.title_receipt if combined else None
     if step:
         task = previous.task._replace(ordinal=number)
     else:
@@ -231,13 +266,17 @@ def locate(work, text, boundary, stop, *, ai=False):
     if not task or work.session.config["safety"]["max_batch"] < (2 if combined else 1):
         raise ProbeError("tabs_window")
     topic = task.ordinal == "topic"
-    if topic and ai is not True:
+    if topic and (window is not None or ai is not True):
         return "no_ai"
     app = task.app
     run = work.session.run
     with ExitStack() as stack:
-        path = stack.enter_context(launch.executable(app, named_window.Desktop()))
-        if picked:
+        if window is None:
+            path = stack.enter_context(launch.executable(app, named_window.Desktop()))
+        if window is not None:
+            stack.enter_context(window.trusted_image(stop))
+            pid, handle, verify, focus = window.pid, window.handle, window.verify, window.focus
+        elif picked:
             if Path(work.check.image_path() or "") != path:
                 raise ProbeError("launch_untrusted")
             pid, handle, verify, focus = work.pid, work.handle, work._verify, None
@@ -265,6 +304,8 @@ def locate(work, text, boundary, stop, *, ai=False):
         program = stack.enter_context(compiled_helper(run, "BrowserNav"))
         verify(stop)
         guard.check()
+        if step and window is not None and monotonic() >= previous.expires:
+            return "stale"
         if focus:
             focus(guard)
         verify(stop)
@@ -273,15 +314,20 @@ def locate(work, text, boundary, stop, *, ai=False):
         with helper_process(program, str(pid), str(handle), app, mode, guard.signal.key, run=run) as channel:
             child, receive = channel
             if combined:
+                expected = prior_tab
+
                 def authorize():
+                    nonlocal expected
                     verify(stop)
                     guard.check()
-                    if stop.is_set():
+                    if stop.is_set() or (window is not None and work.title_receipt is not prior_tab):
                         raise ProbeError("tabs_cancelled")
-                    work.title_receipt = None
+                    expected = work.title_receipt = None
 
                 state, receipt = tab_titles.exchange(channel, tab_titles.match_command(combined[1]),
-                                                     authorize, stop, (app, pid, handle), work.title_receipt, False)
+                                                     authorize, stop, (app, pid, handle), prior_tab, False)
+                if window is not None and work.title_receipt is not expected:
+                    raise ProbeError("tabs_cancelled")
                 run.emit(dict(event="browser_navigation", action="tabtitle", status=state))
                 if state not in ("opened", "present"):
                     receive(cancelled=stop, eof=True)
@@ -314,6 +360,8 @@ def locate(work, text, boundary, stop, *, ai=False):
                 guard.check()
                 if stop.is_set():
                     raise ProbeError("tabs_cancelled")
+                if step and window is not None and monotonic() >= previous.expires:
+                    return "stale"
                 child.stdin.write(b"scroll\n")
                 child.stdin.flush()
                 state = receive(cancelled=stop)

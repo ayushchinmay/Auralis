@@ -252,6 +252,126 @@ class ToolPopupTests(TestCase):
         p.can_plan.assert_not_called()
         self.choose.assert_not_called()
 
+    def browser(self):
+        click = self.puzzle()
+        p = self.popup
+        p.direct = True
+        p.browser_choice = Mock(return_value=("switch", "Switch to matching tab", False))
+        p.browser_request = Mock()
+        return click
+
+    def test_browser_only_displays_fixed_labels_and_approves_once_on_release(self):
+        p = self.popup
+        self.browser()
+        p._app = "msedge"
+        with patch("skyfall.tool_popup.tool_choices.choices", side_effect=AssertionError("catalog fallback")):
+            for query, task, label in (
+                    ("tab vacation", "switch", "Switch to matching tab"),
+                    ('Find "discount options"', "find", "Find on this page"),
+                    ("Find previous match", "previous", "Find previous match"),
+                    ("Find next match", "next", "Find next match"),
+                    ('Find "discount options" in the vacation tab', "find_tab", "Switch tabs and find text")):
+                p.browser_choice.return_value = (task, label, False)
+                p._edit(query, "1")
+                p.entry.get.return_value = query
+                self.assertEqual(p._items, ((label, None),))
+                self.assertIn("This window only", p._hint.configure.call_args.kwargs["text"])
+                p._prepare()
+                p._submit(0)
+            p.browser_request.side_effect = lambda *_: self.assertEqual(p._stage, "working")
+            p._press(enter())
+            p._press(enter())
+            p.browser_request.assert_not_called()
+            p._release(enter())
+            p._release(enter())
+            self.submit()
+        p.browser_request.assert_called_once_with(query, False)
+        p.entry.configure.assert_called_with(state="disabled")
+        self.assertIsNone(p.approved_question())
+        for widget in (p._title, p._hint, p._empty, *p.rows):
+            self.assertNotIn("discount options", str(widget.configure.call_args_list))
+        for callback in (self.choose, p.win.after_idle, p.puzzle_choice, p.puzzle_request,
+                         p.can_plan, p.plan_request, p.prepare_request, p.recall):
+            callback.assert_not_called()
+
+    def test_browser_undo_always_requires_a_complete_same_row_click(self):
+        p = self.popup
+        click = self.browser()
+        for task, label, flag in (("switch", "Switch to matching tab", True),
+                                  ("undo_tab", "Undo tab switch", False)):
+            p.browser_choice.return_value = (task, label, flag)
+            self.edit(label)
+            self.assertIn("Click to approve", p._hint.configure.call_args.kwargs["text"])
+            self.submit()
+            p._submit(0)
+            p._release(click, 0)
+            p._press(click, 0)
+            p._release(click, 1)
+            p._double_press(click, 0)
+            p._release(click, 0)
+        p.browser_request.assert_not_called()
+        p._press(click, 0)
+        p._release(click, 0)
+        p._release(click, 0)
+        p.browser_request.assert_called_once_with("Undo tab switch", True)
+        self.choose.assert_not_called()
+
+    def test_browser_reserved_or_invalid_rows_block_all_fallbacks(self):
+        p = self.popup
+        self.browser()
+        with patch("skyfall.tool_popup.tool_choices.choices", side_effect=AssertionError("catalog fallback")):
+            for row in ((), ("solve", "Solve", False), ("find", "Find", 0), ("next", "\n", False)):
+                p.browser_choice.return_value = row
+                self.edit('Find "unfinished')
+                self.assertFalse(p._items)
+                self.submit()
+            p.browser_choice.return_value = ("next", "Find next match", False)
+            p._app = "code"
+            self.edit("Find next match")
+            self.assertFalse(p._items)
+            p._app = "chrome"
+            p.browser_choice.side_effect = RuntimeError("unavailable")
+            self.edit("Find next match")
+            self.assertFalse(p._items)
+        for callback in (self.choose, p.puzzle_choice, p.browser_request, p.can_plan, p.recall):
+            callback.assert_not_called()
+
+    def test_browser_approval_expires_with_row_query_or_request_handler(self):
+        p = self.popup
+        click = self.browser()
+        original, handler = p.browser_choice.return_value, p.browser_request
+        for changed in (None, (), ("find", original[1], False), ("switch", "New label", False),
+                        ("switch", original[1], True)):
+            p.browser_choice.return_value = original
+            self.edit("tab vacation")
+            p._press(click, 0)
+            p.browser_choice.return_value = changed
+            p._release(click, 0)
+            self.assertFalse(p._items)
+        p.browser_choice.return_value = original
+        self.edit("tab vacation")
+        p._press(enter())
+        p.entry.get.return_value = "tab conference"
+        p._release(enter())
+        self.edit("tab conference")
+        p._press(enter())
+        with patch.object(p.rows[0], "cget", return_value="Find on this page"):
+            p._release(enter())
+        p._press(enter())
+        p.browser_request = Mock()
+        p._release(enter())
+        p.puzzle_choice.assert_not_called()
+        p.browser_choice.return_value = None
+        self.edit("Solve Sudoku")
+        self.assertIn("Sudoku", p._title.configure.call_args.kwargs["text"])
+        p._press(enter())
+        p.puzzle_choice.return_value = None
+        self.edit("Downloads")
+        p._release(enter())
+        self.assertEqual(p._items, (("Downloads", "Open Downloads"),))
+        for callback in (self.choose, p.puzzle_request, handler, p.browser_request, p.can_plan):
+            callback.assert_not_called()
+
     def test_ai_only_offered_for_eligible_unmatched_query_and_never_runs_on_edit(self):
         p = self.popup
         p.can_plan = Mock(return_value=True)

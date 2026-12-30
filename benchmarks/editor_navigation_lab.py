@@ -138,6 +138,10 @@ def main():
             elif app == "here":
                 from benchmarks.voice_here_lab import exercise as exercise_here
                 result = exercise_here(name, home, job, task)
+            elif app == "tools" and task in ("browser-chrome", "browser-msedge", "browser-voice-chrome",
+                                             "browser-voice-msedge"):
+                from benchmarks.browser_shortcut_lab import exercise as exercise_browser
+                result = exercise_browser(name, home, job, task)
             elif app == "tools" and task in ("sudoku-chrome", "sudoku-msedge", "sudoku-voice-chrome",
                                              "sudoku-voice-msedge"):
                 from benchmarks.sudoku_shortcut_lab import exercise as exercise_sudoku

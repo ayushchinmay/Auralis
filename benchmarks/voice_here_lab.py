@@ -34,10 +34,13 @@ def private_run(name, home, task):
 
 
 @contextmanager
-def browser_pair(desk, name, home, job, task, *, boards=None):
+def browser_pair(desk, name, home, job, task, *, boards=None, extra_tabs=()):
     """Two marked windows sharing one offline disposable profile and PID."""
     lab.isolated(desk, name)
     exe = APPS[CASES[task][0]]
+    check(all(file.resolve() == file and file.parent == home and file.suffix == ".html" and file.is_file()
+              for file in extra_tabs), "expected local lab tabs")
+    pages = [file.as_uri() for file in extra_tabs]
     flags = profile_flags(task, home, name)[:-1] + ["--disable-backgrounding-occluded-windows"]
     env = {k: v for k, v in os.environ.items() if k.upper() in (
         "SYSTEMROOT", "WINDIR", "COMSPEC", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS")}
@@ -64,7 +67,7 @@ def browser_pair(desk, name, home, job, task, *, boards=None):
                     title_prefix = "Sudoku | Open Computer Use"
                     page = sheet(boards[index])
                 with patch.dict(os.environ, env, clear=True):
-                    processes.enter_context(lab.launch(desk, name, [exe, *flags, page], home))
+                    processes.enter_context(lab.launch(desk, name, [exe, *flags, page, *pages], home))
                 deadline = monotonic() + 15
                 while True:
                     matches = [h for h, (_, title) in windows().items()
