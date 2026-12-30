@@ -1281,8 +1281,10 @@ is Word Wrap in?** and substitute the exact English option name.
 
 The assistant checks for the requested name first. It prioritizes a
 previously verified route and relevant categories, then checks unfamiliar
-headings before unrelated standard categories. It reserves enough moves
-to close the branches it opened on a miss. An interrupted or ambiguous
+headings before unrelated standard categories. In a crowded menu it can
+leave unrelated submenus unexplored to try another top-level menu within
+the same move limit. It reserves enough moves to close the branches it
+opened on a miss. An interrupted or ambiguous
 search can leave menus open. Press **Esc** to close them.
 
 Only visible, enabled WPF submenus qualify for exploration. The helper

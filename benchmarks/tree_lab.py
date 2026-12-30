@@ -131,6 +131,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-find-custom", "menu-uia-path-find-miss",
                    "menu-uia-path-find-unknown", "menu-uia-path-find-unknown-stop",
                    "menu-uia-path-find-unknown-budget", "menu-uia-path-option-unknown-renamed",
+                   "menu-uia-path-find-unknown-crowded", "menu-uia-path-option-unknown-crowded",
                    "menu-uia-path-option-unknown", "menu-uia-path-option-unknown-voice",
                    "menu-uia-path-option-mark-voice", "menu-uia-path-option-mark-unknown",
                    "menu-uia-path-option-mark-edit-unknown", "menu-uia-path-option-mark-edit-voice",
@@ -1473,6 +1474,8 @@ def exercise_tree(name, home, job, task):
                                   ("soft wrap", "wrap lines", "long lines", "word wrap", "pigment library")),
                           "question or control logged")
             expansions = mask.bit_count() + int(task.endswith(("-back", "-budget", "-miss")))
+            if task.endswith("-crowded"):
+                expansions += 1 if option else 2
             observed = state()
             check(observed == (1,0,mask,expansions,0,0,0),
                   f"unexpected menu events {observed}, {results}, {transitions}")
@@ -1545,7 +1548,7 @@ def exercise_tree(name, home, job, task):
                 check(rows == results + ["changed"] and panel.work.last_menu is None
                       and state() == (1,0,0,3,0,0,0), f"changed route replayed {rows} {state()}")
                 results.append("changed")
-            if task.endswith("-back"):
+            if task.endswith(("-back", "-crowded")):
                 # Repeating a question on an open path must leave the popups alone.
                 # Once closed, prefer the same path without visiting View again.
                 for closed in (False, True):
@@ -1561,7 +1564,7 @@ def exercise_tree(name, home, job, task):
                     rows = [r["status"] for r in run.events if r["event"] == "tree_navigation"]
                     expected = "located" if option else "opened" if closed else "present"
                     check(rows == results + [expected] and
-                          state() == (1,0,7,7 if closed else 4,0,0,0), f"menu repeat {rows} {state()}")
+                          state() == (1,0,7,expansions + (3 if closed else 0),0,0,0), f"menu repeat {rows} {state()}")
                     results.append(rows[-1])
             if draft:
                 followups = ((reopen, 6),) if search or option else ((child, 3), (reopen, 6))

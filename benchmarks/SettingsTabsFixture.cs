@@ -267,6 +267,27 @@ static class SettingsTabsFixture
                     }
                     if (mode.Contains("-unknown")) {
                         view.Header = "_Studio";
+                        if (mode.EndsWith("-crowded")) {
+                            // The usual View menu still exists, but the requested
+                            // tools moved to a different top-level branch.
+                            var old = new PassiveHeading { Header = "_View" };
+                            old.SubmenuOpened += (s,e) => {
+                                if (e.OriginalSource == old) { outer |= 8; ++inner; report(); }
+                            };
+                            old.SubmenuClosed += (s,e) => {
+                                if (e.OriginalSource == old) { outer &= ~8; report(); }
+                            };
+                            foreach (string caption in new[] { "Canvas", "Panels", "Windows" }) {
+                                var group = new PassiveHeading { Header = caption };
+                                var command = new MenuItem { Header = "Full Screen" };
+                                command.Click += delegate { ++actions; report(); };
+                                group.Items.Add(command);
+                                group.SubmenuOpened += delegate { outer |= 16; ++inner; report(); };
+                                group.SubmenuClosed += delegate { outer &= ~16; report(); };
+                                old.Items.Add(group);
+                            }
+                            menu.Items.Add(old);
+                        }
                         if (mode.EndsWith("-budget")) view.keepOpen = false;
                         appearance.Header = "Canvas _Styling";
                         if (option) themes.Header = "Pigment _Library";
@@ -298,7 +319,7 @@ static class SettingsTabsFixture
                         };
                     }
                     if (mode.EndsWith("-voice") || mode.EndsWith("-back") || mode.EndsWith("-renamed") ||
-                            mode.Contains("-mark-edit-")) {
+                            mode.EndsWith("-crowded") || mode.Contains("-mark-edit-")) {
                         var dismissPath = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                         dismissPath.Tick += delegate {
                             if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(

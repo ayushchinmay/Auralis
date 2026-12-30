@@ -899,19 +899,35 @@ static partial class TreeNav
 
     static string SeekMenu(string[] choices, int limit, bool containing)
     {
-        return SeekLevel(choices, limit, new string[4], new List<BranchNode>(), containing, 0);
+        return SeekLevel(choices, limit, new string[4], new List<BranchNode>(), containing, 0, false);
     }
 
-    static string SeekLevel(string[] choices, int limit, string[] path, List<BranchNode> opened, bool containing, int reserve)
+    static string SeekLevel(string[] choices, int limit, string[] path, List<BranchNode> opened,
+                            bool containing, int reserve, bool anotherRoot)
     {
         int depth = opened.Count;
         var parent = BranchParent(path, opened);
         var key = Id(parent);
         var slots = BranchChoices(parent, choices);
-        foreach (var pick in slots) {
+        bool deferred = false;
+        for (int i = 0; i < slots.Length; ++i) {
+            var pick = slots[i];
             int slot = pick.slot;
             if (slot == 0 && containing) return LocateOption(path, opened, pick.name, pick.id);
             if (slot != 0 && (depth >= path.Length - (containing ? 0 : 1) || path.Take(depth).Contains(pick.name))) continue;
+            // A crowded but unrelated subtree can exhaust the entire turn.
+            // Reserve two expand/return pairs for another root, plus one
+            // for a containing menu (the option itself cannot be invoked).
+            // Keep following single paths and matching or remembered labels.
+            int alternateCost = containing ? 6 : 4;
+            if (anotherRoot && reserve == depth && slots.Length > 1 && slot != 0 &&
+                    !(pick.tag != null && slot > 0) &&
+                    !pick.name.Split(' ', '-').Intersect(choices[0].Split(' ', '-')).Any(w => w.Length >= 4) &&
+                    limit - menuMoves - reserve >= alternateCost &&
+                    limit - menuMoves - reserve < alternateCost + 2) {
+                deferred = true;
+                continue;
+            }
             // Leave enough grants to close every branch we opened on a miss.
             if (menuMoves + (slot == 0 ? 1 : reserve + 2) > limit) return "budget";
             path[depth] = pick.name;
@@ -920,10 +936,12 @@ static partial class TreeNav
             string caption = pick.tag != null ? "Checking submenu" : slot == 0 ? "Open menu" : "Checking " + pick.name;
             bool moved = ExpandBranch(path, opened, permit, caption, pick.id);
             if (slot == 0) return moved ? "opened" : "present";
-            var result = SeekLevel(choices, limit, path, opened, containing, reserve + (moved ? 1 : 0));
+            var result = SeekLevel(choices, limit, path, opened, containing, reserve + (moved ? 1 : 0),
+                                   depth == 0 ? moved && i + 1 < slots.Length : anotherRoot);
             // Once a row is found the read grant is terminal, even when
             // the row cannot expose a checkmark. Do not move another menu.
-            if (result != "missing" && result != "budget") return result;
+            if (result != "missing" && result != "budget" && result != "deferred") return result;
+            deferred |= result == "deferred";
             if (!moved) {
                 opened.RemoveAt(depth);
                 return result;
@@ -935,6 +953,7 @@ static partial class TreeNav
             Require(key == Id(parent) && slots.Select(p => p.Identity).SequenceEqual(
                     BranchChoices(parent, choices).Select(p => p.Identity)), "changed");
         }
-        return "missing";
+        // A partial search is never evidence that the destination is absent.
+        return deferred ? (depth == 0 ? "budget" : "deferred") : "missing";
     }
 }

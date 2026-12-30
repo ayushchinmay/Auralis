@@ -29,6 +29,8 @@ def main():
                           ("tree", "menu-uia-scan-return-command"),
                           ("tree", "menu-uia-scan-return-toggle"),
                           ("tree", "menu-uia-path-option-unknown-renamed"),
+                          ("tree", "menu-uia-path-find-unknown-crowded"),
+                          ("tree", "menu-uia-path-option-unknown-crowded"),
                           ("tree", "menu-uia-path-find-unknown-budget"),
                           ("tree", "menu-uia-path-option-becomes-command"),
                           ("tree", "menu-uia-path-option-becomes-toggle"),
