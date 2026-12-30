@@ -35,6 +35,8 @@ class VoiceTargetTests(unittest.TestCase):
         self.desktop.owner.return_value = self.desktop.iconic.return_value = 0
         self.desktop.attribute.return_value = 0
         desktop = named_window.Desktop
+        self.desktop.uncloaked.side_effect = lambda hwnd: desktop.uncloaked(self.desktop, hwnd)
+        self.desktop.restorable.side_effect = lambda hwnd: desktop.restorable(self.desktop, hwnd)
         self.desktop.shown.side_effect = lambda hwnd: desktop.shown(self.desktop, hwnd)
         self.desktop.ready.side_effect = lambda hwnd: desktop.ready(self.desktop, hwnd)
         self.check = Mock()
@@ -265,6 +267,14 @@ class VoiceTargetTests(unittest.TestCase):
             with self.assertRaises(ProbeError):
                 lease.focus(self.guard)
         self.focus.assert_not_called()
+
+    def test_minimized_target_needs_explicit_restore_and_current_desktop(self):
+        with patch.object(self.desktop, "iconic", return_value=True):
+            self.assertTrue(self.desktop.restorable(self.hwnd))
+            self.assertFalse(self.desktop.ready(self.hwnd))
+            for name, invalid in (("owner", 510), ("enabled", False), ("visible", False), ("attribute", -1)):
+                with self.subTest(change=name), patch.object(self.desktop, name, return_value=invalid):
+                    self.assertFalse(self.desktop.restorable(self.hwnd))
 
     def test_ready_required_during_capture_and_verification(self):
         for name, invalid in (("owner", 510), ("enabled", False), ("visible", False),
