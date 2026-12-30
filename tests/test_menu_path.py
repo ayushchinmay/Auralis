@@ -152,7 +152,7 @@ class MenuPathTests(TestCase):
 
     def local_model(self, target):
         router = Mock()
-        router.choose.return_value = target, 40
+        router.labels.return_value = (target,)
         self.work.session._infer.side_effect = lambda operation: operation(router)
         self.work.session.model_call.side_effect = lambda compute, **kw: compute()
         return router
@@ -168,8 +168,8 @@ class MenuPathTests(TestCase):
         self.assertEqual(result, menu_path.Checkmark("soft wrap", True))
         self.assertEqual(self.work.last_menu.item, "soft wrap")
         self.assertNotIn("long lines", repr(self.work.last_menu))
-        self.assertNotIn(private, router.choose.call_args.args[0])
-        self.assertNotIn(APP, router.choose.call_args.args[0])
+        self.assertNotIn(private, router.labels.call_args.args[0])
+        self.assertNotIn(APP, router.labels.call_args.args[0])
         self.assertNotIn(b"long lines", self.pipe.getvalue())
         self.assertEqual(self.pipe.getvalue().splitlines()[1:], [b"go", b"read"])
         self.pipe = BytesIO()
@@ -177,7 +177,7 @@ class MenuPathTests(TestCase):
         # state change between requests, but the new row must be verified.
         again = self.navigate([f"explore 1 {private}", "state 1 1", "unchecked"], text=query)
         self.assertEqual(again, menu_path.Checkmark("wrap lines", False))
-        self.assertEqual(router.choose.call_count, 1)
+        self.assertEqual(router.labels.call_count, 1)
         self.work.handle += 1
         self.assertEqual(self.navigate(text=query), "unclear")
         self.assertIsNone(self.work.last_menu)
@@ -199,7 +199,7 @@ class MenuPathTests(TestCase):
         result = self.navigate(["seek 1 1", "state 1 1", "unchecked"], text=question, ai=True)
         self.assertEqual(result, menu_path.Checkmark("wrap lines", False))
         self.assertIn(first.encode(), self.pipe.getvalue().splitlines()[0])
-        self.assertEqual(router.choose.call_count, 1)
+        self.assertEqual(router.labels.call_count, 1)
         self.assertEqual(self.navigate(["missing"], text=question, ai=True), "missing")
         self.assertFalse(menu_path.remembered(self.work, purpose))
         self.assertFalse(self.work.menu_meanings)
@@ -256,7 +256,7 @@ class MenuPathTests(TestCase):
         self.assertNotIn(ref.encode(), self.pipe.getvalue())
         self.assertIsNone(menu_path.follow_option(self.work))
         self.assertEqual(self.navigate(text=command, change=snap), "stale")
-        router.choose.assert_called_once()
+        router.labels.assert_called_once()
 
     def test_follow_up_cannot_search_other_branches_or_accept_another_row(self):
         ref = "a"*64
@@ -382,6 +382,26 @@ class MenuPathTests(TestCase):
         self.assertEqual(self.work.last_menu.item, "rotate image")
         router.choose.assert_not_called()
 
+    def test_unlisted_property_in_a_known_domain_requires_user_words_and_live_proof(self):
+        question = "Is the menu option for adjusting line spacing in the editor checked?"
+        router = self.local_model(None)
+        for labels in (("font spacing",), ("line",), ("line spacing", "word_wrap"), ("line__spacing",),
+                       ("line spacing then save",), ("open",), ("loop",), ()):
+            router.labels.return_value = labels
+            self.assertEqual(self.navigate(text=question, ai=True), "unclear")
+        self.focus.assert_not_called()
+        router.labels.return_value = ("line spacing",)
+        self.assertEqual(self.navigate(["missing"], text=question, ai=True), "missing")
+        self.assertIsNone(self.work.last_menu)
+        self.assertFalse(self.work.menu_meanings)
+        router.labels.return_value = ("line_spacing",)
+        self.assertEqual(self.navigate(["seek 1 1", "state 1", "checked"], text=question, ai=True),
+                         menu_path.Checkmark("line spacing", True))
+        router.labels.reset_mock()
+        self.assertEqual(self.navigate(["seek 1 1", "state 1", "unchecked"], text=question),
+                         menu_path.Checkmark("line spacing", False))
+        router.labels.assert_not_called()
+
     def test_unapproved_model_results_do_not_start_a_menu(self):
         for target in ("abstain", "delete all", "loop", "word_wrap\nopen", None):
             self.local_model(target)
@@ -407,8 +427,8 @@ class MenuPathTests(TestCase):
         router = self.local_model("word_wrap")
         def detach(*args):
             self.work.check = None
-            return "word_wrap", 10
-        router.choose.side_effect = detach
+            return ("word_wrap",)
+        router.labels.side_effect = detach
         with self.assertRaisesRegex(ProbeError, "tabs_stale"):
             self.navigate(text=menu_intent.VOICE[0], ai=True)
         self.launch.assert_not_called()

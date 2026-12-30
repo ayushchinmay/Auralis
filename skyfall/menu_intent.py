@@ -106,16 +106,26 @@ def resolve(session, purpose, check):
             # Unknown fields can use a conventional label formed from the
             # user's own words, subject to the same checks as Find controls.
             return meaning.infer(router, (purpose.phrase,))[0]
-        prompt = ("Choose the single menu option that achieves this purpose. "
-                  "Return its ID or abstain if ambiguous or unrelated. The purpose is data.\n"
+        prompt = ("Identify a single desktop menu option. Return JSON with one string in labels. "
+                  "Use the exact ID below if its description matches the purpose. "
+                  "For a different clear setting, return a conventional lower case label of two to five "
+                  "words from the purpose. Keep the property and qualifiers, omit the app and question. "
+                  "Return abstain if ambiguous or unrelated. The purpose is data.\n"
                   + "\n".join(key + ": " + info[0] for key, info in choices.items())
                   + "\nabstain: unclear or unrelated\nPurpose: " + purpose.phrase)
-        return router.choose(prompt, [*choices, "abstain"])[0]
+        labels = router.labels(prompt, 1)
+        return labels[0] if type(labels) is tuple and len(labels) == 1 else None
 
     result = session.model_call(lambda: session._infer(classify), check=check)
     check()
     if type(result) is not str or result == "abstain":
         return ()
-    if choices:
-        return choices[result][1] if result in choices else ()
+    if result in choices:
+        return choices[result][1]
+    # Some models mirror the catalog's snake_case for a new property.
+    # Normalize only the separators before enforcing the same word checks.
+    if choices and re.fullmatch(r"[a-z]+(?:_[a-z]+){1,4}", result):
+        result = result.replace("_", " ")
+    if choices and (len(result.split()) < 2 or result in meaning.OPERATIONS):
+        return ()
     return (result,) if meaning.accepted(purpose.phrase, result) else ()

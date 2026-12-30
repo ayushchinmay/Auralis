@@ -162,6 +162,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-panel-custom-group-duplicate",
                    "menu-uia-path-option-mark-edit-panel-custom-outside",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
+                   "menu-uia-path-option-mark-intent-unknown-uncatalogued",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
                    "menu-uia-path-option-unknown-back", "menu-uia-path-option-unknown-stale",
@@ -1442,6 +1443,8 @@ def exercise_tree(name, home, job, task):
             if menu_purpose:
                 phrase = ("Is the menu option to wrap long lines checked" if reading
                           else "Which menu keeps long lines inside the editor")
+                if task.endswith("-uncatalogued"):
+                    phrase = "Is the menu option for adjusting line spacing in the editor checked"
             if task.endswith("-leaf"):
                 phrase = "Find the Full Screen menu" if search else phrase + " > Night Sky"
             draft = None
@@ -1557,7 +1560,8 @@ def exercise_tree(name, home, job, task):
                 if menu_purpose:
                     check(calls.call_count == 1, "unexpected model call count")
                     check(not any(value in str(run.events).lower() for value in
-                                  ("soft wrap", "wrap lines", "long lines", "word wrap", "pigment library")),
+                                  ("soft wrap", "wrap lines", "long lines", "word wrap", "pigment library",
+                                   "line spacing", "line_spacing")),
                           "question or control logged")
             expansions = mask.bit_count() + int(task.endswith(("-back", "-budget", "-miss")))
             if task.endswith("-crowded"):
@@ -1571,6 +1575,9 @@ def exercise_tree(name, home, job, task):
                     item = "soft wrap" if menu_purpose else "grid lines" if mask == 1 else "dark mode"
                     if task.endswith("-alias-change"):
                         item = "word wrap"
+                    if task.endswith("-uncatalogued"):
+                        item = "line spacing"
+                        stop_metrics["uncatalogued"] = True
                     labels = ("window", "layout", "color themes") if task.endswith("-back") else (
                         ("view",) if mask == 1 else ("view", "appearance", "color themes"))
                     if unknown:
@@ -1586,11 +1593,11 @@ def exercise_tree(name, home, job, task):
             if reading and results[-1] == "located":
                 check(panel.summary.cget("text") == item.title() + " is checked", "missing checked state")
                 if menu_purpose:
-                    panel.text.set("Which menu has Soft Wrap?")
+                    panel.text.set("Which menu has " + item.title() + "?")
                     panel.open_button.invoke()
                     wait()
                     check(panel.work.last_menu and not panel.work.last_menu.meaning and
-                          panel.work.last_menu.item == "soft wrap", "intervening search failed")
+                          panel.work.last_menu.item == item, "intervening search failed")
                     panel.text.set(phrase)
                     panel.preview()
                     check("Reuse the verified meaning" in panel.detail.cget("text"), "lost question")

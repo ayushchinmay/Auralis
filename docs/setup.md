@@ -1270,6 +1270,15 @@ as **Word Wrap**, **Wrap Lines** and **Soft Wrap**. Two matching rows in
 one popup stop the search. If the label is unclear, ask for its exact
 name instead. For two minutes, repeating the same question in the same
 picked window can reuse the last match without another model call.
+
+In the development build, a question about a familiar area such as the
+editor can also describe an option outside the built-in list. Try
+**Is the menu option for adjusting line spacing in the editor checked?**
+The local model can propose **Line Spacing** from your description.
+Windows searches for the exact label and reads its current checkmark.
+Only a verified match is remembered. Repeating the question checks the
+live state again. The model receives your question and the relevant
+catalog descriptions. Menu contents stay out of the prompt.
 The assistant always checks the current row and never caches its checkmark.
 
 **Windows 0.233.0.** With local AI enabled, you can ask about other

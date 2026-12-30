@@ -159,6 +159,7 @@ static class SettingsTabsFixture
                     var night = new MenuItem { Header = option ? "_Dark Mode" : "Night Sky" };
                     bool purpose = mode.Contains("-intent-");
                     if (purpose) night.Header = "_Soft Wrap";
+                    if (mode.EndsWith("-uncatalogued")) night.Header = "_Line Spacing";
                     if (mode.Contains("-alias-")) night.Header = "_Word Wrap";
                     bool natural = mode.Contains("-edit-natural-");
                     if (natural) night.Header = "Show _Line Numbers";
