@@ -1,3 +1,4 @@
+using System.Linq;
 // One process per session. Commands arrive on private standard input, never over a socket.
 using System;
 using System.Collections.Generic;
@@ -106,7 +107,7 @@ static partial class DesktopHost {
         public string Name, Id, File;
         public object Item;
         public bool Matches(IntPtr h) {
-            if (!Visible(h)) return false;
+            if (!Visible(h) || (GetWindowLong(h,-20)&0x80)!=0 || GetWindow(h,4)!=Zero) return false;
             if (MatchesProcess(Pid(h))) return true;
             // Packaged apps can own the content while the OS owns the top-level frame.
             var cls=new StringBuilder(128);
@@ -229,6 +230,7 @@ static partial class DesktopHost {
         string cmd=data["op"];
         string value=data.ContainsKey("value") ? data["value"] : "";
         switch(cmd) {
+            case "catalog": return new {status="ok", names=Apps().OrderByDescending(a=>a.Id.Contains("!")).Select(a=>a.Name).Distinct().ToArray()};
             case "prepare": return new {status="ok", count=Apps().Count};
             case "resolve": case "open": return Open(value,cmd=="resolve",data.ContainsKey("pid") ? Int32.Parse(data["pid"]) : 0);
             case "snapshot": return Snapshot();
@@ -282,6 +284,12 @@ static partial class DesktopHost {
                 if (line.Length>4096) throw new ArgumentException();
                 var data=Json.Deserialize<Dictionary<string,string>>(line);
                 Console.WriteLine(Json.Serialize(Run(data)));
+            } catch (ElementNotAvailableException) {
+                revision="";
+                Console.WriteLine(Json.Serialize(new {status="uncertain", reason="The control disappeared. Input may have been delivered."}));
+            } catch (COMException) {
+                revision="";
+                Console.WriteLine(Json.Serialize(new {status="uncertain", reason="The provider disconnected. Check the last action."}));
             } catch (Exception ex) {
                 Console.WriteLine(Json.Serialize(Failed("Windows operation failed ("+ex.GetType().Name+").")));
             }

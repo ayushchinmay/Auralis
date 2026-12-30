@@ -377,7 +377,7 @@ static partial class DesktopHost {
     }
 
     static object Stroke(string token,int id,string value) {
-        if (!Current(token) || id<1 || id>targets.Count) return Blocked("The drawing surface changed.");
+        if (!Current(token) || protectedContent || id<1 || id>targets.Count) return Blocked("The drawing surface changed.");
         var t=targets[id-1];
         if (!Surface(t) || !StillCurrent(t)) return Blocked("No drawing surface in front.");
         var bounds=t.Element.Current.BoundingRectangle;
@@ -500,54 +500,98 @@ static partial class DesktopHost {
     static object TypeAny(string token, int id, string value) {
         if (!Current(token) || id<1 || id>targets.Count) return Blocked("The window changed.");
         var t = targets[id-1];
+        if (t.Role=="custom" && !protectedContent && StillCurrent(t)) {
+            object pattern;
+            string initial=Read(t.Element,32);
+            if (!String.IsNullOrEmpty(initial) && initial.All(Char.IsDigit) &&
+                value.Length>0 && value.Length<=initial.Length && value.All(Char.IsDigit) &&
+                t.Element.TryGetCurrentPattern(ValuePattern.Pattern,out pattern) &&
+                !((ValuePattern)pattern).Current.IsReadOnly && !Takeover()) {
+                revision="";
+                ((ValuePattern)pattern).SetValue(value);
+                Thread.Sleep(150);
+                string actual=Read(t.Element,32);
+                if (StillCurrent(t) && actual==value)
+                    return new {status="ok", verified=true, value=actual, runtime=t.Runtime, label=t.Label};
+                return Failed("Numeric field did not acknowledge the new value.");
+            }
+        }
         if (!TextRole(t.Role) && t.Role!="combobox") return Blocked("Target is not an editable field.");
-        if (!StillCurrent(t) || value.Length>400 || value.Any(c=>c<' ' && c!='\t'))
-            return Blocked("Invalid text or changed target.");
-        var e = t.Element;
-        string before = Read(e, 2048) ?? "";
-        e.SetFocus();
+        if (!StillCurrent(t) || protectedContent) return Blocked("Invalid or protected target.");
+        t.Element.SetFocus();
         Thread.Sleep(60);
-        if (!StillCurrent(t) || !e.Current.HasKeyboardFocus)
+        if (!StillCurrent(t) || !t.Element.Current.HasKeyboardFocus)
             return Blocked("Could not focus the text field.");
-        foreach (char c in value) {
-            if (Interrupted() || !StillCurrent(t) || !e.Current.HasKeyboardFocus)
-                return Blocked("Typing paused. Check partial text.");
-            if (SendInput(2, new[]{Unicode(c,false), Unicode(c,true)}, Marshal.SizeOf(typeof(Input))) != 2)
-                return Failed("Windows refused text input.");
-            Thread.Sleep(22);
-        }
-        for (int i=0; i<10; i++) {
-            Thread.Sleep(50);
-            if (!StillCurrent(t)) break;
-            string after = Read(e, 2048) ?? "";
-            if (after.Contains(value) || after != before)
-                return new {status="ok", verified=after.Contains(value), value=after.Substring(0, Math.Min(after.Length, 200))};
-        }
-        return Failed("Could not verify typed text.");
+        return TypeFocused(token,value);
+    }
+
+    [DllImport("user32", CharSet=CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr hwnd,uint msg,IntPtr undo,string text,
+                                           uint flags,uint timeout,out UIntPtr result);
+    static bool NativeEdit(AutomationElement editor, out IntPtr hwnd) {
+        hwnd=new IntPtr(editor.Current.NativeWindowHandle);
+        if (hwnd==IntPtr.Zero || GetAncestor(hwnd,2)!=captured || Pid(hwnd)!=capturedPid)
+            return false;
+        var cls=new System.Text.StringBuilder(128);
+        GetClassName(hwnd,cls,cls.Capacity);
+        return cls.ToString().StartsWith("RichEdit",StringComparison.OrdinalIgnoreCase);
+    }
+
+    static string Lines(string text) {
+        return text==null ? null : text.Replace("\r\n","\n").Replace('\r','\n');
     }
     static object TypeFocused(string token, string value) {
-        if (!Current(token) || value.Length==0 || value.Length>600 || value.Any(c=>c<' ' && c!='\t' && c!='\n' && c!='\r'))
+        value=Lines(value);
+        if (!Current(token) || protectedContent || value.Length==0 || value.Length>600 ||
+            value.Any(c=>c<' ' && c!='\n'))
             return Blocked("Invalid focused text or window changed.");
-        var root = AutomationElement.FromHandle(captured);
-        if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.IsPasswordProperty, true)) != null)
+        var root=AutomationElement.FromHandle(captured);
+        if (root.FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.IsPasswordProperty,true))!=null)
             return Blocked("Focused typing disabled on windows with password fields.");
-        foreach (char c in value) {
-            if (c == '\r') continue;
-            if (Interrupted() || !Current(token))
+        var e=AutomationElement.FocusedElement;
+        if (e==null || e.Current.IsPassword || !e.Current.HasKeyboardFocus)
+            return Blocked("Cannot verify focus.");
+        bool editor=e.Current.ControlType==ControlType.Document || e.Current.ControlType==ControlType.Edit;
+        if (value.Contains("\n") && e.Current.ControlType!=ControlType.Document)
+            return Blocked("Newlines require a document editor.");
+        string before=editor ? Lines(Read(e,32768)) : null;
+        if (editor && (before==null || before.Length>=32000))
+            return Blocked("Cannot verify this editor.");
+        IntPtr edit;
+        if (editor && e.Current.ControlType==ControlType.Document && NativeEdit(e,out edit)) {
+            // Standard RichEdit EM_REPLACESEL inserts a single undoable edit without
+            // keystroke autocorrection, clipboard access or an implicit submit.
+            if (!Current(token) || Takeover() || !e.Current.HasKeyboardFocus || e.Current.IsPassword)
+                return Blocked("Editor changed.");
+            UIntPtr ignored;
+            if (SendMessageTimeout(edit,0xC2,new IntPtr(1),value.Replace("\n","\r"),2,1500,out ignored)==IntPtr.Zero)
+                return Failed("Editor did not acknowledge insertion. Check the document.");
+        } else foreach (char c in value) {
+            if (Takeover() || !Current(token) || !e.Current.HasKeyboardFocus || e.Current.IsPassword)
                 return Blocked("Typing paused. Check partial input.");
-            if (c == '\n') {
-                var ent = new[]{Virtual(0x0D, false), Virtual(0x0D, true)};
-                if (SendInput(2, ent, Marshal.SizeOf(typeof(Input))) != 2)
-                    return Failed("Windows refused newline input.");
-                Thread.Sleep(24);
-                continue;
-            }
-            if (SendInput(2, new[]{Unicode(c,false), Unicode(c,true)}, Marshal.SizeOf(typeof(Input))) != 2)
+            var pair=c=='\n' ? new[]{Virtual(13,false),Virtual(13,true)} : new[]{Unicode(c,false),Unicode(c,true)};
+            if (SendInput(2,pair,Marshal.SizeOf(typeof(Input)))!=2)
                 return Failed("Windows refused text input.");
             Thread.Sleep(18);
         }
         revision="";
-        return new {status="dispatched", verified=false, length=value.Length};
+        if (!editor) return new {status="dispatched",verified=false,length=value.Length};
+        for (int i=0;i<10;i++) {
+            Thread.Sleep(50);
+            if (GetForegroundWindow()!=captured || !e.Current.HasKeyboardFocus) break;
+            string after=Lines(Read(e,32768));
+            if (after==value && before!=value)
+                return new {status="ok",verified=true,value=after,runtime=Runtime(e),label=e.Current.Name};
+            if (after==null || after.Length!=before.Length+value.Length) continue;
+            int at=after.IndexOf(value,StringComparison.Ordinal);
+            while (at>=0) {
+                if (after.Remove(at,value.Length)==before)
+                    return new {status="ok",verified=true,value=after.Length<=650 ? after : value,
+                                runtime=Runtime(e),label=e.Current.Name};
+                at=after.IndexOf(value,at+1,StringComparison.Ordinal);
+            }
+        }
+        return Failed("Exact insertion unconfirmed. Check the editor before retrying.");
     }
     static object DragPoints(string token, string value) {
         if (!Current(token) || protectedContent) return Blocked("No active unprotected window for drag.");

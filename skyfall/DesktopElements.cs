@@ -95,14 +95,15 @@ static partial class DesktopHost {
                     if (fromDoc) { if (--docBudget<=0) break; }
                     else { if (--chromeBudget<=0) break; }
                     if (e.Current.IsPassword) { protectedContent=true; e=walker.GetNextSibling(e); continue; }
-                    string role=e.Current.ControlType.ProgrammaticName.Substring(12).ToLowerInvariant();
+                    var control=e.Current.ControlType;
+                    string role=control==null ? "custom" : control.ProgrammaticName.Substring(12).ToLowerInvariant();
                     bool isDoc = role=="document";
                     bool content=branch.Item2 || isDoc;
                     string tab=content ? "" : (role=="tabitem" ? Runtime(e) : branch.Item3);
                     // Animated or styled pages can expose one UIA Text node per glyph.
                     // Static fragments must not consume the budget for executable controls.
                     string label=content && role=="text" ? e.Current.Name??"" : null;
-                    bool fragment=label!=null && (label.Length<=1 || ++textCount>52);
+                    bool fragment=role=="tooltip" || (label!=null && (label.Length<=1 || ++textCount>52));
                     if (!fragment && CanRead(e)) {
                         if (label==null) label=e.Current.Name??"";
                         var bounds=e.Current.BoundingRectangle;
@@ -180,9 +181,15 @@ static partial class DesktopHost {
     static string State(TargetInfo t) {
         object p;
         try {
-            if ((t.Role=="checkbox" || t.Role=="button" || t.Role=="togglebutton") &&
-                t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out p))
+            if (t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out p))
                 return ((TogglePattern)p).Current.ToggleState.ToString();
+            if (t.Role=="button" || t.Role=="listitem" || t.Role=="custom") {
+                var children=t.Element.FindAll(TreeScope.Children,
+                    new PropertyCondition(AutomationElement.IsTogglePatternAvailableProperty,true));
+                if (children.Count==1 && CanRead(children[0]) &&
+                    children[0].TryGetCurrentPattern(TogglePattern.Pattern,out p))
+                    return ((TogglePattern)p).Current.ToggleState.ToString();
+            }
             if ((t.Role=="tabitem" || t.Role=="listitem" || t.Role=="radiobutton" || t.Role=="treeitem") &&
                 t.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern,out p))
                 return ((SelectionItemPattern)p).Current.IsSelected ? "selected" : "not selected";
@@ -203,7 +210,19 @@ static partial class DesktopHost {
         return Snapshot(windows.Count==1 ? windows[0] : GetForegroundWindow(),true);
     }
 
-    static object Snapshot() { return Snapshot(Zero,false); }
+    static object Snapshot() {
+        // Retry observation, including serialization of values from transient providers.
+        // Never replay an input after an ambiguous COM failure.
+        for (int i=0;i<3;i++) {
+            try { return Snapshot(Zero,false); }
+            catch (ElementNotAvailableException) {}
+            catch (InvalidOperationException) {}
+            catch (COMException) {}
+            revision="";
+            Thread.Sleep(100);
+        }
+        return Failed("Accessibility provider unavailable. Refresh the window.");
+    }
     static object Snapshot(IntPtr requested, bool inspect) {
         revision="";
         readOnly=inspect;
@@ -228,12 +247,19 @@ static partial class DesktopHost {
         }
         if ((requireFront && Target()!=captured) || !Visible(captured) || IsIconic(captured) ||
             Pid(captured)!=capturedPid) return Failed("The active window changed.");
-            var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role,
+        var cls=new System.Text.StringBuilder(64);
+        GetClassName(captured,cls,64);
+        bool dialog=cls.ToString()=="#32770" && !protectedContent &&
+            targets.Any(t=>t.Role=="edit" && t.Element.Current.AutomationId=="1001");
+        var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role, runtime=t.Runtime,
+            fileName=dialog && t.Role=="edit" && t.Element.Current.AutomationId=="1001",
             label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused, state=State(t),
-            value=TextRole(t.Role) || t.Role=="combobox" ? (Read(t.Element,120)??"") : "",
+            value=dialog && t.Role=="toolbar" && t.Label.Contains(": ") ? t.Label.Substring(t.Label.IndexOf(": ")+2) : TextRole(t.Role) || t.Role=="combobox" || t.Role=="custom" ? new string((Read(t.Element,650)??"").Take(650).ToArray()) : "",
             webLink=t.Link.Length>0, heading=t.Heading, nav=t.Nav, link=t.Link, content=t.Content, tab=t.Tab, surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
         revision=Guid.NewGuid().ToString("N");
-        return new {status="ok", revision=revision, hwnd=captured.ToInt64(), pid=capturedPid, window=Title(captured), elements=rows, browser=Browser(), protectedContent=protectedContent};
+        return new {status="ok", revision=revision, hwnd=captured.ToInt64(), pid=capturedPid, window=Title(captured), elements=rows, fileDialog=dialog,
+            localDrives=dialog ? System.IO.DriveInfo.GetDrives().Where(d=>d.DriveType==System.IO.DriveType.Fixed)
+                .Select(d=>d.Name.Substring(0,2).ToLowerInvariant()).ToArray() : new string[0], browser=Browser(), protectedContent=protectedContent};
     }
     // A question yields live facts from one control. The model cannot send a click or free-form answer.
     static object Describe(int id,string token) {

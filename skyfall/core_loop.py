@@ -9,39 +9,47 @@ import os
 import re
 from time import monotonic, strftime
 
+from .outcomes import FileProof, playing, interpret, toggle, numeric_binding, enclosing_item, countdown
+
 
 def _trace(record):
     path = os.environ.get("OCU_TRACE_LOG")
     if not path:
         return
     try:
-        record = {"ts": strftime("%H:%M:%S"), **record}
+        # Keep diagnostics useful without logging document bodies, goals, or window titles.
+        record = {k: record[k] for k in ("event", "turn", "turns", "ok", "elements") if k in record} | {
+            "ts": strftime("%H:%M:%S"), "operation": record.get("action", "").partition(":")[0]}
+
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
     except OSError:
         pass
 
-from .ollama import ProbeError, check_model_stop
-
 SYSTEM = """You control a Windows PC for the user. Reply with ONE command line, the single best next step. No prose.
 open "App name"        open or switch to an installed app (never if it is already in front)
 goto "URL"             open an http:// or https:// web address
-press #N               click element #N from the screen list
+press #N "label"       click element #N. Copy the intended visible label exactly after its number
 type #N "text"         type text into editable element #N
 write "text"           send keystrokes directly to the currently focused window (use for calculators, terminals, or apps without editable boxes)
 keys ctrl+s            press a keyboard shortcut (e.g. ctrl+s, ctrl+a, ctrl+w, ctrl+t, enter, escape, backspace, alt+left)
 look "target label"    locate a visible control visually if it is missing from the Screen list
+stroke #N [[x,y],[x,y],...]   draw ONE continuous freehand outline on a listed canvas. Coordinates 0-1000 inside the canvas square. Repeat first point last to close.
 drag x1 y1 x2 y2       drag the mouse inside the active window (normalized 0-1000 coordinates; for sliders, selecting text, canvas lines)
 scroll up|down         scroll the current window
 wait                   pause briefly for loading or rendering
 say "answer"           answer the user's question directly when no action is needed
 done "short result"     only when the entire user request is finished and verified (describe what happened in a few plain words; never write the word "summary")
 Rules:
-- Ignore spoken fillers ("um", "uh", "like", "you know", "okay") and understand generic terms ("browser" = Chrome/Edge, "calc" = Calculator, "the cross" = Close button, "quick settings" = taskbar system tray).
+- Infer the user's intended outcome and choose the next visible control to reach it. Use installed capabilities for goals without app names.
+- Compose an entire document in ONE write or type command as a JSON string. Escape line breaks as \\n. Never repeat text that landed.
+- For freehand drawings use stroke directly on the canvas. Do not select ribbon shapes first.
 - Use only element numbers #N from the current Screen list. Never invent element numbers.
 - If the requested app is not in front, call `open "App name"` first (never reply that it is not open). Once it is in front, do NOT open it again.
 - Prefer [result] links over [nav] or [app] chrome for ordinal link/result requests on web pages.
 - To close a tab without closing the whole window, click the [inside tab] Close button or use `keys ctrl+w` (NOT the window's outer Close button).
+- When the needed feature is hidden, reveal navigation before entering an unrelated onboarding flow. Use a new item for a new configuration. Never modify an unrelated preset.
+- Treat visible configuration dialogs as modal. Use type #N to set numeric fields directly. Check each value before committing.
 - Prefer direct controls and standard OS/app keyboard shortcuts (like `win+shift+s`, `ctrl+h`, `ctrl+l`, `ctrl+t`, `ctrl+w`, `ctrl+s`, `win+a`) over hunting through menus.
 - To replace existing text in an editor, send `keys ctrl+a`, then `keys backspace`, then `type #N "new text"`.
 - Never use `type` on non-editable text or buttons. For arithmetic or key sequences on a focused calculator/keypad window, send the ENTIRE expression in ONE command (e.g. `write "12+5="`) instead of partial writes or mixed button clicks.
@@ -69,9 +77,8 @@ def parse_action(raw, elements):
     line = raw.strip()
     line = re.sub(r"^```[a-zA-Z]*\s*", "", line)
     line = re.sub(r"\s*```$", "", line)
-    line = line.splitlines()[0].strip() if line else ""
-    line = line.replace("“", '"').replace("”", '"').replace("’", "'")
-    if not line or len(line) > 500:
+    line = line.replace("“", '"').replace("”", '"')
+    if not line or len(line) > 1300:
         return None
     verb, _, rest = line.partition(" ")
     verb = verb.casefold()
@@ -80,6 +87,22 @@ def parse_action(raw, elements):
         verb = "press"
     if verb == "wait":
         return Action("wait")
+    if verb == "stroke":
+        ref, _, data = rest.partition(" ")
+        if not ref.lstrip("#").isdigit():
+            return None
+        idx = int(ref.lstrip("#"))
+        if not any(e["id"] == idx and e.get("surface") for e in elements):
+            return None
+        try:
+            points = json.loads(data)
+        except ValueError:
+            return None
+        if (isinstance(points, list) and 2 <= len(points) <= 32 and
+                all(isinstance(pt, list) and len(pt) == 2 and
+                    all(type(n) is int and 0 <= n <= 1000 for n in pt) for pt in points)):
+            return Action("stroke", index=idx, text=json.dumps(points))
+        return None
     if verb == "drag":
         nums = re.findall(r"\d+(?:\.\d+)?", rest)
         if len(nums) == 4:
@@ -126,40 +149,34 @@ def parse_action(raw, elements):
             return None
         return Action("press", index=idx) if el else None
     if verb == "type":
-        m = re.match(r"^\[?#?(\d+)\]?\s+(.+)$", rest)
+        m = re.match(r"^\[?#?(\d+)\]?\s+(.+)$", rest, re.S)
         if not m:
             return None
         idx = int(m.group(1))
         if not any(e["id"] == idx for e in elements):
             return None
-        val = m.group(2).strip()
-        if val.startswith('"') and val.endswith('"'):
-            try:
-                text = json.loads(val)
-            except ValueError:
-                text = val[1:-1]
-        elif val.startswith("'") and val.endswith("'"):
-            text = val[1:-1]
-        else:
-            text = val
-        return Action("type", index=idx, text=text) if isinstance(text, str) and text else None
-    if verb in ("open", "goto", "say", "done", "write", "look"):
-        if verb == "write":
-            # Models sometimes echo an element number before write text (`write #9 "37*24="`).
-            rest = re.sub(r"^\[?#?\d+\]?\s+", "", rest)
-        if verb in ("open", "goto") and not rest.startswith('"'):
-            return Action(verb, text=rest) if rest else None
-        if rest.startswith('"') and rest.endswith('"'):
-            try:
-                text = json.loads(rest)
-            except ValueError:
-                text = rest[1:-1]
-        elif rest.startswith("'") and rest.endswith("'"):
-            text = rest[1:-1]
-        else:
-            text = rest
-        return Action(verb, text=text) if isinstance(text, str) and text.strip() else None
-    return None
+        rest = m.group(2).strip()
+    elif verb not in ("open", "goto", "say", "done", "write", "look"):
+        return None
+    if verb == "write":
+        rest = re.sub(r"^\[?#\d+\]?\s+", "", rest)
+    if rest.startswith('"'):
+        try:
+            text = json.loads(rest, strict=False)
+        except ValueError:
+            return None
+    elif rest.startswith("'"):
+        if len(rest) < 2 or not rest.endswith("'"):
+            return None
+        text = rest[1:-1].replace(r"\n", "\n").replace(r"\r", "\r")
+    elif verb in ("write", "type"):
+        return None
+    else:
+        text = rest
+    if not isinstance(text, str) or not text.strip() or any(0xd800 <= ord(c) <= 0xdfff for c in text):
+        return None
+    return Action(verb, index=idx if verb == "type" else 0,
+                  text=text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
 def _region(el):
@@ -188,8 +205,16 @@ def format_screen(screen, limit=150):
         val = (e.get("value") or "").replace("\n", " ")[:90]
         if val:
             parts.append(f'value="{val}"')
+        if e["role"] == "custom" and val.isdecimal():
+            parts.append("(numeric field: type #N to set value)")
         if e["role"] in ("edit", "document"):
             parts.append("(editable)")
+        if e["role"] == "button":
+            parent = enclosing_item(els, e)
+            if parent:
+                parts.append(f'(inside #{parent["id"]})')
+        if e.get("surface"):
+            parts.append(f'[surface {e["width"]}x{e["height"]}]')
         if e.get("tab"):
             if e["role"] == "tabitem":
                 parts.append("[tab]")
@@ -231,8 +256,17 @@ def _is_risky(action, screen, elements_by_id):
 def _changed_desc(before, after, action, result):
     if result.get("status") not in ("ok", "dispatched"):
         return f"FAILED: {result.get('reason', 'action failed')}"
-    if action.kind == "type":
-        return f'field value is now "{result.get("value", "")[:100]}"'
+    if action.kind in ("write", "type") and result.get("verified"):
+        return f'{result.get("label") or "editor"} verified once: {result["value"]!r}'
+    if after.get("status") != "ok":
+        return "NOTHING CHANGED (observation unavailable)"
+    if action.kind == "press":
+        old = next((e for e in before["elements"] if e["id"] == action.index), None)
+        if old and old.get("state") in ("On", "Off"):
+            new = toggle(after, old["label"])
+            if new and new["state"] != old["state"]:
+                return f'{old["label"]}: {old["state"]} -> {new["state"]}'
+            return "NOTHING CHANGED (toggle unconfirmed)"
     bw, aw = before.get("window", ""), after.get("window", "")
     if aw != bw:
         if action.kind == "press" and before.get("_pressed_link"):
@@ -289,6 +323,8 @@ def _visual_lookup(agent, host, screen, target_label, stop, progress):
     checked = host.request("pointLabel", revision=screen["revision"], value=json.dumps(xy))
     if checked.get("status") != "ok":
         return None, checked.get("reason", "Point label could not be verified.")
+    if checked.get("label", "").strip().casefold() != target_label.strip().casefold():
+        return None, "The visible label differs from the requested target."
     return checked, ""
 
 
@@ -306,6 +342,20 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
     navigated = False
     completed_hint = ""
 
+    report("Checking installed capabilities…")
+    names = host.request("catalog").get("names", [])
+    intent = interpret(agent, goal, [n for n in names if len(n) <= 64][:500])
+    effect = intent["effect"]
+    file_proof = FileProof()
+    written = set()
+    toggled = set()
+    observed = ""
+    paths = set()
+    drawing = None
+    opened = None
+    selected_item = None
+    uncertain = None
+    configured = None
     for turn in range(max_turns):
         stop.check()
         screen = host.snapshot()
@@ -313,6 +363,22 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             _trace({"event": "snapshot_fail", "turn": turn + 1, "reason": screen.get("reason", "unavailable")})
         elements = screen.get("elements", ()) if screen.get("status") == "ok" else []
         by_id = {e["id"]: e for e in elements}
+        if screen.get("fileDialog"):
+            file_proof.observe(screen)
+        if effect == "application" and opened and opened == screen.get("hwnd"):
+            return True, f'{intent["app"]} is in front.', trace
+        if effect == "toggle":
+            control = toggle(screen, intent["target"])
+            if control and control["state"] == intent["state"]:
+                return True, f'{control["label"]}: {control["state"]}', trace
+        if steps:
+            observed = steps[-1].partition(" -> ")[2]
+        if effect == "playback" and steps and playing(host, screen, stop):
+            return True, "Windows reports active playback matching the foreground title.", trace
+        if uncertain:
+            if file_proof.path and file_proof.verify(stop):
+                return True, f"Verified changed file: {file_proof.path.name}", trace
+            return False, uncertain, trace
         sparse_note = "\n(Note: few accessibility controls exposed; use `look \"label\"` to find a control visually if needed.)" if screen.get("status") == "ok" and len(elements) < 5 and not screen.get("protectedContent") else ""
         footer = ""
         if steps:
@@ -323,6 +389,19 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
         elif navigated:
             footer += "\nNOTE: The previous step ALREADY navigated to the new page. If that satisfies the user's request, reply `done \"summary\"` now."
             navigated = False
+        if intent["app"] and not steps and effect not in ("file", "playback"):
+            footer += f'\nSuggested installed capability: {intent["app"]!r}. Use if needed. Stay in it if already focused.'
+        binding = numeric_binding(agent, goal, elements)
+        if binding:
+            field, value = binding
+            if field["value"] == value:
+                footer += f'\nThe requested {field["label"]} value {value} is verified. Leave other fields unchanged.'
+            else:
+                footer += f'\nOnly set {field["label"]}: type #{field["id"]} "{value}". One command only.'
+        if effect == "drawing":
+            surfaces = [e for e in elements if e.get("surface")]
+            if surfaces:
+                footer += "\nUse stroke on a drawing surface: " + ", ".join(f'#{e["id"]} {e["label"]}' for e in surfaces)
         user_msg = (
             f"Request: {goal}{prior}\n"
             f"Steps done:\n" + ("\n".join(f"{i+1}. {s}" for i, s in enumerate(steps[-12:])) or "(none)")
@@ -331,17 +410,20 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
         )
         if turn == 0:
             report("Planning locally…")
-        raw = agent.chat(SYSTEM, user_msg, first=(turn == 0), tokens=80)
+        raw = agent.chat(SYSTEM, user_msg, first=(turn == 0), tokens=360)
+        stop.check()
         line = raw.strip().splitlines()[0] if raw.strip() else ""
         action = parse_action(raw, elements)
         trace.append({"turn": turn + 1, "raw": line, "window": screen.get("window", "")})
         _trace({"event": "turn", "goal": goal, "turn": turn + 1, "window": screen.get("window", ""),
                 "elements": len(elements), "raw": line,
                 "action": f"{action.kind}:{action.index}:{action.text}" if action else "INVALID"})
-        if line:
-            report(f"→ {line[:58]}")
+        if action and action.kind in ("done", "say"):
+            report("Checking the result…")
+        elif line:
+            report("Preparing text…" if action and action.kind in ("write", "type") else f"→ {line[:58]}")
         if action is None:
-            notes.append(f'Invalid command {line!r}. Use only valid commands and visible #N.')
+            notes.append('Invalid or incomplete command. No action sent. Use a complete JSON string with a closing quote.')
             no_progress_streak += 1
             if no_progress_streak >= 3:
                 return False, f"Could not choose a valid next step ({line!r}).", trace
@@ -352,13 +434,66 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             if no_progress_streak >= 3:
                 return False, f"Repeated control ID/label mismatch ({action.text}).", trace
             continue
-        if action.kind == "say":
-            _trace({"event": "result", "goal": goal, "ok": True, "reply": action.text, "turns": len(trace)})
-            return True, action.text, trace
-        if action.kind == "done":
-            # Accept done immediately when the target state is already visible (prevents 14-turn done loops).
-            _trace({"event": "result", "goal": goal, "ok": True, "reply": action.text, "turns": len(trace)})
-            return True, action.text, trace
+        if action.kind in ("say", "done"):
+            if effect == "question" and action.kind == "say" and not steps and not file_proof.path:
+                return True, action.text, trace
+            if effect == "file" or file_proof.path:
+                if file_proof.verify(stop):
+                    return True, f"Verified changed file: {file_proof.path.name}", trace
+                return False, "No completed local file could be verified.", trace
+            if effect == "drawing" and drawing:
+                return False, "Verified stroke pixels. Shape not independently confirmed.", trace
+            if opened and len(steps) == 1 and no_progress_streak < 2:
+                notes.append("Opening software alone does not achieve the goal. Choose a control to create or configure the requested item.")
+                no_progress_streak += 1
+                continue
+            if selected_item and configured and effect in ("other", "toggle"):
+                evidence = countdown(host, screen, selected_item, stop)
+                if evidence:
+                    return True, evidence, trace
+            if effect == "other" and observed:
+                return False, f"Goal unconfirmed. Last observation: {observed[:105]}", trace
+            return False, "I could not verify the requested outcome.", trace
+        if effect == "question":
+            return False, "Read-only question. No input sent.", trace
+        if action.kind == "press":
+            el = by_id[action.index]
+            if el.get("state") in ("On", "Off"):
+                key = (screen["hwnd"], el["label"])
+                if key in toggled or (effect == "toggle" and el["state"] == intent["state"]):
+                    return False, "Stopped before reversing a switch.", trace
+                toggled.add(key)
+        if binding and action.kind == "type" and by_id[action.index]["role"] == "custom":
+            if action.index != field["id"] or action.text != value or field["value"] == value:
+                notes.append("Numeric target or value does not match the requested quantity.")
+                continue
+        if action.kind in ("type", "write"):
+            target = by_id.get(action.index) or next((e for e in elements if e.get("focused")), {})
+            key = (screen.get("hwnd"), target.get("runtime"))
+            if key in written:
+                return False, "Text was already sent to this field. Check it before continuing.", trace
+            written.add(key)
+        if action.kind == "stroke":
+            el = by_id[action.index]
+            if effect != "drawing" or not el.get("surface") or screen.get("protectedContent"):
+                return False, "No verified drawing surface.", trace
+            surface = (screen["hwnd"], el["runtime"])
+            if drawing and drawing != surface:
+                return False, "The active canvas changed.", trace
+            if action.text in paths:
+                return False, "Stopped before retracing a stroke.", trace
+            paths.add(action.text)
+            if not drawing:
+                blank = host.request("blank", revision=screen["revision"], id=str(action.index))
+                if not blank.get("blank"):
+                    return False, blank.get("reason", "Canvas is not blank."), trace
+            result = host.request("stroke", revision=screen["revision"], id=str(action.index), value=action.text)
+            if not result.get("verified"):
+                return False, result.get("reason", "Stroke not verified."), trace
+            drawing = surface
+            steps.append(f"stroke {action.text} -> {result['changed']}/{result['sampled']} pixels changed")
+            completed_hint = "The stroke landed. Do not retrace it."
+            continue
         if action.kind == "wait":
             report("Waiting for page…")
             stop.cancelled.wait(0.6)
@@ -394,12 +529,14 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
         if action.kind == "open":
             report(f'Opening {action.text[:40]}…')
             result = host.request("open", value=action.text)
+            if result.get("status") == "ok" and result["app"] == intent["app"]:
+                opened = result["hwnd"]
             steps.append(f'open "{action.text}" -> {"focused " + result.get("app", action.text) if result.get("status") == "ok" else "FAILED: " + result.get("reason", "")}')
             _trace({"event": "step", "turn": turn + 1, "outcome": steps[-1]})
             no_progress_streak = 0 if result.get("status") == "ok" else no_progress_streak + 1
             last_no_change = None if result.get("status") == "ok" else sig
             if result.get("status") == "ok":
-                completed_hint = f'The requested app "{result.get("app", action.text)}" is now open and focused. If the user only asked to open/switch to it, reply `done "summary"` immediately — do NOT click anything inside it.'
+                completed_hint = f"Only opened the app. Goal: {goal}. Find the feature. If no existing item matches the requested value, add a new item. Leave existing items alone."
             if result.get("status") == "ok" and getattr(agent, "pointer", None):
                 anchor = host.request("anchor")
                 if anchor.get("status") == "ok":
@@ -456,6 +593,16 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             report(f'Pressing {action.text}…')
             before_tabs = sum(1 for e in elements if e["role"] == "tabitem" and not e.get("content"))
             result = host.request("keys", revision=screen.get("revision", ""), value=action.text)
+            if action.text == "win+shift+s" and result.get("status") == "dispatched":
+                until = monotonic() + 2.5
+                while monotonic() < until:
+                    stop.cancelled.wait(.12)
+                    stop.check()
+                    after = host.snapshot()
+                    if (after.get("status") == "ok" and after.get("hwnd") != screen.get("hwnd")
+                            and after.get("window") and after.get("elements")):
+                        return False, f'{after["window"]} opened. Select the capture area. Capture unverified.', trace
+                return False, "Could not verify the capture overlay.", trace
             stop.cancelled.wait(0.25)
             after = host.snapshot()
             after_tabs = sum(1 for e in after.get("elements", ()) if e["role"] == "tabitem" and not e.get("content"))
@@ -476,33 +623,32 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             _trace({"event": "step", "turn": turn + 1, "outcome": steps[-1]})
             last_no_change = sig if "NOTHING CHANGED" in desc or "FAILED" in desc else None
             continue
-        if action.kind == "write":
-            report(f'Typing "{action.text[:32]}"…')
-            result = host.request("typeFocused", revision=screen["revision"], value=action.text)
-            stop.cancelled.wait(0.25)
+        if action.kind in ("write", "type"):
+            args = dict(revision=screen["revision"], value=action.text)
+            if action.kind == "type":
+                el = by_id[action.index]
+                if el["role"] not in ("edit", "document", "combobox", "custom"):
+                    notes.append("Target is not editable. Choose an editor.")
+                    continue
+                args["id"] = str(action.index)
+                if getattr(agent, "pointer", None):
+                    agent.point(el, stop)
+            report("Typing…")
+            result = host.request("typeAny" if action.kind == "type" else "typeFocused", **args)
+            stop.check()
             after = host.snapshot()
             desc = _changed_desc(screen, after, action, result)
-            steps.append(f'write "{action.text}" -> {desc}')
-            _trace({"event": "step", "turn": turn + 1, "outcome": steps[-1]})
-            last_no_change = sig if "NOTHING CHANGED" in desc or "FAILED" in desc else None
-            continue
-        if action.kind == "type":
-            el = by_id[action.index]
-            if el["role"] not in ("edit", "document", "combobox"):
-                steps.append(f'type #{action.index} "{action.text}" -> FAILED: #{action.index} is role={el["role"]}, NOT editable. Send the full expression in ONE `write "..."` command (e.g. `write "12+5="`), or use `press #N`/`keys`.')
-                last_no_change = sig
-                no_progress_streak += 1
-                continue
-            report(f'Typing in {(el.get("label") or "field")[:30]}…')
-            if getattr(agent, "pointer", None) and "x" in el:
-                agent.point(el, stop)
-            result = host.request("typeAny", revision=screen["revision"], id=str(action.index), value=action.text)
-            stop.cancelled.wait(0.25)
-            after = host.snapshot()
-            desc = _changed_desc(screen, after, action, result)
-            steps.append(f'type #{action.index} "{action.text}" -> {desc}')
-            _trace({"event": "step", "turn": turn + 1, "outcome": steps[-1]})
-            last_no_change = sig if "NOTHING CHANGED" in desc or "FAILED" in desc else None
+            steps.append(f"{action.kind} -> {desc}")
+            if result.get("status") not in ("ok", "dispatched"):
+                return False, desc, trace
+            if result.get("verified"):
+                if binding and action.kind == "type" and action.index == field["id"]:
+                    configured = value
+                if effect == "editor" and any(e["role"] == "document" and
+                        e.get("runtime") == result["runtime"] and e.get("focused")
+                        for e in after.get("elements", ())):
+                    return True, f"Verified one insertion ({len(action.text)} characters).", trace
+                completed_hint = "Text verified. Do not type it again. Submit the field if required."
             continue
         if action.kind == "look":
             hit, err = _visual_lookup(agent, host, screen, action.text, stop, report)
@@ -520,6 +666,8 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             if getattr(agent, "pointer", None) and "x" in hit:
                 agent.point(hit, stop)
             result = host.act(screen, "press", hit["id"])
+            if result.get("status") == "uncertain":
+                uncertain = result["reason"]
             stop.cancelled.wait(0.35)
             after = host.snapshot()
             desc = _changed_desc(screen, after, Action("press", index=hit["id"]), result)
@@ -528,6 +676,9 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             no_progress_streak = 0 if last_no_change is None else no_progress_streak + 1
             continue
         if action.kind == "drag":
+            if effect == "drawing":
+                notes.append("Use stroke with the canvas ID, not window coordinates.")
+                continue
             coords = [int(v) for v in action.text.split(",")]
             report("Dragging on screen…")
             result = host.request("drag", revision=screen["revision"], value=json.dumps(coords))
@@ -550,7 +701,11 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             report(f'Clicking "{(el.get("label") or "control")[:36]}"…')
             if getattr(agent, "pointer", None) and "x" in el:
                 agent.point(el, stop)
+            parent = enclosing_item(elements, el) if el["role"] == "button" else None
             result = host.act(screen, "press", action.index)
+            if result.get("status") == "uncertain":
+                uncertain = result["reason"]
+            selected_item = parent["runtime"] if parent and result.get("status") == "dispatched" else None
             # Wait briefly for UI/navigation settle
             deadline = monotonic() + (2.5 if el.get("webLink") else 1.2)
             after = screen
@@ -560,7 +715,7 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 stop.cancelled.wait(0.1)
                 after = host.snapshot()
                 desc = _changed_desc(screen, after, action, result)
-                if "NOTHING CHANGED" not in desc:
+                if after.get("status") == "ok" and "NOTHING CHANGED" not in desc and (not el.get("webLink") or after.get("window") != screen.get("window")):
                     break
             after_tabs = sum(1 for e in after.get("elements", ()) if e["role"] == "tabitem" and not e.get("content"))
             closing_tab = bool(el.get("tab") and el["role"] == "button" and (el.get("label") or "").strip().casefold() in ("close", "close tab"))

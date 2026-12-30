@@ -50,7 +50,7 @@ class Desktop:
     def request(self, op, **params):
         with self.lock:
             ticket = self.ticket
-            if op == "stroke":
+            if op in ("stroke", "drag", "typeAny", "typeFocused"):
                 self.kernel.ResetEvent(self.stop_event)
                 self.drawing = ticket
             if op in ("open", "press", "type", "undoTyping", "close", "search", "refocus", "switch", "scroll", "tabAction"):
@@ -83,7 +83,7 @@ class Desktop:
         self.proc.stdin.write(line + "\n")
         self.proc.stdin.flush()
         try:
-            result = self.replies.get(timeout=14)
+            result = self.replies.get(timeout=30 if op in ("typeAny", "typeFocused") else 14)
         except Empty:
             self.proc.kill()
             raise TimeoutError("Windows stopped responding. No action was retried.") from None
