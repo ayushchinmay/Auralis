@@ -29,37 +29,48 @@ def command(text, phrase="Hey cursor", *, direct=False):
 
 
 def hear(device, focus, stop, status):
-    """Stay armed through silence. Keep only one utterance and a short lead-in."""
+    """Keep draining the device while the worker decodes the previous phrase."""
     import os
-    from collections import deque
-    from .endpoint import Endpoint
     from .voice import child
-    with child(device, (str(os.getpid()), str(focus), "bar"), stop, 122) as proc:
+    with child(device, (str(os.getpid()), str(focus), "bar"), stop, 3602) as proc:
         proc.stdin.write(b"once\n")
         proc.stdin.flush()
         if proc.stdout.read(1) != b"\x01":
             raise RuntimeError("Microphone unavailable")
         status("ready")
-        detector = Endpoint(silence_ms=760)
-        lead = deque(maxlen=16)
-        pcm = bytearray()
-        for frame in iter(lambda: proc.stdout.read(640), b""):
-            if stop.is_set():
-                return
-            if not detector.active:
-                detector.elapsed = 0
-                lead.append(frame)
-            state = detector.feed(frame)
-            if detector.active:
-                if not pcm:
-                    status("speech")
-                    pcm.extend(b"".join(lead))
-                else:
-                    pcm.extend(frame)
-            if state:
-                if state == "end" and len(pcm) <= 224000:
-                    return pcm
-                return
+        for pcm in utterances(iter(lambda: proc.stdout.read(640), b""), stop, status):
+            yield pcm
+        if not stop.is_set() and proc.wait(timeout=1) == 4:
+            raise RuntimeError("Microphone disconnected")
+
+
+def utterances(frames, stop, status):
+    from collections import deque
+    from .endpoint import Endpoint
+    detector = Endpoint()
+    lead = deque(maxlen=12)
+    pcm = bytearray()
+    for frame in frames:
+        if stop.is_set() or len(frame) != 640:
+            return
+        if not detector.active:
+            detector.elapsed = 0
+            lead.append(frame)
+        state = detector.feed(frame)
+        if detector.active:
+            if not pcm:
+                status("speech")
+                pcm.extend(b"".join(lead))
+            else:
+                pcm.extend(frame)
+        if state:
+            if state == "end":
+                yield pcm[:224000]
+            else:
+                status("ready")
+            detector = Endpoint()
+            lead.clear()
+            pcm = bytearray()
 
 
 def prepare(pack, folder):

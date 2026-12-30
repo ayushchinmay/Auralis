@@ -189,11 +189,11 @@ def _wait(desktop, app, path, allowed, boundary, stop):
     raise ProbeError("launch_timeout")
 
 
-def open_only(app, origin, stop):
+def open_only(app, origin, stop, *, foreground=None):
     """One named launch or switch. No typing, clicks, or queued follow-up actions."""
     desktop = named_window.Desktop()
     def current():
-        if stop.is_set() or input_boundary()[1] != origin:
+        if stop.is_set() or input_boundary()[1] != (origin if foreground is None else foreground):
             raise ProbeError("tabs_cancelled")
 
     current()
@@ -205,6 +205,22 @@ def open_only(app, origin, stop):
         try:
             existing = named_window._single(desktop, app, paths, stop)
         except ProbeError as error:
+            if app == "mspaint" and str(error) in ("named_ambiguous", "named_hidden"):
+                # Generated drawings each have a window. For an open-only request,
+                # bring the frontmost available Paint forward without editing it.
+                for _, hwnd, _ in named_window._matching(desktop, app, paths, stop):
+                    if not desktop.ready(hwnd) and not desktop.restorable(hwnd):
+                        continue
+                    ready()
+                    if desktop.restorable(hwnd):
+                        desktop.show_async(hwnd, 9)
+                    desktop.activate(hwnd)
+                    for _ in range(20):
+                        if stop.wait(.05):
+                            raise ProbeError("tabs_cancelled")
+                        if desktop.ready(hwnd) and input_boundary()[1] == hwnd:
+                            return CATALOG[app].title
+                    raise ProbeError("named_focus")
             if str(error) != "named_missing":
                 raise
             existing = None

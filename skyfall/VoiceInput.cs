@@ -1,4 +1,4 @@
-// Single, bounded Windows microphone turn. No startup capture, files or network.
+// Foreground single turns, or a visible bar session. No files or network.
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -28,6 +28,12 @@ static partial class VoiceInput
 #if !VOICE_FIXTURE
     static VoiceBadge badge;
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint thread);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern bool GetUserObjectInformationW(
+        IntPtr desktop, int index, out int active, int size, out int used);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("winmm.dll")] static extern uint waveInOpen(out IntPtr device, uint input,
         ref Format format, IntPtr callback, IntPtr instance, uint flags);
@@ -46,6 +52,22 @@ static partial class VoiceInput
     }
 #endif
 
+    static bool AllowedWindow(uint pid, IntPtr window, bool bar)
+    {
+#if !VOICE_FIXTURE
+        if (bar)
+        {
+            uint owner;
+            int active, used;
+            return GetWindowThreadProcessId(window, out owner) != 0 && owner == pid &&
+                IsWindowVisible(window) && !IsIconic(window) &&
+                GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), 6,
+                                          out active, 4, out used) && active != 0;
+        }
+#endif
+        return Focus(pid, window);
+    }
+
     static int Main(string[] args)
     {
         uint pid;
@@ -59,7 +81,7 @@ static partial class VoiceInput
             !Int64.TryParse(args[1], out window) || window <= 0) return 2;
         var focus = new IntPtr(window);
         // The parent sends a one-use grant only after the recognizer is ready.
-        if (Console.ReadLine() != "once" || !Focus(pid, focus)) return 3;
+        if (Console.ReadLine() != "once" || !AllowedWindow(pid, focus, bar)) return 3;
         var cancelled = new ManualResetEventSlim(false);
         // A closed parent pipe also revokes access if the panel exits.
         new Thread(new ThreadStart(delegate {
@@ -68,8 +90,8 @@ static partial class VoiceInput
             finally { cancelled.Set(); }
         })) { IsBackground = true }.Start();
         var lifetime = Stopwatch.StartNew();
-        Func<bool> allowed = () => !cancelled.IsSet && lifetime.ElapsedMilliseconds < (bar ? 121000 : 7500) &&
-                                    Focus(pid, focus);
+        Func<bool> allowed = () => !cancelled.IsSet && lifetime.ElapsedMilliseconds < (bar ? 3601000 : 7500) &&
+                                    AllowedWindow(pid, focus, bar);
         // Also stop a helper blocked inside a driver or a full stdout pipe.
         new Thread(new ThreadStart(delegate {
             while (allowed()) Thread.Sleep(10);
@@ -80,7 +102,7 @@ static partial class VoiceInput
 #if !VOICE_FIXTURE
         if (!bar && args.Length == 3) badge = VoiceBadge.Prepare(meter ? "meter" : "still", focus, false, allowed, folder);
 #endif
-        try { return Capture(allowed, meter, bar ? 6000 : MaxFrames); }
+        try { return Capture(allowed, meter, bar ? 180000 : MaxFrames); }
         catch (Exception) { return 4; }
     }
 

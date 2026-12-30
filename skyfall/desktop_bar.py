@@ -1,14 +1,15 @@
-"""Foreground Windows command bar. No server, browser UI or microphone recordings."""
+"""Visible Windows command bar with local, hands-free conversation."""
+from collections import deque
 import ctypes
 from ctypes import wintypes as w
 from pathlib import Path
 from time import monotonic
-from queue import SimpleQueue
+from queue import Full, Queue, SimpleQueue
 import re
 from threading import Event, Thread
 import tkinter as tk
 
-from . import launch, theme, websites, parakeet_cpu
+from . import launch, theme, websites, parakeet_cpu, paint_drawing, store_apps
 from .config import valid_phrase
 from .windows import compiled_helper
 
@@ -30,6 +31,52 @@ def normalize(text):
     return words
 
 
+IDLE_SECONDS = 90
+
+
+def listen(device, focus, stop, emit, decode):
+    pending = Queue(maxsize=3)
+
+    def capture():
+        try:
+            for pcm in parakeet_cpu.hear(device, focus, stop, emit):
+                if stop.is_set():
+                    break
+                try:
+                    pending.put_nowait(pcm)
+                except Full:
+                    emit("overflow")
+        except Exception:
+            if not stop.is_set():
+                emit("device")
+        finally:
+            while not stop.is_set():
+                try:
+                    pending.put(None, timeout=.1)
+                    break
+                except Full:
+                    continue
+            if stop.is_set() and pending.empty():
+                pending.put_nowait(None)
+
+    reader = Thread(target=capture, daemon=True)
+    reader.start()
+    try:
+        while not stop.is_set():
+            pcm = pending.get()
+            if pcm is None or stop.is_set():
+                break
+            emit("processing")
+            words = decode(pcm)
+            if not stop.is_set():
+                emit("text", words)
+    except Exception:
+        stop.set()
+        raise
+    finally:
+        reader.join(timeout=1)
+
+
 def speech_loop(run, lifetime, requests, events):
     installed = Path(__file__).resolve().parent.parent / "runtime" / "speech"
     pack = installed if installed.is_dir() else run.root / "runs" / "parakeet-cpu"
@@ -42,19 +89,8 @@ def speech_loop(run, lifetime, requests, events):
                 focus, stop = ticket
                 def emit(stage, value=None):
                     events.put((stop, stage, value))
-                try:
-                    if not stop.is_set():
-                        pcm = parakeet_cpu.hear(device, focus, stop, emit)
-                        if pcm and not stop.is_set():
-                            emit("processing")
-                            text = decode(pcm)
-                            if not stop.is_set():
-                                emit("text", text)
-                                continue
-                except Exception:
-                    if not stop.is_set():
-                        emit("device")
-                        continue
+                if not stop.is_set():
+                    listen(device, focus, stop, emit, decode)
                 emit("end")
     except Exception:
         if not lifetime.is_set():
@@ -77,6 +113,10 @@ class DesktopBar:
         self.muted, self.listening, self.advanced = not mic, False, False
         self.working = self.direct = self.failed = False
         self.direct_until = 0
+        self.followups = deque()
+        self.spoken = False
+        self.feedback = ""
+        self.feedback_until = 0
         self.phrase = panel.session.config["voice"]["wake_phrase"]
         self.text = tk.StringVar()
         panel.body.pack_forget()
@@ -143,7 +183,7 @@ class DesktopBar:
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind("<Escape>", self.escape)
         root.bind("<KeyRelease-Return>", self.enter)
-        root.bind("<FocusOut>", lambda e: root.after_idle(self.check_focus))
+        self.frame.bind("<Configure>", self.shape)
         self.compact()
         root.after(60, self.poll)
 
@@ -181,16 +221,25 @@ class DesktopBar:
         return photo
 
     def primary(self):
+        self.feedback_until = 0
         if self.working or self.text.get().strip():
             self.submit()
         else:
-            self.toggle_mic()
-            self.notify("Microphone muted" if self.muted else "Listening for " + self.phrase, 1800)
+            if self.direct:
+                self.toggle_mic()
+                self.notify("Microphone muted", 1400)
+            else:
+                self.options.pack_forget()
+                self.muted = self.failed = False
+                self.converse()
+                self.entry.focus_set()
+                self.refresh_icon()
 
     def refresh_icon(self):
         icon = ("\ue71a" if self.working else "\ue74a" if self.text.get().strip() else
                 "\uec54" if self.muted else "\ue720")
-        self.mic.configure(text=icon, fg="#dedde0" if self.listening or self.muted or self.text.get() else "#aaa9ad")
+        color = "#91f5cf" if self.direct else "#dedde0" if self.listening or self.text.get() else "#aaa9ad"
+        self.mic.configure(text=icon, fg=color)
         index = 2 if isinstance(self.listening, str) else 1 if self.listening or self.text.get() else 0
         self.surface.itemconfigure(self.outline, image=self.rings[index])
 
@@ -208,6 +257,26 @@ class DesktopBar:
     def drag(self, event):
         x, y = self.offset
         self.root.geometry(f"+{max(0,event.x_root-x)}+{max(0,event.y_root-y)}")
+
+    def shape(self, event=None):
+        # Clip the native wrapper too. Tk's transparent pixels alone leave
+        # a rectangular DWM border on Windows 11.
+        if self.advanced or not getattr(self, "hwnd", None):
+            return
+        gdi = ctypes.WinDLL("gdi32")
+        gdi.CreateRoundRectRgn.restype = w.HANDLE
+        h = self.height
+        pill = gdi.CreateRoundRectRgn(0, 0, self.width + 1, h + 1, h, h)
+        if not pill:
+            return
+        if self.frame.winfo_height() > h:
+            extra = gdi.CreateRoundRectRgn(0, h, self.frame.winfo_width()+1,
+                                           self.frame.winfo_height()+1, self.px(16), self.px(16))
+            if extra:
+                gdi.CombineRgn(w.HANDLE(pill), w.HANDLE(pill), w.HANDLE(extra), 2)
+                gdi.DeleteObject(w.HANDLE(extra))
+        if not self.user.SetWindowRgn(w.HWND(self.hwnd), w.HANDLE(pill), True):
+            gdi.DeleteObject(w.HANDLE(pill))
 
     def compact(self):
         p, root = self.panel, self.root
@@ -227,8 +296,10 @@ class DesktopBar:
         self.hwnd = self.user.GetAncestor(root.winfo_id(), 2)
         style = self.user.GetWindowLongW(self.hwnd, -20)
         self.user.SetWindowLongW(self.hwnd, -20, (style & ~0x80) | 0x40000)
-        radius = ctypes.c_int(2)
-        ctypes.WinDLL("dwmapi").DwmSetWindowAttribute(w.HWND(self.hwnd), 33, ctypes.byref(radius), 4)
+        for attribute, value in ((33, 1), (34, 0xfffffffe)):
+            ctypes.WinDLL("dwmapi").DwmSetWindowAttribute(w.HWND(self.hwnd), attribute,
+                                                         ctypes.byref(w.DWORD(value)), 4)
+        self.shape()
         root.geometry(f"+{max(0,(root.winfo_screenwidth()-self.width)//2)}+16")
         self.entry.focus_set()
         root.after(150, lambda: self.entry.focus_force() if not self.advanced and not self.panel.closing else None)
@@ -238,6 +309,7 @@ class DesktopBar:
             return
         self.pause()
         self.advanced = True
+        self.user.SetWindowRgn(w.HWND(self.hwnd), None, True)
         self.options.pack_forget()
         self.frame.pack_forget()
         self.root.attributes("-transparentcolor", "")
@@ -288,10 +360,9 @@ class DesktopBar:
         self.notify(f"Try “{value}, open Paint”")
 
     def edited(self, *_):
-        if not self.panel.busy:
-            self.direct = False
-            if self.listening in ("Hearing you…", "Transcribing locally…"):
-                self.pause()
+        self.feedback_until = 0
+        if self.text.get() and not self.spoken and not self.panel.busy:
+            self.pause()
         self.note.pack_forget()
         self.refresh_icon()
         if self.text.get():
@@ -300,23 +371,54 @@ class DesktopBar:
             self.placeholder.place(x=2, rely=.5, anchor="w")
 
     def pause(self):
+        self.direct = False
+        self.followups.clear()
         if self.ticket:
             self.ticket.set()
             self.ticket = None
         self.listening = False
 
-    def check_focus(self):
-        if self.user.GetForegroundWindow() != self.hwnd:
-            self.pause()
-            self.direct = False
+    def converse(self):
+        self.feedback_until = 0
+        self.direct = True
+        self.direct_until = monotonic() + IDLE_SECONDS
 
     def toggle_mic(self):
         self.pause()
         self.muted = not self.muted
         self.options.pack_forget()
         self.failed = False
-        self.direct = False
         self.entry.focus_set()
+
+    def voice_command(self, value):
+        words = parakeet_cpu.command(value, self.phrase, direct=self.direct)
+        if words is None:
+            return
+        if words.casefold() in ("mute", "mute microphone", "stop listening", "go to sleep"):
+            self.pause()
+            self.muted = True
+            self.notify("Microphone muted", 1400)
+            return
+        if words.casefold() in ("stop", "cancel", "stop that", "cancel that"):
+            self.pause()
+            if self.panel.busy:
+                self.panel.cancel()
+            self.notify("Stopped", 1200)
+            return
+        if not words:
+            self.converse()
+        elif self.panel.busy or self.working or self.followups:
+            if len(self.followups) < 3:
+                self.followups.append(words)
+                self.notify("Next   " + words[:65], 2000)
+            else:
+                self.notify("Three requests waiting. Please repeat that last one later.")
+        else:
+            self.submit(words)
+
+    def available(self):
+        return (not self.options.winfo_manager() and self.root.winfo_viewable()
+                and (self.working or not self.text.get()) and store_apps._input_desktop())
 
     def poll(self):
         if self.panel.closing or self.lifetime.is_set():
@@ -324,49 +426,57 @@ class DesktopBar:
         self.root.after(60, self.poll)
         if self.advanced:
             return
-        self.check_focus()
-        if self.direct and monotonic() > self.direct_until:
-            self.direct = False
-            self.notify(f"Try “{self.phrase}, open Paint”")
-        active = self.user.GetForegroundWindow() == self.hwnd and not self.options.winfo_manager()
         if self.working and not self.panel.busy:
             self.working = False
             self.entry.configure(state="normal")
             self.text.set("")
             summary = self.panel.summary.cget("text")
             detail = self.panel.detail.cget("text").split("\n")[0]
-            self.notify((summary + "   " + detail)[:170])
+            if self.panel.stop.is_set() or self.panel.discard_result or summary == "Operation stopped":
+                self.followups.clear()
+            elif self.direct:
+                self.converse()
+            if not self.followups:
+                if summary.endswith((" is open", " opened in Paint")):
+                    self.feedback, self.feedback_until = summary, monotonic() + 1.65
+                else:
+                    self.notify((summary + "   " + detail)[:170], 3200)
             if self.panel.tool_offer or self.panel.file_choice:
                 self.expand()
                 return
+        active = self.available()
+        if not active or self.muted:
+            self.pause()
+        if self.direct and not self.working and monotonic() > self.direct_until:
+            self.direct = False
         while not self.events.empty():
             ticket, stage, value = self.events.get()
             if stage == "failed":
                 self.pause()
                 self.failed = self.muted = True
                 self.notify("Parakeet could not load. Type a command or click the mic to retry.")
-            elif ticket is self.ticket and not ticket.is_set():
+            elif ticket is self.ticket and ticket is not None and not ticket.is_set():
                 if stage == "ready":
                     self.listening = True
                 elif stage == "speech":
                     self.listening = "Hearing you…"
                 elif stage == "processing":
                     self.listening = "Transcribing locally…"
-                else:
+                elif stage == "overflow":
+                    self.notify("Still catching up. Please repeat your last request.")
+                elif stage == "device":
                     self.pause()
-                    if stage == "device":
-                        self.muted = True
-                        self.notify("Check Windows microphone access and default input, then click the mic.")
-                    elif stage == "text" and active:
-                        words = parakeet_cpu.command(value, self.phrase, direct=self.direct)
-                        self.direct = words == ""
-                        self.direct_until = monotonic() + 9
-                        if words:
-                            self.text.set(words)
-                            self.submit()
-                        elif self.direct:
-                            self.notify("Go ahead. Say one command.")
-        ready = active and not self.panel.busy and not self.advanced and not self.muted
+                    self.muted = True
+                    self.notify("Check Windows microphone access and default input, then click the mic.")
+                elif stage == "end":
+                    self.ticket = None
+                    self.listening = False
+                elif stage == "text":
+                    self.listening = True
+                    self.voice_command(value)
+        if self.followups and not self.panel.busy and not self.working:
+            self.submit(self.followups.popleft())
+        ready = active and not self.advanced and not self.muted
         if ready and self.ticket is None:
             if not self.thread or not self.thread.is_alive():
                 self.thread = Thread(target=speech_loop, args=(self.panel.session.run, self.lifetime,
@@ -377,54 +487,77 @@ class DesktopBar:
         if not ready:
             self.pause()
         label = ("Working…   Esc to stop" if self.panel.busy else "Microphone off" if self.muted else
-                 "Click here to resume voice" if not active else "Starting Parakeet…" if not self.listening else
+                 "Voice paused" if not active else "Starting Parakeet…" if not self.listening else
                  self.listening if isinstance(self.listening, str) else
                  "Listening for a command" if self.direct else f"Listening for “{self.phrase}”   ·   On device")
-        hint = self.listening if isinstance(self.listening, str) else "Listening..." if self.direct else "Control computer"
+        hint = (self.listening if isinstance(self.listening, str) else
+                self.feedback if monotonic() < self.feedback_until else
+                "Listening…" if self.direct and self.listening else "Starting mic…" if ready and not self.listening
+                else "Control computer")
         self.placeholder.configure(text=hint)
         self.refresh_icon()
         if self.root.title() != "Open Computer Use · " + label:
             self.root.title("Open Computer Use · " + label)
 
-    def submit(self):
+    def submit(self, spoken=None):
         p = self.panel
         if p.busy:
             return self.escape()
-        if self.user.GetForegroundWindow() != self.hwnd:
+        foreground = self.user.GetForegroundWindow()
+        if not foreground or (spoken is None and foreground != self.hwnd):
             return
-        self.pause()
-        self.direct = False
-        raw = self.text.get().strip()
+        raw = spoken if spoken is not None else self.text.get().strip()
         if not raw:
             return
         text = normalize(raw)
         p.text.set(text)
         request = launch.request(text)
+        sketch = paint_drawing.request(text)
         action = p.navigation_action()
-        if request and not request[1]:
+        if spoken is not None:
+            if not self.direct or sketch or request or action:
+                self.converse()
+            if sketch or request or action:
+                self.spoken = True
+                try:
+                    self.text.set(raw)
+                finally:
+                    self.spoken = False
+        if sketch:
+            p.stop.clear()
+            p.dispatch(lambda: paint_drawing.draw(sketch, p.session.run.directory, self.hwnd, p.stop),
+                       lambda result: p.message(*result), cancellable=True)
+        elif request and not request[1]:
             app = request[0]
             p.stop.clear()
-            self.notify("Opening " + launch.CATALOG[app].title + "…")
-            p.dispatch(lambda: launch.open_only(app, self.hwnd, p.stop),
+            options = {} if foreground == self.hwnd else dict(foreground=foreground)
+            p.dispatch(lambda: launch.open_only(app, self.hwnd, p.stop, **options),
                        lambda name: p.message(name + " is open", "Window verified."), cancellable=True)
         elif action in ("Open Settings", "Read status", "Open site", "Open app", "Run tools",
                         "Open apps", "Switch app", "Run choice", "Open", "Open folder", "Show file"):
             self.notify(text)
+            if foreground != self.hwnd:
+                self.entry.focus_force()
+                if self.user.GetForegroundWindow() != self.hwnd:
+                    self.text.set("")
+                    return self.notify("Windows kept the other window active. Try that request again.")
             p.open_destination()
         elif action:
             self.expand()
             p.preview()
             return
         else:
-            self.notify("I can't run that yet. Try Open Paint, Open Chrome, or Show my RAM.")
+            self.notify("I can't run that yet. Try Open Paint, Draw a house, or Show my RAM.", 2200)
             self.entry.selection_range(0, "end")
             return
         if p.busy:
             self.working = True
             self.refresh_icon()
-            self.entry.selection_range(0, "end")
+            self.entry.selection_clear()
             self.entry.configure(state="readonly", readonlybackground=self.fill)
         else:
+            if spoken is not None:
+                self.text.set("")
             self.notify(p.summary.cget("text") + "   " + p.detail.cget("text")[:125])
 
     def enter(self, event):

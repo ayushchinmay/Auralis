@@ -4,12 +4,49 @@ from threading import Event
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from skyfall import launch, parakeet_cpu, settings_pages
-from skyfall.desktop_bar import normalize
+from skyfall import launch, parakeet_cpu, settings_pages, paint_drawing
+from skyfall.desktop_bar import DesktopBar, listen, normalize
 from skyfall.ollama import ProbeError
 
 
 class BarTests(TestCase):
+    def test_capture_does_not_wait_for_decoder(self):
+        second = Event()
+        def stream(*args):
+            yield b"first"
+            second.set()
+            yield b"second"
+        def decode(pcm):
+            self.assertTrue(second.wait(1))
+            return pcm.decode()
+        spoken = []
+        with patch.object(parakeet_cpu, "hear", stream):
+            listen(None, 42, Event(), lambda *args: spoken.append(args), decode)
+        self.assertEqual([e[1] for e in spoken if e[0] == "text"], ["first", "second"])
+
+    def test_paint_compound_and_followup(self):
+        for words in ("Draw a house", "Open MS Paint and then draw me a house",
+                      "Could you draw a house in Paint?", "Paint a little house"):
+            self.assertEqual(paint_drawing.request(normalize(words)).subject, "house")
+        self.assertEqual(paint_drawing.request("draw a blue house").color, "blue")
+        for text in ("draw a house and email it", "redraw my house", "draw a house over my file"):
+            self.assertIsNone(paint_drawing.request(text))
+
+    def test_cancel_drops_queued_commands_and_revokes_ticket(self):
+        bar = DesktopBar.__new__(DesktopBar)
+        bar.direct, bar.phrase = True, "Hey cursor"
+        bar.panel = Mock(busy=True)
+        bar.followups = []
+        bar.notify = Mock()
+        ticket = bar.ticket = Event()
+        bar.voice_command("draw a house")
+        self.assertTrue(bar.followups)
+        bar.voice_command("stop")
+        self.assertFalse(bar.followups)
+        self.assertTrue(ticket.is_set())
+        self.assertFalse(bar.direct)
+        bar.panel.cancel.assert_called_once()
+
     def test_wake_then_command_one_utterance(self):
         for phrase in ("Hey cursor open Paint", "Hey Cursor, open Paint.", "Hey cursor... open paint!"):
             self.assertEqual(launch.request(normalize(parakeet_cpu.command(phrase))), ("mspaint", ""))

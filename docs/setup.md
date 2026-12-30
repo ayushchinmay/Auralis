@@ -1,14 +1,21 @@
 # Windows preview setup
 
-## Local development build 0.241.0
+## Local development build 0.242.0
 
 The Windows EXE includes the English-capable Parakeet Ultra speech pack
 and runs transcription on the CPU. A floating bar appears near the top
-of the screen. With the bar focused, wait for **Listening** and say
-“Hey cursor, open Paint” in a single utterance. Or type **Open Paint**
-and press Enter. Drag the rim to move the bar. Click the microphone to mute,
-or press Esc when idle. Listening pauses when the bar loses focus and
-resumes on return unless muted. Muting lasts for the session.
+of the screen. Click the microphone once, wait for **Listening** and say
+**Open Paint**. Then say **Draw a house**. Paint opens a fresh PNG from the
+app's run folder. Use **Save As** to keep your own copy. You can also type
+**Open Paint and draw a house** and press Enter. Drag the rim to move the bar.
+
+While visible, the bar listens locally even when another app takes focus.
+Start hands-free with **Hey cursor**. Follow-up commands need no wake phrase
+until 90 seconds of inactivity. Up to three follow-ups can wait during a task.
+Say **Stop** to cancel and clear the queue. Say **Stop listening** during a
+conversation, click the active microphone, or use **Mute microphone** under
+the gear to mute. A typed draft, settings, or a locked desktop pauses capture.
+Microphone mute lasts for the session. The next launch listens for the wake phrase.
 
 Click the gear on the left, right-click the bar or press **Ctrl+,** for settings. **Local AI models**
 opens model setup and **Advanced controls** opens the earlier workbench.

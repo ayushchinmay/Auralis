@@ -1816,6 +1816,16 @@ def exercise_start(name, home, job, task):
                 check(root.winfo_width() == bar.width and root.winfo_height() == bar.height,
                       f"unexpected bar size {root.winfo_width()}x{root.winfo_height()}")
                 from benchmarks.bar_capture import capture
+                import ctypes as native
+                gdi = native.WinDLL("gdi32")
+                gdi.CreateRectRgn.restype = native.c_void_p
+                region = native.c_void_p(gdi.CreateRectRgn(0, 0, 1, 1))
+                try:
+                    check(bar.user.GetWindowRgn(native.c_void_p(bar.hwnd), region) > 1, "window clip")
+                    check(not gdi.PtInRegion(region, 0, 0) and
+                          gdi.PtInRegion(region, bar.width//2, bar.height//2), "pill corner")
+                finally:
+                    gdi.DeleteObject(region)
                 bar.muted, bar.listening = False, True
                 bar.refresh_icon()
                 root.update_idletasks()
@@ -1828,17 +1838,48 @@ def exercise_start(name, home, job, task):
                 bar.gear.invoke()
                 root.update()
                 check(not bar.options.winfo_ismapped() and root.winfo_height() == bar.height, "collapse settings")
-                # Real speech decoder. Only the final Store activation is replaced.
+                # Inject only synthesized audio. Never start a real microphone on the lab desktop.
+                from skyfall import paint_drawing
+                from skyfall.parakeet_cpu import utterances
+                bar.available = lambda: bar.ticket is not None
+                bar.mic.invoke()
+                check(bar.direct and not bar.muted, "one-click conversation")
+                ticket = bar.ticket = Event()
                 with compiled_helper(run, "SpeechSample") as sample, recognizer(Path("artifacts/runs/parakeet-cpu"), Event()) as decode:
-                    audio = synthesize(sample, "hey cursor open paint", "Zira")
-                    spoken = decode(audio[:len(audio)//640*640])
-                    with patch.object(launch, "open_only", return_value="Paint") as activate_paint:
-                        bar.ticket = Event()
-                        bar.events.put((bar.ticket, "text", spoken))
+                    audio = b"".join(synthesize(sample, phrase, "Zira") + bytes(32000)
+                                     for phrase in ("open paint", "draw a house"))
+                    frames = (audio[i:i+640] for i in range(0, len(audio)-639, 640))
+                    spoken = [decode(data) for data in utterances(frames, ticket, lambda _: None)]
+                    check(len(spoken) == 2, "continuous transcription " + str(spoken))
+                    def draw(sketch, folder, origin, stop):
+                        check(sketch.subject == "house" and not stop.is_set(), "drawing request")
+                        (folder / "house.png").write_bytes(paint_drawing.render(sketch))
+                        return "House rendered", "Private fixture"
+                    with patch.object(launch, "open_only", return_value="Paint") as activate_paint, \
+                         patch.object(paint_drawing, "draw", draw):
+                        bar.events.put((ticket, "text", spoken[0]))
+                        bar.poll()
+                        bar.user.GetForegroundWindow = lambda: 77
+                        bar.events.put((ticket, "text", spoken[1]))
+                        bar.poll()
+                        check(bar.followups and bar.ticket is ticket, "follow-up during work")
+                        wait()
                         bar.poll()
                         wait()
+                        bar.poll()
                         activate_paint.assert_called_once_with("mspaint", bar.hwnd, panel.stop)
-                        check(panel.summary.cget("text") == "Paint is open", "command not recognized")
+                        check(panel.summary.cget("text") == "House rendered", "command not recognized " + str(spoken))
+                        check(bar.direct and bar.ticket is ticket, "conversation lost")
+                        bar.direct_until = 0
+                        bar.events.put((ticket, "text", "Open Paint"))
+                        bar.poll()
+                        check(not bar.direct and not panel.busy, "idle must require wake")
+                        bar.events.put((ticket, "text", "Hey cursor"))
+                        bar.poll()
+                        check(bar.direct, "wake to resume")
+                        bar.mic.invoke()
+                        check(bar.muted and ticket.is_set(), "mute")
+                        bar.user.GetForegroundWindow = lambda: bar.hwnd
                 # The inactive desktop cannot gain foreground. Its Chrome window is real.
                 def foreground():
                     for child in children:
@@ -1854,7 +1895,7 @@ def exercise_start(name, home, job, task):
                     check(len(children) == 1 and panel.summary.cget("text") == "Chrome is open",
                           "Chrome launch " + panel.detail.cget("text"))
                 bar.lifetime.set()
-                return dict(synthetic_paint=True, store_activation=False, chrome=True, mic=False)
+                return dict(synthetic_paint=True, continuous_house=True, store_activation=False, chrome=True, mic=False)
             if puzzle:
                 from skyfall import puzzle_window
                 from benchmarks.sudoku_lab import named_puzzle
