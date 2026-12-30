@@ -1839,7 +1839,6 @@ def exercise_start(name, home, job, task):
                 root.update()
                 check(not bar.options.winfo_ismapped() and root.winfo_height() == bar.height, "collapse settings")
                 # Inject only synthesized audio. Never start a real microphone on the lab desktop.
-                from skyfall import paint_drawing
                 from skyfall.parakeet_cpu import utterances
                 bar.available = lambda: bar.ticket is not None
                 bar.mic.invoke()
@@ -1851,12 +1850,15 @@ def exercise_start(name, home, job, task):
                     frames = (audio[i:i+640] for i in range(0, len(audio)-639, 640))
                     spoken = [decode(data) for data in utterances(frames, ticket, lambda _: None)]
                     check(len(spoken) == 2, "continuous transcription " + str(spoken))
-                    def draw(sketch, folder, origin, stop):
-                        check(sketch.subject == "house" and not stop.is_set(), "drawing request")
-                        (folder / "house.png").write_bytes(paint_drawing.render(sketch))
-                        return "House rendered", "Private fixture"
-                    with patch.object(launch, "open_only", return_value="Paint") as activate_paint, \
-                         patch.object(paint_drawing, "draw", draw):
+                    # The private desktop cannot activate Store apps. Test the real
+                    # transcription queue here, independently of the live desktop.
+                    def dispatch(text, origin, signal):
+                        check(origin == bar.hwnd and not signal.is_set(), "command origin")
+                        if text.casefold() == "open paint":
+                            return "Paint is open", ""
+                        check(text.casefold() == "draw a house", "second transcript")
+                        return "Drawing requested", ""
+                    with patch.object(bar.agent, "run", side_effect=dispatch) as agent:
                         bar.events.put((ticket, "text", spoken[0]))
                         bar.poll()
                         bar.user.GetForegroundWindow = lambda: 77
@@ -1867,8 +1869,8 @@ def exercise_start(name, home, job, task):
                         bar.poll()
                         wait()
                         bar.poll()
-                        activate_paint.assert_called_once_with("mspaint", bar.hwnd, panel.stop)
-                        check(panel.summary.cget("text") == "House rendered", "command not recognized " + str(spoken))
+                        check(agent.call_count == 2, "expected two plans")
+                        check(panel.summary.cget("text") == "Drawing requested", "command not recognized " + str(spoken))
                         check(bar.direct and bar.ticket is ticket, "conversation lost")
                         bar.direct_until = 0
                         bar.events.put((ticket, "text", "Open Paint"))
@@ -1887,7 +1889,10 @@ def exercise_start(name, home, job, task):
                             if pid == child.pid:
                                 return 99, hwnd
                     return 70, bar.hwnd
-                with patch.object(launch, "input_boundary", foreground):
+                def chrome(text, origin, signal):
+                    check(text == "Open Chrome", "Chrome request")
+                    return launch.open_only("chrome", origin, signal) + " is open", ""
+                with patch.object(launch, "input_boundary", foreground), patch.object(bar.agent, "run", chrome):
                     bar.poll()
                     bar.text.set("Open Chrome")
                     bar.mic.invoke()

@@ -24,13 +24,35 @@ class BarTests(TestCase):
             listen(None, 42, Event(), lambda *args: spoken.append(args), decode)
         self.assertEqual([e[1] for e in spoken if e[0] == "text"], ["first", "second"])
 
-    def test_paint_compound_and_followup(self):
-        for words in ("Draw a house", "Open MS Paint and then draw me a house",
-                      "Could you draw a house in Paint?", "Paint a little house"):
-            self.assertEqual(paint_drawing.request(normalize(words)).subject, "house")
-        self.assertEqual(paint_drawing.request("draw a blue house").color, "blue")
-        for text in ("draw a house and email it", "redraw my house", "draw a house over my file"):
-            self.assertIsNone(paint_drawing.request(text))
+    def test_model_geometry_is_data_only(self):
+        rows = "outline: rect(10,20,60,80)\nwheel: circle(18,70,6)\nlink: line(10,20,25,35)"
+        strokes = paint_drawing.geometry(rows)
+        self.assertEqual(len(strokes), 3)
+        self.assertEqual(strokes[0], [10,20,60,20,60,80,10,80,10,20])
+        for invalid in ("run: shell(1,2,3)", "oops: line(0,0,104,5)", "a: polyline(5,4,1)"):
+            with self.assertRaises(ProbeError):
+                paint_drawing.geometry(invalid)
+
+    def test_model_plans_are_validated_against_live_apps(self):
+        from skyfall.desktop_agent import plan
+        router = Mock(request={"options": {}})
+        def ask(action, app, text):
+            import json
+            router._generate.return_value = ({"done": True, "response": json.dumps(
+                {"steps": [dict(action=action, app=app)]})}, 0)
+            return plan(router, text, ["customeditor"], None)
+        self.assertEqual(ask("switch", "customeditor", "take me back to my editor"),
+                         [("switch", "customeditor")])
+        self.assertEqual(ask("close", "mspaint", "close paint"), [("close", "mspaint")])
+        self.assertEqual(ask("close", "mspaint", "close Chrome"), [])
+        for words in ("open Paint", "don't close paint", "close all Paint windows"):
+            with self.assertRaises(ProbeError):
+                ask("close", "mspaint", words)
+        with self.assertRaises(ProbeError):
+            ask("draw", "mspaint", "Open Paint")
+        for action, app in (("shell", "chrome"), ("open", "unknown")):
+            with self.assertRaises(ProbeError):
+                ask(action, app, "launch something")
 
     def test_cancel_drops_queued_commands_and_revokes_ticket(self):
         bar = DesktopBar.__new__(DesktopBar)

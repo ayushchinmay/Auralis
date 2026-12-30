@@ -189,7 +189,7 @@ def _wait(desktop, app, path, allowed, boundary, stop):
     raise ProbeError("launch_timeout")
 
 
-def open_only(app, origin, stop, *, foreground=None):
+def open_only(app, origin, stop, *, foreground=None, activate=None):
     """One named launch or switch. No typing, clicks, or queued follow-up actions."""
     desktop = named_window.Desktop()
     def current():
@@ -234,11 +234,11 @@ def open_only(app, origin, stop, *, foreground=None):
                     raise ProbeError("named_focus")
                 pid = existing[0]
         elif app in store_apps.APPS:
-            with store_apps.manager() as activate:
+            with store_apps.manager() as start_store:
                 if Path(store_apps.path(app, desktop.folder(named_window.PROGRAMS))) != path:
                     raise ProbeError("named_changed")
                 ready()
-                pid = activate(app)
+                pid = start_store(app)
         else:
             shell = _shell_pid(desktop, path) if app == "explorer" else None
             ready()
@@ -251,6 +251,9 @@ def open_only(app, origin, stop, *, foreground=None):
         while not stop.is_set() and time.monotonic() < deadline:
             try:
                 found = named_window._single(desktop, app, paths, stop)
+                if (activate and existing is None and found[0] == pid
+                        and input_boundary()[1] == foreground and found[1] != foreground):
+                    activate(desktop, found[1], stop)
                 if (found[0] == pid and input_boundary()[1] == found[1]
                         and (existing is None or existing == found)):
                     return CATALOG[app].title

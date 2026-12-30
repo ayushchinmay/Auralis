@@ -148,7 +148,7 @@ class PreparedHelpers:
 
 
 # Compilation for a source install's Prepare AI stays independent of voice.
-BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + _NAVIGATORS
+BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + _NAVIGATORS + ("PaintCanvas",)
 
 
 def parse_step(line, index, number):
@@ -184,7 +184,7 @@ def compiled_viewer(run):
 def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if offscreen_controls and (name not in ("ControlBridge", "TabBridge") or not branch().startswith("lab/")):
         raise ProbeError("native_blocked")
-    if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav", "TreeNav",
+    if name not in ("PaintCanvas", "ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav", "TreeNav",
                     "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
                     "SpeechBridge", "SpeechSample", "VoiceInput", "VoiceFixture", "ViewBridge", "ViewFixture",
                     "ViewVisibility", "WakeBridge", "WakeSample", "TabExploreFixture", "SettingsPage", "FolderNav", "SudokuImage"):

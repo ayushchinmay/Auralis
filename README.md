@@ -4,7 +4,7 @@
 testing, that version cancelled a spoken Paint launch and its Quick bar
 required a supported foreground window. It is not a general desktop agent.
 
-The 0.242.0 development build opens a floating text and microphone bar.
+The 0.243.0 development build opens a floating text and microphone bar.
 Click the mic and say **Open Paint**, then **Draw a house**. Or say **Hey cursor,
 open Paint** to start hands-free. Speech stays local while the bar is visible,
 including when another app has focus. After 90 seconds idle, the wake phrase
@@ -12,9 +12,12 @@ is required again. Click the lit mic, say **Stop listening** during a conversati
 or press Esc in the idle bar to mute. The left gear opens settings and exit.
 On a clean development checkout the
 speech pack must be prepared separately. The Windows EXE build includes it.
-Paint drawings open as new PNGs from built-in house, tree, sun and flower designs.
-Try **Draw a blue house**. Arbitrary artwork and free-form Notepad dictation
-are still unsupported. See the
+The bar uses a local Ollama model to plan against running app names. Try
+**Bring my browser back**, **Switch to Paint**, or **Close Paint**. Close
+requests leave save prompts for you. Paint uses the model's geometric plan
+and the real Pencil tool. Expect rough monochrome sketches. The model can
+misinterpret instructions. Free-form Notepad dictation is still unsupported.
+See the
 [hands-on review and test coverage](docs/windows-product-audit.md).
 
 ## Previous Windows build

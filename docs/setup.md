@@ -1,12 +1,13 @@
 # Windows preview setup
 
-## Local development build 0.242.0
+## Local development build 0.243.0
 
 The Windows EXE includes the English-capable Parakeet Ultra speech pack
 and runs transcription on the CPU. A floating bar appears near the top
 of the screen. Click the microphone once, wait for **Listening** and say
-**Open Paint**. Then say **Draw a house**. Paint opens a fresh PNG from the
-app's run folder. Use **Save As** to keep your own copy. You can also type
+**Open Paint**. Then say **Draw a house**. Leave the mouse still while the
+agent uses the Pencil tool on a blank Paint canvas. Use **Save As** to keep
+the drawing. You can also type
 **Open Paint and draw a house** and press Enter. Drag the rim to move the bar.
 
 While visible, the bar listens locally even when another app takes focus.
@@ -16,6 +17,16 @@ Say **Stop** to cancel and clear the queue. Say **Stop listening** during a
 conversation, click the active microphone, or use **Mute microphone** under
 the gear to mute. A typed draft, settings, or a locked desktop pauses capture.
 Microphone mute lasts for the session. The next launch listens for the wake phrase.
+
+The bar prepares one local model on startup if available. Install Ollama
+and use **Local AI models** under the gear to get a compact router model
+such as Qwen 3.5 4B. The installer includes speech recognition but not the
+Ollama model. The planner receives your command, running application names and
+previous target app locally. It does not need document titles or screenshots.
+It can select open windows by application, launch from a trusted catalog,
+switch, minimize, maximize and request a normal close. Handle any save
+question yourself. A mouse move or Esc interrupts a drawing. The current
+drawing tool targets modern Windows Paint with an English UI and white canvas.
 
 Click the gear on the left, right-click the bar or press **Ctrl+,** for settings. **Local AI models**
 opens model setup and **Advanced controls** opens the earlier workbench.

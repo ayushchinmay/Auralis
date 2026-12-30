@@ -9,7 +9,8 @@ import re
 from threading import Event, Thread
 import tkinter as tk
 
-from . import launch, theme, websites, parakeet_cpu, paint_drawing, store_apps
+from . import launch, theme, websites, parakeet_cpu, desktop_agent, store_apps
+from .ollama import ProbeError
 from .config import valid_phrase
 from .windows import compiled_helper
 
@@ -100,6 +101,7 @@ def speech_loop(run, lifetime, requests, events):
 class DesktopBar:
     def __init__(self, panel, *, mic=True):
         self.panel = panel
+        self.agent = desktop_agent.Agent(panel.session)
         self.root = root = panel.root
         self.user = ctypes.WinDLL("user32")
         self.user.GetForegroundWindow.restype = w.HWND
@@ -186,6 +188,13 @@ class DesktopBar:
         self.frame.bind("<Configure>", self.shape)
         self.compact()
         root.after(60, self.poll)
+        if mic:
+            root.after(300, self.warm)
+
+    def warm(self):
+        # Share the panel's single worker, admission lock, probe and idle eviction.
+        if not (self.panel.busy or self.panel.closing or self.advanced or self.muted):
+            self.panel.executor.submit(self.agent.infer, lambda router: None, self.lifetime)
 
     def button(self, parent, text, callback, primary=False):
         b = tk.Button(parent, text=text, command=callback, bd=0, relief="flat", cursor="hand2",
@@ -437,7 +446,7 @@ class DesktopBar:
             elif self.direct:
                 self.converse()
             if not self.followups:
-                if summary.endswith((" is open", " opened in Paint")):
+                if not detail or summary.endswith(" is open"):
                     self.feedback, self.feedback_until = summary, monotonic() + 1.65
                 else:
                     self.notify((summary + "   " + detail)[:170], 3200)
@@ -449,6 +458,7 @@ class DesktopBar:
             self.pause()
         if self.direct and not self.working and monotonic() > self.direct_until:
             self.direct = False
+            self.agent.previous = self.agent.last_window = None
         while not self.events.empty():
             ticket, stage, value = self.events.get()
             if stage == "failed":
@@ -486,7 +496,9 @@ class DesktopBar:
             self.requests.put((self.hwnd, self.ticket))
         if not ready:
             self.pause()
-        label = ("Working…   Esc to stop" if self.panel.busy else "Microphone off" if self.muted else
+        phase = self.panel.session.model_phase
+        label = (phase[0] if self.panel.busy and phase else
+                 "Working…   Esc to stop" if self.panel.busy else "Microphone off" if self.muted else
                  "Voice paused" if not active else "Starting Parakeet…" if not self.listening else
                  self.listening if isinstance(self.listening, str) else
                  "Listening for a command" if self.direct else f"Listening for “{self.phrase}”   ·   On device")
@@ -494,6 +506,11 @@ class DesktopBar:
                 self.feedback if monotonic() < self.feedback_until else
                 "Listening…" if self.direct and self.listening else "Starting mic…" if ready and not self.listening
                 else "Control computer")
+        if self.working and monotonic() - self.started > .85:
+            hint = ("Loading local AI…" if phase and self.panel.session.router is None
+                    else self.agent.progress or "Working…")
+            self.placeholder.place(x=0, rely=.5, anchor="w", relwidth=1)
+            self.placeholder.configure(anchor="w")
         self.placeholder.configure(text=hint)
         self.refresh_icon()
         if self.root.title() != "Open Computer Use · " + label:
@@ -511,54 +528,60 @@ class DesktopBar:
             return
         text = normalize(raw)
         p.text.set(text)
-        request = launch.request(text)
-        sketch = paint_drawing.request(text)
-        action = p.navigation_action()
         if spoken is not None:
-            if not self.direct or sketch or request or action:
+            if not self.direct:
                 self.converse()
-            if sketch or request or action:
-                self.spoken = True
-                try:
-                    self.text.set(raw)
-                finally:
-                    self.spoken = False
-        if sketch:
-            p.stop.clear()
-            p.dispatch(lambda: paint_drawing.draw(sketch, p.session.run.directory, self.hwnd, p.stop),
-                       lambda result: p.message(*result), cancellable=True)
-        elif request and not request[1]:
-            app = request[0]
-            p.stop.clear()
-            options = {} if foreground == self.hwnd else dict(foreground=foreground)
-            p.dispatch(lambda: launch.open_only(app, self.hwnd, p.stop, **options),
-                       lambda name: p.message(name + " is open", "Window verified."), cancellable=True)
-        elif action in ("Open Settings", "Read status", "Open site", "Open app", "Run tools",
-                        "Open apps", "Switch app", "Run choice", "Open", "Open folder", "Show file"):
-            self.notify(text)
-            if foreground != self.hwnd:
-                self.entry.focus_force()
+            self.spoken = True
+            try:
+                self.text.set(raw)
+            finally:
+                self.spoken = False
+        p.stop.clear()
+        origin = self.hwnd
+        action = p.navigation_action()
+        def run():
+            try:
+                return self.agent.run(raw, origin, p.stop)
+            except ProbeError as error:
+                reason = str(error)
+                if reason == "tabs_cancelled":
+                    return "Stopped", "The window changed or you took control."
+                if reason in ("canvas_missing", "canvas_occupied", "canvas_unverified"):
+                    return "Check Paint", {
+                        "canvas_missing": "Make the canvas and Pencil tool visible.",
+                        "canvas_occupied": "I need a clear white canvas. I left the existing picture alone.",
+                        "canvas_unverified": "I couldn't verify every stroke. Check the drawing."
+                    }[reason]
+                if reason in ("named_focus", "named_hidden", "launch_timeout"):
+                    return "Window unavailable", "Check for a dialog or a different Windows desktop."
+                if reason in ("no_router", "unavailable", "daemon_busy", "probe_busy", "router_unavailable"):
+                    if action:
+                        return None
+                    return "Local AI unavailable", "Check Local AI models under the gear."
+                if reason == "invalid_decision":
+                    return "I couldn't plan that", "Please rephrase the request."
+                raise
+        def done(result):
+            if result is not None:
+                return p.message(*result)
+            if action in ("Open Settings", "Read status", "Open site", "Open app", "Run tools",
+                          "Open apps", "Switch app", "Run choice", "Open", "Open folder", "Show file"):
                 if self.user.GetForegroundWindow() != self.hwnd:
-                    self.text.set("")
-                    return self.notify("Windows kept the other window active. Try that request again.")
-            p.open_destination()
-        elif action:
-            self.expand()
-            p.preview()
-            return
-        else:
-            self.notify("I can't run that yet. Try Open Paint, Draw a house, or Show my RAM.", 2200)
-            self.entry.selection_range(0, "end")
-            return
-        if p.busy:
-            self.working = True
-            self.refresh_icon()
-            self.entry.selection_clear()
-            self.entry.configure(state="readonly", readonlybackground=self.fill)
-        else:
-            if spoken is not None:
-                self.text.set("")
-            self.notify(p.summary.cget("text") + "   " + p.detail.cget("text")[:125])
+                    self.entry.focus_force()
+                return p.open_destination()
+            if action:
+                self.working = False
+                self.entry.configure(state="normal")
+                self.expand()
+                return p.preview()
+            p.message("No matching action", "I heard “" + raw[:90] + "”. Try naming the app and task.")
+        self.working = True
+        self.started = monotonic()
+        self.agent.progress = ""
+        self.refresh_icon()
+        self.entry.selection_clear()
+        self.entry.configure(state="readonly", readonlybackground=self.fill)
+        p.dispatch(run, done, cancellable=True)
 
     def enter(self, event):
         if self.advanced:
