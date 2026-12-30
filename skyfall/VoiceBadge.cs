@@ -99,12 +99,13 @@ internal sealed class VoiceBadge
     }
 
     internal static void Activity(Graphics g, string state, string app, int step, int total, int phase,
-                                  float strength = 0, int mark = -1)
+                                  float strength = 0, int mark = -1, int seconds = 0)
     {
         bool done = state == "verified" || state == "check" || state == "stopped";
         bool running = state == "running" || done, listening = state == "listening", speech = state == "recognizing";
         double cycle = phase < 0 ? 0 : phase / 120.0;
         double breath = .5 - .5 * Math.Cos(cycle * 2 * Math.PI);
+        bool timed = state == "thinking" && seconds >= 2;
         float width = running ? 196 : speech ? 154 : 126;
         using (var pill = Round(101 - width/2, 54, width, 40, 18))
         using (var bg = new SolidBrush(Color.FromArgb(242, 21, 25, 37)))
@@ -122,6 +123,7 @@ internal sealed class VoiceBadge
                 g.DrawString("Esc", small, Brushes.Gainsboro, 129, 66);
             } else {
                 string detail = running ? "Move the mouse to stop" : speech ? "Microphone off" : "Using local AI";
+                if (timed) detail = "Local AI · " + seconds + "s";
                 if (running) {
                     g.DrawString(app, text, Brushes.White, new RectangleF(12, 56, 126, 19), center);
                     if (!done) {

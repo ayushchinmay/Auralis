@@ -3727,6 +3727,11 @@ and leaves existing servers and GPU environment settings alone.
    match for this window, it waits for you to choose an AI action instead.
    Preparation uses GPU memory
    and a synthetic check. Your words still wait for your selection.
+   The development build shows elapsed time for loading and checking the
+   model separately from thinking. Direct commands remain available during
+   background preparation. During an AI request the Thinking badge shows
+   elapsed time after two seconds and can remain visible for up to two
+   minutes. Moving the mouse or switching windows dismisses the badge.
    Windows 0.166.0 also offers **Prepare AI while I speak**.
    Save and reopen the app, enable local AI and choose Listen once or use
    your wake phrase. The router can start loading at **Listening** even

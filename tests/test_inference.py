@@ -138,6 +138,7 @@ class InferenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ProbeError, "control_cancelled"):
                 self.session.preview("a neighboring tab", True, cancelled=self.stop)
             self.assertTrue(self.session.models.busy)
+            self.assertEqual(self.session.model_phase[0], "Thinking locally")
             self.assertIsNone(self.session.pending)
             self.assertEqual(len(client.running), 1)
             with self.assertRaisesRegex(ProbeError, "probe_busy"):
@@ -153,6 +154,7 @@ class InferenceTests(unittest.TestCase):
             self.assertIsNotNone(ticket)
             self.allow.set()
             self.session.models.join()
+            self.assertIsNone(self.session.model_phase)
             self.assertIs(self.session.pending, ticket)
             self.assertFalse(client.running)
             self.assertEqual(self.session.backend.read().active, 1)
@@ -176,8 +178,10 @@ class InferenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ProbeError, "control_cancelled"):
                 self.session.preview("choose a neighboring tab", True, cancelled=self.stop)
             self.assertTrue(self.session.models.busy)
+            self.assertEqual(self.session.model_phase[0], "Loading and checking local AI")
             self.allow.set()
             self.session.release_model()
+            self.assertIsNone(self.session.model_phase)
         calls = [b for e, b in self.client.calls if e == "generate"]
         self.assertEqual([b["keep_alive"] for b in calls], ["30s", 0])
         self.assertEqual(len({b["model"] for b in calls}), 1)

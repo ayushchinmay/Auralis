@@ -403,11 +403,21 @@ class Panel(RoutinePanel, QuickVoice):
         else:
             label = "Prepare AI"
         self.prepare_button.configure(text=label, state="disabled" if disabled or self.busy else "normal")
-        self.ai_note.configure(text=self.preparation_error or self.inventory_note + "App labels and images require separate approval.")
+        phase = self.session.model_phase
+        progress = ""
+        if phase and self.release_job is None and not self.session.models.failed.is_set():
+            title, started = phase
+            seconds = max(0, int(time.monotonic() - started))
+            if seconds >= 1:
+                progress = f"{title} · {seconds}s"
+                if self.preparing and not self.busy and not self.documents and not disabled:
+                    progress += " · Direct commands still work."
+        self.ai_note.configure(text=progress or self.preparation_error or self.inventory_note +
+                               "App labels and images require separate approval.")
         if self.documents:
             self.documents.prepare_button.configure(text=label,
                 state="disabled" if disabled or self.documents.busy else "normal")
-            self.documents.ai_note.configure(text=self.preparation_error or self.documents.explanation)
+            self.documents.ai_note.configure(text=progress or self.preparation_error or self.documents.explanation)
 
     def cancel_preparation(self):
         return self.preparing is not None and self.preparing.cancel()

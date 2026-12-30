@@ -19,6 +19,26 @@ from tests.test_probes import CONFIG, FakeOllama
 
 
 class InventoryTests(unittest.TestCase):
+    @patch("skyfall.panel.time.monotonic", return_value=100.5)
+    def test_preparation_progress_distinguishes_load_from_request_and_clears(self, _):
+        p = self.idle_panel()
+        p.inventory_note = p.preparation_error = ""
+        p.preparing = Mock()
+        p.preparing.done.is_set.return_value = False
+        p.preparing.signal.cancelled.is_set.return_value = False
+        p.documents = None
+        p.session.model_phase = ("Loading and checking local AI", 28.2)
+        Panel.model_controls(p)
+        self.assertIn("72s · Direct commands still work.", p.ai_note.configure.call_args.kwargs["text"])
+        p.preparing = None
+        p.busy = p.session.models.busy = True
+        p.session.model_phase = ("Thinking locally", 98.5)
+        Panel.model_controls(p)
+        self.assertEqual(p.ai_note.configure.call_args.kwargs["text"], "Thinking locally · 2s")
+        p.session.model_phase = None
+        Panel.model_controls(p)
+        self.assertIn("separate approval", p.ai_note.configure.call_args.kwargs["text"])
+
     def test_idle_reload_config_legacy_default_and_strict_validation(self):
         server = self.config["ollama"]
         self.assertIs(server.pop("prepare_after_idle"), False)

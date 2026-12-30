@@ -415,14 +415,14 @@ internal sealed class Annotations : ApplicationContext
     }
 
     internal static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total,
-                                   string state, string app, int frame = -1, int phase = -1)
+                                   string state, string app, int frame = -1, int phase = -1, int seconds = 0)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         if (Busy(state) || CursorResult(state)) {
-            VoiceBadge.Activity(g, state, app, step, total, Busy(state) ? frame : phase, mark: frame);
+            VoiceBadge.Activity(g, state, app, step, total, Busy(state) ? frame : phase, mark: frame, seconds: seconds);
             return;
         }
         Color accent = Color.FromArgb(112, 223, 204);
@@ -501,12 +501,13 @@ internal sealed class Annotations : ApplicationContext
         var layer = new InkLayer(bounds);
         try {
             bool busy = Busy(state), result = CursorResult(state);
-            int lifetime = busy ? 10000 : result ? 2200 : VoicePrompt(state) ? 3500 : 4500;
+            int lifetime = state == "thinking" ? 120000 : busy ? 10000 : result ? 2200 : VoicePrompt(state) ? 3500 : 4500;
             double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
             int frame = busy ? VoiceBadge.ActivityFrame(speed) : TaskFrame(state, 0, speed);
             int start = result ? VoiceBadge.ActivityFrame(speed) : -1, phase = start;
             byte opacity = 255;
-            Action draw = () => layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app, frame, phase), opacity);
+            int seconds = 0;
+            Action draw = () => layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app, frame, phase, seconds), opacity);
             draw();
             if (!valid()) { layer.Dispose(); return null; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -520,7 +521,9 @@ internal sealed class Annotations : ApplicationContext
                 int next = busy ? VoiceBadge.ActivityFrame(speed) : TaskFrame(state, ms, speed);
                 int glint = SettlePhase(start, ms, speed);
                 byte alpha = result ? TaskOpacity(lifetime - ms, speed) : (byte)255;
-                if (frame != next || phase != glint || opacity != alpha) {
+                int elapsed = state == "thinking" ? (int)(ms / 1000) : 0;
+                if (frame != next || phase != glint || opacity != alpha || elapsed != seconds) {
+                    seconds = elapsed;
                     frame = next;
                     phase = glint;
                     opacity = alpha;
@@ -862,6 +865,15 @@ internal sealed class Annotations : ApplicationContext
                           2, 1, 1, prompts[i], "12345");
             }
             using (var output = System.IO.File.Open("voice-review.png", System.IO.FileMode.CreateNew))
+                image.Save(output, ImageFormat.Png);
+        }
+        using (var image = new Bitmap(808, 192))
+        using (var g = Graphics.FromImage(image)) {
+            g.Clear(Color.FromArgb(32, 42, 60));
+            PaintTask(g, new Rectangle(0, 0, 404, 192), 2, 1, 1, "thinking", "0");
+            g.ResetTransform();
+            PaintTask(g, new Rectangle(404, 0, 404, 192), 2, 1, 1, "thinking", "0", seconds: 119);
+            using (var output = System.IO.File.Open("model-wait.png", System.IO.FileMode.CreateNew))
                 image.Save(output, ImageFormat.Png);
         }
         string[] states = { "running", "verified", "check", "stopped" };

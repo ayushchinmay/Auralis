@@ -81,6 +81,7 @@ class Session:
         self.to_review = None
         self.fallback_request = self.active_review = None
         self.router = None
+        self.model_phase = None
         self._preferred_cuda = None
         self.release_at = None
         self.pid = None
@@ -253,6 +254,7 @@ class Session:
                 self._unload()
             check_model_stop()
             if self.router is None:
+                self.model_phase = ("Loading and checking local AI", time.monotonic())
                 stop = BargeIn(self.config["safety"]["double_esc_ms"])
                 # Consume the hint before admission. A failed load must not
                 # keep steering later attempts toward the same runtime.
@@ -264,6 +266,7 @@ class Session:
                 if library in ("cuda_v12", "cuda_v13") and self.router.row["vram_spill"] is False:
                     self._preferred_cuda = library
             check_model_stop()
+            self.model_phase = ("Thinking locally", time.monotonic())
             result = route(self.router)
             check_model_stop()
             ttl = int(self.config["roles"]["reflex_router"]["keep_alive"][:-1])
@@ -272,6 +275,8 @@ class Session:
         except Exception:
             self._unload()
             raise
+        finally:
+            self.model_phase = None
 
     def walkthrough(self, steps, guard, progress=None, *, ai=False):
         from .tours import play
