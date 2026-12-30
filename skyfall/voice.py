@@ -452,8 +452,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=No
                 phrases.update((phrase, phrase) for phrase in settings_commands())
                 from .powertoys import vocabulary as powertoys_commands
                 phrases.update(powertoys_commands())
-                from .explorer_goals import vocabulary as explorer_commands
+                from .explorer_goals import conversion_commands, vocabulary as explorer_commands
                 phrases.update(explorer_commands())
+                phrases.update((text.lower(), text) for text in conversion_commands())
                 from .sudoku_image import SOURCES
                 phrases.update((text.lower(), text) for text in SOURCES)
                 for name in ("Chrome", "Edge"):

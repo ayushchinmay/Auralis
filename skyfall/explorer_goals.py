@@ -211,6 +211,36 @@ def request(text) -> Goal | None:
     return None
 
 
+_TABLE_COPY = re.compile(
+    r'(?:please )?(?:convert|copy|export) (?:the table (?:from|in) )?(.+?) '
+    r'(?:to|into) (?:a new )?(?:excel(?: (?:sheet|workbook))?|xlsx|spreadsheet)[.!]?', re.I | re.ASCII)
+_CHART_COPY = re.compile(
+    r'(?:please )?(?:convert|change|turn) (?:the )?pie chart in (.+?) '
+    r'(?:to|into) (?:a )?(?:horizontal )?bar(?:s| chart)(?: and (?:hide|remove) (?:its|the) legend)?[.!]?',
+    re.I | re.ASCII)
+
+
+def conversion(text):
+    """Bind the requested transformation to one compatible, closed file search."""
+    if type(text) is not str or len(text) > 220 or not text.isascii() or not text.isprintable():
+        return None
+    text = text.strip()
+    for pattern, kind, extension in ((_TABLE_COPY, "pdf", ".pdf"), (_CHART_COPY, "powerpoint presentation", ".pptx")):
+        match = pattern.fullmatch(text)
+        if match:
+            goal = request("Find " + match[1])
+            if goal and (goal.kind == kind or goal.name.lower().endswith(extension)):
+                return goal
+    return None
+
+
+def conversion_commands():
+    for folder in ("Downloads", "Documents", "Desktop"):
+        location = ("on " if folder == "Desktop" else "in ") + folder
+        yield "Convert the latest PDF " + location + " to Excel"
+        yield "Change the pie chart in my latest PowerPoint " + location + " to bars"
+
+
 def with_folder(text, folder):
     """Complete a missing location for preview. Never infer a folder for dispatch."""
     if (type(text) is not str or type(folder) is not str or folder not in FOLDERS

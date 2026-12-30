@@ -255,6 +255,21 @@ def _pinned_selection(goal, stop, check):
 
 
 @contextmanager
+def conversion_source(goal, stop):
+    """Keep the selected original pinned while preparing a review, never during user input."""
+    def check():
+        if stop.is_set():
+            raise ProbeError("cancelled")
+
+    if not (goal.kind in ("pdf", "powerpoint presentation") or goal.name.lower().endswith((".pdf", ".pptx"))):
+        raise ProbeError("unavailable")
+    with _pinned_selection(goal, stop, check) as (_, path, recheck):
+        yield path
+        check()
+        recheck()
+
+
+@contextmanager
 def latest_screenshot(stop):
     """Read only the newest eligible screenshot. Never search older images for a board."""
     def check():

@@ -8,6 +8,25 @@ from skyfall.explorer_goals import EXTENSIONS, FOLDERS, Goal, request, safe_name
 
 
 class ExplorerGoalTests(TestCase):
+    def test_conversion_keeps_exact_names_filters_and_voice_folder_scope(self):
+        parse = explorer_goals.conversion
+        self.assertEqual(parse("Convert the table from Blue Pen.pdf in Documents to Excel"),
+                         Goal("documents", "exact", name="Blue Pen.pdf"))
+        self.assertEqual(parse('Convert the newest PDF matching "invoice" in Downloads to Excel'),
+                         Goal("downloads", "newest", "pdf", fragment="invoice"))
+        self.assertEqual(parse("Change the pie chart in Report.pptx on Desktop to a bar chart"),
+                         Goal("desktop", "exact", name="Report.pptx"))
+        phrases = voice.vocabulary(False, ask=True, browser="named")
+        for command in explorer_goals.conversion_commands():
+            goal = parse(phrases[command.lower()])
+            self.assertEqual(goal.order, "newest")
+            self.assertIn(goal.folder, command.lower())
+        for bad in ("Convert the newest image in Downloads to Excel", "Convert Report.pptx in Documents to Excel",
+                    "Change the pie chart in Report.pdf in Downloads to bars",
+                    "Convert the latest PDF in Downloads to Excel then email it",
+                    "Convert ../Budget.pdf in Documents to XLSX", "Convert the latest PDF to Excel"):
+            self.assertIsNone(parse(bad), bad)
+
     def test_folder_requires_file_explorer_or_an_explicit_folder(self):
         self.assertEqual(FOLDERS, {"downloads", "documents", "pictures", "music", "videos", "desktop",
                                    "screenshots", "camera roll", "saved pictures"})

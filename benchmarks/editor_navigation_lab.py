@@ -97,6 +97,9 @@ def main():
             elif app == "tree":
                 from benchmarks.tree_lab import exercise_tree
                 result = exercise_tree(name, home, job, task)
+            elif (app, task) == ("explorer", "convert"):
+                from benchmarks.conversion_lab import exercise as exercise_conversion
+                result = exercise_conversion(home)
             elif app == "explorer":
                 from benchmarks.explorer_lab import exercise_explorer
                 result = exercise_explorer(name, home, job, task)

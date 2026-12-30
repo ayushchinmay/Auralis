@@ -29,6 +29,7 @@ from .settings_pages import CHILD_PAGES, PAGES as WINDOWS_PAGES, request as sett
 from .settings_intent import question as settings_question
 from . import powertoys
 from .explorer_goals import needs_folder, request as explorer_request, with_folder, with_documents_and_downloads
+from .explorer_goals import conversion
 from .tabs import Strip
 from .tree_goals import eligible as tree_eligible, is_continuation, menu_body, request as tree_request
 from .voice import listen
@@ -1109,6 +1110,8 @@ class Panel(RoutinePanel, QuickVoice):
         if action == "Choose folder" and follow is True and origin is not None:
             return self.listen_for_folder(draft.text, origin)
         prompt({"Open with AI": "choose", "Reuse views": "reuse"}.get(action, "review"))
+        if action == "Preview copy":
+            return self.preview_copy()
         if action in IMAGE_ACTIONS:
             return sudoku_image.preview(self, action)
         if action == "Run check":
@@ -1199,6 +1202,8 @@ class Panel(RoutinePanel, QuickVoice):
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action == "Preview copy":
+            return self.auto_open.get() is True
         if action in IMAGE_ACTIONS:
             return self.auto_sudoku.get() is True
         if action == "Check setting":
@@ -1403,6 +1408,8 @@ class Panel(RoutinePanel, QuickVoice):
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
             if named and (image_action := sudoku_image.request(self.text.get())):
                 return image_action
+            if named and conversion(self.text.get()):
+                return "Preview copy"
             if named and system_status.conditional(self.text.get()):
                 return "Run check"
             if named and system_status.request(self.text.get()):
@@ -2241,6 +2248,17 @@ class Panel(RoutinePanel, QuickVoice):
                                  lambda result: self.message(result.title, result.detail))
         if action == "Read status":
             return self.read_status(text, None if preview else boundary)
+        if action == "Preview copy":
+            if preview or automatic and not self.automatic_action():
+                return self.preview_copy()
+            goal = conversion(text)
+            if goal:
+                table = goal.kind == "pdf" or goal.name.lower().endswith(".pdf")
+                dialog = self.open_chart(table, goal.name or None)
+                if dialog:
+                    dialog.load_goal(goal)
+                return dialog
+            return
         if action in IMAGE_ACTIONS:
             return sudoku_image.latest(self) if action == "Solve screenshot" else sudoku_image.paste(self)
         if action == "Open Settings":
@@ -2462,6 +2480,10 @@ class Panel(RoutinePanel, QuickVoice):
         self.busy = True
         self.controls()
         return self.video
+
+    def preview_copy(self):
+        self.message("Preview copy", "Press Enter to find the file and preview the conversion locally. "
+                     "Review the result before creating a new file.")
 
     def open_chart(self, table=False, filename=None):
         if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
@@ -2798,6 +2820,8 @@ class Panel(RoutinePanel, QuickVoice):
                     self.preview_explorer()
                 elif action in IMAGE_ACTIONS:
                     sudoku_image.preview(self, action)
+                elif action == "Preview copy":
+                    self.preview_copy()
                 elif action in PUZZLE_ACTIONS:
                     self.describe_puzzle()
                 elif action in WEB_ACTIONS:
@@ -3433,6 +3457,8 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_explorer()
         if action in IMAGE_ACTIONS:
             return sudoku_image.preview(self, action)
+        if action == "Preview copy":
+            return self.open_destination()
         if action in TAB_ACTIONS:
             return self.preview_explore()
         if action in PUZZLE_ACTIONS:

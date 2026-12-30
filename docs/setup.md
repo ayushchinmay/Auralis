@@ -3409,6 +3409,30 @@ Use a local X11 session and enable application accessibility for click-through
 guidance. Wayland supports limited previews. Use your software manager for
 updates from newer packages and removal. Your home profile stays in place.
 
+### Convert a file by name or date in Ask
+
+In the Windows development build, leave the window picker empty. Type a
+request and press **Enter** to prepare a preview. You can also speak the
+first two examples and choose **Preview copy**. Automatic navigation
+lets a recognized voice command prepare the preview immediately.
+
+- Convert the latest PDF in Downloads to Excel
+- Change the pie chart in my latest PowerPoint in Documents to bars
+- Convert the table from Sales.pdf in Documents to Excel
+- Convert the newest PDF matching "invoice" in Downloads to Excel
+
+Use trusted local files up to 8 MiB. The newest file is determined by
+modification time. Windows download warnings, tied dates and unsupported
+files can prevent conversion. The PDF reader expects one page of aligned
+text with headings. For PowerPoint, use a PPTX with one 2D pie chart
+and a legend. The new horizontal bar chart has no legend.
+
+Check the selected filename, data and output path, then tick the approval
+box and choose **Create XLSX** or **Create copy**. The review expires
+after 60 seconds. The app creates a new file beside the original and
+never overwrites an existing output. Processing is local and requires
+neither a language model nor a running Office app.
+
 ### PDF support for builders
 
 The Windows EXE builder requires the

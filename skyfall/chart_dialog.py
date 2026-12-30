@@ -8,7 +8,8 @@ from tkinter import filedialog
 from .charts import Charts
 from .interruption import ApprovalStop, DispatchGuard, input_boundary
 from .ollama import ProbeError
-from .panel import BG, FONT, GRAY, GREEN, INK, MINT
+from .panel import FONT
+from . import theme
 
 
 class ChartDialog:
@@ -20,23 +21,24 @@ class ChartDialog:
         self.busy = self.closing = False
         self.stop = ApprovalStop()
         self.timer = self.review = None
-        self.win = w = tk.Toplevel(panel.root, bg=BG, padx=22, pady=18)
+        self.win = w = tk.Toplevel(panel.root, bg=theme.BASE, padx=22, pady=18)
+        theme.titlebar(w)
         w.title("Open Computer Use  /  " + ("Spreadsheet" if table else "PowerPoint"))
         w.transient(panel.root)
         w.protocol("WM_DELETE_WINDOW", self.close)
         w.bind("<Escape>", self.cancel)
         self.accept = tk.BooleanVar(w)
-        panel.label(w, "PDF table to Excel" if table else "Pie to horizontal bars", 17, INK, True).pack(fill="x")
+        panel.label(w, "PDF table to Excel" if table else "Pie to horizontal bars", 17, theme.TEXT, True).pack(fill="x")
         hint = "One page of aligned text  ·  Local PDF up to 8 MiB" if table else (
             "One 2D pie chart with a legend  ·  Local PPTX up to 8 MiB")
-        panel.label(w, hint, 10, GRAY).pack(fill="x")
-        card = tk.Frame(w, bg="white", padx=14, pady=12)
+        panel.label(w, hint, 10, theme.MUTED).pack(fill="x")
+        card = tk.Frame(w, bg=theme.SURFACE, padx=14, pady=12)
         card.pack(fill="both", expand=True, pady=14)
-        self.title = panel.label(card, self.prompt, 11, INK, True, wraplength=510)
+        self.title = panel.label(card, self.prompt, 11, theme.TEXT, True, wraplength=510)
         self.title.pack(fill="x")
-        body = tk.Frame(card, bg="white")
+        body = tk.Frame(card, bg=theme.SURFACE)
         body.pack(fill="x", pady=8)
-        self.preview = tk.Canvas(body, width=510, height=192, bg="white", highlightthickness=0)
+        self.preview = tk.Canvas(body, width=510, height=192, bg=theme.SURFACE, highlightthickness=0)
         scroll = tk.Scrollbar(body, command=self.preview.yview)
         self.preview.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
@@ -45,26 +47,30 @@ class ChartDialog:
             across = tk.Scrollbar(card, orient="horizontal", command=self.preview.xview)
             self.preview.configure(xscrollcommand=across.set)
             across.pack(fill="x")
-        self.note = panel.label(card, "The original stays in place. Close it before choosing a file.", 10, GRAY,
+        self.note = panel.label(card, "The original stays in place. Close it before choosing a file.", 10, theme.MUTED,
                                 wraplength=510, justify="left")
         self.note.pack(fill="x")
         self.consent = tk.Checkbutton(w, variable=self.accept, command=self.controls, anchor="w",
                                       text="I reviewed the data and approve creating this new copy.",
-                                      bg=BG, fg=INK, font=(FONT, 10))
+                                      bg=theme.BASE, fg=theme.TEXT, font=(FONT, 10), selectcolor=theme.BASE,
+                                      activebackground=theme.BASE, activeforeground=theme.TEXT,
+                                      **panel.indicators)
         self.consent.pack(fill="x")
         self.status = panel.label(w, "Choose a trusted file in a private folder. Processing stays on this device.",
-                                  10, GREEN, wraplength=520, justify="left")
+                                  10, theme.ACCENT, wraplength=520, justify="left")
         self.status.pack(fill="x", pady=10)
-        row = tk.Frame(w, bg=BG)
+        row = tk.Frame(w, bg=theme.BASE)
         row.pack(fill="x")
 
         def button(label, fn, bg, fg):
             return tk.Button(row, text=label, command=fn, font=(FONT, 10, "bold"), cursor="hand2",
-                             bg=bg, fg=fg, padx=14, pady=9, relief="flat", bd=0)
-        self.pick = button("Choose PDF" if table else "Choose PPTX", self.choose, MINT, GREEN)
+                             bg=bg, fg=fg, padx=14, pady=9, relief="flat", bd=0,
+                             activebackground=theme.HOVER, activeforeground=theme.TEXT,
+                             disabledforeground=theme.ON_PRIMARY if bg == theme.PRIMARY else theme.DIM)
+        self.pick = button("Choose PDF" if table else "Choose PPTX", self.choose, theme.SELECTED, theme.ACCENT)
         self.pick.pack(side="left")
-        button("Close", self.close, BG, GRAY).pack(side="left", padx=6)
-        self.save = button("Create XLSX" if table else "Create copy", self.confirm, INK, "white")
+        button("Close", self.close, theme.BASE, theme.MUTED).pack(side="left", padx=6)
+        self.save = button("Create XLSX" if table else "Create copy", self.confirm, theme.PRIMARY, theme.ON_PRIMARY)
         self.save.pack(side="right")
         self.controls()
         w.grab_set()
@@ -97,6 +103,17 @@ class ChartDialog:
         if path:
             self.submit(lambda: self.store.preview(path), False)
 
+    def load_goal(self, goal):
+        from .explorer import conversion_source
+
+        def prepare():
+            with conversion_source(goal, self.stop) as path:
+                return self.store.preview(path)
+
+        self.title.configure(text="Finding the requested file in " + goal.location)
+        self.note.configure(text="Preparing a local preview. No copy has been created.")
+        self.submit(prepare, False)
+
     def render(self, review):
         self.review = review
         if self.table:
@@ -111,7 +128,7 @@ class ChartDialog:
     def render_table(self, review):
         from tkinter.font import Font
         rows = review.rows
-        self.title.configure(text=f"{len(rows)} rows including headings   ·   {len(rows[0])} columns")
+        self.title.configure(text=f"{review.path.name}   ·   {len(rows)} rows including headings   ·   {len(rows[0])} columns")
         self.note.configure(text=f"New workbook   {review.path.with_name(review.target)}\n"
                             "Compare every cell with the PDF. Hidden text may appear and images may be missing.")
         font = Font(self.win, family=FONT, size=10, weight="bold")
@@ -120,25 +137,25 @@ class ChartDialog:
         for i, row in enumerate(rows):
             x, y = 0, height*i
             self.preview.create_rectangle(0, y, sum(widths), y+height, outline="",
-                                          fill=INK if not i else MINT if i%2 else "white")
+                                          fill=theme.SELECTED if not i else theme.FIELD if i%2 else theme.SURFACE)
             for width, value in zip(widths, row):
-                self.preview.create_text(x+9, y+7, text=value, anchor="nw", fill=INK if i else "white",
+                self.preview.create_text(x+9, y+7, text=value, anchor="nw", fill=theme.TEXT if i else theme.ACCENT,
                                          font=(FONT, 10, "normal" if i else "bold"))
                 x += width
         self.preview.configure(scrollregion=(0, 0, sum(widths), height*len(rows)))
         self.preview.xview_moveto(0)
 
     def render_chart(self, review):
-        self.title.configure(text=f"Slide {review.slide}   ·   Bar chart   ·   Legend hidden")
+        self.title.configure(text=f"{review.path.name}   ·   Slide {review.slide}   ·   Bar chart   ·   Legend hidden")
         self.note.configure(text=f"New copy   {review.path.with_name(review.target)}\n"
                             "Preview uses cached values. Pie labels and slice offsets will be removed.")
         values = [float(v) for _, v in review.rows]
         maximum = max(map(abs, values)) or 1
         y = 4
         for i, (label, value) in enumerate(review.rows):
-            title = self.preview.create_text(2, y, text=label, anchor="nw", width=180, fill=INK, font=(FONT, 10))
-            amount = self.preview.create_text(502, y, text=value, anchor="ne", width=100, fill=INK, font=(FONT, 10, "bold"))
-            self.preview.create_rectangle(190, y+3, 190+values[i]/maximum*200, y+16, fill=GREEN, outline="")
+            title = self.preview.create_text(2, y, text=label, anchor="nw", width=180, fill=theme.TEXT, font=(FONT, 10))
+            amount = self.preview.create_text(502, y, text=value, anchor="ne", width=100, fill=theme.TEXT, font=(FONT, 10, "bold"))
+            self.preview.create_rectangle(190, y+3, 190+values[i]/maximum*200, y+16, fill=theme.PRIMARY, outline="")
             y = max(self.preview.bbox(title)[3], self.preview.bbox(amount)[3], y+19) + 12
         self.preview.configure(scrollregion=(0, 0, 510, y))
 
@@ -189,8 +206,14 @@ class ChartDialog:
                 message = "Use a private folder and a simple filename. Check permissions."
                 if saving and self.store.created:
                     message = "The copy could not be verified. Inspect the folder. The original is unchanged."
-                elif self.stop.is_set() or reason in ("document_stale", "tabs_cancelled"):
+                elif self.stop.is_set() or reason in ("document_stale", "tabs_cancelled", "cancelled", "changed"):
                     message = "Stopped or changed. Choose the file again for a fresh review."
+                elif reason == "ambiguous":
+                    message = "Several files match. Choose the exact file to preview."
+                elif reason in ("missing", "too_many"):
+                    message = "No single file found within the search limit. Choose the file manually."
+                elif reason == "chart_source":
+                    message = "Use a trusted local file with a simple name. Windows download warnings are preserved."
                 elif reason == "document_exists":
                     message = "The copy already exists. No file was replaced."
                 elif reason == "table_format":
