@@ -3624,6 +3624,19 @@ Searches cover accessible, read-only page text. Forms, private windows,
 some PDFs and content drawn on a canvas can be unavailable. Leave
 sensitive details out of queries.
 
+**Find a section by meaning (Windows development build).** Enable **Use local
+AI for unfamiliar phrases** in Ask. In Chrome or Edge, open the Quick bar
+and try **Find the section about getting my money back in the Help tab**.
+If you're already there, use **Find the section about getting my money
+back on this page**. Press Enter on the local AI result. The local model
+suggests possible headings such as “Refund policy” from your description.
+The assistant checks the live page and scrolls only if one heading matches.
+Check the underlined heading. The model can guess wrong.
+
+With the optional Vosk pack and voice shortcut, try “Find the section
+about shipping in the orders tab in Chrome”. Name the current browser.
+Review the topic and click **Find**, even with automatic opening enabled.
+
 For hands-free navigation, switch to the [voice shortcut](#ask-from-another-app).
 In the target Chrome window, wait for **Listening** and say “Switch to
 GitHub tab in Chrome” or “Find action items in the Meeting Notes tab in

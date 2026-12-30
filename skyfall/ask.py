@@ -493,16 +493,16 @@ class Workspace:
         }[state]
         return Review("navigation", title, detail, state)
 
-    def browser_here(self, text, window, *, boundary, stop):
+    def browser_here(self, text, window, *, boundary, stop, ai=False):
         """One approved local tab switch or text search on the shortcut's browser."""
         from . import page_text, tab_titles
         if os.name != "nt" or not boundary or stop is None or stop.is_set():
             raise ProbeError("tabs_cancelled")
         tab_titles.captured_image(self, window)
-        task = page_text.browser_task(window.app, text)
+        task = page_text.browser_task(window.app, text, ai=ai)
         if not task:
             raise ProbeError("tabs_invalid_request")
-        if self.session.config["safety"]["max_batch"] < (2 if task == "find_tab" else 1):
+        if self.session.config["safety"]["max_batch"] < (2 if task in ("find_tab", "topic_tab") else 1):
             return Review("navigation", "Batch limit", "Try one action at a time.", "abstain")
         self.discard()
         self.last_menu = self.tool_context = self.tab_context = self.app_replay = None
@@ -513,7 +513,7 @@ class Workspace:
             if state == "opened":
                 return Review("navigation", "Tab selected", "Type “Undo tab switch” to go back.", state)
             return self._tab_review(state)
-        state = page_text.locate(self, text, boundary, stop, window=window)
+        state = page_text.locate(self, text, boundary, stop, window=window, ai=ai)
         return self._page_review(text, state)
 
     def locate_text(self, text, *, boundary, stop, ai=False):

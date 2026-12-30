@@ -217,7 +217,8 @@ class QuickVoice:
                     from . import browser_shortcut
                     target = self.shortcut_target
                     turn = browser_shortcut.Turn(self.work, target)
-                    popup.browser_choice = lambda query: turn.choice(self.work, query, popup.max_batch)
+                    popup.browser_choice = lambda query: turn.choice(
+                        self.work, query, popup.max_batch, ai=self.ai.get() is True)
                     popup.browser_request = lambda query, clicked: self.choose_browser(
                         popup, turn, query, clicked)
                     board, receipt = self.work.sudoku_target, self.work.sudoku_receipt
@@ -481,7 +482,7 @@ class QuickVoice:
                 or self.shortcut_deadline is None):
             return
         try:
-            action = browser_shortcut.parse(turn.target.app, query)
+            action = browser_shortcut.parse(turn.target.app, query, ai=self.ai.get() is True)
             limit = self.session.config["safety"]["max_batch"]
             if not action or not turn.eligible(self.work, action, limit):
                 return self.cancel()
@@ -490,20 +491,23 @@ class QuickVoice:
                 return self.cancel()
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return self.cancel()
-        self._cancel_tool_preparation()
+        if not action.topic:
+            self._cancel_tool_preparation()
         self.run_browser_here(action, origin)
 
     def run_browser_here(self, action, origin):
         from .windows import bundled_helpers
         self.shortcut_deadline = None
         self.busy = self.voice_open = False
-        self.message("Checking tabs…" if action.task in ("switch", "undo_tab") else "Finding text…",
+        topic = action.topic
+        self.message("Finding a section with local AI…" if topic else
+                     "Checking tabs…" if action.task in ("switch", "undo_tab") else "Finding text…",
                      "Move the mouse or press Esc to stop.")
         target, self.shortcut_target = self.shortcut_target, None
 
         def run():
             with closing(target):
-                result = self.work.browser_here(action.command, target, boundary=origin, stop=self.stop)
+                result = self.work.browser_here(action.command, target, boundary=origin, stop=self.stop, ai=topic)
                 notice = action.notice(result.outcome)
                 if notice and bundled_helpers() and not self.stop.is_set():
                     try:
@@ -553,6 +557,13 @@ class QuickVoice:
         words = text.lower()
         scopes = (" here", " in this window")
         if app in ("chrome", "msedge"):
+            from .browser_shortcut import reviewed_topic
+            if self.ai.get() is True and (action := reviewed_topic(app, text)):
+                try:
+                    self.voice_browser_here(text, origin, action)
+                except ValueError:
+                    return False
+                return True
             scopes += (" in this browser",)
         suffix = next((s for s in scopes if words.endswith(s)), None)
         if not suffix:
@@ -590,10 +601,12 @@ class QuickVoice:
         turn = Turn(self.work, self.shortcut_target)
 
         def allowed():
-            return turn.eligible(self.work, action, self.session.config["safety"]["max_batch"])
+            return ((not action.topic or self.ai.get() is True)
+                    and turn.eligible(self.work, action, self.session.config["safety"]["max_batch"]))
 
         return self._voice_review(text, origin, action.detail(turn.target.app), allowed,
-                                  self.auto_open, lambda clock: self.run_browser_here(action, clock),
+                                  None if action.topic else self.auto_open,
+                                  lambda clock: self.run_browser_here(action, clock),
                                   browser=action.task)
 
     def voice_puzzle_here(self, text, origin):

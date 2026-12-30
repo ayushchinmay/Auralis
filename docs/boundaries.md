@@ -1323,8 +1323,13 @@ stop during an unverified write, may prevent restoration.
 - A tab or page request uses the original regular Chrome or Edge window.
   Title and phrase matching run locally through a private helper pipe.
   The helper receives the necessary search terms as data. The command
-  line, audit events and language model receive no search terms or page
-  text. A combined request checks the tab before finding static text.
+  line and audit events receive no search terms or page text. Literal
+  searches use no model. For a section described by topic, local AI
+  receives only the description. The model never receives the tab
+  selector or live page content. Its proposed labels can match one
+  accessible heading. A verified set of labels can be reused for two
+  minutes for the same request and window, with a fresh page check.
+  A combined request checks the tab before finding static text.
   It can leave the tab selected even if the text is missing. A literal
   match keeps the phrase and a document fingerprint in memory for up to
   two minutes for next and previous requests. The Quick bar leaves the
@@ -1368,14 +1373,14 @@ stop during an unverified write, may prevent restoration.
   probe after a completed automatic release. If this window has a verified
   match, the bar defers any reload until an explicit AI selection. Escape cancels an
   in-progress reload. An admitted model keeps the normal idle timer.
-- One verified AI result may be reused in memory. This stores the
+- Up to 12 verified tool matches may be reused in memory. This stores the
   process and window identifiers, app, tool IDs, and fingerprints of the
   individual clauses and candidate menus. An exact match may be reused
   alone, reordered or combined with other matches and fully specified
   steps. All clauses must resolve. There is no saved permission.
   Matching a fingerprint still requires checking the grammar, cost,
   window identity and a fresh selection. Turning off Quick bar or local
-  AI clears it. A failed replay does not renew it.
+  AI clears the matches. A failed replay drops the participating matches.
 
 ## Voice assumptions and permissions
 

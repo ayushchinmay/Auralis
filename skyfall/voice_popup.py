@@ -37,6 +37,8 @@ _BROWSER = {
     "switch": ("Switch tabs", "Switch"),
     "find": ("Find on page", "Find"),
     "find_tab": ("Switch and find", "Find"),
+    "topic": ("Find with local AI", "Find"),
+    "topic_tab": ("Switch and find with local AI", "Find"),
     "next": ("Find on page", "Find"),
     "previous": ("Find on page", "Find"),
 }
@@ -158,6 +160,7 @@ class VoicePopup:
                         title.measure(f"Open in {app}?") + px(8), detail.measure(f"Try “{example}”") + px(8))
             if self.here_app in ("chrome", "msedge"):
                 width = max(width, title.measure("Next Sudoku move in Chrome?") + px(8),
+                            title.measure("Switch and find with local AI in Chrome?") + px(8),
                             detail.measure('Last "action items" in meeting notes tab') + px(12),
                             detail.measure("Fill one empty cell" + _EDIT_WARNING) + px(12))
             self._readable = width

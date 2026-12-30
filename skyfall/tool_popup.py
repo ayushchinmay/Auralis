@@ -16,7 +16,7 @@ _BUTTON1 = 0x100
 _FIND = ("Find with local AI", None)
 _OPEN = ("Find and open with local AI", None)
 _OVER_BUDGET = "Too many steps. Try fewer tools."
-_BROWSER_TASKS = ("switch", "undo_tab", "find", "find_tab", "next", "previous")
+_BROWSER_TASKS = ("switch", "undo_tab", "find", "find_tab", "topic", "topic_tab", "next", "previous")
 _PUZZLE_TASKS = ("solve", "step", "check", "hint", "undo", "resume")
 
 

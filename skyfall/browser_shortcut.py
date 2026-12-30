@@ -1,4 +1,4 @@
-"""One-window tab and text requests. No live titles, page content or model input."""
+"""One-window tab and text requests. Only an opted-in topic description goes to local AI."""
 from dataclasses import dataclass
 import re
 import time
@@ -12,13 +12,15 @@ _LABELS = {
     "undo_tab": "Undo tab switch · restore the previous tab",
     "find": "Find on this page",
     "find_tab": "Switch tabs and find text",
+    "topic": "Find section with local AI",
+    "topic_tab": "Switch tabs and find section with local AI",
     "next": "Find next match",
     "previous": "Find previous match",
 }
 # A malformed title or phrase must not become a tool suggestion. Keep tool
 # questions like "Which tab is taking all the memory?" available to the router.
 _RESERVED = re.compile(
-    r'"|\b(?:on (?:this|the) page|in (?:the )?.+ tab\b|tab (?:called|titled|containing|named|with)\b|'
+    r'"|\b(?:section about|on (?:this|the) page|in (?:the )?.+ tab\b|tab (?:called|titled|containing|named|with)\b|'
     r'undo tab switch|find (?:the )?(?:next|previous) (?:one|match)\b)|'
     r'^(?:please )?(?:tab\b|(?:open|show|find|go to|switch to|bring up) .+ tab(?:$|[.!?]| in | across | then ))',
     re.ASCII | re.I)
@@ -37,6 +39,10 @@ class Action:
     task: str
     command: str
 
+    @property
+    def topic(self):
+        return self.task in ("topic", "topic_tab")
+
     def row(self):
         return self.task, _LABELS[self.task], self.task == "undo_tab"
 
@@ -45,6 +51,9 @@ class Action:
         if self.task in ("next", "previous"):
             return _LABELS[self.task]
         text = self.command.removesuffix(" in " + _NAMES[app])
+        if self.topic:
+            return re.sub(r"^(?:please )?(?:go to|jump to|take me to|find|locate) (?:the )?section about ",
+                          "", text, flags=re.I)
         if self.task == "switch":
             return text.removeprefix("Switch to ").removeprefix("the ")
         return (text.removeprefix("Find ").removeprefix("Go to the ")
@@ -66,7 +75,7 @@ class Action:
         }.get(state)
 
 
-def parse(app, query):
+def parse(app, query, *, ai=False):
     """Expand short typed forms only inside the bar. Reparse in the worker."""
     if (type(app) is not str or app not in _NAMES or type(query) is not str or not 1 <= len(query) <= 120
             or not query.isascii() or not query.isprintable()):
@@ -86,8 +95,20 @@ def parse(app, query):
         text = page_text.spoken_request(words, app + ".exe")
         if not text:
             return None
-    task = page_text.browser_task(app, text)
+    task = page_text.browser_task(app, text, ai=ai)
     return Action(task, text) if task else None
+
+
+def reviewed_topic(app, text):
+    """Require a matching spoken browser, including for a single-page search."""
+    if app not in _NAMES or type(text) is not str:
+        return None
+    suffix = " in " + _NAMES[app]
+    if not text.lower().endswith(suffix.lower()):
+        return None
+    command = text[:-len(suffix)] + suffix
+    task = page_text.browser_task(app, command, ai=True)
+    return Action(task, command) if task in ("topic", "topic_tab") else None
 
 
 def voice_action(app, text):
@@ -110,7 +131,7 @@ class Turn:
         self.expires = getattr(work.passage, "expires", None)
 
     def eligible(self, work, action, limit):
-        if type(limit) is not int or limit < (2 if action.task == "find_tab" else 1):
+        if type(limit) is not int or limit < (2 if action.task in ("find_tab", "topic_tab") else 1):
             return False
         target = self.target
         window = target.app, target.pid, target.handle
@@ -125,9 +146,9 @@ class Turn:
                     and (p.task.app, p.pid, p.handle) == window)
         return True
 
-    def choice(self, work, query, limit):
+    def choice(self, work, query, limit, *, ai=False):
         app = self.target.app
-        action = parse(app, query)
+        action = parse(app, query, ai=ai)
         if action:
             return action.row() if self.eligible(work, action, limit) else ()
         return () if type(query) is str and reserved(app, query) else None

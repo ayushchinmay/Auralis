@@ -23,7 +23,8 @@ def pages(home):
     for index, (title, body) in enumerate((
             ("Project Atlas - GitHub", '<div role="tablist"><span role="tab">GitHub</span></div>'),
             ("Workshop Notes - Meeting Notes", '<p>Earlier action items</p><div style="height:2400px"></div>'
-             '<p>Later action items</p><div style="height:2400px"></div>'))):
+             '<p>Later action items</p><div style="height:2400px"></div>'
+             '<h2>Refund policy</h2><div style="height:1800px"></div>'))):
         page = home / f"fixture{index}.html"
         with page.open("x", encoding="utf-8") as file:
             file.write('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
@@ -65,8 +66,8 @@ function Read-TestWindow([long]$handle, [string]$start) {
     $visible = 0
     if($selected -eq 2) {
         $bounds = $doc.Current.BoundingRectangle
-        $phrases = @("Earlier action items","Later action items")
-        for($i=0;$i -lt 2;$i++) {
+        $phrases = @("Earlier action items","Later action items","Refund policy")
+        for($i=0;$i -lt $phrases.Count;$i++) {
             $label = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty,$phrases[$i])
             $item = $doc.FindFirst($scope,$label)
             if(-not $item) { throw "missing paragraph" }
@@ -101,17 +102,21 @@ def exercise(name, home, job, task):
                      'Find "action items" in the meeting notes tab in ' + browser),
                     ("next", "find the next one", "Find the next one")):
                 speech[action] = synthesize(sample, words, "Zira"), transcript
+    topic = task.startswith("browser-topic-")
     with browser_pair(desk, name, home, job, app, extra_tabs=tuple(pages(home))) as pair:
         first, sibling, original, windows, _ = pair
-        _turns(desk, name, app, run, first, sibling, original, windows, speech)
+        _turns(desk, name, app, run, first, sibling, original, windows, speech, topic)
     run.finish(False)
+    if topic:
+        return dict(app=app, topic_in_tab=True, sibling_unchanged=True, escape=True,
+                    model_calls=1, reused_after_unload=True)
     verified = (dict(synthetic_speech=True, microphone=False, reviewed=True) if speech else
                 dict(click_only_undo=True, previous_match=True, find_on_page=True, draft_preserved=True))
     return dict(app=app, same_process=True, sibling_unchanged=True, escape=True, switch=True,
                 find_in_tab=True, next_match=True, model_calls=0, **verified)
 
 
-def _turns(desk, name, app, run, first, sibling, original, windows, speech):
+def _turns(desk, name, app, run, first, sibling, original, windows, speech, topic):
     config = load_config(Path("config.yaml"))
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False,
                             prepare_after_idle=False, prepare_on_voice=False)
@@ -152,7 +157,7 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech):
         return True
 
     def pump(until=lambda: True):
-        deadline = monotonic() + 25
+        deadline = monotonic() + (75 if topic else 25)
         while True:
             lab.isolated(desk, name)
             root.update()
@@ -253,7 +258,8 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech):
     # and real native tab switches and scrolls are checked by a separate UIA process.
     desktop.activate = activate
     with (closing(Session(config, run)) as session,
-          patch.object(session, "model_call", side_effect=AssertionError("inference")) as infer,
+          patch.object(session, "model_call", wraps=session.model_call,
+                       side_effect=None if topic else AssertionError("inference")) as infer,
           patch.object(named_window, "Desktop", return_value=desktop),
           patch.object(interruption, "input_reader", return_value=lambda: (tick, foreground)),
           patch.object(quick_voice, "VoiceShortcut", return_value=key),
@@ -274,6 +280,8 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech):
                 panel.shortcut_toggle.invoke()
             else:
                 panel.text.set(draft)
+                if topic:
+                    panel.ai.set(True)
                 panel.tool_toggle.invoke()
             check(panel.shortcut_kind == ("voice" if speech else "type")
                   and not panel.auto_open.get() and not panel.allow_start.get(), "unexpected permissions")
@@ -283,6 +291,21 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech):
             switch = "Switch to the GitHub tab"
             selected = [("tabtitle", "opened")]
             scroll = [("pagetext", "opened")]
+            if topic:
+                query = "Find the section about getting my money back in the Meeting Notes tab"
+                turn("topic_tab", query, "0,0", [], escape=True)
+                infer.assert_not_called()
+                turn("topic_tab", query, "2,3", selected + scroll)
+                session.release_model()
+                infer.side_effect = AssertionError("unnecessary reload")
+                turn("switch", switch, "1,0", selected)
+                turn("topic_tab", query, "2,3", selected + [("pagetext", "present")])
+                infer.assert_called_once()
+                for blocked in (device, listen, start, spawn):
+                    blocked.assert_not_called()
+                check(not session.router and not any(word in str(run.events).lower() for word in
+                      ("refund", "money back", "meeting notes", "workshop notes")), "private data in audit")
+                return
             turn("switch", switch, "0,0", [], escape=True)
             turn("switch", switch, "1,0", selected)
             if not speech:

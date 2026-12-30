@@ -281,9 +281,24 @@ class ShortcutGrantTests(TestCase):
         done(job())
         target.close.assert_called_once()
         p.work.browser_here.assert_called_once_with(
-            'Find "action items" in the meeting notes tab', target, boundary=(12, 72), stop=p.stop)
+            'Find "action items" in the meeting notes tab', target, boundary=(12, 72), stop=p.stop, ai=False)
         p.work.navigate_here.assert_not_called()
         p.start_voice.assert_not_called()
+
+    def test_topic_needs_ai_at_selection_and_cannot_fall_back_to_tool_planning(self):
+        p = self.p
+        p.ai.get.return_value = True
+        self._show_tools()
+        popup = p.shortcut_popup
+        query = "Find the section about shipping in the orders tab"
+        popup.entry.get.return_value = query
+        self.assertEqual(popup.browser_choice(query)[0], "topic_tab")
+        self.assertFalse(popup.can_plan(query))
+        p.ai.get.return_value = False
+        self.assertEqual(popup.browser_choice(query), ())
+        popup.browser_request(query, False)
+        p.cancel.assert_called_once()
+        p.dispatch.assert_not_called()
 
     def test_browser_undo_checks_same_receipt_and_requires_a_real_click(self):
         p = self.p
@@ -351,6 +366,23 @@ class ShortcutGrantTests(TestCase):
         p.session.ink.lookup.assert_called_once_with(67, 51, 12, "notext")
         target.close.assert_called_once()
 
+    def test_freeform_voice_topic_always_waits_for_review_even_with_auto_open(self):
+        from skyfall.voice import decode_natural
+        p = self.p
+        p.ai.get.return_value = p.auto_open.get.return_value = True
+        text, review = decode_natural(
+            b"match 98 find the section about shipping in the orders tab in chrome", {}, 70, True)
+        self.assertTrue(review)
+        popup = self._voice_puzzle(text, review=review)
+        self.assertEqual(popup.review.call_args.kwargs, {"browser": "topic_tab"})
+        self.assertEqual(popup.review.call_args.args[0], "shipping in the orders tab")
+        p.dispatch.assert_not_called()
+        self.sample.return_value = (7, 72)
+        popup.review.call_args.args[1]()
+        p.work.browser_here.return_value = Mock(outcome="opened")
+        p.dispatch.call_args.args[0]()
+        self.assertTrue(p.work.browser_here.call_args.kwargs["ai"])
+
     def test_voice_browser_review_stays_on_named_origin(self):
         p = self.p
         p.auto_sudoku.get.return_value = True
@@ -364,7 +396,7 @@ class ShortcutGrantTests(TestCase):
         popup.review.call_args.args[1]()
         p.work.browser_here.return_value = Mock(outcome="opened")
         p.dispatch.call_args.args[0]()
-        p.work.browser_here.assert_called_once_with(q, target, boundary=(7, 72), stop=p.stop)
+        p.work.browser_here.assert_called_once_with(q, target, boundary=(7, 72), stop=p.stop, ai=False)
         target.close.assert_called_once()
 
     def test_voice_switch_uses_navigation_grant_and_never_approves_undo(self):

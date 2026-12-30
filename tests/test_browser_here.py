@@ -53,7 +53,7 @@ class BrowserHere(TestCase):
         if self.stop.is_set():
             raise ProbeError("tabs_cancelled")
 
-    def turn(self, text, *replies, interrupt=None):
+    def turn(self, text, *replies, interrupt=None, ai=False):
         responses = iter(replies)
 
         def receive(*, cancelled, eof=False):
@@ -66,7 +66,39 @@ class BrowserHere(TestCase):
 
         self.pipe = BytesIO()
         self.helper.return_value = nullcontext((SimpleNamespace(stdin=self.pipe), receive))
-        return self.work.browser_here(text, self.window, boundary=self.boundary, stop=self.stop)
+        return self.work.browser_here(text, self.window, boundary=self.boundary, stop=self.stop, ai=ai)
+
+    def test_topic_in_tab_only_sends_description_before_focus_and_rechecks_on_reuse(self):
+        query = "Find the section about getting my money back in the Workshop tab"
+        self.work.session.config["safety"]["max_batch"] = 1
+        self.assertEqual(self.turn(query, ai=True).outcome, "abstain")
+        self.work.session.config["safety"]["max_batch"] = 2
+
+        def suggest(session, description, check):
+            self.assertIs(session, self.work.session)
+            self.assertEqual(description, "getting my money back")
+            self.window.focus.assert_not_called()
+            self.helper.assert_not_called()
+            return ("refund policy",)
+
+        with patch.object(page_text, "suggest", side_effect=suggest) as infer:
+            for outcome in ("present", "ambiguous"):
+                result = self.turn(query, "ready", SELECTED, outcome, ai=True)
+                self.assertEqual(result.outcome, outcome)
+                self.assertEqual(self.pipe.getvalue(), b"match " + b64encode(b"workshop") +
+                                 b"\nselect\nM " + b64encode(b"refund policy") + b"\n")
+            infer.assert_called_once()
+        self.assertIsNone(self.work.suggestions)
+
+    def test_no_topic_match_or_interrupted_inference_cannot_switch_tabs(self):
+        query = "Find section about delivery times in the Workshop tab"
+        with patch.object(page_text, "suggest", return_value=()):
+            self.assertEqual(self.turn(query, ai=True).outcome, "abstain")
+        with patch.object(page_text, "suggest", side_effect=lambda *_: self.stop.set() or ("shipping",)):
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                self.turn(query, ai=True)
+        self.window.focus.assert_not_called()
+        self.helper.assert_not_called()
 
     def test_classifier_uses_scope_and_fails_closed_for_unquoted_search(self):
         for text, task in ((SWITCH, "switch"), ("Find the tab named Workshop", "switch"), (UNDO, "undo_tab"),

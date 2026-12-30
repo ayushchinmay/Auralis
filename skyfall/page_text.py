@@ -122,7 +122,7 @@ def tab_request(text, image=None):
         return search, switch[1]
 
 
-def browser_task(app, text):
+def browser_task(app, text, *, ai=False):
     """Classify only exact, local Quick bar requests for one captured browser."""
     if (app not in ("chrome", "msedge") or type(text) is not str or len(text) > 290
             or not text.isprintable() or _PRIVATE.search(" ".join(text.replace("-", " ").split()))):
@@ -135,7 +135,7 @@ def browser_task(app, text):
     search = combined[0] if combined else request(text, image)
     if search:
         if search.ordinal == "topic":
-            return None
+            return ("topic_tab" if combined else "topic") if ai is True else None
         return "find_tab" if combined else "find"
     tab = tab_titles.request(text, image)
     if tab:
@@ -266,7 +266,7 @@ def locate(work, text, boundary, stop, *, ai=False, window=None):
     if not task or work.session.config["safety"]["max_batch"] < (2 if combined else 1):
         raise ProbeError("tabs_window")
     topic = task.ordinal == "topic"
-    if topic and (window is not None or ai is not True):
+    if topic and ai is not True:
         return "no_ai"
     app = task.app
     run = work.session.run
