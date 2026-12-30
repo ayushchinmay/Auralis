@@ -215,6 +215,8 @@ def observe(guide, send, receive, activate, check, submit, progress, *, scroll_b
         # Each hop pursues the original request. A page cannot supply a new goal.
         labels = guide.via + guide.steps * (3 - len(guide.via)) if guide.discover else guide.steps
         first_search = int(not guide.current) + len(guide.via)
+        alternate = None
+        recovered = False
         for index, label in enumerate(labels, start=int(not guide.current)):
             failure = "guide_missing"
             searching = guide.discover and index >= first_search
@@ -243,6 +245,9 @@ def observe(guide, send, receive, activate, check, submit, progress, *, scroll_b
             if kind != "candidate" and not (branch and searching and index + 1 < guide.count):
                 return failure
             dest = Page(guide, tail)
+            if alternate is not None and dest.url != alternate.url:
+                return failure
+            alternate = None
             if ((revealed is not None and dest != revealed) or dest.url in seen or
                     exchange("check " + dest.url) != "stable"):
                 return failure
@@ -250,6 +255,19 @@ def observe(guide, send, receive, activate, check, submit, progress, *, scroll_b
             submit(dest)
             failure = "guide_unverified"
             result = exchange("observe")
+            if (result.startswith("recover ") and searching and not recovered
+                    and index + 1 < guide.count and scroll_budget > 0):
+                alternate = Page(guide, result[8:])
+                if alternate.url in seen or alternate.url == dest.url:
+                    return failure
+                if progress:
+                    progress((index, guide.count, "Returning to guide"))
+                scroll_budget -= 1
+                if exchange("return") != "page":
+                    return failure
+                recovered = True
+                seen.add(dest.url)
+                continue
             if searching and not branch:
                 return "topic_reached" if result == "found" else failure
             if result != "page":

@@ -151,12 +151,15 @@ static partial class BrowserNav
     }
 
     static bool ObserveVisit(VisitStrip before, Uri expected, out VisitStrip after, out AutomationElement document,
-                             bool exact = false, string articleWords = null, GuideTopic topic = null)
+                             bool exact = false, string articleWords = null, GuideTopic topic = null,
+                             ResultSelector recovery = null)
     {
         after = null;
         document = null;
         var deadline = timer.ElapsedMilliseconds + 6800;
         string found = null;
+        string mismatch = null;
+        long since = 0;
         do {
             Check();
             try {
@@ -165,6 +168,13 @@ static partial class BrowserNav
                     var doc = VisibleDocument();
                     string key = articleWords != null ? ArticleIdentity(doc, expected, articleWords, topic) :
                         doc != null && MatchesPage(expected, doc, exact) ? RuntimeKey(doc) : null;
+                    if (recovery != null && key == null && doc != null && MatchesPage(expected, doc, true)) {
+                        string sample = next.active + "|" + RuntimeKey(doc) + "|" + Digest(doc.Current.Name);
+                        if (mismatch != sample) {
+                            mismatch = sample;
+                            since = timer.ElapsedMilliseconds;
+                        }
+                    } else mismatch = null;
                     if (key != null) {
                         string identity = next.active + "|" + key;
                         if (found == identity) {
@@ -177,13 +187,18 @@ static partial class BrowserNav
                         found = identity;
                     } else found = null;
                 } else {
+                    mismatch = null;
                     if (!next.Same(before) || (articleWords != null && found != null)) return false;
                     found = null;
                 }
-            } catch (ElementNotAvailableException) { found = null; }
-              catch (InvalidOperationException) { found = null; }
+            } catch (ElementNotAvailableException) { found = mismatch = null; }
+              catch (InvalidOperationException) { found = mismatch = null; }
             Require(!cancel.WaitOne(found == null ? 80 : 130));
         } while (timer.ElapsedMilliseconds < deadline);
+        // Give slow articles the normal verification window. A timeout
+        // alone never grants permission to return to an earlier tab.
+        if (recovery != null && mismatch != null && timer.ElapsedMilliseconds - since >= 1000)
+            recovery.mismatch = mismatch;
         return false;
     }
 }

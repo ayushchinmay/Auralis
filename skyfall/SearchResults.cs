@@ -15,7 +15,18 @@ static partial class BrowserNav
         public HashSet<string> visited;
         public bool lastHop;
         public GuideTopic topic;
+        public int remaining;
+        public SearchMatch alternate, required;
+        public string sourceTitle, sourceTab, mismatch;
         public string heading;
+
+        public ResultSelector Excluding(string address)
+        {
+            var other = (ResultSelector)MemberwiseClone();
+            other.visited = new HashSet<string>(visited, StringComparer.Ordinal) { address };
+            other.lastHop = remaining == 1;
+            return other;
+        }
 
         public ResultSelector(string type, string value, string guidePrefix = null)
         {
@@ -204,6 +215,9 @@ static partial class BrowserNav
         string pageTitle = selection.prefix == null ? null : Title(root);
         while (timer.ElapsedMilliseconds < deadline) {
             var hit = CheckResult(tabs, doc, expected, selection);
+            if (selection.required != null &&
+                (hit == null || hit.key != selection.required.key || hit.order != selection.required.order ||
+                 hit.offscreen || hit.heading != selection.required.heading)) return "changed";
             if (pageTitle != null && Title(root) != pageTitle) return "changed";
             if (hit != null && hit.key == null) return "ambiguous";
             if (revealed != null && (hit == null || hit.order != revealed.order ||
@@ -234,6 +248,17 @@ static partial class BrowserNav
                     return "stopped";
                 target = new Uri(command.Substring(6), UriKind.Absolute);
                 if (selection.prefix != null && target.OriginalString != selection.prefix + hit.key) return "changed";
+                if (selection.remaining > 0) {
+                    // Pin one unique alternative before leaving. Never learn
+                    // the next action from the page that failed verification.
+                    var other = selection.Excluding(target.OriginalString);
+                    var next = CheckResult(tabs, doc, expected, other);
+                    if (next != null && next.key != null && !next.offscreen) {
+                        selection.alternate = next;
+                        selection.sourceTitle = Digest(doc.Current.Name);
+                        selection.sourceTab = TabLabel(tabs.selected.Current.Name);
+                    }
+                }
                 var final = CheckResult(tabs, doc, expected, selection);
                 if (final == null || final.offscreen || final.order != hit.order ||
                     (pageTitle != null && Title(root) != pageTitle) ||

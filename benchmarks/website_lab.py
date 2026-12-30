@@ -260,8 +260,9 @@ def exercise_sites(name, home, job, app):
     reveal = app.startswith("reveal-")
     sections = app.startswith("sections-")
     context = app.startswith("context-")
-    app = app.removeprefix("sections-").removeprefix("reveal-").removeprefix("context-")
-    discover = context or sections or reveal or app.startswith("discover-")
+    recovery = app.startswith("recover-")
+    app = app.removeprefix("sections-").removeprefix("reveal-").removeprefix("context-").removeprefix("recover-")
+    discover = recovery or context or sections or reveal or app.startswith("discover-")
     inferred = app.startswith("discover-ai-")
     app = app.removeprefix("discover-ai-" if inferred else "discover-")
     reuse = app.startswith("reuse-")
@@ -318,6 +319,12 @@ def exercise_sites(name, home, job, app):
         pages[prefix + "www.bing.com/search?q=puzzle"] = "Other results"
     seen = []
     links = LINKS.copy()
+    if recovery:
+        links["Python guide"] = ('<a href="tutorial/other.html">Keyboard shortcuts</a>'
+                                 '<a href="tutorial/keys.html">Keyboard shortcuts overview</a>')
+        links["Other"] = '<a href="functions.html">Keyboard shortcuts</a>'
+        links["Keyboard shortcuts"] = ('<a href="changed.html">Mouse shortcuts</a>'
+                                       '<a href="reference.html">Mouse shortcuts overview</a>')
     if context:
         # A redesigned manual repeats only the final noun inside each category.
         if not inferred:
@@ -562,6 +569,17 @@ def exercise_sites(name, home, job, app):
                           f"up to {maximum}" in panel.detail.cget("text").lower(), "review missing for " + command)
                     panel.open_button.invoke()
                     wait(expected)
+
+                if recovery:
+                    find("Open Python docs and find Keyboard shortcuts", "Topic found", 4)
+                    active("Keyboard shortcuts")
+                    check(seen == submitted == ["Python guide", "Other", "Keyboard shortcuts"],
+                          f"unexpected recovery {submitted}")
+                    find("In the Python docs, find Mouse shortcuts", "Check the guide", 3)
+                    active("Functions")
+                    check(submitted[3:] == ["Changed chapter"] and seen[3:] == ["Changed chapter", "Functions"],
+                          "retried a redirect")
+                    return dict(browser=browser, recovered=True, redirect_stopped=True, model_calls=0)
 
                 if context and not inferred:
                     find("Open Python docs and find Keyboard shortcuts", "Topic found", 4)

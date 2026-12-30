@@ -270,6 +270,38 @@ class WebHandoff(TestCase):
         self.assertEqual(self.act(text, approved_links=True), "guide_unverified")
         self.submit.assert_called_once()
 
+    def test_wrong_article_return_uses_spare_action_and_pinned_link(self):
+        text = "In the Python docs, find Keyboard shortcuts in Chrome"
+        miss = ["ready", "stable", "candidate old.html", "stable", "recover new.html"]
+        self.work.session.config["safety"]["max_batch"] = 3
+        self.receive.side_effect = miss
+        self.assertEqual(self.act(text, approved_links=True), "guide_unverified")
+        self.assertNotIn(b"return\n", self.child.stdin.getvalue())
+        self.work.session.config["safety"]["max_batch"] = 4
+        self.receive.side_effect = miss + ["page", "candidate different.html"]
+        self.assertEqual(self.act(text, approved_links=True), "guide_missing")
+        self.assertEqual(self.submit.call_count, 2)
+        self.receive.side_effect = miss + ["page", "candidate new.html", "stable", "found"]
+        self.assertEqual(self.act(text, approved_links=True), "topic_reached")
+        self.assertTrue(self.submit.call_args.args[1].url.endswith("/new.html"))
+        self.assertEqual(self.child.stdin.getvalue().count(b"return\n"), 2)
+
+    def test_wrong_article_never_retries_an_explicit_path_or_a_second_miss(self):
+        for alternate in ("old.html", "login/", "../manual/", "https://outside.invalid/"):
+            self.receive.side_effect = ["ready", "stable", "candidate old.html", "stable", "recover " + alternate]
+            self.assertEqual(self.act("In the Python docs, find Keyboard shortcuts in Chrome",
+                                      approved_links=True), "guide_unverified")
+        self.receive.side_effect = ["ready", "stable", "candidate tutorial/", "stable", "recover other/"]
+        self.assertEqual(self.act("In the Python docs, follow Tutorial in Chrome",
+                                  approved_links=True), "guide_unverified")
+        self.assertNotIn(b"return\n", self.child.stdin.getvalue())
+        self.work.session.config["safety"]["max_batch"] = 8
+        self.receive.side_effect = ["ready", "stable", "candidate old.html", "stable", "recover new.html",
+                                    "page", "candidate new.html", "stable", "recover third.html"]
+        self.assertEqual(self.act("In the Python docs, find Keyboard shortcuts in Chrome",
+                                  approved_links=True), "guide_unverified")
+        self.assertEqual(self.child.stdin.getvalue().count(b"return\n"), 1)
+
     def test_required_sections_are_verified_before_discovery(self):
         text = "On docs.example.org/manual/, follow Hardware then follow Routing then find Calibration in Chrome"
         with self.assertRaisesRegex(ProbeError, "tabs_window"):

@@ -3005,8 +3005,16 @@ in audio playback**.
 These variations apply to short English topic searches. Full matches
 take priority over reordered phrases and shortened links. An explicitly
 named section in a **follow** command still requires its original label.
-If a link leads to an unrelated title, the new tab stays open and the
-search stops. The assistant does not backtrack to try other links.
+If a topic search opens the expected address but the title stays unrelated,
+the assistant can return to the original tab once. It leaves the incorrect
+article open and checks the source page again before trying a distinct
+second choice that was already visible there. It ignores links on the
+incorrect article. Returning uses one spare navigation move, and the
+second choice counts toward the original three-link limit.
+
+Redirects, ambiguous alternatives, a changed source tab or an exhausted
+budget stop recovery. Explicit **follow** steps never substitute a different
+link.
 
 **Ask by purpose.** Enable **Use local AI for unfamiliar phrases** to
 describe the page you need. You can type or say these requests.

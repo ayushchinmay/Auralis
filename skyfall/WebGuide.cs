@@ -2,6 +2,7 @@
 // Only an eligible relative link path may leave this helper, never page text.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
@@ -188,6 +189,65 @@ static partial class BrowserNav
         }
     }
 
+    // Only a stable, exact-address title miss can trigger recovery. Leave
+    // both tabs intact. Switching back consumes a separate parent grant.
+    static bool ReturnToGuide(VisitStrip source, Uri expected, Uri target, ResultSelector plan,
+                              out VisitStrip restored, out AutomationElement document)
+    {
+        restored = null;
+        document = null;
+        var failed = VisitTabs();
+        if (!failed.AddedOne(source)) return false;
+        var wrong = VisibleDocument();
+        if (wrong == null || !MatchesPage(target, wrong, true)) return false;
+        string title = wrong.Current.Name;
+        if (String.IsNullOrWhiteSpace(title) || title.Length > 512 ||
+            failed.active + "|" + RuntimeKey(wrong) + "|" + Digest(title) != plan.mismatch ||
+            ArticleIdentity(wrong, target, plan.heading, plan.heading == plan.words ? plan.topic : null) != null)
+            return false;
+        Console.WriteLine("recover " + plan.alternate.key);
+        Console.Out.Flush();
+        if (Console.ReadLine() != "return") return false;
+        Check();
+        var item = source.selected;
+        var pattern = (SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern);
+        PointAt(item, "Return to guide");
+        if (!VisitTabs().Same(failed) || !Automation.Compare(wrong, VisibleDocument()) ||
+            !MatchesPage(target, wrong, true) || wrong.Current.Name != title ||
+            RuntimeKey(item) != source.active || item.Current.ProcessId != pid ||
+            item.Current.IsOffscreen || item.Current.IsPassword || !item.Current.IsEnabled ||
+            TabLabel(item.Current.Name) != plan.sourceTab || pattern.Current.IsSelected) return false;
+        Check();
+        pattern.Select();
+        long deadline = timer.ElapsedMilliseconds + 1800;
+        do {
+            Check();
+            // Edge may briefly show an owned popup while changing tabs.
+            VisitStrip live = null;
+            if (Windows(true).Count == 0) {
+                try { live = VisitTabs(); }
+                catch (ElementNotAvailableException) { }
+                catch (InvalidOperationException) { }
+            }
+            if (live == null) {
+                Require(!cancel.WaitOne(55));
+                continue;
+            }
+            if (live.strip != source.strip || !live.ids.SequenceEqual(failed.ids)) return false;
+            if (live.active == source.active) {
+                var doc = VisibleDocument();
+                if (doc != null && MatchesPage(expected, doc, true) && Digest(doc.Current.Name) == plan.sourceTitle &&
+                    TabLabel(live.selected.Current.Name) == plan.sourceTab && VisitTabs().Same(live)) {
+                    restored = live;
+                    document = doc;
+                    return true;
+                }
+            } else if (live.active != failed.active) return false;
+            Require(!cancel.WaitOne(55));
+        } while (timer.ElapsedMilliseconds < deadline);
+        return false;
+    }
+
     static string WatchGuide(string line)
     {
         timeLimit = 52000;
@@ -242,6 +302,8 @@ static partial class BrowserNav
         var visited = new HashSet<string>(StringComparer.Ordinal) { address };
         string original = null;
         string parent = null;
+        SearchMatch required = null;
+        bool recovered = false;
         for (int index = 0; index < count; ++index) {
             if (index > 0 || !current) {
                 Console.WriteLine("page");
@@ -278,6 +340,8 @@ static partial class BrowserNav
                 Require(find == original);
                 selection.visited = visited;
                 selection.lastHop = index + 1 == count;
+                selection.required = required;
+                selection.remaining = recovered ? 0 : count - index - 1;
             }
             Uri target;
             string status = ConfirmLink(tabs, doc, expected, selection, visited, out target);
@@ -285,8 +349,17 @@ static partial class BrowserNav
             // A section must match both the exact link and the new document title.
             string title = waypoint ? selection.words : selection.heading;
             bool final = discover && !waypoint && selection.heading == selection.words;
-            if (!ObserveVisit(tabs, target, out tabs, out doc, true, title, final ? selection.topic : null))
-                return "unverified";
+            var source = tabs;
+            if (!ObserveVisit(source, target, out tabs, out doc, true, title, final ? selection.topic : null,
+                              selection.alternate == null ? null : selection)) {
+                if (selection.mismatch == null ||
+                    !ReturnToGuide(source, expected, target, selection, out tabs, out doc)) return "unverified";
+                visited.Add(target.OriginalString);
+                recovered = true;
+                required = selection.alternate;
+                continue;
+            }
+            required = null;
             if (final) return "found";
             parent = title;
             expected = target;
