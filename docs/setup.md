@@ -2465,6 +2465,20 @@ and hints keep their explanations beside the cell.
 
 ### Read a printed board from a screenshot
 
+In the Windows development build, leave the window picker empty in Ask.
+Type or say **Solve Sudoku from my latest screenshot** and choose
+**Solve screenshot**. The app checks the newest eligible local image in
+the Windows Screenshots folder by modification time. It requires a PNG
+and skips subfolders. If the newest eligible image is unreadable, has an
+unsupported format or ties with another image, choose a PNG manually.
+
+For a snip you just copied, ask **Solve Sudoku from the clipboard** and
+choose **Solve clipboard**. To run either request immediately, enable
+**Solve Sudoku from images or fill boards on Enter or voice** for this
+session. Clear clues go straight to a local solution with move replay.
+Review any uncertain clues first. Both commands leave the source unchanged
+and work without a browser or a language model.
+
 In Windows 0.189.0, press **Win + Shift + S** and select
 just the board. In Ask, disconnect any picked window and choose **Convert >
 Paste and solve Sudoku**. This requests one clipboard bitmap. It does not
@@ -2586,7 +2600,7 @@ rows with spaces or slashes if you like. New boards default to Edge.
 The app requests a private window. The starting digits appear in the
 browser command line and in the local page address.
 
-For hands-free use, enable **Fill Sudoku on Enter or voice**. Also enable
+For hands-free use, enable **Solve Sudoku from images or fill boards on Enter or voice**. Also enable
 **Start apps if needed** to allow a new board. Choose **Voice → Arm wake
 phrase**, say “Hey cursor”, wait for Listening, then say “Open and solve
 Sudoku in Chrome”. These permissions start off and reset on reconnect.
@@ -3739,7 +3753,7 @@ release the keys. Type one request at a time.
 | **Resume Sudoku** | Click to continue a stopped solve after the window, puzzle and all entries match again. |
 | **Undo Sudoku** | Click to restore the entries from before the last fill. A resumed solve has one combined undo. |
 
-**Fill Sudoku on Enter or voice** lets Enter approve a fill. This permission
+**Solve Sudoku from images or fill boards on Enter or voice** lets Enter approve a fill. This permission
 starts off and is separate from automatic navigation. Resume and Undo
 always need a click in Quick bar. Move the mouse or press Esc to stop.
 The current cell may finish. If a puzzle has an interrupted solve, use

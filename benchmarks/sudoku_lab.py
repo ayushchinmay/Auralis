@@ -253,7 +253,10 @@ if ($env:SCREEN_GRID -eq '1') {
             with patch.dict(os.environ, OCU_LAB_BITMAP_CHANGE="1"):
                 check(sudoku_image.read_paste(panel.session.run, 12345, Event(), station) is None,
                       "changed bitmap accepted")
-            sudoku_image.paste(panel)
+            panel.text.set("Solve Sudoku from the clipboard")
+            panel.preview()
+            check(panel.navigation_action() == "Solve clipboard" and not reviews, "clipboard preview")
+            panel.open_button.invoke()
             wait()
         check(len(reviews) == 1, "paste failed "+panel.summary.cget("text"))
         review = reviews[0]
@@ -274,6 +277,56 @@ if ($env:SCREEN_GRID -eq '1') {
         wait()
         check(not children and not requested and not panel.session.router, "external action")
         return dict(paste=True, manual_review=mixed, solved=SECOND.count("0"), browser_launches=0)
+    if os.environ.get("OCU_SCREENSHOT_GRID_LAB") == "1":
+        from skyfall import explorer
+        folder = home / "Screenshots"
+        folder.mkdir()
+        older = folder / "Screenshot 20261229 103000.png"
+        older.write_bytes(b"unreadable")
+        os.utime(older, (1000000000, 1000000000))
+        latest = folder / "Screenshot 20261230 103000.png"
+        latest.write_bytes(path.read_bytes())
+
+        def review_screen(*args):
+            capture(*args)
+            return reviews[-1]
+
+        phrase = "solve sudoku from my latest screenshot"
+        with compiled_helper(panel.session.run, "SpeechSample") as sample:
+            audio = synthesize(sample, phrase, "Zira")
+        with compiled_helper(panel.session.run, "SpeechBridge") as engine:
+            draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                               Event(), ask=True, browser="named")
+        check(draft.text and draft.text.lower() == phrase, "screenshot speech")
+        with (patch.object(explorer, "_folder", return_value=folder) as lookup,
+              patch.object(sudoku_image, "Review", review_screen)):
+            panel.voice_draft(draft)
+            wait()
+            check(not reviews and panel.navigation_action() == "Solve screenshot", "voice preview")
+            lookup.assert_not_called()
+            panel.auto_sudoku.set(True)
+            panel.voice_draft(draft)
+            wait()
+            check(len(reviews) == 1, "screenshot review " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
+            check(all(call.args == ("screenshots",) for call in lookup.call_args_list), "wrong folder")
+        review = reviews[0]
+        if mixed:
+            check(not review.pending and not review.steps and "inferred" in review.note.cget("text"),
+                  "inferred clues skipped review")
+            review.actions[0].invoke()
+        deadline = time.monotonic() + 8
+        while review.pending:
+            check(time.monotonic() < deadline, "screenshot solve timeout")
+            wait()
+            time.sleep(.01)
+        check("".join(cell.get() for cell in review.cells) == SOLUTION.translate(SHUFFLE), "wrong solution")
+        review.restore()
+        check("".join(cell.get() or "0" for cell in review.cells) == SECOND, "wrong screenshot clues")
+        review.close()
+        wait()
+        check(latest.read_bytes() == path.read_bytes() and not children and not requested and not panel.session.router,
+              "file changed or external action")
+        return dict(screenshot=True, synthetic_speech=True, reviewed=mixed, solved=SECOND.count("0"), browser_launches=0)
     with patch.object(sudoku_image.filedialog, "askopenfilename", return_value=str(path)), \
             patch.object(sudoku_image, "Review", capture):
         for attempt in range(2):

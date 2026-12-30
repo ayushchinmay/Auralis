@@ -18,6 +18,17 @@ def picture(rows, *, extra=b"", side=225, tail=b""):
 
 
 class ClueReview(unittest.TestCase):
+    def test_image_requests_keep_the_source_explicit(self):
+        from skyfall.voice import vocabulary
+        phrases = vocabulary(False, ask=True, browser="named")
+        for text, action in sudoku_image.SOURCES.items():
+            self.assertEqual(phrases[text.lower()], text)
+            self.assertEqual(sudoku_image.request("Please " + text + "."), action)
+        for text in ("Solve Sudoku", "Solve Sudoku here", "Solve Sudoku from Downloads",
+                     "Paste and solve Sudoku then open Edge", "Solve Sudoku from my screenshot folder",
+                     "Solve Sudoku from the clipboard in Chrome"):
+            self.assertIsNone(sudoku_image.request(text))
+
     puzzle = sudoku.PRACTICE.translate(str.maketrans("123456789", "567891234"))
 
     def scan(self, readings, stop=None):

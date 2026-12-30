@@ -1,4 +1,4 @@
-"""Read a printed Sudoku from a selected PNG or explicitly pasted bitmap."""
+"""Read a printed Sudoku from a selected PNG, latest screenshot or clipboard bitmap."""
 from dataclasses import dataclass, replace
 from pathlib import Path
 import ctypes
@@ -17,6 +17,26 @@ from .windows import compiled_helper, ProbeError
 
 LIMIT = 8 << 20
 PNG = b"\x89PNG\r\n\x1a\n"
+
+SOURCES = {
+    "Solve Sudoku from my latest screenshot": "Solve screenshot",
+    "Solve Sudoku from my last screenshot": "Solve screenshot",
+    "Solve the Sudoku in my latest screenshot": "Solve screenshot",
+    "Solve Sudoku from the clipboard": "Solve clipboard",
+    "Paste and solve Sudoku": "Solve clipboard",
+}
+_REQUESTS = {phrase.lower(): action for phrase, action in SOURCES.items()}
+
+
+def request(text):
+    if type(text) is str and len(text) <= 80 and text.isascii() and text.isprintable():
+        return _REQUESTS.get(" ".join(text.lower().split()).removeprefix("please ").removesuffix("."))
+
+
+def preview(panel, action):
+    source = "the newest eligible image in Screenshots (PNG only)" if action == "Solve screenshot" else "the clipboard image"
+    how = "Enter or voice can continue." if panel.auto_sudoku.get() else f"Choose {action}."
+    panel.message(action, f"Read {source} locally. Solve clear clues or review uncertain ones. {how}")
 
 
 @dataclass(frozen=True, repr=False)
@@ -206,6 +226,40 @@ def ready(panel):
             and not panel.pid_text.get().strip())
 
 
+def _solve_image(panel, board, missing):
+    if not ready(panel) or panel.stop.is_set():
+        return
+    if not board:
+        return panel.message("No readable board", missing)
+    review = Review(panel, board)
+    if not board.inferred and "?" not in board.grid:
+        review.solve_here()
+
+
+def latest(panel):
+    from .explorer import latest_screenshot
+    if os.name != "nt" or not ready(panel):
+        return panel.message("Start in Ask", "Disconnect the selected window before solving a screenshot.")
+    panel.reset()
+    panel.stop.clear()
+    panel.message("Reading latest screenshot locally", "Press Esc to cancel.")
+
+    def load():
+        try:
+            with latest_screenshot(panel.stop) as path:
+                board = read(path, panel.session.run, panel.stop)
+            return board, "The newest screenshot needs one clear square Sudoku grid."
+        except (ProbeError, OSError) as exc:
+            return None, {
+                "missing": "No eligible image in Screenshots. Try Convert → Sudoku from PNG.",
+                "format": "The latest screenshot isn’t a PNG. Try Paste and solve Sudoku.",
+                "ambiguous": "Several screenshots have the same time. Choose one with Convert → Sudoku from PNG.",
+                "changed": "Screenshots changed while reading. Try again.",
+            }.get(str(exc), "Couldn’t read Screenshots. Try Convert → Sudoku from PNG.")
+
+    panel.dispatch(load, lambda result: _solve_image(panel, *result), cancellable=True)
+
+
 def paste(panel):
     if os.name != "nt" or not ready(panel):
         return panel.message("Start in Ask", "Disconnect the selected window before pasting a Sudoku.")
@@ -221,13 +275,7 @@ def paste(panel):
     panel.message("Reading pasted Sudoku locally", "Press Esc to cancel.")
 
     def show(board):
-        if not ready(panel) or panel.stop.is_set():
-            return
-        if not board:
-            return panel.message("No readable board", "Copy one square Sudoku snip and try again, or import a PNG.")
-        review = Review(panel, board)
-        if not board.inferred and "?" not in board.grid:
-            review.solve_here()
+        _solve_image(panel, board, "Copy one square Sudoku snip and try again, or import a PNG.")
 
     panel.dispatch(lambda: read_paste(panel.session.run, sequence, panel.stop, station), show, cancellable=True)
 

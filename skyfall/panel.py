@@ -9,7 +9,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import chrome_intent, chrome_status, display_turn, here_commands, menu_intent, menu_path, theme, workspace_plan
+from . import chrome_intent, chrome_status, display_turn, here_commands, menu_intent, menu_path, sudoku_image, theme, workspace_plan
 from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
@@ -46,6 +46,7 @@ PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check bo
 WEB_ACTIONS = ("Find page", "Follow links", "Open site", "Search web", "Find topic", "Open both", "Switch or open")
 TAB_ACTIONS = ("Open tab", "Find in tabs", "Open with OCR")
 EXPLORER_ACTIONS = ("Open folder", "Show file", "Choose folder")
+IMAGE_ACTIONS = ("Solve screenshot", "Solve clipboard")
 SEQUENCE_ACTIONS = ("Open apps", "Run tools", "Run plan")
 
 
@@ -565,7 +566,6 @@ class Panel(RoutinePanel, QuickVoice):
         menu.add_command(label="PDF table to Excel", command=lambda: self.open_chart(True))
         menu.add_command(label="Find a video frame", command=self.open_video)
         if os.name == "nt":
-            from . import sudoku_image
             menu.add_command(label="Paste and solve Sudoku", command=lambda: sudoku_image.paste(self))
             menu.add_command(label="Sudoku from PNG...", command=lambda: sudoku_image.choose(self))
         convert.configure(menu=menu)
@@ -667,7 +667,7 @@ class Panel(RoutinePanel, QuickVoice):
                                           font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
                                           activebackground=theme.BASE, activeforeground=theme.ACCENT,
                                           highlightbackground=theme.BASE, command=self.reset, cursor="hand2", padx=0)
-        self.sudoku_toggle = tk.Checkbutton(outer, text="Fill Sudoku on Enter or voice",
+        self.sudoku_toggle = tk.Checkbutton(outer, text="Solve Sudoku from images or fill boards on Enter or voice",
                                             variable=self.auto_sudoku, selectcolor=theme.BASE, **self.indicators,
                                             font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
                                             activebackground=theme.BASE, activeforeground=theme.ACCENT,
@@ -1109,6 +1109,8 @@ class Panel(RoutinePanel, QuickVoice):
         if action == "Choose folder" and follow is True and origin is not None:
             return self.listen_for_folder(draft.text, origin)
         prompt({"Open with AI": "choose", "Reuse views": "reuse"}.get(action, "review"))
+        if action in IMAGE_ACTIONS:
+            return sudoku_image.preview(self, action)
         if action == "Run check":
             return self.preview_check()
         if action == "Open Settings":
@@ -1197,6 +1199,8 @@ class Panel(RoutinePanel, QuickVoice):
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action in IMAGE_ACTIONS:
+            return self.auto_sudoku.get() is True
         if action == "Check setting":
             return self.auto_open.get() is True and _picked_window(self)
         if action == "Reuse views":
@@ -1397,6 +1401,8 @@ class Panel(RoutinePanel, QuickVoice):
                 return "Change VS Code" if _picked_code(self) else None
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
+            if named and (image_action := sudoku_image.request(self.text.get())):
+                return image_action
             if named and system_status.conditional(self.text.get()):
                 return "Run check"
             if named and system_status.request(self.text.get()):
@@ -2160,6 +2166,8 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_settings()
         if action == "Choose folder" or (action in EXPLORER_ACTIONS and (preview or automatic and not self.automatic_action())):
             return self.preview_explorer()
+        if action in IMAGE_ACTIONS and (preview or automatic and not self.automatic_action()):
+            return sudoku_image.preview(self, action)
         if action == "Change VS Code":
             task = _code_task(self)
             if (preview or automatic or not task or not _picked_code(self)
@@ -2233,6 +2241,8 @@ class Panel(RoutinePanel, QuickVoice):
                                  lambda result: self.message(result.title, result.detail))
         if action == "Read status":
             return self.read_status(text, None if preview else boundary)
+        if action in IMAGE_ACTIONS:
+            return sudoku_image.latest(self) if action == "Solve screenshot" else sudoku_image.paste(self)
         if action == "Open Settings":
             return self.dispatch_settings(text, boundary)
         if action in EXPLORER_ACTIONS:
@@ -2786,6 +2796,8 @@ class Panel(RoutinePanel, QuickVoice):
                     self.preview_settings()
                 elif action in EXPLORER_ACTIONS:
                     self.preview_explorer()
+                elif action in IMAGE_ACTIONS:
+                    sudoku_image.preview(self, action)
                 elif action in PUZZLE_ACTIONS:
                     self.describe_puzzle()
                 elif action in WEB_ACTIONS:
@@ -3419,6 +3431,8 @@ class Panel(RoutinePanel, QuickVoice):
             return self.preview_settings()
         if action in EXPLORER_ACTIONS:
             return self.preview_explorer()
+        if action in IMAGE_ACTIONS:
+            return sudoku_image.preview(self, action)
         if action in TAB_ACTIONS:
             return self.preview_explore()
         if action in PUZZLE_ACTIONS:

@@ -152,6 +152,29 @@ class SelectionTests(TestCase):
             goal = Goal("documents", "matching", "pdf", fragment="raf")
             self.assertEqual(explorer._select(self.folder, goal, self.stop)[0], self.a.name)
 
+    @skipUnless(os.name == "nt", "Windows file sharing")
+    def test_screenshot_rechecks_winner_and_never_substitutes_an_older_png(self):
+        chosen = self.folder / "Screenshot 20261230 103000.png"
+        chosen.write_bytes(b"test")
+        other = self.folder / "Other.jpg"
+        with patch.object(explorer, "_folder", return_value=self.folder):
+            with self.assertRaisesRegex(ProbeError, "changed"):
+                with explorer.latest_screenshot(self.stop) as path:
+                    self.assertEqual(path, chosen)
+                    other.write_bytes(b"newer")
+                    os.utime(other, (chosen.stat().st_mtime + 10,) * 2)
+            with self.assertRaisesRegex(ProbeError, "format"):
+                with explorer.latest_screenshot(self.stop):
+                    self.fail("skipped the newest image")
+            os.utime(other, ns=(chosen.stat().st_mtime_ns,) * 2)
+            with self.assertRaisesRegex(ProbeError, "ambiguous"):
+                with explorer.latest_screenshot(self.stop):
+                    self.fail("picked one of two tied images")
+            self.stop.set()
+            with self.assertRaisesRegex(ProbeError, "cancelled"):
+                with explorer.latest_screenshot(self.stop):
+                    self.fail("continued after interruption")
+
     def test_stop_on_ties_no_match_scan_limit_and_interruption(self):
         os.utime(self.a, (1700000060, 1700000060))
         with self.assertRaisesRegex(ProbeError, "ambiguous"):

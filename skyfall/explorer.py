@@ -214,15 +214,15 @@ def _launch(run, folder, selected, stop, boundary, verify):
 
 
 @contextmanager
-def reserve(goal, stop, guard):
-    """Pin a metadata-only choice across preceding actions without reading its contents."""
+def _pinned_selection(goal, stop, check):
+    """Keep the folder and file identities stable until the caller finishes."""
     goal.__post_init__()
     with ExitStack() as locks:
-        guard.check()
+        check()
         keys = (goal.folder, goal.second_folder) if goal.second_folder else (goal.folder,)
         folders, pins = [], []
         for key in keys:
-            guard.check()
+            check()
             path = _folder(key)
             if ".{" in str(path) or path in folders:
                 raise ProbeError("unavailable")
@@ -231,14 +231,14 @@ def reserve(goal, stop, guard):
                 raise ProbeError("unavailable")
             folders.append(path)
             pins.append(pin)
-        guard.check()
+        check()
         first, second = folders[0], folders[1] if goal.second_folder else None
         selection = _select(first, goal, stop, second)
         folder = selection[2] if selection else first
         selected = folder / selection[0] if selection else None
         if selected:
             locks.enter_context(_pin(selected, selection[1]))
-        guard.check()
+        check()
 
         def recheck():
             try:
@@ -251,6 +251,28 @@ def reserve(goal, stop, guard):
             except (OSError, ProbeError):
                 raise ProbeError("changed") from None
 
+        yield folder, selected, recheck
+
+
+@contextmanager
+def latest_screenshot(stop):
+    """Read only the newest eligible screenshot. Never search older images for a board."""
+    def check():
+        if stop.is_set():
+            raise ProbeError("cancelled")
+
+    with _pinned_selection(Goal("screenshots", "newest", "image"), stop, check) as (_, path, recheck):
+        if path.suffix.lower() != ".png":
+            raise ProbeError("format")
+        yield path
+        check()
+        recheck()
+
+
+@contextmanager
+def reserve(goal, stop, guard):
+    """Pin a metadata-only choice across preceding actions without reading its contents."""
+    with _pinned_selection(goal, stop, guard.check) as (folder, selected, recheck):
         def send(run, boundary, caller, monitor, active):
             def verify():
                 recheck()

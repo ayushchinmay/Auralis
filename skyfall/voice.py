@@ -454,6 +454,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=(), here_app=No
                 phrases.update(powertoys_commands())
                 from .explorer_goals import vocabulary as explorer_commands
                 phrases.update(explorer_commands())
+                from .sudoku_image import SOURCES
+                phrases.update((text.lower(), text) for text in SOURCES)
                 for name in ("Chrome", "Edge"):
                     text = "Open and solve the Password Game in " + name
                     phrases[text.lower()] = text
