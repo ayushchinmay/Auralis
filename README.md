@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.235.0/Open-Computer-Use-0.235.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.236.0/Open-Computer-Use-0.236.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.235.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.236.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -27,6 +27,14 @@ For a single tool, try saying “Switch to Chrome then open Extensions”.
 “Open Extensions in my browser then open Problems”. If both browsers are
 open, name your preference with “Open Downloads in Edge or Chrome”.
 The assistant checks running windows before moving the cursor.
+
+**Describe the result you want.** With local AI enabled and Chrome and
+VS Code running, try “Where can I change the folder for downloads in a
+running app then show me files with pending Git edits?” The assistant
+opens Chrome’s download settings and VS Code’s Source Control view.
+If several apps offer the same tool, choose one in Ask to continue.
+This preview supports [specific Windows workflows](docs/setup.md).
+It cannot operate every application or solve arbitrary browser games.
 
 **Keep local AI ready between requests.** In **Settings → Limits & safety**,
 choose **3m · Faster follow-ups**, save and restart. This keeps the routing
@@ -117,7 +125,7 @@ in the same window. Combine descriptions with **then** and only new steps
 need local AI. [Try it in VS Code](docs/setup.md#type-in-the-quick-bar).
 
 **Open tools by voice in the current window.** In the
-[0.235.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.235.0/Open-Computer-Use-0.235.0-Windows-x64-Setup.exe),
+[0.236.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.236.0/Open-Computer-Use-0.236.0-Windows-x64-Setup.exe),
 turn on the voice shortcut in Ask. Start in Excel,
 hold **Ctrl + left Alt + Space**, release the keys and wait for
 **Listening · Excel**. Say “Open freeze panes here.” The assistant opens
@@ -126,7 +134,7 @@ in the prompt, or enable automatic navigation in Ask. Try the same
 shortcut in Word, PowerPoint or KiCad.
 [See supported commands](docs/setup.md#open-a-tool-in-the-window-you-are-using).
 
-**Choose a local model.** Available in the 0.235.0 preview.
+**Choose a local model.** Available in the 0.236.0 preview.
 Open **Settings → Models → Test installed**. See which models fit,
 how long they take to load, and how fast they answer a small sample.
 If none are installed, review the suggested download before starting it.
@@ -174,7 +182,7 @@ the original entries. **Sudoku hint** explains one move without editing.
 
 ![The Windows Quick bar awaiting approval to fill empty Sudoku cells](docs/quick-bar-sudoku.png)
 
-[Download the unsigned 0.235.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.235.0/Open-Computer-Use-0.235.0-Windows-x64-Setup.exe) ·
+[Download the unsigned 0.236.0 Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.236.0/Open-Computer-Use-0.236.0-Windows-x64-Setup.exe) ·
 [Quick bar instructions](docs/setup.md#type-in-the-quick-bar) ·
 [Sudoku controls](docs/setup.md#solve-sudoku-in-the-current-window) ·
 [See a three-step request](docs/quick-bar-three.png)
@@ -648,12 +656,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.235.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.236.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.235.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.236.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then

@@ -1113,7 +1113,12 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                     state = guard.hub_result(state)
                 if not reporting and (task or kicad) and index == len(routes) - 1 and result.returncode == 0:
                     state = guard.result(state)
-                if overflow and result.returncode == 0 and state == "opened-overflow":
+                if (app == "code" and not index and extra > 0 and (sidebar or action in ("output", "problems"))
+                        and result.returncode == 0 and state == "opened-docked"):
+                    spare -= 1
+                    via_menu = "dock"
+                    state = "opened"
+                elif overflow and result.returncode == 0 and state == "opened-overflow":
                     spare -= overflow_cost
                     via_menu = "overflow"
                     state = "opened"

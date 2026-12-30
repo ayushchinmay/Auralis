@@ -194,7 +194,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.235.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.236.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")
@@ -233,6 +233,8 @@ foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendant
     $c=$node.Current
     if($c.ProcessId -ne PID_VALUE -or $c.IsPassword -or $c.IsOffscreen){continue}
     $type=$c.ControlType.ProgrammaticName.Split('.')[-1]
+    if($type -eq 'TabItem' -and $c.Name -ceq 'Keyboard Shortcuts'){"bindings-tab"}
+    if($type -eq 'Window' -and $c.Name -ceq 'Keyboard Shortcuts'){"bindings-modal"}
     if($type -eq 'TabItem' -and $c.Name -match '^Source Control \('){"scm-tab"}
     if($type -eq 'Pane' -and $c.ClassName.Split(' ') -contains 'monaco-workbench' -and
        $c.ClassName.Split(' ') -contains 'nopanel'){"nopanel"}
@@ -771,6 +773,16 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                         options = dict(verified=rows, model=model, reused_with_fixed=True, new_questions=1)
                     panel.checkbox.invoke()
                     check(not panel.work.view_meanings and not panel.navigation_action(), "stale AI scope")
+                elif task == "dock":
+                    panel.text.set("Open Keyboard Shortcuts")
+                    panel.open_button.invoke()
+                    result(["bindings"])
+                    check_code(hwnd, pid, "bindings-modal")
+                    panel.text.set("Open Source Control")
+                    panel.open_button.invoke()
+                    result(["scm"])
+                    check_code(hwnd, pid, "bindings-tab", absent=("bindings-modal",))
+                    check(any(row.get("via") == "dock" for row in run.events), "missing recovery")
                 elif task == "ai":
                     panel.checkbox.invoke()
                     wait()

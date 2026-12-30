@@ -615,6 +615,38 @@ static partial class EditorNav
         return result == "present" ? "opened" : result;
     }
 
+    // Preserve the built-in preference editor as a tab before navigating
+    // behind it. Do not dismiss prompts, quick input or document editors.
+    static AutomationElement DockButton(AutomationElement work, string title)
+    {
+        var modal = Modal(work);
+        Require(modal != null && Has(modal, "monaco-modal-editor-block"));
+        var editor = Children(modal, ControlType.Window).Single(n => Visible(n) && Has(n,"modal-editor-part"));
+        Require(Has(editor,"editor") && editor.Current.Name == title);
+        var header = Children(editor, ControlType.Group).Single(n => Visible(n) && Has(n,"modal-editor-header"));
+        return Children(header, ControlType.ToolBar).Where(n => Visible(n) && Has(n,"actions-container"))
+            .SelectMany(bar => Children(bar, ControlType.Button, "Open Modal Editor in Main Window"))
+            .Single(n => Visible(n) && Has(n,"action-label") && Has(n,"codicon-open-in-product"));
+    }
+
+    static AutomationElement DockPreferences(AutomationElement work)
+    {
+        stage = "changed";
+        string key = At(work,"bindings") ? "bindings" : "codeprefs";
+        string title = key == "bindings" ? "Keyboard Shortcuts" : "Settings";
+        var button = DockButton(work,title);
+        var move = DefaultAction(button);
+        PointAt(Bounds(button), "Keep " + title + " open");
+        Require(Automation.Compare(work,Workbench()) && Automation.Compare(button,DockButton(work,title)));
+        Check();
+        move.DoDefaultAction();
+        stage = "verify";
+        return WaitFor(() => {
+            var fresh = Workbench();
+            return fresh != null && Modal(fresh) == null && PreferenceTab(fresh,title,key) ? fresh : null;
+        }, 2400);
+    }
+
     static string Code(string action, string previous, bool alternate, bool overflow)
     {
         if (Fields.ContainsKey(action)) return OpenField(Fields[action],previous,alternate,overflow);
@@ -628,13 +660,19 @@ static partial class EditorNav
                     previous != action && At(work,previous));
         }
         if (At(work,action)) return "present";
-        Require(Modal(work) == null);
-        stage = "toolbar";
         bool sidebar = Activity.ContainsKey(action);
         bool panel = action == "problems" || action == "output";
+        bool docked = Modal(work) != null;
+        if (docked) {
+            Require(previous == null && (sidebar || panel));
+            if (!alternate) return "budget";
+            work = DockPreferences(work);
+            if (At(work,action)) return "opened-docked";
+        }
+        stage = "toolbar";
         string title = sidebar ? Activity[action] : CodePaths[action].Last();
         var item = sidebar || (panel && !Has(work, "nopanel")) ? Tab(work,title,sidebar) : null;
-        string result = "opened";
+        string result = docked ? "opened-docked" : "opened";
         if (item != null) {
             Require(!Has(item,"checked"));
             var selection = (SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern);
@@ -646,6 +684,7 @@ static partial class EditorNav
             activate.DoDefaultAction();
         } else {
             // Never try a second route after issuing a tab selection.
+            if (docked) return "budget";
             if (sidebar && !alternate) return "budget";
             result = Menu(work,action,previous,overflow);
             if (result == "budget") return result;

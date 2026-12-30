@@ -132,6 +132,21 @@ class EditorNavigation(unittest.TestCase):
                      "Open Problems then Run", "Open Output then New Terminal"):
             self.assertFalse(plan(text, "code.exe"), text)
 
+    def test_docking_requires_spare_action_and_cannot_be_repeated(self):
+        guard, run = Mock(), Mock()
+        guard.signal.key = "d"*32
+        with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.navigation.compiled_helper", return_value=nullcontext("editor.exe")),
+              patch("skyfall.navigation.nav_process") as proc):
+            proc.run.return_value = SimpleNamespace(returncode=0, stdout=b"opened-docked")
+            routes = plan("Open Search then Explorer", "code.exe")
+            def send(spare):
+                return navigate_many(run, 2, 4, routes, (3, 4), ApprovalStop(), Mock(), spare=spare)
+            self.assertEqual(send(0), ["unavailable"])
+            self.assertEqual(send(1), ["opened", "unavailable"])
+            self.assertEqual(proc.run.call_args.args[0][6:], ["find"])
+            self.assertEqual(send(3), ["opened", "unavailable"])
+
     def test_view_recovery_spends_only_extra_actions_and_does_not_retry(self):
         routes = plan("Open Search then Explorer then Extensions then Output", "code.exe")
         guard, run = Mock(), Mock()

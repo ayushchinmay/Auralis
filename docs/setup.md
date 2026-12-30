@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.235.0
+# Install Open Computer Use 0.236.0
 
 ## Install the Windows preview
 
@@ -21,8 +21,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.235.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.235.0.txt)
+1. Get **Open-Computer-Use-0.236.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.236.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -2322,13 +2322,13 @@ Chrome and VS Code, so Ask pauses for an app name. For a ribbon tab, try
 PowerPoint open. These typed requests support up to four tool clauses,
 use no model and never launch missing apps.
 
-In the development build, try **Open Extensions in a running app then open
+In Windows 0.236.0, try **Open Extensions in a running app then open
 Search** with Chrome and VS Code running. When Ask shows **Which app?**,
 choose **Chrome**. Ask rechecks the windows, opens Chrome Extensions and
 continues to Search in VS Code. Changing the request clears the choices.
 If a selected window closes, run the request again to refresh the list.
 
-With **Local AI** enabled in the development build, you can describe a
+With **Local AI** enabled in Windows 0.236.0, you can describe a
 tool instead of naming it. With Chrome and VS Code open, type **Where can
 I change the folder for downloads in a running app then show me files
 with pending Git edits?** The assistant opens Chrome’s download settings
@@ -2339,8 +2339,10 @@ sends the descriptive clauses and candidate tool descriptions to the
 local model together, without window titles or document contents. Exact
 steps skip inference. If two apps offer the same tool, choose one in Ask.
 If the model cannot resolve every clause, navigation stops before the
-first move. A dialog such as VS Code’s Keyboard Shortcuts can still block
-a later step during execution. Earlier views may already be open.
+first move. When a VS Code sidebar or panel is behind the built-in
+Keyboard Shortcuts or Settings dialog, the assistant can move the dialog
+into an editor tab and continue. This needs one extra action and a visible
+destination tab. Other dialogs can still block a later step.
 
 Chrome menu actions look up live accessibility
 controls by name and role. Reordering items within a menu usually works.
