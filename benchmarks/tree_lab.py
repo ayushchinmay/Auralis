@@ -136,6 +136,8 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-voice", "menu-uia-path-option-mark-unknown",
                    "menu-uia-path-option-mark-unknown-alias-change",
                    "menu-uia-path-option-mark-unknown-alias-duplicate",
+                   "menu-uia-path-option-mark-unknown-wording-change",
+                   "menu-uia-path-option-mark-unknown-wording-duplicate",
                    "menu-uia-path-option-mark-edit-unknown", "menu-uia-path-option-mark-edit-voice",
                    "menu-uia-path-option-mark-edit-plain", "menu-uia-path-option-mark-edit-duplicate",
                    "menu-uia-path-option-mark-edit-replace", "menu-uia-path-option-mark-edit-drift",
@@ -1440,6 +1442,8 @@ def exercise_tree(name, home, job, task):
                 phrase = "Open the menu containing " + ("Grid Lines" if task.endswith("-toggle") and not role_change else "Dark Mode")
             if reading:
                 phrase = "Is Word Wrap on" if "-alias-" in task else "Is Dark Mode on"
+                if "-wording-" in task:
+                    phrase = "Is the Phase Correlation Meter menu option checked?"
             if menu_purpose:
                 phrase = ("Is the menu option to wrap long lines checked" if reading
                           else "Which menu keeps long lines inside the editor")
@@ -1575,6 +1579,9 @@ def exercise_tree(name, home, job, task):
                     item = "soft wrap" if menu_purpose else "grid lines" if mask == 1 else "dark mode"
                     if task.endswith("-alias-change"):
                         item = "word wrap"
+                    if "-wording-" in task:
+                        item = "phase correlation meter"
+                        check(not trail.reference, "wording variant granted an edit reference")
                     if task.endswith("-uncatalogued"):
                         item = "line spacing"
                         stop_metrics["uncatalogued"] = True
@@ -1631,6 +1638,10 @@ def exercise_tree(name, home, job, task):
                     check(panel.work.last_menu and panel.work.last_menu.item == item and not session.router,
                           "renamed row was not rediscovered locally")
                     stop_metrics["alias_changed"] = True
+                if task.endswith("-wording-change"):
+                    check(panel.work.last_menu and not panel.work.last_menu.reference and not session.router
+                          and "correlation" not in str(run.events).lower(), "wording leaked or granted an edit")
+                    stop_metrics["wording_changed"] = True
                 check(rows == results + ["located"] and panel.summary.cget("text") == item.title() + " is unchecked"
                       and state() == observed, "stale menu state or extra action")
                 check("checked" not in str(run.events).lower() and "dark mode" not in str(run.events).lower(),

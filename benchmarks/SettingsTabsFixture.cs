@@ -161,6 +161,7 @@ static class SettingsTabsFixture
                     if (purpose) night.Header = "_Soft Wrap";
                     if (mode.EndsWith("-uncatalogued")) night.Header = "_Line Spacing";
                     if (mode.Contains("-alias-")) night.Header = "_Word Wrap";
+                    if (mode.Contains("-wording-")) night.Header = "Show Phase-_Correlation Meter";
                     bool natural = mode.Contains("-edit-natural-");
                     if (natural) night.Header = "Show _Line Numbers";
                     if (mode.Contains("-mark-") && !mode.EndsWith("-plain")) {
@@ -219,6 +220,7 @@ static class SettingsTabsFixture
                             }
                             flip.Stop();
                             if (mode.EndsWith("-alias-change")) night.Header = "_Soft Wrap";
+                            if (mode.EndsWith("-wording-change")) night.Header = "Display Phase Correlation _Meter";
                             night.IsChecked = false;
                             System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"flipped.flag"),"");
                         };
@@ -233,6 +235,7 @@ static class SettingsTabsFixture
                     if (option && mode.EndsWith("-duplicate")) {
                         decoyItem.Header = natural ? "_Line Numbers" : purpose ? "Wrap _Lines" : "Dark Mode";
                         if (mode.EndsWith("-alias-duplicate")) decoyItem.Header = "_Soft Wrap";
+                        if (mode.EndsWith("-wording-duplicate")) decoyItem.Header = "Phase Correlation Meter";
                         if (mode.Contains("-panel-custom-")) decoyItem.Header = "Spectrum Analyzer Panel";
                         themes.Items.Add(decoyItem);
                     }

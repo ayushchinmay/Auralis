@@ -1263,6 +1263,12 @@ after an app update. Ask reports the name it found. If two alternatives
 appear in the same popup, the assistant stops. A later change request
 still needs a fresh check of the specific option.
 
+The development build also checks unfamiliar multiword labels in WPF menus.
+For example, type **Is the Phase Correlation Meter menu option checked?**
+It can match **Show Phase-Correlation Meter** or **Display Phase Correlation
+Meter**. Ask uses your wording for these matches. Word order and qualifiers
+must agree. A match based on wording alone cannot authorize a later toggle.
+
 With local AI enabled, try **Which menu keeps long lines inside the editor?**
 or **Is the menu option to wrap long lines checked?** The local model
 receives your description. Windows checks the live menus for names such

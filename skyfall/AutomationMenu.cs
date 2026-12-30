@@ -640,6 +640,26 @@ static partial class TreeNav
         public string Identity { get { return name + "/" + id; } }
     }
 
+    // Only a read-only option lookup may use a wording variant. Keep every
+    // qualifier and its order. Never normalize a branch or a write target.
+    static string[] lookupNames, lookupWords;
+
+    static string OptionWords(string name)
+    {
+        if (name.Length > 64) return null;
+        name = Regex.Replace(name, @"(?:\.\.\.|\u2026)\z", "");
+        if (!Regex.IsMatch(name, @"\A[a-z]+(?:[ -][a-z]+){1,6}\z")) return null;
+        return Regex.Replace(name.Replace('-', ' '), @"\A(?:show|display) (?=[a-z]+ )", "");
+    }
+
+    static int LookupSlot(string name)
+    {
+        int exact = Array.IndexOf(lookupNames, name);
+        if (exact >= 0) return exact;
+        string words = OptionWords(name);
+        return words == null ? -1 : Array.IndexOf(lookupWords, words);
+    }
+
     // Only direct WPF children with a non-invokable submenu role.
     // A live popup limits discovery to its branch, even during replay.
     static MenuPick[] BranchChoices(AutomationElement parent, string[] choices)
@@ -659,6 +679,7 @@ static partial class TreeNav
             string name = row.Current.Name.ToLowerInvariant();
             int slot = name.StartsWith("~", StringComparison.Ordinal) ? -1 : Array.IndexOf(choices, name);
             if (optionAliases != null && optionAliases.Contains(name)) slot = 0;
+            if (lookupNames != null && LookupSlot(name) >= 0) slot = 0;
             if (grouped != null && (name == grouped || name == "show " + grouped)) slot = 0;
             object pattern;
             var state = row.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern)
@@ -802,7 +823,27 @@ static partial class TreeNav
         if (grouped != null)
             aliases = new[] { grouped, "show " + grouped, grouped + " panel", "show " + grouped + " panel",
                               grouped + " pane", "show " + grouped + " pane" };
-        row = NamedRow(parent, name, true, aliases, grouped);
+        if (lookupNames != null) {
+            // Re-evaluate all siblings on every verification, including after
+            // the overlay. A newly introduced equivalent label is ambiguous.
+            var cache = new CacheRequest { TreeScope = TreeScope.Element };
+            cache.Add(AutomationElement.NameProperty);
+            AutomationElementCollection rows;
+            using (cache.Activate())
+                rows = parent.FindAll(TreeScope.Children, new AndCondition(
+                    Automation.ControlViewCondition,
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
+                    new PropertyCondition(AutomationElement.IsPasswordProperty, false)));
+            Require(rows.Count <= 128);
+            row = null;
+            foreach (AutomationElement item in rows) {
+                Check();
+                if (LookupSlot(item.Cached.Name.ToLowerInvariant()) < 0) continue;
+                Require(row == null, "ambiguous");
+                row = item;
+            }
+            Require(row != null && row.Current.Name.ToLowerInvariant() == name, "changed");
+        } else row = NamedRow(parent, name, true, aliases, grouped);
         Require(VisibleMenuRow(parent, row), "changed");
         IntPtr surface;
         var box = MenuBounds(row, out surface);
@@ -835,8 +876,10 @@ static partial class TreeNav
         // Ask rechecks the window lease before the read-only marker.
         // Neither a row label nor an action grant crosses this boundary.
         // Send the matched position in the vetted vocabulary, never a UI string.
-        string suffix = optionAliases == null ? "" : " " + Array.IndexOf(optionAliases, name);
-        if (DisplayMark(name) && (inspectMark || PanelStem(name) == null))
+        int index = lookupNames != null ? LookupSlot(name) : optionAliases == null ? 0 : Array.IndexOf(optionAliases, name);
+        string suffix = optionAliases == null ? "" : " " + index;
+        if ((lookupNames == null || lookupNames.Contains(name)) &&
+            DisplayMark(name) && (inspectMark || PanelStem(name) == null))
             suffix += " #" + MarkIdentity(path, opened, name, row.Item1, reference: true);
         Console.WriteLine((readCheckmark ? "state " : "row ") + opened.Count + suffix);
         Console.Out.Flush();
@@ -952,6 +995,8 @@ static partial class TreeNav
 
     static string SeekMenu(string[] choices, int limit, bool containing)
     {
+        lookupNames = containing && !inspectMark ? optionAliases ?? new[] { choices[0] } : null;
+        lookupWords = lookupNames == null ? null : lookupNames.Select(OptionWords).ToArray();
         return SeekLevel(choices, limit, new string[4], new List<BranchNode>(), containing, 0, false);
     }
 
@@ -967,7 +1012,7 @@ static partial class TreeNav
             var pick = slots[i];
             int slot = pick.slot;
             if (slot == 0 && containing) {
-                string label = optionAliases != null && !optionAliases.Contains(pick.name)
+                string label = lookupNames == null && optionAliases != null && !optionAliases.Contains(pick.name)
                     ? optionAliases[0] : pick.name;
                 return LocateOption(path, opened, label, pick.id + "|" + pick.name);
             }
