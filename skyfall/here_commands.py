@@ -48,9 +48,78 @@ _QUESTIONS = {
     "find": "where is search",
 }
 
+# Allow only single navigation steps. Even if a future Quick bar entry can
+# change a setting, it cannot become a voice command just by being added.
+_EDITOR = {
+    "winword": {
+        "menumargins": "where are the margins",
+        "menupagenumber": "where is page number",
+        "menutableofcontents": "where is the table of contents",
+        "tabinsert": "where is the insert tab",
+        "tabreview": "where is the review tab",
+    },
+    "excel": {
+        "menufreezepanes": "where are freeze panes",
+        "menuconditionalformatting": "where is conditional formatting",
+        "tabdata": "where is the data tab",
+        "tabformulas": "where is the formulas tab",
+        "tabinsert": "where is the insert tab",
+    },
+    "powerpnt": {
+        "tabanimations": "where are the animations",
+        "tabtransitions": "where are the transitions",
+        "menuslidesize": "where is slide size",
+        "menulayout": "where is layout",
+        "menuarrange": "where is arrange",
+    },
+    "pcbnew": {
+        "board": "where is board setup",
+        "stats": "where are the board statistics",
+        "drc": "where is the design rules checker",
+        "footbrowser": "where is the footprint library browser",
+        "hotkeys": "where is the hotkey list",
+    },
+    "eeschema": {
+        "schematicsetup": "where is schematic setup",
+        "erc": "where is the electrical rules checker",
+        "symbolbrowser": "where is the symbol library browser",
+        "simulator": "where is the simulator",
+        "hotkeys": "where is the hotkey list",
+    },
+}
+
+
+def _editor_forms(app, spoken):
+    from .tool_choices import row_for
+
+    for key, question in _EDITOR[app].items():
+        expected = ((app, key),)
+        row = row_for(app, expected)
+        if not row:
+            continue
+        command = row[1]
+        short = command.lower().removesuffix(" menu").removesuffix(" tab")
+        draft = command + " here"
+        aliases = (short + " here", short + " in this window", question + " here",
+                   question + " in this window", draft.lower())
+        if spoken is None or spoken in aliases:
+            yield aliases, draft, expected
+
+
+def missing_scope(app, phrases):
+    """Keep an unscoped version of each shortcut as a non-command for Windows speech."""
+    if type(app) is str and app in _EDITOR:
+        for phrase, draft in phrases.items():
+            if (phrase.endswith(" here") and draft.startswith("Open ") and draft.endswith(" here")
+                    and phrase.startswith(("open ", "where is ", "where are "))):
+                yield phrase.removesuffix(" here")
+
 
 def _forms(app, spoken=None):
     if type(app) is not str:
+        return
+    if app in _EDITOR:
+        yield from _editor_forms(app, spoken)
         return
     for title, keys in _REQUESTS.get(app, ()):
         request = "Open " + title
@@ -80,7 +149,8 @@ def routes(app, text):
 
 def for_window(app, text):
     """Also bind direct tool requests naming the app that was already in front."""
-    if type(app) is not str or app not in _REQUESTS or type(text) is not str:
+    if (type(app) is not str or (app not in _REQUESTS and app not in _EDITOR)
+            or type(text) is not str):
         return ()
     explicit = routes(app, text)
     if explicit:
@@ -91,6 +161,11 @@ def for_window(app, text):
             or navigation.named_app(text) != app):
         return ()
     plan = navigation.plan(text, app + ".exe")
+    if app in _EDITOR:
+        if len(plan or ()) == 1 and plan[0][0] == app and plan[0][1] in _EDITOR[app]:
+            from .tool_choices import row_for
+            return plan if row_for(app, plan) else ()
+        return ()
     if plan and len(plan) == 1 and (plan[0][1],) in (keys for _, keys in _REQUESTS[app]):
         return plan if plan[0][0] == app else ()
     return ()

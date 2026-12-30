@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from itertools import product
 from threading import Event
 from types import SimpleNamespace
 import unittest
@@ -99,21 +100,20 @@ class VoiceTargetTests(unittest.TestCase):
         self.assertIsNone(voice_target.capture(self.hwnd))
         voice_target.named_window.Desktop.assert_not_called()
 
-    def test_typed_only_editors_require_their_own_class_path_and_publisher(self):
+    def test_voice_and_typed_editors_require_their_own_class_path_and_publisher(self):
         for app, self.category, relative in EDITORS:
-            for root in (r"C:\Program Files", r"C:\Program Files (x86)"):
-                with self.subTest(app=app, root=root):
+            for tools, root in product((False, True), (r"C:\Program Files", r"C:\Program Files (x86)")):
+                with self.subTest(app=app, root=root, tools=tools):
                     path = root + "\\" + relative
                     self.check.image_path.return_value = path
-                    self.assertIsNone(voice_target.capture(self.hwnd))
-                    lease = self.capture(tools=True)
+                    lease = self.capture(tools=tools)
                     self.assertEqual((lease.app, lease.handle, lease.pid), (app, self.hwnd, self.pid))
                     kicad = app in ("pcbnew", "eeschema")
                     publisher = "KICAD SERVICES CORPORATION" if kicad else "Microsoft Corporation"
-                    product = "kicad eda" if kicad else "microsoft office"
+                    product_name = "kicad eda" if kicad else "microsoft office"
                     with (patch("skyfall.win_trust.locked_image") as lock,
                           patch("skyfall.win_trust.publisher", return_value=publisher) as signed,
-                          patch("skyfall.win_trust.version_identity", return_value=(app + ".exe", product))):
+                          patch("skyfall.win_trust.version_identity", return_value=(app + ".exe", product_name))):
                         with lease.trusted_image(self.guard.stop):
                             image, = lock.call_args.args
                             self.assertEqual(str(image), path.lower())
@@ -122,23 +122,40 @@ class VoiceTargetTests(unittest.TestCase):
                             lock.return_value.__exit__.assert_not_called()
                         lock.return_value.__exit__.assert_called_once()
                     lease.close()
-        self.assertEqual(self.released.call_count, 10)
+        self.assertEqual(self.released.call_count, 20)
         self.desktop.roots.assert_not_called()
         self.desktop.enum.assert_not_called()
 
-    def test_typed_capture_rejects_mismatched_class_shared_wx_and_untrusted_paths(self):
-        for _, category, relative in EDITORS:
-            with self.subTest(relative=relative):
+    def test_voice_and_typed_capture_reject_mismatched_class_shared_wx_and_untrusted_paths(self):
+        for tools, (_, category, relative) in product((False, True), EDITORS):
+            with self.subTest(relative=relative, tools=tools):
                 self.check.image_path.return_value = "C:\\Program Files\\" + relative
                 self.category = "XLMAIN" if category != "XLMAIN" else "OpusApp"
-                self.assertIsNone(voice_target.capture(self.hwnd, tools=True))
+                self.assertIsNone(voice_target.capture(self.hwnd, tools=tools))
                 self.category = category
                 self.check.image_path.return_value = "C:\\Lab\\AppData\\Local\\" + relative
-                self.assertIsNone(voice_target.capture(self.hwnd, tools=True))
+                self.assertIsNone(voice_target.capture(self.hwnd, tools=tools))
         self.category = named_window.WX
         self.check.image_path.return_value = r"C:\Program Files\Audacity\Audacity.exe"
+        self.assertIsNone(voice_target.capture(self.hwnd))
         self.assertIsNone(voice_target.capture(self.hwnd, tools=True))
-        self.assertEqual(self.released.call_count, 11)
+        self.assertEqual(self.released.call_count, 22)
+        self.focus.assert_not_called()
+
+    def test_voice_editor_identity_and_cancellation_are_rechecked_before_focus(self):
+        for app, self.category, relative in EDITORS:
+            with self.subTest(app=app):
+                self.check.image_path.return_value = "C:\\Program Files\\" + relative
+                lease = self.capture()
+                with patch.object(self, "thread", 99), self.assertRaisesRegex(ProbeError, "named_changed"):
+                    lease.focus(self.guard)
+                lease = self.capture()
+                self.guard.stop.set()
+                with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                    lease.focus(self.guard)
+                self.guard.stop.clear()
+        self.assertEqual(self.released.call_count, 10)
+        self.focus.assert_not_called()
 
     def test_typed_class_is_pinned_across_capture_verification_and_focus(self):
         self.category = "OpusApp"
@@ -202,6 +219,7 @@ class VoiceTargetTests(unittest.TestCase):
         lease = self.capture(tools=True)
         lease.focus(self.guard)
         with patch.object(self.desktop, "enabled", side_effect=lambda h: h == child):
+            self.assertIsNone(voice_target.capture(self.hwnd))
             self.assertIsNone(voice_target.capture(self.hwnd, tools=True))
             with self.assertRaisesRegex(ProbeError, "named_changed"):
                 before.verify(None)

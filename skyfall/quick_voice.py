@@ -632,7 +632,7 @@ class QuickVoice:
             return self.run_here(text, origin)
         # The prompt remains in front for an explicit click. No microphone
         # is open and neither a new utterance nor a timer can approve a move.
-        detail = " → ".join(LABELS[key] for _, key in routes)
+        detail = " → ".join(LABELS[key] + (" menu" if key.startswith("menu") else "") for _, key in routes)
         popup.review(detail, lambda: self.confirm_here(popup, text))
         self.shortcut_deadline = time.monotonic() + 30
         self.busy = self.voice_open = True

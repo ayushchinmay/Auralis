@@ -20,6 +20,11 @@ _HERE = {
     "chrome": ("Chrome", "Open downloads here"),
     "msedge": ("Edge", "Open downloads here"),
     "code": ("VS Code", "Open Source Control here"),
+    "winword": ("Word", "Open margins here"),
+    "excel": ("Excel", "Open freeze panes here"),
+    "powerpnt": ("PowerPoint", "Open animations here"),
+    "pcbnew": ("KiCad PCB", "Open board setup here"),
+    "eeschema": ("KiCad Schematic", "Open schematic setup here"),
 }
 _PUZZLE = {
     "solve": ("Solve Sudoku", "Fill"),
@@ -148,6 +153,9 @@ class VoicePopup:
                                    bg=theme.PRIMARY, fg=theme.ON_PRIMARY, relief="flat", bd=0,
                                    padx=px(13), pady=px(7), cursor="hand2")
             width = max(width, detail.measure("Extensions → Browser Task Manager") + px(10))
+            app, example = _HERE[self.here_app]
+            width = max(width, title.measure(f"Listening · {app}") + px(8),
+                        title.measure(f"Open in {app}?") + px(8), detail.measure(f"Try “{example}”") + px(8))
             if self.here_app in ("chrome", "msedge"):
                 width = max(width, title.measure("Next Sudoku move in Chrome?") + px(8),
                             detail.measure('Last "action items" in meeting notes tab') + px(12),

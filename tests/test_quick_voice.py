@@ -165,6 +165,27 @@ class ShortcutGrantTests(TestCase):
         p.run_here.assert_not_called()
         self.prompt.return_value.review.assert_not_called()
 
+    def test_spoken_excel_request_reviews_the_menu_or_dispatches_only_with_explicit_automation(self):
+        p = self.p
+        popup = p.shortcut_popup = self.prompt.return_value
+        p.shortcut_target = Mock(app="excel")
+        p.stop, p.message, p.run_here = Event(), Mock(), Mock()
+        self.sample.return_value = (4, 72)
+        draft = "Open Freeze Panes menu here"
+        p.open_here(draft, (4, 72))
+        p.run_here.assert_not_called()
+        self.assertEqual(popup.review.call_args.args[0], "Freeze Panes menu")
+        p.text = Mock()
+        p.text.get.return_value = "Open Data tab here"
+        popup.review.call_args.args[1]()
+        p.cancel.assert_called_once()
+        p.run_here.assert_not_called()
+        p.auto_open.get.return_value = True
+        p.open_here(draft, (4, 72))
+        p.run_here.assert_called_once_with(draft, (4, 72))
+        p.open_here(draft, (3, 72))
+        p.run_here.assert_called_once()
+
     def test_lease_follows_worker_past_prompt_teardown_even_on_failure(self):
         p = self.p
         p.shortcut_popup = self.prompt.return_value
@@ -838,6 +859,20 @@ class HereWindowTests(TestCase):
         run("Open Performance")
         self.assertEqual(self.work._navigate.call_args.args[0], ((("chrome", "performance"),), False))
         self.target.trusted_image.assert_called_once_with(self.stop)
+        self.launch.assert_not_called()
+
+    def test_spoken_editor_request_holds_window_and_rechecks_budget_before_native_action(self):
+        self.target.app = "excel"
+        self.work.session.config["safety"]["max_batch"] = 2
+        self.assertEqual(self.perform("Open Freeze Panes menu here").outcome, "abstain")
+        self.target.trusted_image.assert_not_called()
+        self.work._navigate.assert_not_called()
+        self.work.session.config["safety"]["max_batch"] = 3
+        self.perform("Open Freeze Panes menu here")
+        self.target.trusted_image.assert_called_once_with(self.stop)
+        self.work._navigate.assert_called_once_with(
+            ((("excel", "menufreezepanes"),), False), 70, 52, self.target.verify,
+            (77, 32), self.stop, self.target.focus, spare=0)
         self.launch.assert_not_called()
 
     def test_no_implicit_app_start_or_fallback_after_rejection(self):

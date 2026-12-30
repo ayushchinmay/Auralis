@@ -74,11 +74,11 @@ if ($nav.Count -ne 1 -or $nav[0].Current.ProcessId -ne PID_VALUE -or $nav[0].Cur
     return response.stdout.decode("ascii").splitlines()
 
 
-def exercise_tools(desk, name, pid, editor, app, home):
-    """Run one keyboard-only turn from the blank editor supplied by kicad_lab.observe."""
+def exercise_tools(desk, name, pid, editor, app, home, *, spoken=False):
+    """Run one approved shortcut turn from kicad_lab.observe's blank editor."""
     import tkinter as tk
     from benchmarks.voice_shortcut_lab import Shortcut
-    from skyfall import interruption, launch, panel as ui, quick_voice, voice, voice_popup
+    from skyfall import here_commands, interruption, launch, navigation, panel as ui, quick_voice, voice, voice_popup
     from skyfall.audit import Run
     from skyfall.config import load_config
     from skyfall.session import Session
@@ -89,6 +89,9 @@ def exercise_tools(desk, name, pid, editor, app, home):
         "pcb": ("pcbnew", "Grid settings", "prefgrids", "Grids", "PCB Editor"),
         "schematic": ("eeschema", "Field name templates", "preffields", "Field Name Templates", "Schematic Editor"),
     }[app]
+    dialog_title = "Hotkey List" if spoken else "Preferences"
+    if spoken:
+        label, action = "Hotkey list", "hotkeys"
     original = dict(lab.windows(desk, pid))
     check(home.name == name and home.parent.parent == Path("artifacts/runs").resolve()
           and set(original) == {editor} and parent in original[editor], "blank KiCad fixture required")
@@ -98,7 +101,7 @@ def exercise_tools(desk, name, pid, editor, app, home):
                              "fp-lib-table", "sym-lib-table", "design-block-lib-table")}
     config = load_config(Path("config.yaml"))
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False,
-                            prepare_after_idle=False, prepare_on_voice=False)
+                            prepare_after_idle=False, prepare_on_voice=False, prepare_on_quick_bar=False)
     config["overlay"]["task_badge"] = False
     run = Run(home)
     desktop, key = named_window.Desktop(), Shortcut()
@@ -107,13 +110,13 @@ def exercise_tools(desk, name, pid, editor, app, home):
 
     def modal():
         lab.isolated(desk, name)
-        dialogs = [h for h, title in lab.windows(desk, pid) if title == "Preferences"]
-        check(len(dialogs) <= 1, "extra preferences dialog")
+        dialogs = [h for h, title in lab.windows(desk, pid) if title == dialog_title]
+        check(len(dialogs) <= 1, "extra editor dialog")
         return dialogs[0] if dialogs else None
 
     def sample():
         # An inactive desktop cannot be foreground. Once the controller gives
-        # focus back to the editor, feed its real modal to PreferencesGuard.
+        # focus back to the editor, report its real modal to the input guard.
         dialog = modal() if transfers else None
         return tick, dialog if dialog and desktop.enabled(dialog) else foreground
 
@@ -121,7 +124,8 @@ def exercise_tools(desk, name, pid, editor, app, home):
         nonlocal foreground
         lab.isolated(desk, name)
         popup = panel.shortcut_popup
-        check(isinstance(popup, ToolPopup) and popup.visible() and popup.hwnd() == hwnd
+        check(isinstance(popup, voice_popup.VoicePopup if spoken else ToolPopup)
+              and popup.visible() and popup.hwnd() == hwnd
               and hwnd in dict(lab.windows(desk, os.getpid())), "wrong command bar")
         popup.win.focus_force()
         foreground = hwnd
@@ -143,12 +147,25 @@ def exercise_tools(desk, name, pid, editor, app, home):
             check(not errors, "Tk callback " + str(errors))
             if until():
                 return
-            check(monotonic() < deadline, "Quick bar timeout " + panel.summary.cget("text"))
+            check(monotonic() < deadline, "Shortcut timeout " + panel.summary.cget("text"))
             sleep(.01)
 
     def actions():
         return [(e.get("editor"), e.get("action"), e["status"]) for e in run.events
                 if e["event"] in ("application", "browser_navigation", "editor_navigation")]
+
+    def heard(*args, **opts):
+        # Only replace the recognizer. Keep the actual foreground lease,
+        # prompt, approval boundary, editor helper and modal verification.
+        lab.isolated(desk, name)
+        check(spoken and opts["approved"] and opts["here_app"] == program
+              and opts["browser"] == "named" and opts["origin"] == (tick, foreground)
+              and not opts["stop"].is_set(), "wrong voice grant")
+        words = voice.vocabulary(False, ask=True, browser="named", here_app=program)
+        draft = words["open hotkey list here"]
+        check(here_commands.for_window(program, draft) == ((program, action),), "wrong spoken route")
+        opts["update"]("listening")
+        return voice.Draft(draft, "draft", 700, 10, True)
 
     desktop.activate = activate
     with (closing(Session(config, run)) as session,
@@ -161,7 +178,7 @@ def exercise_tools(desk, name, pid, editor, app, home):
           patch.object(session, "model_call", side_effect=AssertionError("unexpected model")) as infer,
           patch.object(session, "prepare_model", side_effect=AssertionError("unexpected prewarm")) as prepare,
           patch.object(voice, "microphone", side_effect=AssertionError("unexpected audio")) as device,
-          patch.object(ui, "listen", side_effect=AssertionError("unexpected speech")) as listen,
+          patch.object(ui, "listen", side_effect=heard if spoken else AssertionError("unexpected speech")) as listen,
           patch.object(launch, "start", side_effect=AssertionError("unexpected launch")) as start,
           patch.object(launch, "_spawn", side_effect=AssertionError("unexpected process")) as spawn):
         root = tk.Tk()
@@ -172,44 +189,63 @@ def exercise_tools(desk, name, pid, editor, app, home):
             decoy.title(parent)
             tk.Button(decoy, text=label, command=lambda: clicks.append(True)).pack()
             pump()
-            panel.tool_toggle.invoke()
-            check(key.active and panel.shortcut_kind == "type" and not panel.ai.get()
+            if spoken:
+                panel.offer_voice()
+                panel.shortcut_toggle.invoke()
+            else:
+                panel.tool_toggle.invoke()
+            check(key.active and panel.shortcut_kind == ("voice" if spoken else "type") and not panel.ai.get()
                   and not panel.auto_open.get() and not panel.allow_start.get(), "shortcut permissions")
             root.iconify()
             pump()
             decoy.focus_force()
             foreground, = [h for h, title in lab.windows(desk, os.getpid()) if title == parent]
-            key.posted = foreground
-            pump(lambda: key.posted is None)
-            check(not panel.shortcut_popup and not panel.busy and not transfers, "accepted a lookalike")
+            if not spoken:
+                key.posted = foreground
+                pump(lambda: key.posted is None)
+                check(not panel.shortcut_popup and not panel.busy and not transfers, "accepted a lookalike")
             foreground = editor
             key.posted = editor
             pump(lambda: key.posted is None and panel.shortcut_release is None)
             popup, target = panel.shortcut_popup, panel.shortcut_target
-            check(popup and foreground == popup.hwnd() and root.focus_get() == popup.entry and
-                  target and (target.app, target.pid, target.handle) == (program, pid, editor), "wrong capture")
-            popup.entry.insert(0, label)
-            tick += 1
-            pump()
-            check(popup._selected == 0 and [r.cget("text") for r in popup.rows if r.winfo_ismapped()] == [label],
-                  "wrong tool selection")
-            popup.entry.event_generate("<KeyPress-Return>")
-            pump()
-            check(not transfers and not actions() and not modal(), "acted before release")
-            tick += 1
-            popup.entry.event_generate("<KeyRelease-Return>")
+            check(popup and foreground == popup.hwnd() and target
+                  and (target.app, target.pid, target.handle) == (program, pid, editor), "wrong capture")
+            if spoken:
+                pump(lambda: popup._stage == "review" or not panel.busy)
+                check(popup._stage == "review" and popup._open.winfo_viewable()
+                      and popup._detail.cget("text") == navigation.LABELS[action]
+                      and panel.shortcut_target is target, "wrong voice review")
+                check(not transfers and not actions() and not modal(), "acted before approval")
+                tick += 1
+                popup._open.invoke()
+            else:
+                check(root.focus_get() == popup.entry, "wrong entry focus")
+                popup.entry.insert(0, label)
+                tick += 1
+                pump()
+                check(popup._selected == 0 and [r.cget("text") for r in popup.rows if r.winfo_ismapped()] == [label],
+                      "wrong tool selection")
+                popup.entry.event_generate("<KeyPress-Return>")
+                pump()
+                check(not transfers and not actions() and not modal(), "acted before release")
+                tick += 1
+                popup.entry.event_generate("<KeyRelease-Return>")
             pump(lambda: not panel.busy)
             dialog = modal()
             if actions() != [(program, action, "opened")]:
-                selected = inspect(desk, name, pid, dialog) if dialog else None
+                selected = inspect(desk, name, pid, dialog) if dialog and not spoken else None
                 raise RuntimeError(f"KiCad {actions()} selected {selected} " + panel.summary.cget("text"))
             check(transfers == [editor] and dialog and sample() == (tick, dialog)
                   and desktop.owner(dialog, 4) == editor and not desktop.enabled(editor)
-                  and dict(lab.windows(desk, pid)) == {**original, dialog: "Preferences"}, "wrong modal")
-            check(inspect(desk, name, pid, dialog) == [leaf, parent], "wrong preferences path")
+                  and dict(lab.windows(desk, pid)) == {**original, dialog: dialog_title}, "wrong modal")
+            if spoken:
+                listen.assert_called_once()
+            else:
+                listen.assert_not_called()
+                check(inspect(desk, name, pid, dialog) == [leaf, parent], "wrong preferences path")
             check(not clicks and not panel.shortcut_popup and not panel.shortcut_target and root.state() == "iconic"
                   and not panel.work.pid and not panel.work.ticket and not session.router, "unexpected authority")
-            for blocked in (infer, prepare, device, listen, start, spawn):
+            for blocked in (infer, prepare, device, start, spawn):
                 blocked.assert_not_called()
             # KiCad 10 can rewrite the blank profile's float32 default as a
             # shorter decimal when opening Preferences, without pressing OK.
@@ -228,9 +264,14 @@ def exercise_tools(desk, name, pid, editor, app, home):
             panel.close()
     check(not key.active, "shortcut survived close")
     run.finish(False)
-    return dict(editor=program, verified=[action], path=[parent, leaf], typed=True, modal=True,
-                decoy_rejected=True, model_calls=0, microphone=False, launches=0, project_files=0,
-                libraries_unchanged=True, default_float_normalized=normalized)
+    result = dict(editor=program, verified=[action], path=["Help", "List Hotkeys"] if spoken else [parent, leaf],
+                  typed=not spoken, modal=True, model_calls=0, microphone=False, launches=0, project_files=0,
+                  libraries_unchanged=True, default_float_normalized=normalized)
+    if spoken:
+        result.update(synthetic_draft=True, same_window=True, explicit_approval=True, decoy_untouched=True)
+    else:
+        result.update(decoy_rejected=True)
+    return result
 
 
 def exercise_named(desk, name, pid, editor, panel, wait, app, run, *, ai=False):

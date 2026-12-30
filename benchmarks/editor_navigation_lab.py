@@ -181,7 +181,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.226.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.227.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")
@@ -310,9 +310,9 @@ if(HIDDEN_VALUE){
 
 
 def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
-    if app in ("pcb", "schematic") and task == "tools":
+    if app in ("pcb", "schematic") and task in ("tools", "voice-here"):
         from benchmarks.kicad_tree_lab import exercise_tools
-        return exercise_tools(desk, name, pid, hwnd, app, home)
+        return exercise_tools(desk, name, pid, hwnd, app, home, spoken=task == "voice-here")
     import tkinter as tk
     from contextlib import nullcontext
     from threading import Event

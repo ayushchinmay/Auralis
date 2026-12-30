@@ -36,6 +36,13 @@ static class OfficeFixture
         new[]{"powerpnt", "menualign", "Home", "Drawing", "Arrange", "Align"},
     };
     static string[] tool;
+    // A spoken choice may only expand one of these existing fixture menus.
+    static readonly string[][] spoken = {
+        new[]{"winword", "menumargins", "Layout", "Margins"},
+        new[]{"excel", "menufreezepanes", "View", "Freeze Panes"},
+        new[]{"powerpnt", "menuslidesize", "Design", "Slide Size"},
+    };
+    static string[] approved;
     static int clicks;
     static readonly Stopwatch timer = Stopwatch.StartNew();
 
@@ -172,6 +179,17 @@ static class OfficeFixture
             return "ok " + tool[1];
         }
         observe(0, false);
+        if (task == "voice-here") {
+            int index = approved[0] == "winword" ? 2 : approved[0] == "excel" ? 5 : 3;
+            var target = new OfficeRibbon(root, pid, approved[0], Check, point);
+            Require(target.Navigate(approved[1], null) == "opened", "voice open");
+            observe(index, true);
+            Require(target.Navigate(approved[1], null) == "present", "voice repeat");
+            observe(index, true);
+            Require(root.Current.ProcessId == pid && root.Current.NativeWindowHandle == handle.ToInt32()
+                    && points.SequenceEqual(new[]{approved[2],approved[3]}), "wrong voice destination");
+            return "ok " + approved[1];
+        }
         if (task == "tabs") {
             Require(word.Navigate("tabhome", null) == "present", "home");
             Require(word.Navigate("tabinsert", "tabhome") == "opened", "insert");
@@ -257,6 +275,10 @@ static class OfficeFixture
             if (args.Length != 4) return 1;
             tool = tools.SingleOrDefault(t => t[0] == args[2] && t[1] == args[3]);
             if (tool == null) return 1;
+        } else if (args[1] == "voice-here") {
+            if (args.Length != 4) return 1;
+            approved = spoken.SingleOrDefault(t => t[0] == args[2] && t[1] == args[3]);
+            if (approved == null) return 1;
         } else if (args.Length != 2) return 1;
         desk = args[0];
         desktop = GetThreadDesktop(GetCurrentThreadId());
@@ -273,7 +295,7 @@ static class OfficeFixture
         var panel = new StackPanel();
         panel.Children.Add(ribbon);
         var password = new PasswordBox();
-        string decoy = tool == null ? "Shapes" : tool[5];
+        string decoy = approved != null ? approved[3] : tool == null ? "Shapes" : tool[5];
         AutomationProperties.SetName(password, decoy);
         password.PasswordChanged += delegate { clicks++; };
         panel.Children.Add(password);
@@ -291,7 +313,8 @@ static class OfficeFixture
                 text = Exercise(args[1]);
                 Require(clicks == 0, "unexpected click");
             } catch (Exception e) { text = e.GetType().Name+" "+e.Message; }
-            using (var f = new FileStream(tool == null ? "result.txt" : tool[0]+".txt", FileMode.CreateNew))
+            string report = approved != null ? approved[0]+".txt" : tool == null ? "result.txt" : tool[0]+".txt";
+            using (var f = new FileStream(report, FileMode.CreateNew))
             using (var w = new StreamWriter(f)) w.Write(text);
             ui.BeginInvokeShutdown(DispatcherPriority.Normal);
         });

@@ -886,6 +886,10 @@ def transcribe(program, source, finder, settings, stop, *, ask=False, browser=No
             for text in PUZZLE_HERE:
                 phrases[text.lower().removesuffix(" here")] = None
             phrases.update({"solve this sudoku": None, "check sudoku": None})
+        elif here_app and ask is True and not finder and browser == "named":
+            from .here_commands import missing_scope
+            for text in tuple(missing_scope(here_app, phrases)):
+                phrases.setdefault(text, None)
         header = grammar_frame(phrases)
         engine = child(program, (), stop, 16)
     with engine as proc:

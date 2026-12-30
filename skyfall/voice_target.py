@@ -12,10 +12,12 @@ from . import named_window, target
 from .ollama import ProbeError
 
 
-_VOICE_IMAGES = {app + ".exe": app for app in ("chrome", "msedge", "code")}
 _KICAD = ("pcbnew", "eeschema")
-_TOOL_IMAGES = _VOICE_IMAGES | {app + ".exe": app for app in ("winword", "excel", "powerpnt", *_KICAD)}
-_CLASSES = frozenset(named_window.APPS[app][0] for app in _TOOL_IMAGES.values())
+# Both shortcut modes pin the same foreground apps. Each mode separately
+# restricts which commands can be dispatched to the captured window.
+_IMAGES = {app + ".exe": app for app in
+           ("chrome", "msedge", "code", "winword", "excel", "powerpnt", *_KICAD)}
+_CLASSES = frozenset(named_window.APPS[app][0] for app in _IMAGES.values())
 _NATIVE_ERRORS = (OSError, ValueError, c.ArgumentError)
 _HWND_LIMIT = min(2**63, 1 << (8 * c.sizeof(w.HWND)))
 
@@ -125,7 +127,7 @@ class Target:
 
 
 def capture(hwnd: int, *, tools=False) -> Target | None:
-    """Only the typed bar can opt into Office and KiCad editor classes.
+    """Bind the initiating window for voice or typed Quick bar commands.
 
     Caller checks the foreground HWND on both sides of this operation.
     Never discover a replacement by app name. A second window in the very
@@ -136,12 +138,10 @@ def capture(hwnd: int, *, tools=False) -> Target | None:
     try:
         desktop = named_window.Desktop()
         identity = _identity(desktop, hwnd)
-        if not tools and identity[2] != named_window.CHROMIUM:
-            return None
         with ExitStack() as stack:
             check = stack.enter_context(target.bind(identity[0], hwnd))
             path = ntpath.normcase(check.image_path() or "")
-            app = (_TOOL_IMAGES if tools else _VOICE_IMAGES).get(ntpath.basename(path))
+            app = _IMAGES.get(ntpath.basename(path))
             if (not app or identity[2] != named_window.APPS[app][0]
                     or path not in named_window._paths(app, desktop.folder)):
                 return None
