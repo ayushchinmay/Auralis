@@ -734,6 +734,12 @@ def grammar_frame(phrases):
         # bridge restores both entries before matching a recognition index.
         entries = []
         for word in map(compress, phrases):
+            if (entries and word.startswith("+") and entries[-1].startswith("+")
+                    and entries[-1].count(",") < 3 and len(entries[-1]) + len(word) <= 80):
+                # Preserve recognition indices when the active editor also
+                # needs its own commands and explicit rejection phrases.
+                entries[-1] += "," + word[1:]
+                continue
             if entries and word.startswith("="):
                 # Consecutive routine choices share their entire condition
                 # and first action. Keep every explicit fallback in order.

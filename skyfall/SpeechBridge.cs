@@ -97,7 +97,11 @@ static class SpeechBridge
                         case ']': expanded.Add("open edge " + suffix); break;
                         case '!': expanded.Add("open " + suffix); break;
                         case '@': expanded.Add("where are " + suffix); break;
-                        case '+': expanded.Add("switch to " + suffix); break;
+                        case '+':
+                            var targets = suffix.Split(',');
+                            if (targets.Length > 4 || targets.Any(String.IsNullOrWhiteSpace)) return 2;
+                            foreach (string target in targets) expanded.Add("switch to " + target);
+                            break;
                         case '>': expanded.Add("now open " + suffix); break;
                         case '<': expanded.Add("now show " + suffix); break;
                         case '=':
