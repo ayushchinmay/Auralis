@@ -477,12 +477,11 @@ class QuickVoice:
         return origin
 
     def choose_browser(self, popup, turn, query, clicked):
-        from . import browser_shortcut
         if (self.shortcut_popup is not popup or self.shortcut_kind != "type"
                 or self.shortcut_deadline is None):
             return
         try:
-            action = browser_shortcut.parse(turn.target.app, query, ai=self.ai.get() is True)
+            action = turn.resolve(self.work, query, ai=self.ai.get() is True)
             limit = self.session.config["safety"]["max_batch"]
             if not action or not turn.eligible(self.work, action, limit):
                 return self.cancel()
@@ -507,7 +506,8 @@ class QuickVoice:
 
         def run():
             with closing(target):
-                result = self.work.browser_here(action.command, target, boundary=origin, stop=self.stop, ai=topic)
+                result = self.work.browser_here(action.command, target, boundary=origin, stop=self.stop,
+                                                ai=topic, refinement=action.refinement)
                 notice = action.notice(result.outcome)
                 if notice and bundled_helpers() and not self.stop.is_set():
                     try:

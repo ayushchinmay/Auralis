@@ -113,6 +113,19 @@ class PageText(TestCase):
         self.assertIsNone(page_text.tab_request(invalid))
         self.assertIsNone(tab_titles.request(invalid))
 
+    def test_nested_headings_keep_the_parent_out_of_the_model_and_tab_selector(self):
+        exact = "Go to the Installation heading under the Windows section on this page"
+        self.assertEqual(page_text.request(exact, "msedge.exe"), ("msedge", "Installation", "heading", "Windows"))
+        self.assertEqual(self.exchange(["present"], query=exact), "present")
+        self.assertEqual(self.pipe.getvalue(), b"H " + b64encode(b"Installation") + b" " +
+                         b64encode(b"Windows") + b"\n")
+        topic = 'Find the section about getting my money back under "Online orders" in the Help tab'
+        self.assertEqual(page_text.tab_request(topic, "chrome.exe"),
+                         (("chrome", "getting my money back", "topic", "Online orders"), "help"))
+        self.assertTrue(page_text.is_topic(topic))
+        for name in ("private key", "Windows then open", "Windows under Linux", "Chrome"):
+            self.assertIsNone(page_text.request(exact.replace("Windows", name), "chrome.exe"))
+
     def test_heading_does_not_become_a_generic_text_search(self):
         request = "Go to the shipping details section on this page"
         wire = b"H " + b64encode(b"shipping details") + b"\n"

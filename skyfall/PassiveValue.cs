@@ -39,7 +39,10 @@ static partial class BrowserNav
         int[] GetRuntimeId();
         void _VtblGap2_1();
         IElements FindAll(int scope, ICondition condition);
-        void _VtblGap3_9();
+        void _VtblGap3_3();
+        [return: MarshalAs(UnmanagedType.Struct)]
+        object GetCurrentPropertyValue(int property);
+        void _VtblGap4_5();
         [return: MarshalAs(UnmanagedType.IUnknown)]
         object GetCurrentPattern(int patternId);
     }

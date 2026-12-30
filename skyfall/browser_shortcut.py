@@ -20,7 +20,7 @@ _LABELS = {
 # A malformed title or phrase must not become a tool suggestion. Keep tool
 # questions like "Which tab is taking all the memory?" available to the router.
 _RESERVED = re.compile(
-    r'"|\b(?:section about|on (?:this|the) page|in (?:the )?.+ tab\b|tab (?:called|titled|containing|named|with)\b|'
+    r'"|^go to .+ under |\b(?:section about|on (?:this|the) page|in (?:the )?.+ tab\b|tab (?:called|titled|containing|named|with)\b|'
     r'undo tab switch|find (?:the )?(?:next|previous) (?:one|match)\b)|'
     r'^(?:please )?(?:tab\b|(?:open|show|find|go to|switch to|bring up) .+ tab(?:$|[.!?]| in | across | then ))',
     re.ASCII | re.I)
@@ -38,12 +38,15 @@ def reserved(app, query):
 class Action:
     task: str
     command: str
+    refinement: page_text.AmbiguousSection | None = None
 
     @property
     def topic(self):
         return self.task in ("topic", "topic_tab")
 
     def row(self):
+        if self.refinement:
+            return self.task, "Narrow previous section search", False
         return self.task, _LABELS[self.task], self.task == "undo_tab"
 
     def detail(self, app):
@@ -84,6 +87,9 @@ def parse(app, query, *, ai=False):
     words = " ".join(text.lower().split())
     if words.startswith("tab "):
         text = "Switch to the " + words[4:] + " tab"
+    elif (scoped := re.fullmatch(r"go to (?:the )?([a-z -]{3,64}?) under (?:the )?([a-z -]{3,64})", words)):
+        if not re.search(r"\b(?:section|heading|tab|page|in|on)\b", words):
+            text = f'Go to the "{scoped[1]}" heading under "{scoped[2]}" on this page'
     elif re.fullmatch(r'(?:find|locate|highlight) "[^"]+"(?: after "[^"]+")?', words):
         text += " on this page"
     elif ('"' not in words and words.startswith("find ")
@@ -146,9 +152,28 @@ class Turn:
                     and (p.task.app, p.pid, p.handle) == window)
         return True
 
+    def resolve(self, work, query, *, ai=False):
+        app = self.target.app
+        if type(query) is not str or not query.lower().startswith("under "):
+            return parse(app, query, ai=ai)
+        saved = work.passage
+        if (type(saved) is not page_text.AmbiguousSection or id(saved) != self.passage_id
+                or saved.expires != self.expires or time.monotonic() >= saved.expires
+                or (saved.task.app, saved.pid, saved.handle) != (app, self.target.pid, self.target.handle)
+                or not re.fullmatch(r"under [a-z][a-z -]{1,62}[a-z]", query, re.I | re.ASCII)):
+            return None
+        prefix = ("Find the section about " + saved.task.phrase if saved.task.ordinal == "topic"
+                  else f'Go to the "{saved.task.phrase}" heading')
+        command = f'{prefix} under "{query[6:]}" on this page'
+        task = page_text.browser_task(app, command, ai=ai)
+        if task in ("topic", "find"):
+            return Action(task, command, saved)
+
     def choice(self, work, query, limit, *, ai=False):
         app = self.target.app
-        action = parse(app, query, ai=ai)
+        action = self.resolve(work, query, ai=ai)
         if action:
             return action.row() if self.eligible(work, action, limit) else ()
+        if type(query) is str and query.lower().startswith("under "):
+            return ()
         return () if type(query) is str and reserved(app, query) else None

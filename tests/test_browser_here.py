@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from skyfall import ask, page_text, tab_titles
+from skyfall import ask, browser_shortcut, page_text, tab_titles
 from skyfall.interruption import ApprovalStop
 from skyfall.ollama import ProbeError
 
@@ -53,7 +53,7 @@ class BrowserHere(TestCase):
         if self.stop.is_set():
             raise ProbeError("tabs_cancelled")
 
-    def turn(self, text, *replies, interrupt=None, ai=False):
+    def turn(self, text, *replies, interrupt=None, ai=False, refinement=None):
         responses = iter(replies)
 
         def receive(*, cancelled, eof=False):
@@ -66,7 +66,42 @@ class BrowserHere(TestCase):
 
         self.pipe = BytesIO()
         self.helper.return_value = nullcontext((SimpleNamespace(stdin=self.pipe), receive))
-        return self.work.browser_here(text, self.window, boundary=self.boundary, stop=self.stop, ai=ai)
+        return self.work.browser_here(text, self.window, boundary=self.boundary, stop=self.stop,
+                                      ai=ai, refinement=refinement)
+
+    def test_ambiguous_topic_can_be_narrowed_without_another_inference_or_switch(self):
+        query = "Find the section about getting my money back in the Workshop tab"
+        with patch.object(page_text, "suggest", return_value=("refund policy",)) as infer:
+            first = self.turn(query, "ready", SELECTED, "ambiguous " + STAMP, ai=True)
+            self.assertEqual(first.outcome, "ambiguous")
+            pending = self.work.passage
+            self.assertNotIn("refund", repr(pending))
+            turn = browser_shortcut.Turn(self.work, self.window)
+            self.assertFalse(turn.choice(self.work, "Under Online orders", 1))
+            self.assertFalse(turn.choice(self.work, "Find next match", 1))
+            for text in ("Under passwords", "Under orders then delete", "Under orders in Chrome"):
+                self.assertFalse(turn.choice(self.work, text, 1, ai=True))
+            action = turn.resolve(self.work, "Under Online orders", ai=True)
+            self.assertIs(action.refinement, pending)
+            result = self.turn(action.command, "ready", "opened", ai=True, refinement=pending)
+            self.assertEqual(result.outcome, "opened")
+            infer.assert_called_once()
+            self.assertEqual(self.pipe.getvalue(), b"R " + STAMP.encode() + b" U " +
+                             b64encode(b"refund policy") + b" " + b64encode(b"Online orders") + b"\nscroll\n")
+            self.assertIsNone(self.work.passage)
+            self.assertEqual(self.turn(action.command, ai=True, refinement=pending).outcome, "stale")
+
+    def test_changed_document_or_window_cannot_consume_a_section_retry(self):
+        self.turn(HEADING, "ambiguous " + STAMP)
+        turn = browser_shortcut.Turn(self.work, self.window)
+        action = turn.resolve(self.work, "Under Windows")
+        self.assertIsNotNone(action)
+        self.window.handle += 1
+        self.assertFalse(turn.resolve(self.work, "Under Windows"))
+        self.window.handle -= 1
+        self.assertEqual(self.turn(action.command, "stale", refinement=action.refinement).outcome, "stale")
+        self.assertNotIn(b"scroll", self.pipe.getvalue())
+        self.assertFalse(turn.resolve(self.work, "Under Windows"))
 
     def test_topic_in_tab_only_sends_description_before_focus_and_rechecks_on_reuse(self):
         query = "Find the section about getting my money back in the Workshop tab"

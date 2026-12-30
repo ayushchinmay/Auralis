@@ -21,13 +21,15 @@ _COMMAND = re.compile(
     r'"([a-z][a-z -]{1,62}[a-z])"(?: after "([a-z][a-z -]{1,62}[a-z])")? '
     r'on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _PRIVATE = re.compile(r"\b(?:passwords?|passcodes?|credentials?|secrets?|tokens?|pin|login|api key|private key)\b", re.I)
+_PARENT = (r'(?: under (?:the )?(?:"(?P<quoted_parent>[a-z][a-z -]{1,62}[a-z])"|'
+           r'(?P<parent>[a-z][a-z -]{1,62}[a-z]) (?:heading|section)))?')
 _HEADING = re.compile(
     r'(?:please )?(?:go to|jump to|take me to|find|locate) (?:the )?'
-    r'(?:(?:"([^"]{3,64})"|([a-z][a-z -]{1,62}[a-z])) (?:section|heading)|(?:section|heading) "([^"]{3,64})") '
-    r'on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
+    r'(?:(?:"([^"]{3,64})"|([a-z][a-z -]{1,62}?[a-z])) (?:section|heading)|(?:section|heading) "([^"]{3,64})")'
+    + _PARENT + r' on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _TOPIC = re.compile(
     r'(?:please )?(?:go to|jump to|take me to|find|locate) (?:the )?section about '
-    r'([a-z][a-z -]{1,88}[a-z]) on (?:this|the) page'
+    r'([a-z][a-z -]{1,88}?[a-z])' + _PARENT + r' on (?:this|the) page'
     r'(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _IN_TAB = re.compile(
     r'(.+(?:"| heading| section| section about [a-z -]{3,90})) in (?:the )?([^"]{2,90}) tab'
@@ -65,6 +67,18 @@ class Passage(NamedTuple):
         return f"Passage({self.task!r})"
 
 
+class AmbiguousSection(NamedTuple):
+    task: PageSearch
+    pid: int
+    handle: int
+    stamp: str
+    expires: float
+    labels: tuple
+
+    def __repr__(self):
+        return f"AmbiguousSection({self.task!r})"
+
+
 def direction(text):
     if type(text) is not str or len(text) > 48 or not text.isprintable():
         return 0
@@ -81,7 +95,13 @@ def request(text, image=None):
     match = topic or heading or _COMMAND.fullmatch(text)
     if not match:
         return None
-    app = BROWSERS.get((match[2 if topic else 4] or "").lower())
+    parent = None
+    if topic or heading:
+        parent = match["quoted_parent"] or match["parent"]
+        if parent and (_PRIVATE.search(parent) or _UNSAFE_HEADING.search(parent)
+                       or re.search(r"\b(?:under|section|heading)\b", parent, re.I)):
+            return None
+    app = BROWSERS.get((match.groups()[-1] or "").lower())
     if image is not None:
         picked = {"chrome.exe": "chrome", "msedge.exe": "msedge"}.get(str(image).lower())
         if not picked or (app and app != picked):
@@ -90,14 +110,14 @@ def request(text, image=None):
     if topic:
         phrase = topic[1].lower()
         if app and _safe_topic(phrase) and re.fullmatch(r"[a-z]+(?:[ -][a-z]+){0,14}", phrase):
-            return PageSearch(app, phrase, "topic", None)
+            return PageSearch(app, phrase, "topic", parent)
         return None
     if heading:
         phrase = match[1] or match[2] or match[3]
         if (not app or not re.fullmatch(r"[a-z][a-z -]{1,62}[a-z]", phrase, re.I | re.ASCII)
                 or _PRIVATE.search(phrase) or _UNSAFE_HEADING.search(phrase)):
             return None
-        return PageSearch(app, phrase, "heading", None)
+        return PageSearch(app, phrase, "heading", parent)
     if _PRIVATE.search(match[2]) or _PRIVATE.search(match[3] or ""):
         return None
     position = (match[1] or "first").lower()
@@ -233,10 +253,17 @@ def suggest(session, description, check):
     return tuple(choices)
 
 
-def locate(work, text, boundary, stop, *, ai=False, window=None):
+def locate(work, text, boundary, stop, *, ai=False, window=None, refinement=None):
     if os.name != "nt" or stop is None or not boundary or stop.is_set():
         raise ProbeError("tabs_cancelled")
     image = tab_titles.captured_image(work, window) if window is not None else None
+    if refinement is not None:
+        scoped = request(text, image)
+        if (not window or type(refinement) is not AmbiguousSection or work.passage is not refinement
+                or monotonic() >= refinement.expires or not scoped or not scoped.after
+                or scoped._replace(after=None) != refinement.task
+                or (scoped.app, refinement.pid, refinement.handle) != (window.app, window.pid, window.handle)):
+            return "stale"
     step = direction(text)
     previous = getattr(work, "passage", None) if step else None
     if step and window is not None and (type(previous) is not Passage or type(previous.task) is not PageSearch
@@ -293,7 +320,9 @@ def locate(work, text, boundary, stop, *, ai=False, window=None):
             key = sha256(f"{app}|{pid}|{handle}|{text.lower()}".encode()).digest()
             saved = work.suggestions
             work.suggestions = None
-            if type(saved) is Suggestions and saved.key == key and saved.expires > monotonic():
+            if refinement is not None:
+                labels = refinement.labels
+            elif type(saved) is Suggestions and saved.key == key and saved.expires > monotonic():
                 labels = saved.labels
             else:
                 labels = suggest(work.session, task.phrase, guard.check)
@@ -340,7 +369,7 @@ def locate(work, text, boundary, stop, *, ai=False, window=None):
                 if stop.is_set():
                     raise ProbeError("tabs_cancelled")
             if topic:
-                fields = [b"M", *(b64encode(label.encode("ascii")) for label in labels)]
+                fields = [b"U" if task.after else b"M", *(b64encode(label.encode("ascii")) for label in labels)]
             else:
                 position = {"last": b"L", "heading": b"H"}.get(task.ordinal, str(task.ordinal).encode("ascii"))
                 fields = [position, b64encode(task.phrase.encode("ascii"))]
@@ -351,6 +380,10 @@ def locate(work, text, boundary, stop, *, ai=False, window=None):
                               previous.stamp.encode("ascii")]
             if task.after:
                 fields.append(b64encode(task.after.encode("ascii")))
+            if refinement is not None:
+                if monotonic() >= refinement.expires:
+                    return "stale"
+                fields[:0] = [b"R", refinement.stamp.encode("ascii")]
             child.stdin.write(b" ".join(fields) + b"\n")
             child.stdin.flush()
             state = receive(cancelled=stop)
@@ -360,7 +393,8 @@ def locate(work, text, boundary, stop, *, ai=False, window=None):
                 guard.check()
                 if stop.is_set():
                     raise ProbeError("tabs_cancelled")
-                if step and window is not None and monotonic() >= previous.expires:
+                if ((step and window is not None and monotonic() >= previous.expires)
+                        or (refinement is not None and monotonic() >= refinement.expires)):
                     return "stale"
                 child.stdin.write(b"scroll\n")
                 child.stdin.flush()
@@ -380,7 +414,13 @@ def locate(work, text, boundary, stop, *, ai=False, window=None):
             allowed += ("limit",)
         if not scrolling and task.ordinal in ("heading", "topic"):
             allowed += ("ambiguous",)
-        if not scrolling and step:
+            duplicate = re.fullmatch(r"ambiguous ([a-f0-9]{64})", state)
+            if duplicate:
+                state = "ambiguous"
+                if window is not None and not stop.is_set():
+                    work.passage = AmbiguousSection(task._replace(after=None), pid, handle, duplicate[1],
+                                                    monotonic() + 120, labels if topic else ())
+        if not scrolling and (step or refinement is not None):
             allowed += ("stale",)
         if state not in allowed:
             raise ProbeError("native_incomplete")

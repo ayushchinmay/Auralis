@@ -240,7 +240,7 @@ internal sealed class Annotations : ApplicationContext
             case "notab": caption = "No matching tab\nTry a word from its title"; break;
             case "manytabs": caption = "Several tabs match\nAdd more title words"; break;
             case "notext": caption = "No matching text\nTry a shorter phrase"; break;
-            case "manyheadings": caption = "Several headings match\nTry a unique phrase"; break;
+            case "manyheadings": caption = "Several headings match\nType Under + parent heading"; break;
             case "first": caption = "No earlier match\nTry Find next match"; break;
             case "last": caption = "No later match\nTry Find previous match"; break;
             case "expired": caption = "Search expired\nEnter the phrase again"; break;

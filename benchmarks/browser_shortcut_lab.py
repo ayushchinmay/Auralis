@@ -24,7 +24,10 @@ def pages(home):
             ("Project Atlas - GitHub", '<div role="tablist"><span role="tab">GitHub</span></div>'),
             ("Workshop Notes - Meeting Notes", '<p>Earlier action items</p><div style="height:2400px"></div>'
              '<p>Later action items</p><div style="height:2400px"></div>'
-             '<h2>Refund policy</h2><div style="height:1800px"></div>'))):
+             '<h2>Retail</h2><h3>Refund policy</h3><div style="height:1800px"></div>'
+             '<h2>Online orders</h2><h3>Returns</h3><h4>Refund policy</h4>'
+             '<p>Online terms</p><div style="height:1800px"></div>'
+             '<h2>Subscriptions</h2><h3>Refund policy</h3><div style="height:1800px"></div>'))):
         page = home / f"fixture{index}.html"
         with page.open("x", encoding="utf-8") as file:
             file.write('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
@@ -66,7 +69,7 @@ function Read-TestWindow([long]$handle, [string]$start) {
     $visible = 0
     if($selected -eq 2) {
         $bounds = $doc.Current.BoundingRectangle
-        $phrases = @("Earlier action items","Later action items","Refund policy")
+        $phrases = @("Earlier action items","Later action items","Online terms")
         for($i=0;$i -lt $phrases.Count;$i++) {
             $label = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty,$phrases[$i])
             $item = $doc.FindFirst($scope,$label)
@@ -108,7 +111,7 @@ def exercise(name, home, job, task):
         _turns(desk, name, app, run, first, sibling, original, windows, speech, topic)
     run.finish(False)
     if topic:
-        return dict(app=app, topic_in_tab=True, sibling_unchanged=True, escape=True,
+        return dict(app=app, topic_in_tab=True, scoped_retry=True, sibling_unchanged=True, escape=True,
                     model_calls=1, reused_after_unload=True)
     verified = (dict(synthetic_speech=True, microphone=False, reviewed=True) if speech else
                 dict(click_only_undo=True, previous_match=True, find_on_page=True, draft_preserved=True))
@@ -292,7 +295,7 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech, topi
             selected = [("tabtitle", "opened")]
             scroll = [("pagetext", "opened")]
             if topic:
-                query = "Find the section about getting my money back in the Meeting Notes tab"
+                query = "Find the section about getting my money back under the Online orders heading in the Meeting Notes tab"
                 turn("topic_tab", query, "0,0", [], escape=True)
                 infer.assert_not_called()
                 turn("topic_tab", query, "2,3", selected + scroll)
@@ -300,6 +303,9 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech, topi
                 infer.side_effect = AssertionError("unnecessary reload")
                 turn("switch", switch, "1,0", selected)
                 turn("topic_tab", query, "2,3", selected + [("pagetext", "present")])
+                turn("find", 'Find "Earlier action items"', "2,1", scroll)
+                turn("find", "Go to the Refund policy heading on this page", "2,1", [("pagetext", "ambiguous")])
+                turn("find", "Under Online orders", "2,3", scroll)
                 infer.assert_called_once()
                 for blocked in (device, listen, start, spawn):
                     blocked.assert_not_called()

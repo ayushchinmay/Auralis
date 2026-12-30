@@ -281,7 +281,8 @@ class ShortcutGrantTests(TestCase):
         done(job())
         target.close.assert_called_once()
         p.work.browser_here.assert_called_once_with(
-            'Find "action items" in the meeting notes tab', target, boundary=(12, 72), stop=p.stop, ai=False)
+            'Find "action items" in the meeting notes tab', target, boundary=(12, 72), stop=p.stop,
+            ai=False, refinement=None)
         p.work.navigate_here.assert_not_called()
         p.start_voice.assert_not_called()
 
@@ -396,7 +397,8 @@ class ShortcutGrantTests(TestCase):
         popup.review.call_args.args[1]()
         p.work.browser_here.return_value = Mock(outcome="opened")
         p.dispatch.call_args.args[0]()
-        p.work.browser_here.assert_called_once_with(q, target, boundary=(7, 72), stop=p.stop, ai=False)
+        p.work.browser_here.assert_called_once_with(q, target, boundary=(7, 72), stop=p.stop,
+                                                    ai=False, refinement=None)
         target.close.assert_called_once()
 
     def test_voice_switch_uses_navigation_grant_and_never_approves_undo(self):

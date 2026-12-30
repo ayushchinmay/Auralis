@@ -19,6 +19,8 @@ class BrowserShortcutTests(TestCase):
         for typed, task, command in (
             ("tab GitHub", "switch", "Switch to the github tab"),
             ("tab second project", "switch", "Switch to the second project tab"),
+            ("Go to Installation under Windows", "find",
+             'Go to the "installation" heading under "windows" on this page'),
             ('Find "Budget"', "find", 'Find "Budget" on this page'),
             ('Find "time" after "shipping"', "find", 'Find "time" after "shipping" on this page'),
             ("Find delivery time after shipping on this page", "find",

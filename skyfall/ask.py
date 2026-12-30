@@ -493,14 +493,14 @@ class Workspace:
         }[state]
         return Review("navigation", title, detail, state)
 
-    def browser_here(self, text, window, *, boundary, stop, ai=False):
+    def browser_here(self, text, window, *, boundary, stop, ai=False, refinement=None):
         """One approved local tab switch or text search on the shortcut's browser."""
         from . import page_text, tab_titles
         if os.name != "nt" or not boundary or stop is None or stop.is_set():
             raise ProbeError("tabs_cancelled")
         tab_titles.captured_image(self, window)
         task = page_text.browser_task(window.app, text, ai=ai)
-        if not task:
+        if not task or (refinement is not None and task not in ("topic", "find")):
             raise ProbeError("tabs_invalid_request")
         if self.session.config["safety"]["max_batch"] < (2 if task in ("find_tab", "topic_tab") else 1):
             return Review("navigation", "Batch limit", "Try one action at a time.", "abstain")
@@ -513,7 +513,10 @@ class Workspace:
             if state == "opened":
                 return Review("navigation", "Tab selected", "Type “Undo tab switch” to go back.", state)
             return self._tab_review(state)
-        state = page_text.locate(self, text, boundary, stop, window=window, ai=ai)
+        state = page_text.locate(self, text, boundary, stop, window=window, ai=ai, refinement=refinement)
+        if state == "ambiguous" and isinstance(self.passage, page_text.AmbiguousSection):
+            return Review("navigation", "Several headings match",
+                          "In Quick bar, type Under followed by the parent heading within two minutes.", state)
         return self._page_review(text, state)
 
     def locate_text(self, text, *, boundary, stop, ai=False):

@@ -190,9 +190,11 @@ static partial class BrowserNav
 
     // Match the heading level and complete accessible name in the provider.
     // Resolve only the resulting identities in the same mounted document.
-    static AutomationElement FindHeading(AutomationElement doc, string[] labels, out string matched)
+    static AutomationElement FindHeading(AutomationElement doc, string[] labels, string parent,
+                                         out string matched, out AutomationElement section)
     {
         matched = null;
+        section = null;
         const int headingLevel = 30173, first = 80051, last = 80059, ignoreCase = 1;
         var api = PassiveClient();
         var id = api.CreatePropertyCondition(AutomationElement.RuntimeIdProperty.Id, doc.GetRuntimeId());
@@ -207,23 +209,54 @@ static partial class BrowserNav
         for (int i = 1; i < labels.Length; ++i)
             label = api.CreateOrCondition(label,
                 api.CreatePropertyConditionEx(AutomationElement.NameProperty.Id, labels[i], ignoreCase));
+        if (parent != null)
+            label = api.CreateOrCondition(label,
+                api.CreatePropertyConditionEx(AutomationElement.NameProperty.Id, parent, ignoreCase));
         var safe = api.CreatePropertyCondition(AutomationElement.IsPasswordProperty.Id, false);
         Check();
         var list = mounted.FindAll((int)TreeScope.Descendants,
             api.CreateAndCondition(levels, api.CreateAndCondition(safe, label)));
         int count = list.Length();
         if (count > 16) throw new SearchLimit();
+        // For a scoped search only, walk the outline in document order.
+        // Unrelated headings contribute levels and identities, never text.
+        var candidates = new HashSet<string>();
+        if (parent != null) {
+            for (int i = 0; i < count; ++i)
+                candidates.Add(String.Join(",", list.GetElement(i).GetRuntimeId()));
+            list = mounted.FindAll((int)TreeScope.Descendants, levels);
+            count = list.Length();
+            if (count > 128) throw new SearchLimit();
+        }
+        int activeLevel = 0;
+        AutomationElement active = null;
         AutomationElement match = null;
         for (int i = 0; i < count; ++i) {
             Check();
-            var key = list.GetElement(i).GetRuntimeId();
+            var entry = list.GetElement(i);
+            var key = entry.GetRuntimeId();
+            int level = 0;
+            if (parent != null) {
+                level = (int)entry.GetCurrentPropertyValue(headingLevel);
+                Require(level >= first && level <= last);
+                if (level <= activeLevel) active = null;
+                if (!candidates.Contains(String.Join(",", key))) continue;
+            }
             var filter = new PropertyCondition(AutomationElement.RuntimeIdProperty, key);
             var node = doc.FindFirst(TreeScope.Descendants, filter);
             Require(node != null && node.GetRuntimeId().SequenceEqual(key));
             string phrase;
-            if (!StaticHeading(doc, node) || HeadingHit(doc, node, labels, out phrase) == null) continue;
+            if (!StaticHeading(doc, node)) continue;
+            if (parent != null && HeadingHit(doc, node, new[] {parent}, out phrase) != null) {
+                active = node;
+                activeLevel = level;
+                continue;
+            }
+            if (parent != null && active == null) continue;
+            if (HeadingHit(doc, node, labels, out phrase) == null) continue;
             if (match != null) throw new DuplicateHeading();
             match = node;
+            section = active;
             matched = phrase;
         }
         return match;
@@ -296,11 +329,26 @@ static partial class BrowserNav
     static string LocateText(TabView selected)
     {
         var line = Console.ReadLine();
-        Require(line != null && line.Length >= 6 && line.Length <= (line[0] == 'M' ? 261 : 247) && line[1] == ' ');
+        string previousPage = null;
+        if (line != null && line.StartsWith("R ", StringComparison.Ordinal)) {
+            Require(selected == null && line.Length >= 73 && line.Length <= 417 && line[66] == ' ');
+            previousPage = line.Substring(2, 64);
+            Require(System.Text.RegularExpressions.Regex.IsMatch(previousPage, @"\A[a-f0-9]{64}\z"));
+            line = line.Substring(67);
+        }
+        Require(line != null && line.Length >= 6 &&
+                line.Length <= (line[0] == 'U' ? 350 : line[0] == 'M' ? 261 : 247) && line[1] == ' ');
         bool follow = line[0] == 'N' || line[0] == 'P';
-        bool topic = line[0] == 'M';
+        bool topic = line[0] == 'M' || line[0] == 'U';
         bool heading = line[0] == 'H' || topic;
         var fields = line.Substring(2).Split(' ');
+        string parent = null;
+        if (line[0] == 'U' || (line[0] == 'H' && fields.Length == 2)) {
+            Require(fields.Length >= 2);
+            parent = SearchPhrase(fields.Last());
+            fields = fields.Take(fields.Length - 1).ToArray();
+        }
+        Require(previousPage == null || parent != null);
         int offset = follow ? 2 : 0;
         Require(topic ? fields.Length <= 4 : fields.Length == offset + 1 || fields.Length == offset + 2);
         int prior = 0, ordinal;
@@ -350,6 +398,7 @@ static partial class BrowserNav
         // occurrence. Only a digest leaves the helper, never the URL or title.
         string page = Digest(pid + "|" + root + "|" + RuntimeKey(doc) + "|" + Digest(title) + "|" +
                              Digest(address) + "|" + Digest(phrase) + "|" + Digest(after ?? ""));
+        if (previousPage != null && previousPage != page) return "stale";
         Func<AutomationElement, AutomationElement, int, int, string> stamp = (node, reference, index, number) =>
             Digest(page + "|" + RuntimeKey(node) + "|" + (reference == null ? "" : RuntimeKey(reference)) +
                    "|" + index + "|" + number);
@@ -363,10 +412,10 @@ static partial class BrowserNav
         if (!samePrior()) return "stale";
         int local = 1, position = 1;
         AutomationElement anchor = null;
-        AutomationElement item;
+        AutomationElement item, section = null;
         if (heading) {
-            try { item = FindHeading(doc, labels, out phrase); }
-            catch (DuplicateHeading) { return "ambiguous"; }
+            try { item = FindHeading(doc, labels, parent, out phrase, out section); }
+            catch (DuplicateHeading) { return "ambiguous " + page; }
         } else item = FindOccurrence(doc, phrase, ordinal, after, out anchor, out local, out position);
         string prefix = anchor != null && anchor == item ? after : null;
         Action verify = () => {
@@ -381,7 +430,9 @@ static partial class BrowserNav
             verifyTab();
             if (heading) {
                 string matched;
-                var label = FindHeading(doc, labels, out matched);
+                AutomationElement currentSection;
+                var label = FindHeading(doc, labels, parent, out matched, out currentSection);
+                if (parent != null) Require(currentSection != null && Automation.Compare(currentSection, section));
                 Require(label != null && Automation.Compare(label, item) && matched == phrase);
                 verify();
                 return;

@@ -1329,6 +1329,13 @@ stop during an unverified write, may prevent restoration.
   selector or live page content. Its proposed labels can match one
   accessible heading. A verified set of labels can be reused for two
   minutes for the same request and window, with a fresh page check.
+  A parent heading stays local. The Windows helper checks up to 128
+  heading levels in document order. The section ends at the next
+  same-level or higher heading. It checks the identity of both elements
+  again before scrolling. For two minutes after an ambiguous result,
+  Quick bar can reuse the requested heading or topic and suggested
+  labels with a new parent name. This requires the same window and
+  a matching fingerprint of the mounted document, title and address.
   A combined request checks the tab before finding static text.
   It can leave the tab selected even if the text is missing. A literal
   match keeps the phrase and a document fingerprint in memory for up to

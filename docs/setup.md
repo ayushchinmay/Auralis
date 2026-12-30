@@ -3624,6 +3624,18 @@ Searches cover accessible, read-only page text. Forms, private windows,
 some PDFs and content drawn on a canvas can be unavailable. Leave
 sensitive details out of queries.
 
+**Repeated headings (Windows development build).** If a guide lists
+Installation for several platforms, type **Go to Installation under Windows**
+in the Quick bar. For another open tab, try **Go to the Installation
+heading under the Windows section in the Documentation tab**. The browser
+must expose the parent and child as headings at different levels.
+
+If Quick bar reports several matching headings, reopen it in the same
+window within two minutes and type **Under Windows**. The assistant
+checks the document again and looks only inside that section. A changed
+document requires a new search. This follow-up also works after a topic
+search and reuses the suggested headings without reloading the model.
+
 **Find a section by meaning (Windows development build).** Enable **Use local
 AI for unfamiliar phrases** in Ask. In Chrome or Edge, open the Quick bar
 and try **Find the section about getting my money back in the Help tab**.
@@ -3631,7 +3643,9 @@ If you're already there, use **Find the section about getting my money
 back on this page**. Press Enter on the local AI result. The local model
 suggests possible headings such as “Refund policy” from your description.
 The assistant checks the live page and scrolls only if one heading matches.
-Check the underlined heading. The model can guess wrong.
+Check the underlined heading. The model can guess wrong. To narrow the
+search in advance, try **Find the section about getting my money back
+under the Online orders heading in the Help tab**.
 
 With the optional Vosk pack and voice shortcut, try “Find the section
 about shipping in the orders tab in Chrome”. Name the current browser.
