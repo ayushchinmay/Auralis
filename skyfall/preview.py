@@ -1,4 +1,4 @@
-"""Shared voice and text session for the supervised Windows preview."""
+"""Shared hands-free session for voice and text. No modal approval channel."""
 from threading import Event, Thread
 from time import monotonic
 from subprocess import SubprocessError
@@ -68,16 +68,6 @@ class Preview(Launcher):
             if not ticket.is_set():
                 self.events.put((ticket, "progress", message))
 
-        def confirm(message):
-            if self.thread is None or ticket.is_set():
-                return False
-            answered, decision = Event(), []
-            self.events.put((ticket, "confirm", (message, decision, answered)))
-            while not answered.wait(.04):
-                if ticket.is_set():
-                    return False
-            return bool(decision and decision[0] and not ticket.is_set())
-
         if not self.ready and self.thread is not None:
             progress("Loading local AI…")
             while not self.ready:
@@ -99,7 +89,7 @@ class Preview(Launcher):
         try:
             with ModelStop() as job:
                 job.cancelled = ticket
-                answer = self.agent.run(request, job, progress, confirm, preview=True)
+                answer = self.agent.run(request, job, progress, preview=True)
                 job.check()
                 return self.agent.verified, self.agent.window_titles or answer
         except InterruptedError as error:

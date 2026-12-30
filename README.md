@@ -14,7 +14,7 @@ Try a request with a visible outcome.
 - “Show network settings.”
 - “Open Notepad and type hello world.” Start with a blank document.
 
-Speak up to three follow-up requests while the current request runs. A failure or cancellation clears the queue. Directly requested routine navigation, simple searches, recognized keypad input and sketches on a verified blank canvas can run immediately. Check the proposed action before you select **Allow once** for sensitive operations, uncertain controls or drawing over existing marks. Click **Cancel**, use the square, say “stop” while listening or press Esc twice to stop a task. Windows can finish an operation it has already received. Closing a window leaves any save dialog for you.
+Speak up to three follow-up requests while the current request runs. A failure or cancellation clears the queue. The floating bar runs supported requests immediately without an approval dialog. A web search uses the query you supplied, even if it contains words such as “password” or “install”. A sketch can add strokes to an existing drawing. If a target cannot be verified or an action is blocked, the bar shows the reason and stops. Use the square, say “stop” while listening or press Esc twice to interrupt a task. Windows can finish an operation it has already received. Closing a window leaves any save dialog for you.
 
 The pointer with mint sparkles rests beside the bar between actions and moves to accessibility targets. The physical pointer moves when the drawing tool makes strokes. Use an empty canvas. Checking for changed pixels cannot establish that the sketch resembles the requested subject. The preview can make mistakes and does not support arbitrary tasks.
 

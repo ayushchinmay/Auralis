@@ -441,8 +441,11 @@ class Agent:
                     via_image = True
             if action.kind == "goto":
                 requested = self.hands_free and self.user_operation == action
-                if preview and not requested and steps and not confirm("Open the requested address in your default browser?"):
-                    return "Navigation cancelled."
+                if preview and not requested and steps:
+                    if self.hands_free:
+                        return "That address wasn’t part of the original navigation request."
+                    if not confirm("Open the requested address in your default browser?"):
+                        return "Navigation cancelled."
                 url = requested_url(goal, action.text)
                 if not url:
                     return "Which HTTPS address should I open? Include the exact domain and path."
@@ -498,7 +501,10 @@ class Agent:
                 control = next(e for e in screen["elements"] if e["id"] == action.index)
                 if action.kind == "type":
                     requested = self.hands_free and self.user_operation == Step("write", action.text)
-                    if preview and (not (steps or requested) or control["role"] != "document" or not control["focused"]):
+                    if preview and self.hands_free:
+                        if not control["focused"] or not (requested or (steps and control["role"] == "document")):
+                            return "I couldn’t verify the intended text field."
+                    elif preview and (not steps or control["role"] != "document" or not control["focused"]):
                         if not confirm("Type the requested text in " + screen["window"][:60] + "?"):
                             return "Typing cancelled."
                     if action.text not in goal or control["role"] not in ("edit", "document"):
@@ -514,10 +520,16 @@ class Agent:
                     anchored = named(control["label"], goal) and len(interaction.controls(screen, control["label"])) == 1
                     routine = (self.hands_free and self.user_operation is not None
                                and interaction.routine_control(screen, control))
-                    review = (not (exact or anchored or routine) or interaction.sensitive(control["label"]) or
-                              control["role"] in ("checkbox", "togglebutton"))
-                    if not control["label"] or (not via_image and review and not confirm("Press “" + control["label"][:80] + "”?")):
-                        return "No button pressed."
+                    sensitive = interaction.sensitive(control["label"])
+                    toggle = control["role"] in ("checkbox", "togglebutton")
+                    if self.hands_free:
+                        if sensitive:
+                            return "I stopped at a sensitive control. No button pressed."
+                        if not (anchored or routine or (exact and not toggle)):
+                            return "I couldn’t verify a single control for that request."
+                    elif not via_image and (not (exact or anchored) or sensitive or toggle):
+                        if not control["label"] or not confirm("Press “" + control["label"][:80] + "”?"):
+                            return "No button pressed."
                     progress("Checking the control…")
                 stop.check()
                 if not via_image:

@@ -99,7 +99,10 @@ def identify(agent, screen, label, stop, progress, confirm):
         return None, result["reason"]
     if result["label"].strip().casefold() != label.strip().casefold():
         return None, "The label under that point did not match. Nothing pressed."
-    if (not (agent.visual_check or agent.hands_free) or sensitive(label)) and not confirm(f"Press “{result['label']}” in {screen['window'][:60]}?"):
+    if agent.hands_free:
+        if sensitive(label):
+            return None, "I stopped at a sensitive control. No button pressed."
+    elif (not agent.visual_check or sensitive(label)) and not confirm(f"Press “{result['label']}” in {screen['window'][:60]}?"):
         return None, "No button pressed."
     focus(host, screen, stop)
     agent.point(result, stop)

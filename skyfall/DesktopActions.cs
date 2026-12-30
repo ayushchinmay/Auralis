@@ -354,11 +354,12 @@ static partial class DesktopHost {
             return Blocked("The drawing surface changed.");
         var t=targets[id-1];
         if (!Surface(t) || !StillCurrent(t) || t.Label.IndexOf("canvas",StringComparison.OrdinalIgnoreCase)<0)
-            return Blocked("Review this drawing area.");
+            return Blocked("I couldn’t verify a drawing canvas.");
         var area=SketchArea(t);
         if (area.IsEmpty || !Over(t,new Point(area.Left+area.Width/2,area.Top+area.Height/2)))
             return Blocked("The canvas is covered.");
-        // Inspect only the proposed drawing area, in memory. An existing mark requires review.
+        // Distinguish a verified nonempty canvas from an unverified target.
+        bool blank=true;
         using(var pixels=Crop(area)) {
             var data=pixels.LockBits(new Rectangle(Point.Empty,pixels.Size),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
             try {
@@ -366,11 +367,13 @@ static partial class DesktopHost {
                 int[] row=new int[pixels.Width];
                 for(int i=0;i<pixels.Height;i++) {
                     Marshal.Copy(IntPtr.Add(data.Scan0,i*data.Stride),row,0,row.Length);
-                    if(row.Any(p=>p!=color)) return Blocked("There are existing marks.");
+                    if(row.Any(p=>p!=color)) { blank=false; break; }
                 }
             } finally { pixels.UnlockBits(data); }
         }
-        return new {status="ok",blank=Current(token) && StillCurrent(t) && area==SketchArea(t)};
+        if(!Current(token) || !StillCurrent(t) || area!=SketchArea(t))
+            return Blocked("The drawing surface changed.");
+        return new {status="ok",blank=blank};
     }
 
     static object Stroke(string token,int id,string value) {

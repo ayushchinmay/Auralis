@@ -1,4 +1,4 @@
-"""The supervised preview must not silently grant permission for a new action."""
+"""The hands-free bar executes current user requests without an approval round trip."""
 from queue import SimpleQueue
 from threading import Event
 import unittest
@@ -40,6 +40,39 @@ class PreviewTests(unittest.TestCase):
                                       'type #4 "Hello world"', 'done "ok"')
         self.assertTrue(ok, answer)
         self.host.act.assert_called_once_with(self.host.snapshot.return_value, "type", 4, "Hello world")
+
+    def test_search_text_is_data_and_never_queues_a_permission_dialog(self):
+        self.host.snapshot.return_value.update(browser=True)
+        self.session.ready = True
+        self.session.thread = Mock()
+        queries = ("Neil.fun password game", "install and uninstall software",
+                   "registry 12345678", "example@invalid.test", "a" * 90)
+        for query in queries:
+            with self.subTest(query=query):
+                self.host.request.side_effect = [dict(status="ok"), dict(verified=True)]
+                self.session.agent.chat = Mock(return_value='search "' + query + '"')
+                ok, message = self.session.open(self.host, self.ticket, "Search the web for " + query)
+                self.assertTrue(ok, message)
+                self.host.request.assert_called_with("search", revision="r", value=query)
+                while not self.events.empty():
+                    self.assertNotEqual(self.events.get()[1], "confirm")
+
+    def test_user_request_still_bounds_the_search(self):
+        self.host.snapshot.return_value.update(browser=True)
+        self.session.agent.chat = Mock(return_value='search "other text"')
+        ok, _ = self.session.open(self.host, self.ticket, "Search for cloud formations")
+        self.assertFalse(ok)
+        self.host.request.assert_not_called()
+
+    def test_unsupported_action_stops_instead_of_waiting_for_a_click(self):
+        self.host.snapshot.return_value["elements"] = [
+            dict(id=1, role="button", label="Delete", focused=False)]
+        self.session.agent.chat = Mock(return_value='use "Delete"')
+        ok, _ = self.session.open(self.host, self.ticket, "Press Delete")
+        self.assertFalse(ok)
+        self.host.act.assert_not_called()
+        while not self.events.empty():
+            self.assertNotEqual(self.events.get()[1], "confirm")
 
     def test_single_launch_skips_generation(self):
         ok, answer = self.run_request("Open Studio")

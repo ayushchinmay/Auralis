@@ -135,7 +135,7 @@ def sequence(agent, screen, expression, stop, progress, confirm):
     progress("Matching visible buttons…")
     keys = keypad(agent, screen, expr)
     if keys is None:
-        # Small nonstandard button panels remain available with an explicit review.
+        # On a smaller panel check that every character maps to a unique, consistent button.
         buttons = [e["label"] for e in screen["elements"] if e["role"] == "button"]
         raw = agent.chat("Transcribe one exact button label per input character. Preserve order. Separate labels with |.",
                          "Buttons: " + ", ".join(buttons) + "\nInput: " + expr, tokens=150)
@@ -143,7 +143,13 @@ def sequence(agent, screen, expression, stop, progress, confirm):
         if (len(keys) != len(expr) or any(not by_label(screen, key) for key in keys)
                 or any(len(k)>36 or not k.isprintable() for k in keys)):
             return False, "I couldn’t match all the buttons. Nothing pressed."
-        if not confirm("Press in " + screen["window"][:55] + "?\n" + " → ".join(keys)):
+        if agent.hands_free:
+            if (screen.get("protectedContent") or screen.get("browser") or
+                    not any(any(c.isdecimal() for c in t) for t in labels(screen)) or
+                    any(sensitive(k) for k in keys) or len(set(zip(expr, keys))) != len(set(expr))
+                    or len(set(keys)) != len(set(expr))):
+                return False, "I couldn’t verify this keypad. Nothing pressed."
+        elif not confirm("Press in " + screen["window"][:55] + "?\n" + " → ".join(keys)):
             return False, "No buttons pressed."
     host = agent.desktop
     focus(host, screen, stop)
@@ -238,7 +244,10 @@ def sketch(agent, screen, subject, stop, progress, confirm):
     host = agent.desktop
     focus(host, screen, stop)
     area = host.request("blank", revision=screen["revision"], id=str(surface["id"]))
-    if not area.get("blank"):
+    if agent.hands_free:
+        if area.get("status") != "ok":
+            return False, area.get("reason", "I couldn’t verify the drawing area.")
+    elif not area.get("blank"):
         if not confirm(f"Draw over the current surface in {screen['window'][:48]}? Existing marks may overlap."):
             return False, "Drawing cancelled."
         focus(host, screen, stop)
@@ -296,9 +305,8 @@ def perform(agent, action, goal, screen, stop, progress, confirm, named):
     if action.kind == "search":
         if not screen.get("browser"):
             return False, "I couldn’t identify a browser toolbar."
-        if (sensitive(text) or len(text)>80 or "@" in text or sum(c.isdigit() for c in text) >= 7) and not confirm(
-                "Search the web in a new tab for “" + text + "”?"):
-            return False, "Search cancelled."
+        # The query was matched against this turn above. It is data, not the
+        # label of a proposed UI action. The host uses browser search mode.
         progress("Searching in a new tab…")
         bar = next((e for e in screen["elements"] if e["role"] == "edit"), None)
         if bar:
