@@ -1299,6 +1299,24 @@ For two minutes, **Open that menu again** uses temporary identifiers to
 check the route in the same picked window. A renamed heading stops replay.
 Repeat the original question to search the updated layout.
 
+### Open or hide a tool panel (development build)
+
+In **Ask → Pick window**, select a trusted Windows app with a standard
+WPF menu bar. Type **Open the Layers panel** and click **Open panel**.
+The assistant searches the menus for **Layers** or **Show Layers**,
+checks the current state, then changes it only if needed. Try **Hide the
+Layers panel** to reverse it. The app may remember the layout.
+
+Supported names are Layers, Properties, History, Navigator, Toolbox,
+Output, Solution Explorer, Project Explorer, Error List and Timeline.
+The menu must expose a checkmark. The assistant verifies that checkmark
+and cannot tell whether another window covers the panel. Custom menus
+and ordinary command rows are unsupported.
+
+With automatic navigation enabled, voice and Enter can find the setting.
+Choose **Apply change** after reviewing it. After a verified change,
+use **Review undo** and **Restore setting** within two minutes.
+
 ### Ask about a display setting
 
 In **Ask**, pick a trusted window. Try a question followed by a short

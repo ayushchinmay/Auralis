@@ -148,6 +148,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-follow-unknown",
                    "menu-uia-path-option-mark-edit-natural-wrap", "menu-uia-path-option-mark-edit-natural-voice",
                    "menu-uia-path-option-mark-edit-natural-duplicate",
+                   "menu-uia-path-option-mark-edit-panel",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
@@ -1158,6 +1159,22 @@ def exercise_tree(name, home, job, task):
                     check(draft.text == words and not draft.review_only, "menu speech mismatch")
                 panel.voice_draft(draft)
 
+            if task.endswith("-edit-panel"):
+                panel.text.set("Open the Layers panel")
+                panel.preview()
+                check(panel.open_button.cget("text") == "Open panel" and not observed(), "panel preview")
+                for expected in (["preview", "changed"], ["preview", "changed", "present"]):
+                    panel.open_button.invoke()
+                    wait()
+                    check(status() == expected and observed() == "1" and (home/"panel.txt").read_text() == "1",
+                          f"panel visibility {status()} {panel.summary.cget('text')}")
+                panel.undo.invoke()
+                panel.open_button.invoke()
+                wait()
+                check(status()[-1] == "undone" and observed() == "10" and (home/"panel.txt").read_text() == "10"
+                      and not calls.called and not state()[-1], "panel restore")
+                results.extend(status())
+                return
             wrap = task.endswith("-wrap")
             follow = "-follow-" in task
             natural = "-natural-" in task

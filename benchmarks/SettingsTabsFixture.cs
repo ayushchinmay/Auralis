@@ -165,6 +165,17 @@ static class SettingsTabsFixture
                         night.IsCheckable = true;
                         bool wrapping = mode.EndsWith("-wrap");
                         night.IsChecked = !wrapping;
+                        if (mode.EndsWith("-edit-panel")) {
+                            night.Header = "Show _Layers";
+                            night.IsChecked = false;
+                            example = new TextBox { Text = "Layers", Visibility = Visibility.Collapsed };
+                            example.IsVisibleChanged += delegate {
+                                if (isolated()) System.IO.File.AppendAllText(System.IO.Path.Combine(
+                                    AppDomain.CurrentDomain.BaseDirectory,"panel.txt"),example.IsVisible ? "1" : "0");
+                            };
+                            night.Checked += delegate { example.Visibility = Visibility.Visible; };
+                            night.Unchecked += delegate { example.Visibility = Visibility.Collapsed; };
+                        }
                         if (wrapping) {
                             night.Header = natural ? "_Soft Wrap" : "_Word Wrap";
                             example = new TextBox {

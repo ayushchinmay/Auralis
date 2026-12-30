@@ -1725,6 +1725,10 @@ class Panel(RoutinePanel, QuickVoice):
         if self.reviewed_menu and self.reviewed_menu.accepts(self.work, task):
             return
         self.detail.configure(height=0)
+        if pane := menu_path.panel_request(self.text.get(), self.target_image):
+            verb = "Open" if pane.desired else "Hide"
+            return self.message(f"{verb} the {pane.option.title()} panel?",
+                                "The button changes the matching menu checkmark if needed. The app may save this layout.")
         if task == "undo":
             saved = self.work.menu_receipt
             if not saved or not saved.accepts(self.work, task):
@@ -2275,6 +2279,11 @@ class Panel(RoutinePanel, QuickVoice):
                 # have received the single change and need manual verification.
                 return self.dispatch(lambda: self.work.apply_menu(text, snapshot, boundary=boundary, stop=self.stop),
                                      lambda result: self.message(result.title, result.detail))
+            pane = menu_path.panel_request(text, self.target_image)
+            if pane and not automatic:
+                self.message("Checking panel visibility", "Move the mouse or press Esc to stop.")
+                return self.dispatch(lambda: self.work.set_panel(text, boundary=boundary, stop=self.stop),
+                                     lambda result: self.message(result.title, result.detail))
             self.message("Checking menu", "No change until you confirm. Move the mouse or press Esc to stop.")
             def offer_menu(result):
                 self.detail.configure(height=0)
@@ -2612,6 +2621,8 @@ class Panel(RoutinePanel, QuickVoice):
             if action == "Review menu":
                 undo = menu_path.edit_request(self.text.get(), self.target_image) == "undo"
                 label = "Restore setting" if undo else "Apply change" if self.reviewed_menu else "Find setting"
+                if not self.reviewed_menu and (pane := menu_path.panel_request(self.text.get(), self.target_image)):
+                    label = "Open panel" if pane.desired else "Hide panel"
             if action == "Review setting":
                 label = self.display_button()
             if action == "Change Chrome":

@@ -39,7 +39,9 @@ _TAG = re.compile(r"~[0-9a-f]{32}")
 # Keep in sync with TreeNav.DisplayMark. Inference never supplies a write target.
 EDITABLE = ("Word Wrap", "Soft Wrap", "Line Numbers", "Grid Lines", "Dark Mode",
             "Status Bar", "Minimap", "Ruler", "Guides")
-VISIBLE_ITEMS = ("Line Numbers", "Grid Lines", "Status Bar", "Minimap", "Ruler", "Guides")
+PANELS = ("Layers", "Properties", "History", "Navigator", "Toolbox", "Output",
+          "Solution Explorer", "Project Explorer", "Error List", "Timeline")
+VISIBLE_ITEMS = ("Line Numbers", "Grid Lines", "Status Bar", "Minimap", "Ruler", "Guides") + PANELS
 _ALTERNATIVES = {name.lower(): ("show " + name.lower(),) for name in VISIBLE_ITEMS}
 _ALTERNATIVES["word wrap"] = ("soft wrap",)
 _EXACT = frozenset(name.lower() for name in EDITABLE)
@@ -150,7 +152,19 @@ def follow_option(work):
         return trail
 
 
+def panel_request(text, image):
+    if (not tree_goals.eligible(image) or type(text) is not str or len(text) > 100
+            or not text.isascii() or not text.isprintable()):
+        return None
+    match = re.fullmatch(r"(?:please )?(open|show|hide) (?:the )?([a-z ]+) (?:panel|pane)\.?",
+                         " ".join(text.lower().split()))
+    if match and match[2].title() in PANELS:
+        return Edit(match[2], match[1] != "hide", _ALTERNATIVES[match[2]])
+
+
 def edit_request(text, image):
+    if panel := panel_request(text, image):
+        return panel
     if (not tree_goals.eligible(image) or type(text) is not str or len(text) > 100
             or not text.isascii() or not text.isprintable()):
         return None

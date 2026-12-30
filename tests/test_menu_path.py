@@ -255,6 +255,19 @@ class MenuPathTests(TestCase):
             self.assertNotIn(b"read", self.pipe.getvalue().splitlines()[1:])
             self.assertIsNone(menu_path.follow_option(self.work))
 
+    def test_panel_visibility_commands(self):
+        commands = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for item in menu_path.PANELS:
+            for verb in ("open", "show", "hide"):
+                text = commands[f"{verb} the {item.lower()} panel"]
+                expected = menu_path.Edit(item.lower(), verb != "hide", ("show " + item.lower(),))
+                self.assertEqual(menu_path.panel_request(text, APP), expected)
+                self.assertEqual(menu_path.edit_request(text, APP), expected)
+                self.assertIsNone(menu_path.panel_request(text, "chrome.exe"))
+        for text in ("Open Layers", "Open the Save panel", "Hide the Layers panel then quit",
+                     "Turn it on", "Show Guides in this window"):
+            self.assertIsNone(menu_path.panel_request(text, APP))
+
     def test_display_requests_match_only_a_bounded_pair_in_the_picked_app(self):
         commands = voice.vocabulary(False, ask=True, browser="desktop-tabs")
         for item in menu_path.VISIBLE_ITEMS:

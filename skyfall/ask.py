@@ -1254,6 +1254,24 @@ class Workspace:
         return Review("navigation", title, menu_path.display_path(trail.labels) +
                       f" → {name} is {old}. The app may save this setting. Apply only in a trusted window.", "review")
 
+    def set_panel(self, text, *, boundary, stop):
+        """The explicit panel button requests one visibility state, never a blind toggle."""
+        from . import menu_path
+        self._verify(stop)
+        pane = menu_path.panel_request(text, self.check.image_name())
+        if not pane:
+            raise ProbeError("tabs_invalid_request")
+        result = self.inspect_menu(text, boundary=boundary, stop=stop)
+        if result.outcome == "review":
+            snapshot = self.menu_offer
+            if not snapshot or not snapshot.accepts(self, pane):
+                raise ProbeError("tabs_stale")
+            result = self.apply_menu(text, snapshot, boundary=boundary, stop=stop)
+        if result.outcome in ("changed", "present"):
+            state = "on" if pane.desired else "off"
+            return Review("navigation", f"{pane.option.title()} panel is {state}", result.detail, result.outcome)
+        return result
+
     def apply_menu(self, text, snapshot, *, boundary, stop):
         from . import menu_path
         state = menu_path.apply_mark(self, text, snapshot, boundary, stop)

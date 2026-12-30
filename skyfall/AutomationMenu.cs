@@ -719,7 +719,11 @@ static partial class TreeNav
         if (name == "word wrap" || name == "soft wrap" || name == "dark mode") return true;
         if (name.StartsWith("show ", StringComparison.Ordinal)) name = name.Substring(5);
         return name == "line numbers" || name == "grid lines" || name == "status bar" ||
-               name == "minimap" || name == "ruler" || name == "guides";
+               name == "minimap" || name == "ruler" || name == "guides" ||
+               name == "layers" || name == "properties" || name == "history" ||
+               name == "navigator" || name == "toolbox" || name == "output" ||
+               name == "solution explorer" || name == "project explorer" ||
+               name == "error list" || name == "timeline";
     }
 
     static bool DisplaySearch(string name)
