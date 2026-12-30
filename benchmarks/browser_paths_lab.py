@@ -16,7 +16,7 @@ from skyfall.config import load_config
 from skyfall.session import Session
 
 
-def inspect(desk, name, pid, hwnd, open_menu=False, expand="", states=False):
+def inspect(desk, name, pid, hwnd, open_menu=False, expand="", states=False, shortcuts=False):
     lab.isolated(desk, name)
     check(expand in ("", "More tools", "Extensions", "Find and edit", "Bookmarks and lists"), "submenu")
     check(hwnd in dict(lab.windows(desk, pid)), "unexpected window")
@@ -61,6 +61,12 @@ while($q.Count -and $n -lt 400){
                     "$label " + $node.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Current.ExpandCollapseState
                     continue
                 }
+                if(SHOW_KEYS -and $label -in 'Downloads','Find','Find on page','Task manager','Browser task manager'){
+                    foreach($key in 'Ctrl+J','Ctrl+F','Shift+Esc','Shift+Escape'){
+                        if($m.Name.EndsWith(" " + $key) -or $m.Name.EndsWith([char]9 + $key)){"$label name $key"}
+                        if($m.AcceleratorKey -eq $key){"$label accelerator $key"}
+                    }
+                }
                 "$label"
             }
         }
@@ -71,6 +77,7 @@ while($q.Count -and $n -lt 400){
     result = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command",
                              script.replace("WINDOW", str(hwnd)).replace("PROCESS_ID", str(pid))
                              .replace("SHOW_STATE", "$true" if states else "$false")
+                             .replace("SHOW_KEYS", "$true" if shortcuts else "$false")
                              .replace("OPEN_MENU", "$true" if open_menu else "$false").replace("EXPAND_ITEM", expand)],
                             capture_output=True, timeout=9, creationflags=subprocess.CREATE_NO_WINDOW)
     check(not result.returncode, "browser menu inspection failed")
@@ -119,13 +126,14 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
     time.sleep(.5)
     panels = [h for h, _ in lab.windows(desk, pid) if h != hwnd]
     menu, = panels
-    labels = inspect(desk, name, pid, menu)
+    labels = inspect(desk, name, pid, menu, shortcuts=True)
     children = {}
     for parent in (["More tools", "Extensions", "Find and edit", "Bookmarks and lists"]
                    if app == "Chrome" else ["More tools", "Extensions"]):
         check("expanded" in inspect(desk, name, pid, menu, expand=parent), "submenu unavailable")
         time.sleep(.35)
-        children[parent] = [inspect(desk, name, pid, h) for h, _ in lab.windows(desk, pid) if h not in (hwnd, menu)]
+        children[parent] = [inspect(desk, name, pid, h, shortcuts=True)
+                            for h, _ in lab.windows(desk, pid) if h not in (hwnd, menu)]
     if app == "Chrome":
         check(sum(labels.count("Open bookmarks manager") for labels in children["Bookmarks and lists"]) == 2,
               "expected the command and its synthetic bookmark lookalike")

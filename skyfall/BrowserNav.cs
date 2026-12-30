@@ -197,12 +197,31 @@ static partial class BrowserNav
         if (label == null) return node.Current.ClassName == "BrowserAppMenuButton";
         return node.Current.ClassName == "MenuItemView" && MatchesCommand(node.Current.Name, label);
     }
+    static string ChromeShortcut(string label)
+    {
+        if (edge) return null;
+        switch (label) {
+            case "Downloads": return "Ctrl+J";
+            case "Find": return "Ctrl+F";
+            case "Task manager": return "Shift+Esc";
+            default: return null;
+        }
+    }
+
     static bool MatchesCommand(string command, string label)
     {
+        // Chrome exposes these native accelerators in the accessible name.
+        // Treat them as identity evidence only in the app menu and the
+        // fixed More tools / Find and edit groups. Never send the shortcut.
+        string key = ChromeShortcut(label);
+        if (key != null && command.IndexOf('+') >= 0) {
+            if (command.Length > 96 || !command.EndsWith(key, StringComparison.Ordinal)) return false;
+            string prefix = command.Substring(0, command.Length - key.Length);
+            return Regex.IsMatch(prefix, @"\A\p{L}[\p{L}\p{M}0-9 .…'’()-]*[ \t]\z");
+        }
         // Both submenus contain user-controlled labels. Check the complete
         // native command including the accelerator within its fixed group.
-        if (label == "Find")
-            return !edge && Regex.IsMatch(command, @"\AFind(?:\.\.\.|\u2026)?\s+Ctrl\+F\z");
+        if (label == "Find") return false;
         if (label == "Find on page")
             return edge && command == label;
         if (label == HistoryCommand)
@@ -335,7 +354,7 @@ static partial class BrowserNav
         }
         PointAt(node, label ?? (edge ? "Edge menu" : "Chrome menu"), closesMenu: !expand);
         if ((direct != null && !expand) || label == BookmarkManager || label == HistoryCommand ||
-            label == "Find" || label == "Find on page") {
+            ChromeShortcut(label) != null || label == "Find on page") {
             var fresh = Find(h, label);
             Require(fresh != null && Automation.Compare(node, fresh));
         }

@@ -92,7 +92,7 @@ def browser_pair(desk, name, home, job, task, *, boards=None, extra_tabs=()):
 
 
 @contextmanager
-def stale_menu(desk, name, run):
+def stale_menu(desk, name, run, scenario):
     """Give the lab helper an obsolete route while retaining real Chrome UIA and verification."""
     from tempfile import TemporaryDirectory
     from benchmarks.rule_build import BROWSER_SOURCES
@@ -108,9 +108,20 @@ def stale_menu(desk, name, run):
                 source = Path(windows.__file__).with_name(stem + ".cs")
                 data = source.read_bytes()
                 if stem == "BrowserNav":
-                    original = b'RunMenu(null, action == "downloads"'
-                    check(data.count(original) == 1, "missing Downloads route")
-                    data = data.replace(original, b'RunMenu("More tools", action == "downloads"')
+                    if scenario == "chrome-stale":
+                        original = b'RunMenu(null, action == "downloads"'
+                        replacement = b'RunMenu("More tools", action == "downloads"'
+                    else:
+                        # Change only the observed name. Keep the actual shortcut,
+                        # UIA element, invocation and destination verification.
+                        original = b'string key = ChromeShortcut(label);'
+                        replacement = (b'command = command.Replace("Downloads", "Transferred files");\n'
+                                       + original)
+                        if scenario == "chrome-duplicate":
+                            replacement = (b'if (command.StartsWith("Print")) command = "Other files Ctrl+J";\n'
+                                           + replacement)
+                    check(data.count(original) == 1, "missing browser menu fixture hook")
+                    data = data.replace(original, replacement)
                 (folder / source.name).write_bytes(data)
             with patch.object(windows, "__file__", str(folder / "windows.py")), compiled_helper(
                     owner, helper, fresh=True) as program:
@@ -122,7 +133,7 @@ def stale_menu(desk, name, run):
 
 def exercise_switch(name, home, job, task):
     """Real minimize/restore on a private desktop, simulated foreground transfer."""
-    stale = task == "chrome-stale"
+    stale = task if task in ("chrome-stale", "chrome-renamed", "chrome-duplicate") else None
     if stale:
         task = "chrome"
     desk, run = private_run(name, home, task)
@@ -149,7 +160,7 @@ def exercise_switch(name, home, job, task):
 
     desktop.activate = activate
     with (browser_pair(desk, name, home, job, task) as pair,
-          stale_menu(desk, name, run) if stale else nullcontext(),
+          stale_menu(desk, name, run, stale) if stale else nullcontext(),
           closing(Session(config, run)) as session,
           patch.object(named_window, "Desktop", return_value=desktop),
           patch.object(interruption, "input_reader", return_value=lambda: (70, foreground))):
@@ -189,13 +200,21 @@ def exercise_switch(name, home, job, task):
                     check(windows() == original and desktop.iconic(sibling) and transfers == [sibling],
                           "ambiguous tool target")
             current = windows()
+            if stale == "chrome-duplicate":
+                from benchmarks.browser_paths_lab import inspect
+                popup, = set(current) - set(original)
+                check(transfers == [sibling, sibling] and all(current.get(h) == original[h] for h in original) and
+                      "Downloads" in inspect(desk, name, original[sibling][0], popup) and
+                      any(e["event"] == "browser_navigation" and e["status"] == "menu" for e in run.events),
+                      "ambiguous shortcut " + panel.detail.cget("text"))
+                return dict(duplicate_stopped=True, pages_unchanged=True, menu_open=True)
             check(transfers == [sibling, sibling] and set(current) == set(original)
                   and current[first] == original[first] and current[sibling][1].startswith(expected)
                   and not panel.work.app_replay and not panel.work.tool_context,
                   "tool handoff " + panel.summary.cget("text") + " " + panel.detail.cget("text"))
             check("sibling" not in str(run.events).lower() and not session.router, "title or model")
             return dict(windows=2, ambiguous_stopped=True, restored=True, focus_requests=len(transfers),
-                        tool=action, sibling_unchanged=True, stale_route=stale)
+                        tool=action, sibling_unchanged=True, scenario=stale or "normal")
         finally:
             panel.close()
 

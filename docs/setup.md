@@ -2285,12 +2285,19 @@ expanding its usual submenu. It rechecks the matching control before
 invoking it and verifies the result. History and Bookmarks keep separate
 rules because saved page titles can look like commands.
 
-Renamed commands, different submenus, or an already open menu whose
-structure has changed can still break a route. To exercise recovery on
-a Windows source checkout, the isolated lab case
-`python -B -m benchmarks.editor_navigation_lab switch/chrome-stale`
-gives the helper a deliberately outdated route for Downloads and checks
-the resulting page in one of two disposable Chrome windows.
+Chrome can also recognize renamed Downloads, Find and Task Manager entries
+when the native menu label still ends in Ctrl+J, Ctrl+F or Shift+Esc,
+respectively. The assistant checks the shortcut in the accessibility tree
+and invokes the matching menu item. It sends no keystrokes. If multiple
+visible commands match, it stops and can leave the menu open. Edge keeps
+using its regular labels. Missing shortcuts on renamed items, different
+submenus and changes to the destination itself can still break a route.
+
+On a Windows source checkout, run the isolated menu cases with
+`python -B -m benchmarks.editor_navigation_lab switch/chrome-stale switch/chrome-renamed switch/chrome-duplicate`.
+These use two disposable Chrome windows. The test helper simulates an
+obsolete route, a renamed Downloads item and a duplicate shortcut.
+The browser controls, invocation and final page checks are real.
 
 ### Open tools by app name
 
