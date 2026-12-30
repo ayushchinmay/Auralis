@@ -114,14 +114,22 @@ def _spawn(path):
         raise ProbeError("launch_failed") from error
 
 
+class WindowAppeared(ProbeError):
+    """A single ready window appeared before any startup was dispatched."""
+
+    def __init__(self, identity):
+        super().__init__("named_changed")
+        self.identity = identity
+
+
 def _absent(desktop, app, paths, stop):
     try:
-        named_window._single(desktop, app, paths, stop)
+        identity = named_window._single(desktop, app, paths, stop)
     except ProbeError as error:
         if str(error) == "named_missing":
             return
         raise
-    raise ProbeError("named_changed")
+    raise WindowAppeared(identity)
 
 
 def _shell_pid(desktop, path):
@@ -142,7 +150,8 @@ def _wait(desktop, app, path, allowed, boundary, stop):
     """Wait only for the original verified process, with the same physical input clock."""
     import ctypes as c
     from ctypes import wintypes as w
-    deadline = time.monotonic() + 15
+    started = time.monotonic()
+    deadline = started + 15
     last, since = None, None
     while time.monotonic() < deadline:
         if stop.is_set():
@@ -162,9 +171,19 @@ def _wait(desktop, app, path, allowed, boundary, stop):
             identity = None
         if identity and identity[0] not in allowed:
             raise ProbeError("launch_handoff")
+        now = time.monotonic()
+        # Give a slow first window time to settle. Extend only with live
+        # evidence from the authorized PID, never just because time elapsed.
+        # A splash may own focus while the main editor is still hidden.
+        if now >= started + 14 and (identity or focus != boundary[1]):
+            deadline = started + 30
+        if now >= deadline:
+            break
         if identity != last:
-            last, since = identity, time.monotonic()
-        if identity and focus in (boundary[1], identity[1]) and time.monotonic()-since >= .25:
+            last, since = identity, now
+        if identity and focus in (boundary[1], identity[1]) and now-since >= .25:
+            if stop.is_set() or input_boundary() != (tick, focus):
+                raise ProbeError("tabs_cancelled")
             return identity
         stop.wait(.04)
     raise ProbeError("launch_timeout")

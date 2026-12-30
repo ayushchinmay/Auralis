@@ -1524,6 +1524,15 @@ If an app redirects to a background process, takes over 15 seconds to
 show its window or receives new input, check the app before retrying.
 Stop cancels the next action and leaves a started program running.
 
+**Development build.** If the authorized process has a foreground splash
+or a matching window near the 15-second deadline, the assistant can wait
+up to 30 seconds total for a stable window. It never repeats the launch.
+If another program in a sequence finishes starting while the assistant
+works on an earlier step, it can use that newly available window. It
+checks the original installation, process, window and thread again before
+continuing. Multiple matching windows, a changed identity or new physical
+input stop the handoff.
+
 In the Windows development build, Stop also interrupts waits for a browser
 or editor menu, a browser Task Manager reading or the Preferences dialog.
 If a Windows accessibility call stalls, Open Computer Use can end its own

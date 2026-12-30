@@ -1555,6 +1555,44 @@ class AppSequenceTests(TestCase):
         panel.preview.assert_called_once_with()
         panel.open_destination.assert_not_called()
 
+    def test_late_window_is_pinned_and_reused_on_return(self):
+        self.windows.pop("code")
+
+        def appeared(*args):
+            self.windows["code"] = (101, 30)
+            raise launch.WindowAppeared((101, 30, 9))
+
+        self.start = Mock(side_effect=appeared)
+        with patch.object(named_window, "_single", return_value=(101, 30, 9)):
+            reply = self.send("Open VS Code and Chrome then switch back to VS Code", explicit=True)
+        self.assertEqual(reply.outcome, "opened")
+        self.assertEqual(self.focus, ["code", "chrome", "code"])
+        self.start.assert_called_once()
+        self.assertFalse(self.opened)
+
+    def test_late_window_replacement_or_input_stops_before_focus(self):
+        for change in ("thread", "handle", "input", "duplicate"):
+            with self.subTest(change=change):
+                self.windows.pop("code", None)
+                self.stop.clear()
+                self.focused = self.initial
+                self.focus.clear()
+
+                def appeared(*args):
+                    self.windows["code"] = (101, 31 if change == "handle" else 30)
+                    if change == "input":
+                        self.stop.set()
+                    if change == "duplicate":
+                        self.errors["code"] = "named_ambiguous"
+                    raise launch.WindowAppeared((101, 30, 9))
+
+                self.start = Mock(side_effect=appeared)
+                with patch.object(named_window, "_single", return_value=(101, 30, 10)), self.assertRaises(ProbeError):
+                    self.send("Open Chrome and VS Code", explicit=True)
+                self.assertEqual(self.focus, ["chrome"])
+                self.start.assert_called_once()
+                self.assertFalse(self.opened or self.work.app_replay)
+
     def test_failure_after_launch_attempt_never_offers_a_draft(self):
         self.windows.pop("code")
         self.start = Mock(side_effect=ProbeError("named_changed"))

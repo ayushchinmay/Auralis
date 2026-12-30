@@ -568,7 +568,24 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                 raise
             launched = entry.window is None
             if launched:
-                pid, handle, _ = launch._start_checked(app, desktop, entry.path, current, stop, verify_source)
+                try:
+                    pid, handle, _ = launch._start_checked(app, desktop, entry.path, current, stop, verify_source)
+                except launch.WindowAppeared as ready:
+                    # Another app finished starting during earlier steps.
+                    # Bind the observed window once, without a second launch
+                    # or changing the original action budget.
+                    with DispatchGuard(current, stop) as guard:
+                        verify_source()
+                        guard.check()
+                        window = leases.enter_context(named_window.select(app, stop, expected_path=entry.path))
+                        if (window[:2] != ready.identity[:2] or
+                                named_window._single(desktop, app, {str(entry.path).lower()}, stop) != ready.identity):
+                            raise ProbeError("named_changed")
+                        window[2](stop)
+                        verify_source()
+                        guard.check()
+                    entry.window = window
+                    return window, False, entry.path
                 entry.window = leases.enter_context(named_window.select(app, stop, expected_path=entry.path))
                 if entry.window[:2] != (pid, handle):
                     raise ProbeError("named_changed")

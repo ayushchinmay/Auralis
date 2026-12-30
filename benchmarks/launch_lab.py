@@ -73,7 +73,7 @@ INSPECTIONS = {
 }
 SWITCH_TASKS = {"sequence-switch-edge": ("chrome", "msedge"), "sequence-switch-rank": ("chrome",)}
 SEQUENCES = (*DESIGN, *INSPECTIONS, *SWITCH_TASKS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-remaining", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
-             "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-plan-stop", "sequence-purpose-launch", "sequence-purpose-ai")
+             "sequence-late", "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-plan-stop", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
 def switch_plan(panel, children, requested, run, wait, task, desk):
@@ -1300,6 +1300,8 @@ def sequence(panel, task, children, requested, run, desk, wait):
     check(keys == expected and len(children) == len(requested) == 2, "actions "+str(keys)+" "+panel.detail.cget("text"))
     check(panel.summary.cget("text") == "Verified 2 apps", "result")
     check_code(requested[1], children[1].pid, expected[-1])
+    if task == "sequence-late":
+        return dict(verified=keys, starts=len(children), late_window_reused=True)
     if task == "sequence-ai":
         model = panel.session.router.row["selected_model"]
         requested.clear()
@@ -1603,6 +1605,18 @@ def exercise_start(name, home, job, task):
         stack.enter_context(patch("skyfall.interruption.input_reader", return_value=sample_input))
         stack.enter_context(patch.object(launch, "subprocess", SimpleNamespace(
             DEVNULL=subprocess.DEVNULL, Popen=private_launch)))
+        if task == "sequence-late":
+            original_start = launch._start_checked
+
+            def late_start(key, desktop, path, boundary, stop, verify_source):
+                if key == "code":
+                    # Simulate VS Code finishing an independent launch after
+                    # preflight. Use only the disposable profile and desktop.
+                    child = launch._spawn(path)
+                    launch._wait(desktop, key, path, {child.pid}, boundary, stop)
+                return original_start(key, desktop, path, boundary, stop, verify_source)
+
+            stack.enter_context(patch.object(launch, "_start_checked", late_start))
         try:
             check(not panel.allow_start.get() and panel.launch_toggle.winfo_ismapped(), "initial permission")
             if puzzle:

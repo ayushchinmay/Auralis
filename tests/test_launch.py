@@ -174,3 +174,29 @@ class LaunchTests(unittest.TestCase):
             launch._wait(Mock(),"chrome", Path("chrome.exe"),{100},self.boundary,self.stop)
         self.assertEqual(public_row(dict(event="application", application="private", status="opened")),
                          {"event":"application","status":"verified"})
+
+    def test_late_window_can_settle_but_missing_or_unstable_window_times_out(self):
+        for mode, expected in (("late", 15.2), ("missing", 15), ("unstable", 30), ("input", 15.1)):
+            with self.subTest(mode=mode):
+                clock = [0]
+                stop = Mock()
+                stop.is_set.return_value = False
+                stop.wait.side_effect = lambda delay: clock.__setitem__(0, clock[0]+delay)
+
+                def sample():
+                    return (34, 77) if mode == "input" and clock[0] > 15.1 else self.boundary
+
+                def window(*args):
+                    if mode == "missing" or clock[0] < 14.95:
+                        raise ProbeError("named_missing")
+                    return (100, int(clock[0]*100) if mode == "unstable" else 99, 1)
+
+                with (patch.object(launch, "time", SimpleNamespace(monotonic=lambda: clock[0])),
+                      patch.object(launch, "input_boundary", sample), patch.object(named_window, "_single", window)):
+                    args = Mock(), "code", Path("Code.exe"), {100}, self.boundary, stop
+                    if mode == "late":
+                        self.assertEqual(launch._wait(*args), (100, 99, 1))
+                    else:
+                        with self.assertRaisesRegex(ProbeError, "tabs_cancelled" if mode == "input" else "launch_timeout"):
+                            launch._wait(*args)
+                    self.assertAlmostEqual(clock[0], expected, delta=.1)
