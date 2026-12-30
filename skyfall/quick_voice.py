@@ -512,6 +512,8 @@ class QuickVoice:
     def run_browser_here(self, action, origin):
         self.shortcut_deadline = None
         self.busy = self.voice_open = False
+        if action.task == "measure":
+            return self.run_here(action.command, origin)
         topic = action.topic
         self.message("Finding a section with local AI…" if topic else
                      "Checking tabs…" if action.task in ("switch", "undo_tab") else "Finding text…",
@@ -707,6 +709,8 @@ class QuickVoice:
         # The prompt remains in front for an explicit click. No microphone
         # is open and neither a new utterance nor a timer can approve a move.
         detail = " → ".join(LABELS[key] + (" menu" if key.startswith("menu") else "") for _, key in routes)
+        if metric := here_commands.measurement(target.app, text):
+            detail = "Task Manager · " + here_commands.MEASURE_LABELS[metric]
         popup.review(detail, lambda: self.confirm_here(popup, text))
         self.shortcut_deadline = time.monotonic() + 30
         self.busy = self.voice_open = True

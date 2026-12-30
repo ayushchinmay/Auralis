@@ -39,12 +39,16 @@ class Action:
     task: str
     command: str
     refinement: page_text.AmbiguousSection | None = None
+    metric: str = ""
 
     @property
     def topic(self):
         return self.task in ("topic", "topic_tab")
 
     def row(self):
+        if self.task == "measure":
+            from .here_commands import MEASURE_LABELS
+            return self.task, "Task Manager · " + MEASURE_LABELS[self.metric], False
         if self.refinement:
             return self.task, "Narrow previous section search", False
         return self.task, _LABELS[self.task], self.task == "undo_tab"
@@ -140,6 +144,9 @@ class Turn:
         if type(limit) is not int or limit < (2 if action.task in ("find_tab", "topic_tab") else 1):
             return False
         target = self.target
+        if action.task == "measure":
+            from .navigation import cost
+            return limit >= cost(((target.app, "tasks"),))
         window = target.app, target.pid, target.handle
         if action.task == "undo_tab":
             r = self.receipt
@@ -153,7 +160,13 @@ class Turn:
         return True
 
     def resolve(self, work, query, *, ai=False):
+        from .here_commands import measurement
         app = self.target.app
+        if metric := measurement(app, query, typed=True):
+            text = query.strip().removesuffix("?")
+            if not measurement(app, text):
+                text += " here"
+            return Action("measure", text, metric=metric)
         if type(query) is not str or not query.lower().startswith("under "):
             return parse(app, query, ai=ai)
         saved = work.passage

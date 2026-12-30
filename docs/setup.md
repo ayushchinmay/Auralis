@@ -3613,6 +3613,21 @@ Word, Excel, PowerPoint and the KiCad PCB and Schematic editors.
    A partial search needs **↑** or **↓** to choose a result before Enter.
    You can browse the first five tools with the field empty.
 
+### Compare tab usage from Quick bar or voice (Windows development build)
+
+Start in a regular Chrome or Edge window with its browser Task Manager
+closed. In Quick bar, type **Which three tabs use the most memory?** and
+press **Enter**. For a combined check, type **Compare tab CPU and memory**.
+With the voice shortcut, say **Which tab is using the most CPU here?**
+and choose **Open** unless automatic navigation is enabled.
+
+The shortcut opens Task Manager from the original window. The browser
+can list tabs from other windows too. Only visible tab rows with numeric
+readings participate. Check the cursor badge for the leading result and
+Ask for row numbers, values and process IDs. Rows can move as usage
+changes. No tab is closed and no language model is needed.
+**Open Task Manager here** just opens the window.
+
 ### Find a tab or phrase in the current window
 
 Bring up Quick bar in a regular Chrome or Edge window with visible
@@ -3855,7 +3870,7 @@ In Windows 0.229.0, you can also describe what you need.
 
 | Start in | Say | What opens |
 | --- | --- | --- |
-| Chrome or Edge | “Which tab is using the most memory here?” | Browser Task Manager |
+| Chrome or Edge | “Which tab is using the most memory here?” | Browser Task Manager. The development build also [compares visible tabs](#compare-tab-usage-from-quick-bar-or-voice-windows-development-build). |
 | Chrome or Edge | “Show me where my downloads go here” | Download settings |
 | Chrome or Edge | “Show me where to make the text bigger in this browser” | Appearance |
 | VS Code | “Show me my uncommitted changes then show me compiler warnings here” | Source Control, then Problems |

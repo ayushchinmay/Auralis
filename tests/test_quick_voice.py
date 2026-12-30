@@ -917,6 +917,24 @@ class HereWindowTests(TestCase):
     def perform(self, text):
         return Workspace.navigate_here(self.work, text, self.target, boundary=(77, 32), stop=self.stop)
 
+    def test_only_a_comparison_question_samples_manager_and_shows_the_result(self):
+        from skyfall.navigation import TabReading
+        from skyfall.annotations import TaskBadge
+
+        self.work._measure_here = Workspace._measure_here.__get__(self.work)
+        badge = self.work.session.task_badge = Mock(spec=TaskBadge)
+        reading = TabReading(2, 150, 55, 4, False, "cpu")
+        with patch("skyfall.navigation.tab_usage", return_value=reading) as usage:
+            self.perform("Open Task Manager here")
+            usage.assert_not_called()
+            answer = self.perform("Which tab uses the most CPU here")
+            self.assertIn("15.0% CPU", answer.detail)
+            self.assertEqual(usage.call_args.kwargs["metric"], "cpu")
+            badge.post.assert_called_with(77, 1, 1, "Chrome", "verified", reading=reading)
+            usage.return_value = None
+            self.assertEqual(self.perform("Which tab uses the most memory here").outcome, "uncertain")
+            badge.post.assert_called_with(77, 1, 1, "Chrome", "check")
+
     def test_bounded_batch_uses_one_window_and_the_initial_dispatch_clock(self):
         self.perform("Open Extensions then open Task Manager here")
         self.target.trusted_image.assert_called_once_with(self.stop)

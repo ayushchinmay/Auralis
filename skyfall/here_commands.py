@@ -30,11 +30,35 @@ _REQUESTS = {
         ("Problems then open Output", ("problems", "output")),
     ),
 }
-# Keep Windows speech and Vosk on the same explicit whole-utterance
-# vocabulary. A description can only select the listed Quick bar route.
+# Keep Windows speech and Vosk on the same explicit whole-utterance vocabulary.
+_MEASURE = {
+    "which tab is using the most memory": "memory",
+    "which tab is taking all the memory": "memory",
+    "which tab uses the most memory": "memory",
+    "which tab is using the most cpu": "cpu",
+    "which tab uses the most cpu": "cpu",
+    "which three tabs use the most memory": "topmemory",
+    "which three tabs use the most cpu": "topcpu",
+    "compare tab cpu and memory": "both",
+}
+MEASURE_LABELS = {"memory": "Highest tab memory", "cpu": "Highest tab CPU",
+                  "topmemory": "Top three tabs by memory", "topcpu": "Top three tabs by CPU",
+                  "both": "Highest tab CPU and memory"}
+
+
+def measurement(app, text, *, typed=False):
+    """Retain the question through approval. Opening Task Manager alone never requests a sample."""
+    if (app not in ("chrome", "msedge") or type(text) is not str or not text.isascii()
+            or not text.isprintable() or len(text) > 80):
+        return ""
+    phrase = text.strip().lower().removesuffix("?")
+    for suffix in (" here", " in this browser"):
+        if phrase.endswith(suffix):
+            return _MEASURE.get(phrase.removesuffix(suffix), "")
+    return _MEASURE.get(phrase, "") if typed else ""
+
+
 _BROWSER_GOALS = {
-    "which tab is using the most memory": ("tasks",),
-    "which tab is taking all the memory": ("tasks",),
     "show me where my downloads go": ("downloadprefs",),
     "show me where to make the text bigger": ("appearance",),
     "show me where to restore my previous tabs": ("startup",),
@@ -154,7 +178,8 @@ def missing_scope(app, phrases):
     if type(app) is str and app in _GOALS:
         for phrase, draft in phrases.items():
             if (phrase.endswith(" here") and draft and draft.endswith(" here")
-                    and (phrase.startswith("open ") or phrase.removesuffix(" here") in _GOALS[app])):
+                    and (phrase.startswith("open ") or phrase.removesuffix(" here") in _GOALS[app]
+                         or measurement(app, phrase))):
                 yield phrase.removesuffix(" here")
     if type(app) is str and app in _EDITOR:
         for phrase, draft in phrases.items():
@@ -169,6 +194,11 @@ def _forms(app, spoken=None):
     if app in _EDITOR:
         yield from _editor_forms(app, spoken)
         return
+    if app in ("chrome", "msedge"):
+        for question in _MEASURE:
+            aliases = (question + " here", question + " in this browser")
+            if spoken is None or spoken in aliases:
+                yield aliases, question.capitalize().replace("cpu", "CPU") + " here", ((app, "tasks"),)
     for title, keys in _REQUESTS.get(app, ()):
         request = "Open " + title
         aliases = (request.lower() + " here", request.lower() + " in this window")

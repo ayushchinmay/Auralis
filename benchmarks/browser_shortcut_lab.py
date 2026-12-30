@@ -103,7 +103,8 @@ def exercise(name, home, job, task):
                     ("switch", "switch to git hub tab in " + browser.lower(), "Switch to GitHub tab in " + browser),
                     ("find_tab", "find action items in the meeting notes tab in " + browser.lower(),
                      'Find "action items" in the meeting notes tab in ' + browser),
-                    ("next", "find the next one", "Find the next one")):
+                    ("next", "find the next one", "Find the next one"),
+                    ("measure", "which tab is using the most memory here", "Which tab is using the most memory here")):
                 speech[action] = synthesize(sample, words, "Zira"), transcript
     topic = task.startswith("browser-topic-")
     with browser_pair(desk, name, home, job, app, extra_tabs=tuple(pages(home))) as pair:
@@ -116,7 +117,7 @@ def exercise(name, home, job, task):
     verified = (dict(synthetic_speech=True, microphone=False, reviewed=True) if speech else
                 dict(click_only_undo=True, previous_match=True, find_on_page=True, draft_preserved=True))
     return dict(app=app, same_process=True, sibling_unchanged=True, escape=True, switch=True,
-                find_in_tab=True, next_match=True, model_calls=0, **verified)
+                find_in_tab=True, next_match=True, tab_memory=True, model_calls=0, **verified)
 
 
 def _turns(desk, name, app, run, first, sibling, original, windows, speech, topic):
@@ -146,6 +147,9 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech, topi
         private_pair()
         activations.append(hwnd)
         check(hwnd == first, "activated sibling")
+        # The private desktop does not update z-order when we emulate focus.
+        lab.user.SetWindowPos.argtypes = [lab.w.HWND, lab.w.HWND, *([lab.c.c_int]*4), lab.w.UINT]
+        check(lab.user.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0013), "private z-order")
         foreground = hwnd
         return True
 
@@ -187,9 +191,9 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech, topi
         nonlocal tick
         pump(lambda: not panel.busy or popup._stage == "review" and popup._open.winfo_viewable())
         check(panel.busy and clip is None and panel.text.get() == speech[task][1], "speech review " + task)
-        header = {"switch": "Switch tabs", "find_tab": "Switch and find", "next": "Find on page"}[task]
+        header = {"switch": "Switch tabs", "find_tab": "Switch and find", "next": "Find on page", "measure": "Open"}[task]
         check(foreground == popup.hwnd() and popup._title.cget("text") == f"{header} in {CASES[app][0]}?"
-              and popup._open.cget("text") == ("Switch" if task == "switch" else "Find"),
+              and popup._open.cget("text") == {"switch": "Switch", "measure": "Open"}.get(task, "Find"),
               "wrong approval " + task)
         verify(current)
         tick += 1
@@ -253,8 +257,13 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech, topi
         check(not panel.shortcut_target and not panel.shortcut_popup and not panel.work.pid
               and (speech or panel.text.get() == draft), "lingering prompt or edited Ask draft")
         check(activations[before:] == ([] if escape else [first]) and actions() == prior + events,
-              "wrong dispatch " + task + " " + str(actions()[len(prior):]))
-        verify(expected)
+              "wrong dispatch " + task + " " + str(actions()[len(prior):]) + " "
+              + str(len(activations)-before) + " " + panel.detail.cget("text"))
+        if task == "measure" and not escape:
+            check("MiB" in panel.detail.cget("text") and "PID" in panel.detail.cget("text")
+                  and windows().get(sibling) == original[sibling], "missing tab reading " + panel.detail.cget("text"))
+        else:
+            verify(expected)
         current = expected
 
     # Simulate shortcut delivery and focus changes. Real Tk events reach the controller
@@ -322,7 +331,8 @@ def _turns(desk, name, app, run, first, sibling, original, windows, speech, topi
             if not speech:
                 turn("previous", "Find previous match", "2,1", scroll)
                 turn("find", 'Find "Later action items"', "2,2", scroll)
-            check(device.call_count == listen.call_count == (4 if speech else 0), "unexpected speech count")
+            turn("measure", "Which three tabs use the most memory?", current, [("tasks", "opened")])
+            check(device.call_count == listen.call_count == (5 if speech else 0), "unexpected speech count")
             for blocked in (infer, start, spawn):
                 blocked.assert_not_called()
             markers = ("github", "project atlas", "workshop notes", "meeting notes", "action items",

@@ -46,12 +46,21 @@ class BrowserShortcutTests(TestCase):
             with self.subTest(typed=typed):
                 self.assertEqual(self.turn.choice(self.work, typed, 8), ())
                 self.assertFalse(tool_plans.purposes("chrome", typed, 8))
-        for typed in ("Find on this page", "Find on page", "git", "Solve Sudoku", "Open History",
-                      "Which tab is taking all the memory?"):
+        for typed in ("Find on this page", "Find on page", "git", "Solve Sudoku", "Open History"):
             self.assertIsNone(self.turn.choice(self.work, typed, 8))
         for typed in (None, [], 1, "tab github\n", "tab " + "x" * 120):
             self.assertIsNone(bar.parse("msedge", typed))
         self.assertIsNone(bar.parse("code", "tab github"))
+
+    def test_tab_comparison_keeps_metric_and_cost_without_ai(self):
+        for query, metric in (("Which tab is taking all the memory?", "memory"),
+                              ("Which three tabs use the most CPU?", "topcpu"),
+                              ("Compare tab CPU and memory here", "both")):
+            action = self.turn.resolve(self.work, query)
+            self.assertEqual((action.task, action.metric), ("measure", metric))
+            self.assertEqual(self.turn.choice(self.work, query, 2), ())
+            self.assertEqual(self.turn.choice(self.work, query, 3), action.row())
+            self.assertTrue(action.command.endswith(" here"))
 
     def test_next_match_stays_with_a_live_same_window_passage(self):
         page = page_text.PageSearch("chrome", "conference details", 1, None)

@@ -44,7 +44,7 @@ class HereCommandsTests(unittest.TestCase):
     def test_exact_aliases_use_only_verified_same_app_navigation(self):
         for app in APPS:
             forms = here.commands(app)
-            self.assertEqual(len(forms), 48 if app == "code" else 51)
+            self.assertEqual(len(forms), 48 if app == "code" else 63)
             for phrase, draft in forms.items():
                 self.assertTrue(draft.endswith(" here"))
                 self.assertTrue(phrase.endswith((" here", " in this window", " in this browser")))
@@ -52,7 +52,12 @@ class HereCommandsTests(unittest.TestCase):
                 self.assertIn(len(steps), (1, 2))
                 self.assertTrue(all(owner == app for owner, _ in steps))
                 self.assertEqual(steps, here.routes(app, draft))
-                self.assertEqual(steps, navigation.plan(draft.removesuffix(" here"), app + ".exe"))
+                if metric := here.measurement(app, phrase):
+                    self.assertEqual(steps, ((app, "tasks"),))
+                    self.assertEqual(here.measurement(app, draft), metric)
+                else:
+                    self.assertFalse(here.measurement(app, draft))
+                    self.assertEqual(steps, navigation.plan(draft.removesuffix(" here"), app + ".exe"))
                 self.assertIsNone(navigation.named_app(draft))
         self.assertEqual(here.routes("chrome", "open extensions then open task manager here"),
                          (("chrome", "extensions"), ("chrome", "tasks")))

@@ -891,6 +891,7 @@ class Workspace:
         if (os.name != "nt" or self.pid is not None or self.check is not None
                 or not boundary or not stop or stop.is_set() or not window or type(typed) is not bool):
             raise ProbeError("tabs_cancelled")
+        metric = ""
         if typed:
             # Only a selected canonical command can reach the native worker.
             from . import tool_choices
@@ -898,6 +899,7 @@ class Workspace:
         else:
             from . import here_commands
             routes = here_commands.for_window(window.app, text)
+            metric = here_commands.measurement(window.app, text)
         if not routes or any(owner != window.app for owner, _ in routes):
             raise ProbeError("tabs_invalid_request")
         spare = self.session.config["safety"]["max_batch"] - cost(routes)
@@ -906,10 +908,46 @@ class Workspace:
         with window.trusted_image(stop):
             self.discard()
             self.last_menu = self.tool_context = self.tab_context = self.app_replay = None
+            if metric and routes == ((window.app, "tasks"),):
+                return self._measure_here(window, routes, metric, boundary, stop)
             # The native helper and DispatchGuard retain the original input clock
             # over the popup-to-app handoff and each verified step of the batch.
             return self._navigate((routes, False), window.pid, window.handle, window.verify,
                                   boundary, stop, window.focus, spare=spare)
+
+    def _measure_here(self, window, routes, metric, boundary, stop):
+        from functools import partial
+        from . import here_commands, launch, navigation
+        from .annotations import TaskBadge
+
+        badge = getattr(self.session, "task_badge", None)
+        show = isinstance(badge, TaskBadge)
+        step = (boundary[0], 1, 1, launch.CATALOG[window.app].title)
+
+        def focus(guard):
+            window.focus(guard)
+            guard.pin_browser_windows()
+
+        if show:
+            badge.post(*step, "running")
+        answer = None
+        try:
+            answer = navigation.tab_usage(
+                self.session.run, window.pid, window.handle, window.app, boundary, stop, window.verify,
+                metric=metric, focus=focus, open_routes=routes,
+                on_read=partial(badge.sampling, boundary[0], 1, metric) if show else None)
+            if stop.is_set():
+                return Review("navigation", "Stopped", "Tab comparison interrupted.", "interrupted")
+            if not answer:
+                return Review("navigation", "Check Task Manager",
+                              "I couldn’t confirm the visible tab readings.", "uncertain")
+            return Review("navigation", here_commands.MEASURE_LABELS[metric], str(answer), "opened")
+        finally:
+            if show:
+                if not stop.is_set() and answer:
+                    badge.post(*step, "verified", reading=answer)
+                else:
+                    badge.post(*step, "stopped" if stop.is_set() else "check")
 
     def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False, repeat=False,
                        replay_context=None):

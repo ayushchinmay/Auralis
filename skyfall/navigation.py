@@ -844,6 +844,18 @@ class _TaskGuard(_PopupReceipt, _HubGuard):
         self.dispatched = dispatched
         self.popup = self.confirmed = None
         self.read_state = None
+        self.prior_roots = None
+
+    def pin_browser_windows(self):
+        """A shortcut already has an exact browser HWND, even with siblings."""
+        from .named_window import Desktop, CHROMIUM
+        from .ollama import ProbeError
+        roots = {h: thread for pid, h, thread in Desktop().roots(CHROMIUM) if pid == self.pid}
+        with self.lock:
+            if (self.browser not in roots or self.prior_roots is not None
+                    or self.dispatched.is_set() or self.popup is not None):
+                raise ProbeError("named_changed")
+            self.prior_roots = roots
 
     def authorize_read(self, receipt, verify, on_read=None):
         """Keep the same input watcher from navigation through the last sample."""
@@ -886,6 +898,12 @@ class _TaskGuard(_PopupReceipt, _HubGuard):
         # The native helper proves the accessible TaskManagerView. This
         # preliminary check never authorizes input to the candidate window.
         roots = [(h, thread) for pid, h, thread in desktop.roots(CHROMIUM) if pid == self.pid]
+        if self.prior_roots is not None:
+            # Only the new, same-thread window may receive the focus handoff.
+            # Its exact HWND must also match the native TaskManagerView receipt.
+            return (hwnd not in self.prior_roots
+                    and dict(roots) == self.prior_roots | {hwnd: self.prior_roots[self.browser]}
+                    and desktop.ready(hwnd))
         return (len(roots) == 2 and {h for h, _ in roots} == {self.browser, hwnd}
                 and roots[0][1] == roots[1][1] and desktop.ready(hwnd))
 

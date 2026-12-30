@@ -754,6 +754,25 @@ class BrowserNavigation(unittest.TestCase):
             with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
                 guard.check()
 
+    def test_shortcut_requires_all_prior_windows_and_one_new_manager(self):
+        notice = Mock()
+        notice.is_set.return_value = False
+        guard = _TaskGuard((100, 5), ApprovalStop(), 5, 13, notice)
+        with patch("skyfall.named_window.Desktop") as desktop:
+            api = desktop.return_value
+            api.ready.return_value = True
+            before = [(13, 5, 7), (13, 11, 7)]
+            api.roots.return_value = before
+            guard.pin_browser_windows()
+            notice.is_set.return_value = True
+            self.assertFalse(guard._candidate(11))
+            api.roots.return_value = [(13, 9, 7), *before]
+            self.assertTrue(guard._candidate(9))
+            for roots in ([(13, 5, 7), (13, 9, 7)], [*before, (13, 9, 8)],
+                          [*before, (13, 9, 7), (13, 12, 7)], [*before, (14, 9, 7)]):
+                api.roots.return_value = roots
+                self.assertFalse(guard._candidate(9))
+
     def test_task_focus_rejects_extra_roots_and_unrelated_threads(self):
         guard = _TaskGuard((100, 5), ApprovalStop(), 5, 13, Mock())
         with patch("skyfall.named_window.Desktop") as desktop:

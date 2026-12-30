@@ -161,6 +161,7 @@ class VoicePopup:
             if self.here_app in ("chrome", "msedge"):
                 width = max(width, title.measure("Next Sudoku move in Chrome?") + px(8),
                             title.measure("Switch and find with local AI in Chrome?") + px(8),
+                            detail.measure("Task Manager · Highest tab CPU and memory") + px(12),
                             detail.measure('Last "action items" in meeting notes tab') + px(12),
                             detail.measure("Fill one empty cell" + _EDIT_WARNING) + px(12))
             self._readable = width
