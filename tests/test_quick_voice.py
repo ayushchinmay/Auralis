@@ -414,6 +414,28 @@ class ShortcutGrantTests(TestCase):
         p.dispatch.call_args.args[0]()
         self.assertEqual(p.work.browser_here.call_args.kwargs["boundary"], (4, 72))
 
+    def test_game_opening_uses_click_only_and_reports_verified_handoff(self):
+        p = self.p
+        p.auto_open.get.return_value = p.auto_sudoku.get.return_value = p.ai.get.return_value = True
+        _, target = self._show_tools()
+        popup = p.shortcut_popup
+        query = popup.entry.get.return_value = "Solve the Password Game"
+        self.assertEqual(popup.puzzle_choice(query)[::2], ("opening", True))
+        for text in ("Open and solve the Password Game", "Solve Password Game in Edge",
+                     "Solve my password", "Solve Password Game then open History"):
+            self.assertFalse(popup.puzzle_choice(text))
+        popup.puzzle_request(query, False)
+        p.cancel.assert_called_once()
+        p.dispatch.assert_not_called()
+        p.work.solve_game_here.return_value = Mock(outcome="handoff")
+        popup.puzzle_request(query, True)
+        self.sample.return_value = (12, 51)
+        with patch("skyfall.windows.bundled_helpers", return_value=True):
+            p.dispatch.call_args.args[0]()
+        p.work.solve_game_here.assert_called_once_with(target, boundary=(12, 72), stop=p.stop)
+        p.session.ink.lookup.assert_called_once_with(67, 51, 12, "gamehandoff")
+        target.close.assert_called_once()
+
     def test_sudoku_row_is_exact_and_separate_from_navigation_or_ai(self):
         p = self.p
         p.ai.get.return_value = p.auto_open.get.return_value = True

@@ -20,7 +20,7 @@ from skyfall.audit import Run, branch
 from skyfall.config import load_config
 from skyfall.interruption import ApprovalStop
 from skyfall.panel import Panel
-from skyfall.rule_solver import candidate
+from skyfall.rule_solver import candidate, compact
 from skyfall.session import Session
 from skyfall.voice import Draft
 
@@ -88,6 +88,7 @@ PAGES = {
             setTimeout(() => { if (last === value) label.textContent = 'Rule 3'; }, 950);
         } else label.textContent = level ? 'Rule ' + level : '';"""),
     "group": HTML.replace(' role="textbox"', ''),
+    "quick": HTML.replace(' role="textbox"', ''),
     "password": re.sub(r'<div id="draft".*?</div>', '<input id="draft" type="password" class="ProseMirror">',
                        HTML, count=1, flags=re.S),
     "multiple": HTML.replace('<div id="label"', '<input><div id="label"'),
@@ -216,19 +217,82 @@ def exercise_rules(name, home, job, app):
             check(rows == [status] and focus == [hwnd],
                   f"expected {status}, received {rows}, focus {len(focus)}, form {observe(None)}")
             statuses.append(status)
+            if case == "group" and status == "handoff":
+                mutations, badges, events = observe(None)
+                sequence = list(map(int, badges.split("-")))
+                check(sequence[0] == 0 and sequence[-1] == 10 and sequence == sorted(sequence)
+                      and sequence.count(10) == 1 and int(events) - len(compact()) in (2, 4),
+                      "wrong streamed opening")
+                levels = sequence[1:]
             history.extend(levels)
             edits = observe(history)
             check(edits > before if levels else edits == before, "unexpected browser mutation")
             receipt = work.rule_receipt
-            if status in ("limit", "handoff"):
+            if status in ("limit", "handoff") and case != "group":
                 check(receipt and receipt.valid(work) and receipt.rule == levels[-1], "missing verified edit")
             else:
                 check(receipt is None, "retained edit permission")
+
+        @contextmanager
+        def pinned(owner, helper):
+            check(owner is run and helper == "BrowserNav", "unexpected helper")
+            lab.isolated(desk, name)
+            yield program
+
+        def forward(handle):
+            nonlocal origin
+            lab.isolated(desk, name)
+            check(panel.shortcut_popup.hwnd() == handle, "wrong prompt")
+            panel.shortcut_popup.win.focus_force()
+            origin = handle
+            return True
 
         desktop.activate = activate
         with (patch.object(named_window, "Desktop", return_value=desktop),
               patch("skyfall.interruption.input_reader", return_value=lambda: (70, focus[-1] if focus else origin)),
               patch.object(session, "model_call", side_effect=AssertionError("unexpected model call")) as calls):
+            if case == "quick":
+                from benchmarks.voice_shortcut_lab import Shortcut
+                from skyfall import quick_voice, voice_popup
+                with (patch.object(rule_play, "compiled_helper", pinned),
+                      patch.object(quick_voice, "VoiceShortcut", return_value=Shortcut()),
+                      patch.object(quick_voice, "bring_forward", side_effect=forward),
+                      patch.object(quick_voice, "ready_for_voice", return_value=True),
+                      patch.object(voice_popup, "_work_area", return_value=(0, 0, 1920, 1040))):
+                    panel.text.set("Open Output in VS Code")
+                    panel.auto_toggle.invoke()
+                    panel.sudoku_toggle.invoke()
+                    panel.tool_toggle.invoke()
+                    root.iconify()
+                    root.update()
+                    origin = hwnd
+                    panel.shortcut_pressed(hwnd)
+                    root.update()
+                    popup = panel.shortcut_popup
+                    check(popup and popup.visible() and panel.shortcut_target.handle == hwnd, "no Quick bar")
+                    popup.entry.insert(0, "Solve the Password Game")
+                    root.update()
+                    check(popup._action and popup._action.task == "opening" and popup._action.click_only,
+                          "missing game action")
+                    popup.entry.event_generate("<KeyPress-Return>")
+                    popup.entry.event_generate("<KeyRelease-Return>")
+                    root.update()
+                    check(not focus and observe(history) == 0, "early game edit")
+                    popup.rows[0].event_generate("<ButtonPress-1>", x=10, y=10)
+                    root.update()
+                    check(not focus and observe(history) == 0, "early click")
+                    popup.rows[0].event_generate("<ButtonRelease-1>", x=10, y=10)
+                    wait()
+                    states = [e["status"] for e in run.events if e["event"] == "rule_play"]
+                    check(states == ["handoff"] and focus == [hwnd], "unexpected result " + str(states))
+                    levels = list(map(int, observe(None)[1].split("-")))
+                    observe(levels)
+                    check(levels[-1] == 10 and levels.count(10) == 1 and observe.checks == 31 and
+                          not work.rule_receipt and not panel.shortcut_target and not calls.called and
+                          panel.text.get() == "Open Output in VS Code", "invalid game handoff")
+                    run.finish(False)
+                    return dict(app=app, quick=True, click_only=True, statuses=states, checks=observe.checks,
+                                model_calls=0, input_events=observe.input_events)
             panel.attach(pid, hwnd)
             wait()
             check(panel.target_image == app + ".exe" and observe(history) == 0, "unexpected editor")
@@ -242,17 +306,21 @@ def exercise_rules(name, home, job, app):
             # Use the normal, unmodified production helper first. Only the lab
             # build can accept this exact data URI, and it cannot accept live sites.
             confirm(PLAY, "page")
-
-            @contextmanager
-            def pinned(owner, helper):
-                check(owner is run and helper == "BrowserNav", "unexpected helper")
-                lab.isolated(desk, name)
-                yield program
+            if case == "group":
+                confirm("Solve the Password Game", "page")
 
             with patch.object(rule_play, "compiled_helper", pinned):
                 if case and case != "staged":
                     confirm(PLAY, "editor")
                     check(observe(history) == 0 and observe.input_events == 0 and not calls.called, "unexpected input")
+                    if case == "group":
+                        confirm("Solve the Password Game", "handoff")
+                        check(observe.checks == 31 and not calls.called, "wrong planned entry")
+                        run.finish(False)
+                        return dict(app=app, picked_group=True, statuses=statuses, model_calls=0,
+                                    checks=observe.checks, input_events=observe.input_events)
+                    confirm("Solve the Password Game", "editor")
+                    check(observe(history) == 0 and observe.input_events == 0, "unexpected solve input")
                     run.finish(False)
                     return dict(app=app, refused=case, model_calls=0, mutations=0, input_events=0, statuses=statuses)
                 with patch.dict(config["safety"], max_batch=1):

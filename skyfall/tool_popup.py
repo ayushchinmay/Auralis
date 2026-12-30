@@ -17,7 +17,7 @@ _FIND = ("Find with local AI", None)
 _OPEN = ("Find and open with local AI", None)
 _OVER_BUDGET = "Too many steps. Try fewer tools."
 _BROWSER_TASKS = ("switch", "undo_tab", "find", "find_tab", "topic", "topic_tab", "next", "previous")
-_PUZZLE_TASKS = ("solve", "step", "check", "hint", "undo", "resume")
+_PUZZLE_TASKS = ("solve", "step", "check", "hint", "undo", "resume", "opening")
 
 
 class _WindowAction(NamedTuple):
@@ -169,7 +169,8 @@ class ToolPopup(VoicePopup):
         elif name == "working":
             title = "Opening in " + _APPS[self._app] + "…"
             if self._action:
-                title = ("Working on Sudoku…" if self._action.kind == "puzzle" else
+                title = ("Playing the opening…" if self._action.task == "opening" else
+                         "Working on Sudoku…" if self._action.kind == "puzzle" else
                          "Switching tabs…" if self._action.task in ("switch", "undo_tab") else "Finding text…")
             self._title.configure(text=title)
             self._hint.configure(text="Move the mouse or press Esc to stop.")
@@ -235,8 +236,10 @@ class ToolPopup(VoicePopup):
         previous = self._action and self._action.kind
         self._action = self._match_action("browser") or self._match_action("puzzle")
         kind = self._action and self._action.kind
-        if previous != kind:
+        if previous != kind or kind == "puzzle":
             prefix = {"browser": "Tabs and Find · ", "puzzle": "Sudoku in "}.get(kind, "Open in ")
+            if kind == "puzzle" and self._action.task == "opening":
+                prefix = "Password Game · "
             self._title.configure(text=prefix + _APPS[self._app])
         if self._action:
             self._items = ((self._action.label, None),) if self._action.request is not None else ()

@@ -74,6 +74,19 @@ class RulePlayTests(TestCase):
         self.assertEqual(self.interact([0, *parts, 10], "start", launched=True), "uncertain")
         self.assertNotIn("next", self.commands)
 
+    def test_picked_group_requires_explicit_solve_and_every_verified_character(self):
+        ready = f"ready {IDENTITY} 0 symbols stream"
+        parts = [f"part {i}" for i in range(1, len(compact()) + 2)]
+        self.assertEqual(self.interact([ready, *parts, 10], "solve"), "handoff")
+        self.assertEqual(self.commands.count("next"), len(parts))
+        self.assertIsNone(self.work.rule_receipt)
+        for rows in ([ready, 10], [ready, *parts[:-1], 10], [ready, "part 2"], [ready, ready]):
+            self.assertEqual(self.interact(rows, "solve"), "uncertain")
+            self.assertIsNone(self.work.rule_receipt)
+        for task, launched in (("start", False), ("solve", True)):
+            self.assertEqual(self.interact([ready], task, launched=launched), "changed")
+            self.assertEqual(self.commands, ["start"])
+
     def test_full_plan_uses_only_the_initial_capability_and_undo_keeps_original_phase(self):
         ready = f"ready {IDENTITY} 0 symbols"
         plan = f"{compact()}~4"

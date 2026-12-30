@@ -822,10 +822,11 @@ static partial class BrowserNav
                     ChangeSetting(int.Parse(args[5]));
                     return 0;
                 }
-                if ((args[3] == "playrules" && args.Length == 5) || (args[3] == "newgame" && args.Length == 6)) {
+                if ((args[3] == "playrules" && args.Length == 5) ||
+                    ((args[3] == "newgame" || args[3] == "solvepicked") && args.Length == 6)) {
                     timeLimit = 30000;
-                    if (args[3] == "newgame") gameTick = uint.Parse(args[5]);
-                    return RuleEditor(args[3] == "newgame");
+                    if (args.Length == 6) gameTick = uint.Parse(args[5]);
+                    return RuleEditor(args[3] == "newgame", args[3] == "solvepicked");
                 }
                 if ((args[3] == "sudoku" || args[3] == "sheet" || args[3] == "repair" ||
                      args[3] == "correct" || args[3] == "restoregrid") && args.Length == 6) {

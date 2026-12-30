@@ -36,6 +36,11 @@
    focus and input, synthetic Windows English speech and a local model.
    It expects VS Code, Chrome, Zira and an installed router candidate.
    Inference trials run sequentially. Model downloads are off.
+   For the Password Game opening in existing browser windows, run
+   `python -B -m benchmarks.editor_navigation_lab rules/chrome-quick rules/msedge-quick rules/chrome-group rules/msedge-group`.
+   The lab uses a helper compiled for one offline page. It simulates
+   foreground ownership and shortcut delivery. The browser counts actual
+   input events and checks the entry independently. No live site is used.
    The [Quick bar checks](benchmarks.md#windows-02230-quick-bar-in-more-editors)
    use an isolated Office ribbon fixture and two blank KiCad profiles.
    The two VS Code AI cases also require a local router. They check

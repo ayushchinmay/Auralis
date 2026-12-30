@@ -1878,9 +1878,10 @@ class Panel(RoutinePanel, QuickVoice):
             return
         task = rule_request(self.text.get())
         if task in ("start", "solve"):
-            how = "One edit with a moon and egg" if task == "solve" else "Step by step"
+            how = "One opening with a moon and egg" if task == "solve" else "Step by step"
+            warning = " Rich text needs a single tab and has no undo." if task == "solve" else ""
             self.message("Experimental opening", f"{how} in a blank editor on neal.fun. "
-                         f"The site sees the text. Stops by Rule 10. Choose {RULE_ACTIONS[task]}.")
+                         f"The site sees the text. Stops by Rule 10.{warning} Choose {RULE_ACTIONS[task]}.")
         elif not self.work.rule_receipt:
             self.message("No verified move", "Keep the original game window connected after playing the opening.")
         elif task == "finish":

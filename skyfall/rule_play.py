@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 from subprocess import TimeoutExpired
+from types import SimpleNamespace
 
 from . import launch, named_window
 from .interruption import DispatchGuard
@@ -24,7 +25,7 @@ COMMANDS = {
 LABELS = {"start": "Play opening", "solve": "Solve opening", "continue": "Continue opening",
           "finish": "Finish opening", "undo": "Undo opening"}
 NEW_GAME = "Open & solve"
-READY = re.compile(r"ready ([0-9a-f]{64}) ([0-9]|10)( symbols)?( extend)?")
+READY = re.compile(r"ready ([0-9a-f]{64}) ([0-9]|10)( symbols)?( extend)?( stream)?")
 
 
 def request(text):
@@ -93,6 +94,7 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
     limit = min(8, work.session.config["safety"]["max_batch"])
     count = 0
     part = 0
+    stream = False
     pending = False
     try:
         check()
@@ -103,7 +105,7 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
         while True:
             line = receive(cancelled=stop)
             if line.startswith("part "):
-                if (not launched or task != "solve" or not pending or line != f"part {part+1}"
+                if (not (launched or stream) or task != "solve" or not pending or line != f"part {part+1}"
                         or part+1 >= len(answer)):
                     raise Refused()
                 part += 1
@@ -119,15 +121,20 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
             match = READY.fullmatch(line)
             if not match or (identity and identity != match[1]):
                 raise Refused()
+            if match[5]:
+                if identity or launched or task != "solve" or not match[3] or match[4]:
+                    raise Refused()
+                stream = True
             if identity and bool(match[3]) != (finishing and not pending):
                 raise Refused()
             identity, rule = match[1], int(match[2])
             if match[4] and (launched or finishing or match[3] or rule != 9 or answer != candidate(8)):
                 raise Refused()
             if pending:
-                if rule < last or (part and part != len(answer)-1):
+                if rule < last or ((part or stream) and part != len(answer)-1):
                     raise Refused()
-                work.rule_receipt = Receipt(work.pid, work.handle, identity, answer, rule)
+                if not stream:
+                    work.rule_receipt = Receipt(work.pid, work.handle, identity, answer, rule)
                 pending = False
                 count += 1
                 if progress:
@@ -191,7 +198,6 @@ def run(work, task, boundary, stop, *, progress=None):
         return "stale"
     if task == "finish" and not can_finish(work):
         return "stale"
-    status = None
     with DispatchGuard(boundary, stop, target_focus=handle) as guard:
         desktop = named_window.Desktop()
         with launch.executable(app, desktop) as image, compiled_helper(work.session.run, "BrowserNav") as program:
@@ -208,18 +214,46 @@ def run(work, task, boundary, stop, *, progress=None):
             check()
             if guard.boundary[1] != handle:
                 raise ProbeError("named_focus")
-            args = (str(pid), str(handle), app, "playrules", guard.signal.key)
-            try:
-                with helper_process(program, *args, run=work.session.run) as (child, receive):
-                    status = exchange(work, child, receive, task, check, stop, progress)
-                    if status in ("changed", "uncertain", "interrupted"):
-                        raise Refused()
-                    receive(cancelled=stop, eof=True)
-                check()
-            except (OSError, ProbeError, TimeoutExpired, Refused):
-                if status == "uncertain":
-                    return status
-                if stop.is_set():
-                    return "interrupted"
-                return "uncertain" if status in ("undone", "handoff", "limit", "paused") else "changed"
+            return _drive(work, app, task, program, guard, check, stop, progress)
+
+
+def solve_here(work, window, boundary, stop):
+    """One Quick bar opening. The shortcut cannot grant a later edit."""
+    if (os.name != "nt" or not window or window.app not in ("chrome", "msedge")
+            or work.pid is not None or work.check is not None or not boundary or not stop or stop.is_set()):
+        raise ProbeError("tabs_window")
+    scoped = SimpleNamespace(session=work.session, pid=window.pid, handle=window.handle, rule_receipt=None)
+    with (DispatchGuard(boundary, stop, target_focus=window.handle) as guard,
+          window.trusted_image(stop), compiled_helper(work.session.run, "BrowserNav") as program):
+        def check():
+            guard.check()
+            window.verify(stop)
+            if guard.boundary[1] != window.handle:
+                raise ProbeError("named_focus")
+            guard.check()
+
+        guard.check()
+        window.focus(guard)
+        check()
+        return _drive(scoped, window.app, "solve", program, guard, check, stop, None)
+
+
+def _drive(work, app, task, program, guard, check, stop, progress):
+    status = None
+    mode = ("solvepicked", guard.signal.key, str(guard.boundary[0])) if task == "solve" else (
+        "playrules", guard.signal.key)
+    try:
+        with helper_process(program, str(work.pid), str(work.handle), app, *mode,
+                            run=work.session.run) as (child, receive):
+            status = exchange(work, child, receive, task, check, stop, progress)
+            if status in ("changed", "uncertain", "interrupted"):
+                raise Refused()
+            receive(cancelled=stop, eof=True)
+        check()
+    except (OSError, ProbeError, TimeoutExpired, Refused):
+        if status == "uncertain":
+            return status
+        if stop.is_set():
+            return "interrupted"
+        return "uncertain" if status in ("undone", "handoff", "limit", "paused") else "changed"
     return status

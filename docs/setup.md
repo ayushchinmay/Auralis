@@ -2394,9 +2394,19 @@ or automatically remove them.
 
 **Play in an existing tab**
 
+In the Windows development build, you can start directly from the game.
+Use a regular Chrome or Edge window with only the game tab open and a
+blank, visible editor. With Quick bar enabled, press **Ctrl + left Alt +
+Space**, type **Solve the Password Game** and click **Solve opening**.
+Enter alone never starts this edit. The website can see the entry.
+The shortcut offers no undo. Move the mouse or press Esc to interrupt.
+Take over at Rule 10 for human verification.
+
+For a picked window in Ask, follow these steps.
+
 1. Open the game in a regular Chrome or Edge window. Leave its editor blank
    and visible. In **Ask**, use **Pick window** to connect to that browser.
-2. For one edit, type or say “Solve the Password Game” and click **Solve
+2. For one opening, type or say “Solve the Password Game” and click **Solve
    opening**. For incremental moves, use “Play the Password Game” and
    click **Play opening**. Voice and Enter only preview the request.
 3. The cursor marks the editor and writes public puzzle text. The website
@@ -2411,13 +2421,16 @@ or automatically remove them.
    editor, visible rule and text must still match. An unconfirmed edit cannot
    be resumed. Undo clears the replacement and leaves the editor empty.
 
-To clear the last verified entry, keep the same connection, type “Undo
+For a standard text box, keep the same connection, type “Undo
 puzzle opening” and click **Undo opening**. The text must still match.
 Clearing the editor cannot undo what the site has seen or reset its progress.
 Changing connections or closing the app discards the undo record.
 
-If you see **Editor unavailable**, the browser may expose a group instead
-of a writable text box. Only the new-window command can use that layout.
+If you see **Editor unavailable**, the browser may expose a rich-text
+group. In 0.228.0, use the new-window command for that layout. The
+development build also supports **Solve opening** in an existing window
+with one tab. It checks each character as it goes. An interruption can
+leave a partial entry. Rich-text groups have no automatic undo or resume.
 Other fields, embedded frames, existing text or a different page layout
 can also prevent a safe edit. Keep playing manually.
 

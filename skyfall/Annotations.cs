@@ -247,6 +247,8 @@ internal sealed class Annotations : ApplicationContext
             case "changed": caption = "The page or tabs changed\nCheck before retrying"; break;
             case "limited": caption = "Search limit reached\nTry a specific phrase"; break;
             case "unavailable": caption = "Search unavailable\nCheck the browser window"; break;
+            case "gamehandoff": caption = "Rule 10 reached\nYour turn to verify"; break;
+            case "gamecheck": caption = "Opening paused\nCheck the game editor"; break;
             default: throw new InvalidOperationException();
         }
         var at = new Point(area.Left + (int)(34 * scale), area.Bottom - (int)(135 * scale));
@@ -1713,7 +1715,8 @@ internal sealed class Annotations : ApplicationContext
             {
                 bool keep = true;
                 foreach (string state in new[] { "notab", "manytabs", "notext", "manyheadings", "first",
-                                                "last", "expired", "changed", "limited", "unavailable" }) {
+                                                "last", "expired", "changed", "limited", "unavailable",
+                                                "gamehandoff", "gamecheck" }) {
                     var notice = LookupMark(state, area, 1);
                     if (notice.Verified || notice.Caption.Split('\n').Length != 2) return 2;
                 }

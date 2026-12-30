@@ -17,6 +17,7 @@ from .voice_shortcut import VoiceShortcut, bring_forward, ready_for_voice
 
 
 _PUZZLE_LABELS = {
+    "opening": "Solve opening · site sees entry · no undo",
     "solve": "Solve Sudoku · fill empty cells",
     "step": "Next Sudoku move · fill one cell",
     "hint": "Sudoku hint · show the next move",
@@ -54,6 +55,8 @@ def _puzzle_task(app, query):
             if " in " in words:
                 return None
             break
+    if words in ("solve the password game", "solve password game"):
+        return "opening"
     task = request(words, app + ".exe")
     return task if task in _PUZZLE_LABELS else None
 
@@ -458,6 +461,8 @@ class QuickVoice:
         task = _puzzle_task(target.app, query)
         if not task:
             return None
+        if task == "opening":
+            return (task, _PUZZLE_LABELS[task], True) if self.shortcut_target is target else ()
         from .puzzle_window import available_here
         if (self.shortcut_target is not target or self.work.sudoku_target is not board
                 or self.work.sudoku_receipt is not receipt
@@ -494,8 +499,17 @@ class QuickVoice:
             self._cancel_tool_preparation()
         self.run_browser_here(action, origin)
 
-    def run_browser_here(self, action, origin):
+    def _browser_notice(self, target, origin, notice):
         from .windows import bundled_helpers
+        if notice and bundled_helpers() and not self.stop.is_set():
+            try:
+                if input_boundary() == (origin[0], target.handle):
+                    target.verify(self.stop)
+                    self.session.ink.lookup(target.pid, target.handle, origin[0], notice)
+            except (ProbeError, OSError):
+                pass  # Never retry the action just because its caption failed.
+
+    def run_browser_here(self, action, origin):
         self.shortcut_deadline = None
         self.busy = self.voice_open = False
         topic = action.topic
@@ -508,14 +522,7 @@ class QuickVoice:
             with closing(target):
                 result = self.work.browser_here(action.command, target, boundary=origin, stop=self.stop,
                                                 ai=topic, refinement=action.refinement)
-                notice = action.notice(result.outcome)
-                if notice and bundled_helpers() and not self.stop.is_set():
-                    try:
-                        if input_boundary() == (origin[0], target.handle):
-                            target.verify(self.stop)
-                            self.session.ink.lookup(target.pid, target.handle, origin[0], notice)
-                    except (ProbeError, OSError):
-                        pass  # Never retry a search just because its caption failed.
+                self._browser_notice(target, origin, action.notice(result.outcome))
                 return result
 
         self.dispatch(run, lambda result: self.message(result.title, result.detail), cancellable=True)
@@ -545,6 +552,19 @@ class QuickVoice:
         except (OSError, ProbeError, tk.TclError, RuntimeError):
             return self.cancel()
         self._cancel_tool_preparation()
+        if row[0] == "opening":
+            self.shortcut_deadline = None
+            self.busy = self.voice_open = False
+            self.shortcut_target = None
+            self.message("Playing the opening", "Move the mouse or press Esc to stop.")
+
+            def solve():
+                with closing(target):
+                    result = self.work.solve_game_here(target, boundary=origin, stop=self.stop)
+                    self._browser_notice(target, origin, "gamehandoff" if result.outcome == "handoff" else "gamecheck")
+                    return result
+
+            return self.dispatch(solve, lambda result: self.message(result.title, result.detail), cancellable=True)
         self.run_puzzle_here(row[0], origin)
 
     def review_spoken_tools(self, text, origin):

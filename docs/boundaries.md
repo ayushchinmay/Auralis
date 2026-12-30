@@ -466,10 +466,13 @@ not rely on an external service. The opening plans for later rules without
 reading any human response. A visible Rule 11 through 35 label blocks
 editing even if the field is empty.
 
-**Existing tab.** Pick a writable window. Only a single accessible edit
-box is supported. Solve attempts the whole opening in one edit. Play
+**Existing tab.** Pick a writable window. In a single accessible edit
+box, Solve attempts the whole opening in one edit. Play
 performs up to eight incremental edits, limited by `safety.max_batch`.
 A continuation or undo needs the last verified entry in memory.
+The Quick bar offers only a one-shot solve on a click, retaining no
+permission to edit again. The browser must already be on the exact
+game page. The shortcut does not launch or switch tabs.
 
 **New game.** A separate request opens the fixed URL in a new browser
 process with a unique local profile, requesting private browsing with
@@ -480,8 +483,11 @@ the launched PID, a new window, one tab, two stable observations, the
 current foreground, the original input tick and the exact generated
 opening. There is no subsequent edit grant or undo receipt.
 
-Only this new window can use a keyboard-focusable ProseMirror group
-with a uniformly editable text range. Compare range endpoints against
+One-shot solves can use a keyboard-focusable ProseMirror group
+with a uniformly editable text range in a single-tab window. This
+includes a picked regular window and the Quick bar's original window.
+No incremental play, continuation or undo is available for a group.
+Compare range endpoints against
 the expected prefix. Send one Unicode character at a time directly
 to the bound browser window with synchronous, time-limited
 [Windows character messages](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-char).

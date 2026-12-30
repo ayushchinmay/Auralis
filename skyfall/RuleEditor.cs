@@ -9,7 +9,7 @@ using System.Windows.Automation.Text;
 
 static partial class BrowserNav
 {
-    static bool newGame;
+    static bool newGame, pickedSolve;
     // Cross-checked against the solver in test_rule_play. No text from
     // the page or the request can be supplied to the new-window writer.
     const string OpeningDigest = "3a9768eefbb5b67a5537f3fcc5cdb4a62f683cbc8deffc55d18bebfc5befe0b8";
@@ -107,7 +107,8 @@ static partial class BrowserNav
         Require(nodes.Count == 1);
         var field = nodes[0];
         var c = field.Current;
-        Require(c.ProcessId == pid && (c.ControlType == ControlType.Edit || newGame && c.ControlType == ControlType.Group) && !c.IsPassword &&
+        Require(c.ProcessId == pid && (c.ControlType == ControlType.Edit ||
+                (newGame || pickedSolve) && c.ControlType == ControlType.Group) && !c.IsPassword &&
                 c.IsEnabled && !c.IsOffscreen && c.IsKeyboardFocusable &&
                 (c.ClassName == "ProseMirror" || c.ClassName == "tiptap ProseMirror") && InPage(doc,field));
         if (c.ControlType == ControlType.Edit)
@@ -179,6 +180,8 @@ static partial class BrowserNav
         Require(before == null || tabs.Same(before.tabs));
         if (before == null) stage = "editor";
         var field = RuleField(doc);
+        if (field.Current.ControlType == ControlType.Group)
+            Require(tabs.ids.Length == 1 && IsWindowUnicode(root));
         string identity;
         using (var process = Process.GetProcessById(pid))
             identity = Digest(String.Join("|",pid,process.StartTime.ToUniversalTime().Ticks,root.ToInt64(),
@@ -229,12 +232,11 @@ static partial class BrowserNav
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool IsWindowUnicode(IntPtr window);
 
-    // A role-less editor does not expose ValuePattern. Only the separate
-    // game process can use this path. Never send to the desktop, a picked
-    // window or a supplied field. Only one verified synthetic entry is allowed.
+    // A role-less editor does not expose ValuePattern. A one-shot solve
+    // may address only the verified single-tab game window.
     static void WriteGroup(RuleView before,string next)
     {
-        Require(newGame && before.Matches("") && (Digest(next) == OpeningDigest ||
+        Require((newGame || pickedSolve) && before.tabs.ids.Length == 1 && before.Matches("") && (Digest(next) == OpeningDigest ||
                 Enumerable.Range(0,8).Any(n => GameEntry(CompactOpening+"~"+n,true,true) == next)));
         GameForeground();
         before.field.SetFocus();
@@ -302,7 +304,7 @@ static partial class BrowserNav
         var live = ObserveRules(before);
         Require(live.number == before.number && live.Matches(previous));
         if (live.field.Current.ControlType == ControlType.Group) {
-            Require(previous == "" && newGame);
+            Require(previous == "" && (newGame || pickedSolve));
             WriteGroup(live,next);
         } else {
             var writer = DefaultAction(live.field);
@@ -342,15 +344,16 @@ static partial class BrowserNav
         }
     }
 
-    static int RuleEditor(bool launched)
+    static int RuleEditor(bool launched, bool picked)
     {
         try {
             newGame = launched;
+            pickedSolve = picked;
             stage = "page";
             string line = Console.ReadLine();
             if (line == null || line == "stop") return 0;
             bool resume = line != "start";
-            Require(!launched || !resume);
+            Require(!(launched || picked) || !resume);
             // Finish binds the observed rule as well as the exact prefix and editor.
             bool finishing = line.StartsWith("finish ",StringComparison.Ordinal);
             if (finishing)
@@ -366,19 +369,20 @@ static partial class BrowserNav
             }
             Require(view.Matches(expected));
             stage = "changed";
-            bool symbols = (!resume || finishing) && (view.field.Current.ControlType == ControlType.Edit ||
-                                       (launched && IsWindowUnicode(root)));
+            bool symbols = !resume || finishing;
+            bool stream = picked && view.field.Current.ControlType == ControlType.Group;
             int writes = 0;
             while (true) {
                 Check();
                 bool extend = !launched && !finishing && view.number == 9 && expected == RuleNinePrefix &&
                               view.field.Current.ControlType == ControlType.Edit;
                 string capability = extend ? " extend" : symbols && writes == 0 ? " symbols" : "";
+                if (stream && writes == 0) capability += " stream";
                 Console.WriteLine("ready " + view.identity + " " + view.number + capability);
                 Console.Out.Flush();
                 line = Console.ReadLine();
                 if (line == null || line == "stop") return 0;
-                Require(++writes <= (launched || finishing ? 1 : 8));
+                Require(++writes <= (launched || picked || finishing ? 1 : 8));
                 if (line == "clear") {
                     Require(resume && !finishing);
                     WriteRule(view,expected,"");
@@ -390,7 +394,7 @@ static partial class BrowserNav
                 string token = line.Substring(4);
                 Require(!finishing || token.Contains("~"));
                 Require(token.StartsWith(RuleNinePrefix + "~",StringComparison.Ordinal) == extend);
-                string next = GameEntry(token,launched || finishing,extend || (symbols && writes == 1));
+                string next = GameEntry(token,launched || picked || finishing,extend || (symbols && writes == 1));
                 Require(next != expected);
                 view = WriteRule(view,expected,next,token == Opening || token.Contains("~"));
                 expected = next;
