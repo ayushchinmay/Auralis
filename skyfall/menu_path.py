@@ -2,7 +2,7 @@
 
 from base64 import b64encode
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import monotonic
 import os
 import re
@@ -307,12 +307,25 @@ def _step(reply, count, choices, labels, *, containing=False):
     raise ProbeError("native_incomplete")
 
 
+def _meaning_route(work, purpose, *, consume=False):
+    key = purpose.key()
+    # A failed live check must evict the old suggestion. Preview never consumes it.
+    saved = work.menu_meanings.pop(key, None) if consume else work.menu_meanings.get(key)
+    for trail in (work.last_menu, saved):
+        if (type(trail) is Trail and trail.current(work) and trail.meaning
+                and trail.meaning[0] == key and trail.item in trail.meaning[1]):
+            return trail
+
+
 def remembered(work, purpose):
-    trail = work.last_menu
-    if (type(trail) is Trail and trail.current(work) and trail.meaning
-            and trail.meaning[0] == purpose.key() and trail.item in trail.meaning[1]):
-        return trail.meaning[1]
-    return ()
+    route = _meaning_route(work, purpose)
+    return route.meaning[1] if route else ()
+
+
+def prune_meanings(work):
+    for key, trail in tuple(work.menu_meanings.items()):
+        if not trail.current(work):
+            del work.menu_meanings[key]
 
 
 def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=False):
@@ -338,11 +351,13 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
     if not path:
         raise ProbeError("tabs_invalid_request")
     meaning = None
+    route = None
     options = ()
     if inspect and task.alternatives:
         options = (task.option, *task.alternatives)
     if isinstance(path, menu_intent.Purpose):
-        options = remembered(work, path)
+        route = _meaning_route(work, path, consume=True)
+        options = route.meaning[1] if route else ()
         if not options and ai is True:
             # Finish inference before focusing the app or giving the helper
             # any target. Only the user's question reaches the local model.
@@ -364,7 +379,7 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
     containing = isinstance(path, Discovery) and path.containing
     reading = containing and path.read
     if isinstance(path, Discovery):
-        prior = work.last_menu
+        prior = route or work.last_menu
         if containing and not options:
             options = (path.target,)
         if (not isinstance(prior, Trail) or not prior.current(work)
@@ -478,6 +493,13 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
                         keep_scope = inspect or reference or any(_TAG.fullmatch(s) for s in labels)
                         work.last_menu = Trail(lease, pid, handle, labels, monotonic(), matched,
                                                scope if keep_scope else None, meaning, reference)
+                        if meaning and ai is True:
+                            # Keep the route and aliases only. A later "turn it on"
+                            # must refer to a freshly verified conversational target.
+                            prune_meanings(work)
+                            work.menu_meanings[meaning[0]] = replace(work.last_menu, reference=None)
+                            if len(work.menu_meanings) > 8:
+                                del work.menu_meanings[next(iter(work.menu_meanings))]
                         if inspect:
                             return Snapshot(work.last_menu, stamp, mark.checked, requested=task)
                     return mark or reply

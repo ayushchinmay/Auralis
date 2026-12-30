@@ -1581,6 +1581,21 @@ def exercise_tree(name, home, job, task):
                 check("dark mode" not in str(run.events).lower(), "option name in audit")
             if reading and results[-1] == "located":
                 check(panel.summary.cget("text") == item.title() + " is checked", "missing checked state")
+                if menu_purpose:
+                    panel.text.set("Which menu has Soft Wrap?")
+                    panel.open_button.invoke()
+                    wait()
+                    check(panel.work.last_menu and not panel.work.last_menu.meaning and
+                          panel.work.last_menu.item == "soft wrap", "intervening search failed")
+                    panel.text.set(phrase)
+                    panel.preview()
+                    check("Reuse the verified meaning" in panel.detail.cget("text"), "lost question")
+                    panel.open_button.invoke()
+                    wait()
+                    check(calls.call_count == 1 and state() == observed and
+                          panel.summary.cget("text") == item.title() + " is checked", "history replay")
+                    results.extend(["located", "located"])
+                    stop_metrics["interleaved_reuse"] = True
             if menu_purpose:
                 panel.ai.set(False)
                 panel.change_ai()
@@ -1600,7 +1615,7 @@ def exercise_tree(name, home, job, task):
                 panel.open_button.invoke()
                 wait()
                 rows = [r["status"] for r in run.events if r["event"] == "tree_navigation"]
-                check(rows == ["located", "located"] and panel.summary.cget("text") == item.title() + " is unchecked"
+                check(rows == results + ["located"] and panel.summary.cget("text") == item.title() + " is unchecked"
                       and state() == observed, "stale menu state or extra action")
                 check("checked" not in str(run.events).lower() and "dark mode" not in str(run.events).lower(),
                       "checkmark leaked into audit")

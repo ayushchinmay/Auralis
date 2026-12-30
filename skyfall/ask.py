@@ -127,6 +127,7 @@ class Workspace:
         self.preference_heading = None
         self.preference_trail = None
         self.last_menu = None
+        self.menu_meanings = {}
         self.panel_names = ()
         self.menu_offer = self.menu_receipt = None
         self.menu_hints = None
@@ -213,6 +214,7 @@ class Workspace:
         self.preference_heading = None
         self.preference_trail = None
         self.last_menu = None
+        self.menu_meanings.clear()
         self.panel_names = ()
         self.menu_offer = self.menu_receipt = None
         self.menu_hints = None

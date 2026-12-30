@@ -336,6 +336,8 @@ class Panel(RoutinePanel, QuickVoice):
         if self.closing:
             return
         trail = self.work.last_menu
+        if not self.busy and self.work.menu_meanings:
+            menu_path.prune_meanings(self.work)
         if not self.busy and isinstance(trail, menu_path.Trail) and not trail.current(self.work):
             self.work.last_menu = None
         reading = getattr(self.work, "display_reading", None)
@@ -2801,6 +2803,7 @@ class Panel(RoutinePanel, QuickVoice):
         self.work.title_receipt = None
         self.work.passage = None
         self.work.last_menu = None
+        self.work.menu_meanings.clear()
         self.work.display_reading = self.reviewed_display = None
         self.work.menu_offer = self.work.menu_receipt = None
         self.work.code_receipt = None
@@ -3168,6 +3171,7 @@ class Panel(RoutinePanel, QuickVoice):
             self.work.clear_tab_hints()
             self.work.suggestions = None
             self.work.page_meanings.clear()
+            self.work.menu_meanings.clear()
             self.work.windows_meanings.clear()
             self.work.view_meanings.clear()
             self.work.switch_meanings.clear()
@@ -3423,6 +3427,8 @@ class Panel(RoutinePanel, QuickVoice):
 
     def forget_hints(self):
         self.verified_tools = None
+        self.work.last_menu = None
+        self.work.menu_meanings.clear()
         self.work.clear_tab_hints()
         self.work.page_meanings.clear()
         self.work.windows_meanings.clear()

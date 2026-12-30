@@ -1265,6 +1265,15 @@ name instead. For two minutes, repeating the same question in the same
 picked window can reuse the last match without another model call.
 The assistant always checks the current row and never caches its checkmark.
 
+**Development build.** With local AI enabled, you can ask about other
+controls in between. Ask remembers up to eight verified menu questions
+for two minutes after each successful lookup in the same window. For
+example, ask about wrapping long lines, locate a different menu item,
+then ask the wrapping question again. The cursor checks the live menus
+and reads the current state without asking the model again. A failed
+lookup drops the saved route. Turning off local AI clears the history
+but keeps the immediate follow-up available. Disconnect to clear both.
+
 Menu searches and checkmark questions leave commands and checkboxes untouched.
 If a parent changes, the search stops. Apps can load content as a menu opens.
 Move the mouse or press Esc to interrupt. Menus may stay open after a stop.

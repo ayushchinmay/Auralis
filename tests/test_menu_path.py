@@ -16,6 +16,7 @@ PATH = "Open menu View > Appearance"
 class MenuPathTests(TestCase):
     def setUp(self):
         self.work = Mock(pid=10, handle=20, writable=True, last_menu=None, tree_standby=None)
+        self.work.menu_meanings = {}
         self.work.check.image_name.return_value = APP
         self.work.session.config = {"safety": {"max_batch": 4}}
         self.guard = Mock(boundary=(1, 20))
@@ -180,6 +181,47 @@ class MenuPathTests(TestCase):
         self.work.handle += 1
         self.assertEqual(self.navigate(text=query), "unclear")
         self.assertIsNone(self.work.last_menu)
+
+    def test_interleaved_questions_reuse_only_the_verified_route(self):
+        router = self.local_model("word_wrap")
+        question = "Is the menu option to wrap long lines checked?"
+        purpose = menu_path.request(question, APP)
+        first = "~" + "a"*32
+        self.navigate([f"explore 1 {first}", "state 1 2 #" + "b"*64, "checked"],
+                      text=question, ai=True)
+        saved = self.work.menu_meanings[purpose.key()]
+        self.assertIsNone(saved.reference)
+        self.assertNotIn("long lines", repr(self.work.menu_meanings))
+        self.navigate(["seek 1 1", "row 1", "located"], text="Which menu has Grid Lines?")
+        self.assertIsNone(menu_path.follow_option(self.work))
+        self.assertEqual(menu_path.remembered(self.work, purpose), saved.meaning[1])
+        self.pipe = BytesIO()
+        result = self.navigate(["seek 1 1", "state 1 1", "unchecked"], text=question, ai=True)
+        self.assertEqual(result, menu_path.Checkmark("wrap lines", False))
+        self.assertIn(first.encode(), self.pipe.getvalue().splitlines()[0])
+        self.assertEqual(router.choose.call_count, 1)
+        self.assertEqual(self.navigate(["missing"], text=question, ai=True), "missing")
+        self.assertFalse(menu_path.remembered(self.work, purpose))
+        self.assertFalse(self.work.menu_meanings)
+
+    def test_question_history_is_bounded_scoped_and_expires(self):
+        self.local_model("word_wrap")
+        with patch.object(menu_path, "monotonic", return_value=100):
+            for word in "one two three four five six seven eight nine".split():
+                question = f"Is the menu option to wrap lines {word} checked?"
+                self.navigate(["seek 1 1", "state 1 2", "checked"], text=question, ai=True)
+        self.assertEqual(len(self.work.menu_meanings), 8)
+        self.assertNotIn(menu_path.request(question.replace("nine", "one"), APP).key(), self.work.menu_meanings)
+        self.work.last_menu = None
+        purpose = menu_path.request(question, APP)
+        with patch.object(menu_path, "monotonic", return_value=219):
+            self.assertTrue(menu_path.remembered(self.work, purpose))
+            with patch.object(self.work, "check", Mock()):
+                self.assertFalse(menu_path.remembered(self.work, purpose))
+        with patch.object(menu_path, "monotonic", return_value=220):
+            self.assertFalse(menu_path.remembered(self.work, purpose))
+            menu_path.prune_meanings(self.work)
+        self.assertFalse(self.work.menu_meanings)
 
     def test_voice_follow_up_rechecks_the_exact_alias_without_repeating_inference(self):
         router = self.local_model("word_wrap")

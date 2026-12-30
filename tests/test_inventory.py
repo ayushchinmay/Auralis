@@ -32,6 +32,7 @@ class InventoryTests(unittest.TestCase):
         panel = Mock(closing=False, busy=False, drawing=False, voice_open=False, release_job=None,
                      resume_on_insert=True, preparing=None)
         panel.session.config = self.config
+        panel.work.menu_meanings = {}
         self.config["ollama"]["prepare_after_idle"] = True
         panel.session.release_at = None
         panel.session.models.busy = False
