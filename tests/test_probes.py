@@ -175,7 +175,9 @@ class TestProbes(unittest.TestCase):
                 self.assertFalse(self.client.running)
 
     def test_eligibility_before_gpu_telemetry(self):
-        self.client.tags = {"qwen3-vl:4b"}
+        # Use a tag present only in roi_grounder so reflex_router does not inspect it first.
+        self.config["roles"]["roi_grounder"]["candidates"] = ["vision-only:4b", *self.config["roles"]["roi_grounder"]["candidates"]]
+        self.client.tags = {"vision-only:4b"}
         self.client.vision = False
         with patch.object(self.client, "memory_source") as monitor:
             self.sweep()
@@ -203,13 +205,13 @@ class TestProbes(unittest.TestCase):
         readings = iter([4000, 750, 700] + [3200]*(count-1))
         self.client.memory_source = lambda: nullcontext(lambda: next(readings)*MIB)
         selected = self.sweep()
-        self.assertEqual(selected["reflex_router"], "qwen3.5:4b")
+        self.assertEqual(selected["reflex_router"], self.config["roles"]["reflex_router"]["candidates"][0])
         self.assertEqual(self.events[0]["min_free_resident_bytes"], 700*MIB)
         self.assertEqual(self.events[1]["free_before_bytes"], 3200*MIB)
         self.assertEqual(self.events[1]["status"], "vram_budget")
         self.assertIsNone(selected["roi_grounder"])
         self.assertIsNotNone(selected["planner_critic"])
-        self.assertTrue(all(b["model"] == "qwen3.5:4b" or b["options"].get("num_gpu") == 0
+        self.assertTrue(all(b["model"] == self.config["roles"]["reflex_router"]["candidates"][0] or b["options"].get("num_gpu") == 0
                             for op, b in self.client.calls if op == "generate"))
 
     def test_reserve_loss_unloads_immediately_and_skips_warm_sample(self):
@@ -270,14 +272,14 @@ class TestProbes(unittest.TestCase):
         self.assertFalse(self.client.calls)
 
     def test_wrong_context_never_selected(self):
-        self.client.tags = {"gemma4:e4b"}
+        self.client.tags = {self.config["roles"]["reflex_router"]["candidates"][0]}
         original = self.client.call
 
         def incomplete(endpoint, body=None):
             response = original(endpoint, body)
             if endpoint == "ps":
                 for row in response["models"]:
-                    row["context_length"] = 8192
+                    row["context_length"] = 4096
             return response
 
         with patch.object(self.client, "call", side_effect=incomplete):
@@ -322,7 +324,7 @@ class TestProbes(unittest.TestCase):
         with patch("skyfall.probe.os", SimpleNamespace(name="posix")):
             self.sweep(pull=True)
         self.assertEqual([body["model"] for e, body in self.client.calls if e == "pull"],
-                         ["qwen3.5:4b"])
+                         [self.config["roles"]["reflex_router"]["candidates"][0]])
         self.assertFalse(any(e["selected_model"] for e in self.events if e["role"] == "planner_critic"))
 
     def windows_pulls(self):
@@ -348,9 +350,10 @@ class TestProbes(unittest.TestCase):
             self.disk.reset_mock()
             selected = self.sweep(pull=not auto)
             self.pull.assert_called_once()
-            self.assertEqual(self.pull.call_args.args[:2], (self.client, "qwen3.5:4b"))
+            first = self.config["roles"]["reflex_router"]["candidates"][0]
+            self.assertEqual(self.pull.call_args.args[:2], (self.client, first))
             self.assertGreaterEqual(self.disk.call_count, 2)
-            self.assertEqual(selected, {"reflex_router": "qwen3.5:4b", "roi_grounder": "qwen3.5:4b",
+            self.assertEqual(selected, {"reflex_router": first, "roi_grounder": first,
                                         "planner_critic": None})
             self.assertEqual([r for r in self.events if r["event"] == "pull"],
                              [dict(event="pull", role="reflex_router", status="ok")])

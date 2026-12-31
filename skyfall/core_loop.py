@@ -13,6 +13,8 @@ from . import choice_policy, choices
 from .drawing import draw, palette
 from .reasoning import answer_screen
 from .scope import scope
+from .navigation import select_tab
+from .outcomes import duration_item, duration_seconds
 from .outcomes import FileProof, playing, interpret, toggle, numeric_binding, enclosing_item, countdown
 
 
@@ -355,6 +357,10 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
     report("Understanding the request…")
     mode = scope(agent, goal)
     stop.check()
+    if not inspect_only and mode == "navigate":
+        navigation = select_tab(agent, goal, host.snapshot(), stop, report)
+        if navigation is not None:
+            return navigation
     if not inspect_only and mode in ("act", "answer", "filter"):
         current = host.snapshot()
         route = choice_policy.decision(agent, goal, mode) if choices.group(current) else "defer"
@@ -764,6 +770,7 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             if getattr(agent, "pointer", None) and "x" in el:
                 agent.point(el, stop)
             parent = enclosing_item(elements, el) if el["role"] == "button" else None
+            pressed_at = monotonic()
             if mode == "navigate":
                 result = host.request("select", revision=screen["revision"], id=str(action.index))
             else:
@@ -782,6 +789,14 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 desc = _changed_desc(screen, after, action, result)
                 if after.get("status") == "ok" and "NOTHING CHANGED" not in desc and (not el.get("webLink") or after.get("window") != screen.get("window")):
                     break
+            if selected_item and effect == "other" and mode == "act":
+                seconds = duration_seconds(goal, embedded=True)
+                if seconds and duration_item(screen, selected_item, seconds) and (
+                        after.get("hwnd"), after.get("pid")) == (screen["hwnd"], screen["pid"]):
+                    evidence = countdown(host, after, selected_item, stop,
+                                         expected=seconds, started=pressed_at)
+                    if evidence:
+                        return True, evidence, trace
             after_tabs = sum(1 for e in after.get("elements", ()) if e["role"] == "tabitem" and not e.get("content"))
             closing_tab = bool(el.get("tab") and el["role"] == "button" and (el.get("label") or "").strip().casefold() in ("close", "close tab"))
             if closing_tab and before_tabs > 1 and after_tabs == before_tabs:

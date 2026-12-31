@@ -147,7 +147,30 @@ def enclosing_item(elements, control):
     return rows[0] if len(rows) == 1 else None
 
 
-def countdown(host, screen, item, stop):
+def duration_seconds(text, *, embedded=False):
+    """Parse explicit elapsed-time quantities. Reject competing numeric targets."""
+    unit = re.compile(r"\b(\d{1,6})[\s-]*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b", re.I)
+    parts = list(unit.finditer(text))
+    if not parts or len(parts) != len(re.findall(r"\d+", text)):
+        return None
+    if embedded:
+        if re.search(r"[-+.\d]$", text[:parts[0].start()]) or any(len(p[2]) == 1 for p in parts):
+            return None
+    elif unit.sub("", text).strip(" ,"):
+        return None
+    scales = [{"h": 3600, "m": 60, "s": 1}[p[2][0].lower()] for p in parts]
+    if any(a <= b for a, b in zip(scales, scales[1:])):
+        return None
+    return sum(int(p[1]) * n for p, n in zip(parts, scales))
+
+
+def duration_item(screen, item, seconds):
+    rows = screen.get("elements", ())
+    return any(e["role"] == "text" and duration_seconds(e["label"]) == seconds
+               and (enclosing_item(rows, e) or {}).get("runtime") == item for e in rows)
+
+
+def countdown(host, screen, item, stop, *, expected=None, started=None):
     """Verify a decreasing numeric display inside the selected item, across independent reads."""
     def displays(view):
         rows = view.get("elements", [])
@@ -160,10 +183,18 @@ def countdown(host, screen, item, stop):
     stop.cancelled.wait(1.25)
     stop.check()
     after = host.snapshot()
-    if after.get("hwnd") != screen.get("hwnd"):
+    if (after.get("status") != "ok" or after.get("pid") != screen.get("pid")
+            or after.get("hwnd") != screen.get("hwnd")):
         return None
     for key, value in displays(after).items():
         old = first.get(key, "")
+        if expected is not None:
+            a, b = duration_seconds(old), duration_seconds(value)
+            if (a is not None and b is not None and started is not None
+                    and 0 <= b < a <= expected and a - b <= 4
+                    and abs(expected - b - (monotonic() - started)) <= 3):
+                return f"Countdown observed: {old} → {value}"
+            continue
         if old == value or re.split(r"\d+", old) != re.split(r"\d+", value):
             continue
         a, b = (re.findall(r"\d+", text) for text in (old, value))

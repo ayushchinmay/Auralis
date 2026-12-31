@@ -8,7 +8,7 @@ from .config import local_tag, unique_keys
 from .ollama import ProbeError, _ResponseInput, _TurnConnection, _active, check_model_stop
 
 
-COMPACT_TAGS = frozenset(("ahmadwaqar/holo-3.1:4b-q4", "qwen3.5:4b", "qwen3.5:2b", "qwen3-vl:4b", "gemma4:e4b"))
+COMPACT_TAGS = frozenset(("ahmadwaqar/holo-3.1:4b-q4", "qwen3.5:4b", "qwen3.5:2b", "qwen3-vl:4b", "qwen3-vl:4b-instruct", "gemma4:e4b"))
 _MAX_LINE = 4096
 _MAX_LINES = 100_000
 _MAX_BODY = 16 * 1024 * 1024

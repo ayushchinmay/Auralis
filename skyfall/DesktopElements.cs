@@ -24,9 +24,13 @@ static partial class DesktopHost {
     static bool CanRead(AutomationElement e) {
         var privacy=e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty,true);
         // Legacy providers may omit IsPassword on push buttons. Never infer it for input fields.
-        bool button=e.Current.ControlType==ControlType.Button && !e.Current.IsPassword &&
-            Object.ReferenceEquals(privacy,AutomationElement.NotSupported);
-        return (Object.Equals(privacy,false) || button) && e.Current.IsEnabled && !e.Current.IsOffscreen;
+        var type=e.Current.ControlType;
+        bool legacy=(type==ControlType.Button || type==ControlType.TabItem || type==ControlType.CheckBox)
+            && !e.Current.IsPassword && Object.ReferenceEquals(privacy,AutomationElement.NotSupported)
+            && (type==ControlType.Button ||
+                (Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsValuePatternAvailableProperty),false)
+                 && Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsTextPatternAvailableProperty),false)));
+        return (Object.Equals(privacy,false) || legacy) && e.Current.IsEnabled && !e.Current.IsOffscreen;
     }
     // A legacy static label may omit IsPassword. Only expose its visible name,
     // never its Value or TextPattern, and keep StillCurrent fail-closed for actions.
