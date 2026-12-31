@@ -11,7 +11,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Text;
 
-class Practice : Form {
+partial class Practice : Form {
     static readonly Random rng = new Random();
     static readonly string home = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "AuralisLab");
@@ -117,7 +117,10 @@ class Practice : Form {
             list.Add(new Input{kind=1,a=code,b=flag|2});
         }
         Document();
-        Send(list.ToArray());
+        for(int offset=0;offset<list.Count;offset+=32) {
+            Document();
+            Send(list.Skip(offset).Take(32).ToArray());
+        }
         typed++;
     }
     [StructLayout(LayoutKind.Sequential)]
@@ -209,7 +212,7 @@ class Practice : Form {
     static void Report(string state) {
         string info = String.Format("Auralis    {0}    |    saved {1}/{2}    first {3}    retries {4}    mouse {5}    keyboard {6}    memory {7} (+{8} loaded)\n{9}",
             state,verified,tasks,first,retries,moves,typed,records-loaded,loaded,last);
-        info+="\n"+previous+"    |    Tests: "+passed+"/"+tested+" verified, "+unaided+
+        info+="\n"+(folderScore==""?previous:folderScore)+"    |    Tests: "+passed+"/"+tested+" verified, "+unaided+
             " first    |    Save retries: "+saveRetries;
         status.BeginInvoke(new Action(()=>status.Text=info));
     }
@@ -298,7 +301,7 @@ class Practice : Form {
                 Learn(context,a,ok);
             }
             Log(ok?"accepted":allowed?"write-mismatch":"rejected-position");
-            if (!ok && actual!=before) throw new Exception("Unexpected edit - no blind retry");
+            if (!ok && actual!=before) throw new Exception(String.Format("Unexpected edit, wanted {0}, got {1} chars. Stopped.",target.Length,actual.Length));
             if (ok) {
                 verified++;
                 if (i==0) first++;
@@ -320,6 +323,8 @@ class Practice : Form {
             if (File.Exists(stop)) throw new Exception("STOP present");
             ready=true;
             Restore();
+            ExplorerTest();
+            phase="editor startup";
             Log("start");
             string seed=Sample();
             using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write))

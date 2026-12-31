@@ -4,7 +4,7 @@ $version = [guid]::NewGuid().ToString('N')
 $ErrorActionPreference='Stop'
 $fw="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $root=(New-Item -ItemType Directory "artifacts/auralis-lab/build-$version").FullName
-& "$fw\csc.exe" /nologo /platform:x64 /target:winexe "/out:$root\Auralis.exe" /r:System.Management.dll benchmarks\GuestPractice.cs
+& "$fw\csc.exe" /nologo /platform:x64 /target:winexe "/out:$root\Auralis.exe" /r:System.Management.dll benchmarks\GuestPractice.cs benchmarks\GuestExplorer.cs
 if($LASTEXITCODE){throw "Build failed"}
 Set-Content "$root\guest.id" $GuestHardwareId.ToString() -Encoding ascii
 $ErrorActionPreference='Stop'
