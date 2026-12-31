@@ -200,6 +200,25 @@ class Accept12FixTests(unittest.TestCase):
         self.assertIn("address bar", reply.lower())
         self.assertNotIn("typeAny", [c.args[0] for c in host.request.call_args_list])
 
+    def test_drawing_hint_surfaces_collapsed_palette_guidance(self):
+        host = Mock()
+        canvas = {"id": 1, "role": "pane", "label": "Canvas", "runtime": "rt_c",
+                  "surface": True, "width": 600, "height": 400, "x": 300, "y": 300}
+        host.snapshot.return_value = {"status": "ok", "hwnd": 5, "revision": "r1", "window": "Untitled - Paint",
+                                      "browser": False, "elements": [canvas]}
+        host.request.return_value = {"names": []}
+        agent = Mock(desktop=host, pointer=None)
+        agent.chat.side_effect = [
+            json.dumps("D"),
+            json.dumps("current"),
+            json.dumps({"app": "", "effect": "drawing", "target": "", "state": ""}),
+            'done "stopped"',
+        ]
+        with ModelStop() as stop:
+            run_general(agent, "Draw a triangle", stop, max_turns=1)
+        prompt = agent.chat.call_args_list[3].args[1]
+        self.assertIn("No expanded color swatches", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

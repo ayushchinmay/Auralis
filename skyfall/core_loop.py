@@ -471,6 +471,8 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             surfaces = [e for e in elements if e.get("surface")]
             if surfaces and palette(screen) and not drawing:
                 footer += "\nFor a multicolor or multipart drawing choose compose #N on a blank canvas. This command plans and draws multiple real strokes. For a single outline use stroke #N."
+            elif surfaces and not palette(screen) and not drawing:
+                footer += "\nNo expanded color swatches are visible (the toolbar may be collapsed). Use stroke #N directly with the current brush, or maximize the window / open Colors to reveal swatches."
             if surfaces:
                 footer += "\nDrawing surfaces: " + ", ".join(f'#{e["id"]} {e["label"]}' for e in surfaces)
         user_msg = (
