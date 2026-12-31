@@ -54,7 +54,7 @@ class LivePointer:
         self.frames = [_key_sprite(root, f) for f in FRAMES[dpi]]
         self.inset = ceil(14 * dpi / 96)
         self.popup = tk.Toplevel(root)
-        self.popup.title("Open Computer Use pointer")
+        self.popup.title("Auralis pointer")
         self.popup.withdraw()
         self.popup.overrideredirect(True)
         self.popup.attributes("-transparentcolor", "#010203")

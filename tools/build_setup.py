@@ -34,7 +34,7 @@ def entrypoint(release):
                + "            messagebox.showerror('Setup stopped', str(exc))\n"
                + "        else:\n            print(str(exc), file=sys.stderr)\n"
                + "        raise SystemExit(2)\n").encode()
-    compile(program, "<Open Computer Use Setup>", "exec")
+    compile(program, "<Auralis Setup>", "exec")
     return program
 
 

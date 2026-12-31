@@ -65,7 +65,7 @@ def locked(root):
                 import fcntl
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise ValueError("Close Open Computer Use and any other setup window first.") from None
+            raise ValueError("Close Auralis and any other setup window first.") from None
         require(handle.read(128) in (MARK, LEGACY_MARK))
         safe(root / "data", True)
         yield
@@ -205,7 +205,7 @@ def shell_link(target):
     try:
         require(ole.CoCreateInstance(clsid, None, 1, iid, c.byref(link)) == 0 and link)
         # IShellLinkW.SetPath, SetWorkingDirectory and SetDescription.
-        for slot, text in ((20, str(target)), (9, str(target.parent)), (7, "Open Computer Use")):
+        for slot, text in ((20, str(target)), (9, str(target.parent)), (7, "Auralis")):
             require(method(link, slot, c.c_wchar_p)(link, text) == 0)
         require(method(link, 0, ptr, ptr)(link, persist_id, c.byref(persist)) == 0 and persist)
         stream = sh.SHCreateMemStream(None, 0)
@@ -283,7 +283,7 @@ def maintain(root, release, action, *, shortcut=False, notices=None):
         else:
             require(previous is not None, "Use Install first.")
         if action == "update":
-            require(new > number(previous), "Choose a newer Open Computer Use setup file.")
+            require(new > number(previous), "Choose a newer Auralis setup file.")
             require(not (app / "runtime").exists() or "bundle" in release,
                     "Use the Windows EXE edition to keep your bundled runtime.")
         if action != "uninstall":
@@ -318,10 +318,10 @@ def launch(root, args):
             raise SystemExit(main(args or ["panel"]))
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         if sys.stderr is not None:
-            print("Open Computer Use cannot start. Close other sessions and verify the installation.", file=sys.stderr)
+            print("Auralis cannot start. Close other sessions and verify the installation.", file=sys.stderr)
         else:
             from tkinter import messagebox
-            messagebox.showerror("Open Computer Use", "Close other sessions and verify the installation.")
+            messagebox.showerror("Auralis", "Close other sessions and verify the installation.")
         raise SystemExit(2) from exc
 
 
@@ -345,7 +345,7 @@ def setup(payload, digest):
     from tkinter import ttk
 
     win = tk.Tk()
-    win.title("Open Computer Use Setup")
+    win.title("Auralis Setup")
     # Setup runs before the application package is installed.
     win.configure(bg="#101419", padx=28, pady=25)
     win.resizable(False, False)
@@ -368,7 +368,7 @@ def setup(payload, digest):
         return label
 
     line("DESKTOP    /    " + release["version"], 9, accent, "bold")
-    line("Open Computer Use", 21, ink, "bold")
+    line("Auralis", 21, ink, "bold")
     status = line("", 12, accent, "bold")
     detail = line("", 10, "#a2b2c2")
     line(str(root), 9, "#a2b2c2")
@@ -457,7 +457,7 @@ def setup(payload, digest):
         if win.working:
             return
         if action == "uninstall" and not messagebox.askyesno(
-                "Uninstall Open Computer Use?", "Move the app and its managed Start menu shortcut to recovery? "
+                "Uninstall Auralis?", "Move the app and its managed Start menu shortcut to recovery? "
                 "Settings, logs, models and documents stay in place.",
                 default="no", parent=win):
             return

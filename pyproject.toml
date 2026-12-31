@@ -3,13 +3,14 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "open-computer-use"
+name = "auralis"
 version = "0.242.0"
 description = "Local desktop navigation, on-screen guidance and isolated safety benchmarks"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
+auralis = "skyfall.cli:main"
 ocu = "skyfall.cli:main"
 open-computer-use = "skyfall.cli:main"
 skyfall = "skyfall.cli:main"

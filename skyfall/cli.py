@@ -12,7 +12,7 @@ def display(screen):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="ocu")
+    parser = argparse.ArgumentParser(prog="auralis")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("panel")
     for command in ("open", "resolve"):
@@ -25,7 +25,7 @@ def main(argv=None):
     commands.add_parser("act").add_argument("action", help='press #2 or type #4 "hello"')
     args = parser.parse_args(argv)
     if sys.platform != "win32":
-        parser.error("Open Computer Use requires Windows")
+        parser.error("Auralis requires Windows")
     if args.command in (None, "panel"):
         from .desktop_bar import launch
         launch()
