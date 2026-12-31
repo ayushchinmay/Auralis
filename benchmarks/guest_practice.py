@@ -15,7 +15,7 @@ from PIL import Image
 from benchmarks.screen_reasoning import sample
 from skyfall.agent import Agent
 from skyfall.ollama import ModelStop
-from skyfall.reasoning import SYSTEM, filter_image
+from skyfall.reasoning import SYSTEM, filter_image, match_lines, transcribe_image
 from skyfall.scope import scope
 
 VBOX = Path(r"C:\Program Files\Oracle\VirtualBox\VBoxManage.exe")
@@ -138,7 +138,7 @@ def capture(machine, seed, fresh=False):
         return base64.b64encode(out.getvalue()).decode()
 
 
-def practice(machine, seed, *, wait_seconds=58, fresh=False):
+def practice(machine, seed, *, wait_seconds=58, fresh=False, compare_reuse=False):
     machine = str(uuid.UUID(machine))
     agent = Agent()
     strategies = {}
@@ -156,10 +156,14 @@ def practice(machine, seed, *, wait_seconds=58, fresh=False):
                         if time.monotonic() >= deadline:
                             raise
                         time.sleep(2 if deadline - time.monotonic() < 60 else 10)
+                # Never reuse text after the captured frame changes. No disk cache.
+                lines = None
                 for i, (question, expected) in enumerate(exercise(n, fresh)[1]):
                     methods = ["unaided"]
                     if fresh:
                         methods.append("checked")
+                        if compare_reuse:
+                            methods.append("reuse")
                     if n != seed and i in strategies:
                         methods.append("transfer")
                     for method in methods:
@@ -169,15 +173,23 @@ def practice(machine, seed, *, wait_seconds=58, fresh=False):
                         if method in ("assisted", "transfer"):
                             instruction += " Reasoning suggestion: " + strategies[i]
                         answer = None
-                        if method == "checked" and scope(agent, question) == "filter":
-                            answer = filter_image(agent, frame, question, stop)
+                        read_frame = False
+                        if method in ("checked", "reuse") and scope(agent, question) == "filter":
+                            if method == "checked":
+                                answer = filter_image(agent, frame, question, stop)
+                                read_frame = True
+                            else:
+                                if lines is None:
+                                    lines = transcribe_image(agent, frame, stop) or ()
+                                    read_frame = True
+                                answer = match_lines(agent, lines, question, stop)
                         matched = bool(answer)
                         if not matched:
                             answer = agent.chat(SYSTEM, instruction, image=frame, tokens=100)
                         stop.check()
                         correct = answer.strip().rstrip(".").casefold() == expected.casefold()
                         print(json.dumps(dict(seed=n, question=question, method=method,
-                                              matched=matched, correct=correct,
+                                              matched=matched, correct=correct, transcribed=read_frame,
                                               seconds=round(time.monotonic()-start, 2))), flush=True)
                         if not correct and n == seed and method == "unaided":
                             strategies[i] = agent.chat(
@@ -194,13 +206,18 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--wait", type=int, default=58, help="Seconds to wait for the first guest exercise")
     parser.add_argument("--fresh", action="store_true", help="Generate and require randomized label sets")
+    parser.add_argument("--compare-reuse", action="store_true",
+                        help="Compare repeated transcription with a single read of each frozen frame")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--export", type=Path)
     mode.add_argument("--vm")
     args = parser.parse_args()
     if not 0 <= args.seed < 2**32 - 1:
         parser.error("seed outside supported range")
+    if args.compare_reuse and (not args.fresh or not args.vm):
+        parser.error("--compare-reuse requires --vm and --fresh")
     if args.export:
         export(args.export, args.seed, args.fresh)
     else:
-        practice(args.vm, args.seed, wait_seconds=args.wait, fresh=args.fresh)
+        practice(args.vm, args.seed, wait_seconds=args.wait, fresh=args.fresh,
+                 compare_reuse=args.compare_reuse)
