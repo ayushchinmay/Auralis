@@ -158,6 +158,8 @@ def parse_action(raw, elements):
             exact = [e for e in elements if (e.get("label") or "").strip().casefold() == ech]
             if len(exact) == 1:
                 return Action("press", index=exact[0]["id"])
+            if ech in {"enter", "return", "tab", "esc", "escape", "backspace", "delete", "del", "space"}:
+                return Action("keys", text=ech)
             if el:
                 return Action("mismatch", index=idx, text=f'#{idx} is "{el.get("label", "")}", not "{echoed}"')
             return None
@@ -403,15 +405,17 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
     selected_item = None
     uncertain = None
     configured = None
-    start_screen = host.snapshot()
-    initial_hwnd = start_screen.get("hwnd") if start_screen.get("status") == "ok" else None
-    initial_title = start_screen.get("window", "") if start_screen.get("status") == "ok" else ""
+    initial_hwnd = None
+    initial_title = ""
     initial_theme = apps_light_theme()
     last_goto = ""
     visual_clicked = None
     for turn in range(max_turns):
         stop.check()
         screen = host.snapshot()
+        if turn == 0 and screen.get("status") == "ok":
+            initial_hwnd = screen.get("hwnd")
+            initial_title = screen.get("window", "")
         if screen.get("status") != "ok":
             _trace({"event": "snapshot_fail", "turn": turn + 1, "reason": screen.get("reason", "unavailable")})
         elements = screen.get("elements", ()) if screen.get("status") == "ok" else []
@@ -591,6 +595,21 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 continue
         if action.kind in ("type", "write"):
             target = by_id.get(action.index) or next((e for e in elements if e.get("focused")), {})
+            if action.kind == "type" and target:
+                if target["role"] not in ("edit", "document", "combobox", "custom"):
+                    notes.append(f'#{action.index} "{(target.get("label") or "")[:40]}" is a {target["role"]}, not a text field. Click it first with press #{action.index} "{(target.get("label") or "")[:40]}".')
+                    no_progress_streak += 1
+                    if no_progress_streak >= 3:
+                        return False, f'Stopped: #{action.index} is not an editable field.', trace
+                    continue
+                if screen.get("browser") and not target.get("content") and target["role"] == "edit" and target.get("value"):
+                    url_like = bool(re.match(r"^(?:https?://)?[a-z0-9.-]+\.[a-z]{2,}(?:/|$)", action.text.strip(), re.I))
+                    if not url_like:
+                        notes.append("Do not type a search query into [browser address bar]; it merges with the current URL. Use the page's own Search field/combobox instead.")
+                        no_progress_streak += 1
+                        if no_progress_streak >= 3:
+                            return False, "Stopped before typing a search query into the browser address bar.", trace
+                        continue
             key = (screen.get("hwnd"), target.get("runtime"))
             if key in written:
                 return False, "Text was already sent to this field. Check it before continuing.", trace
@@ -770,9 +789,6 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             args = dict(revision=screen["revision"], value=action.text)
             if action.kind == "type":
                 el = by_id[action.index]
-                if el["role"] not in ("edit", "document", "combobox", "custom"):
-                    notes.append("Target is not editable. Choose an editor.")
-                    continue
                 args["id"] = str(action.index)
                 if getattr(agent, "pointer", None):
                     agent.point(el, stop)
@@ -812,7 +828,7 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                     if ok_edit:
                         return True, f"Verified editor text: {result['value']!r}", trace
                     return False, f"Text was appended instead of replaced ({result['value']!r}).", trace
-                completed_hint = "Text verified. Do not type it again. Submit the field if required."
+                completed_hint = "Text verified. Do not type it again. Press keys enter if submitting a search box or rename field, otherwise reply done."
             continue
         if action.kind == "look":
             label_words = set(re.findall(r"[a-z]+", action.text.casefold()))

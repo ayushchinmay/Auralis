@@ -28,15 +28,23 @@ class Conversation:
         text = transcript.strip()
         if not text:
             return None
-        if busy and text.casefold().rstrip(".!?") == "stop":
+        cleaned_stop = text.casefold().rstrip(".!?,… ").removesuffix(" please").strip()
+        if busy and cleaned_stop == "stop":
             return text
-        count = len(self.phrase.split())
-        words = text.split(maxsplit=count)
+        phrase_words = self.phrase.split()
+        count = len(phrase_words)
+        words = text.split()
         if len(words) >= count:
-            prefix = " ".join(w.strip(",.!?:;…").casefold() for w in words[:count])
-            if SequenceMatcher(None, prefix, self.phrase.casefold()).ratio() >= .85:
-                self.activate()
-                return words[count].lstrip(",.!?:;… ") if len(words)>count else ""
+            target = self.phrase.casefold()
+            # Scan a small window in the first 4 words so "Okay, hey cursor open Paint"
+            # and minor ASR drift ("Hey Kirsten") activate reliably without broad matches.
+            max_start = min(max(0, 4 - count), len(words) - count)
+            for start in range(max_start + 1):
+                candidate = " ".join(w.strip(",.!?:;…").casefold() for w in words[start:start + count])
+                if SequenceMatcher(None, candidate, target).ratio() >= .75:
+                    self.activate()
+                    remainder = " ".join(words[start + count:]).lstrip(",.!?:;… ")
+                    return remainder
         if not self.active and not (busy and self.deadline):
             return None
         self.activate()

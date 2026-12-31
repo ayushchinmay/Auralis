@@ -140,6 +140,66 @@ class Accept12FixTests(unittest.TestCase):
         self.assertTrue(ok, reply)
         self.assertIn("bbc.com", reply)
 
+    def test_press_id_enter_maps_to_keys_enter_when_no_enter_button(self):
+        action = parse_action('press #109 "Enter"', [{"id": 109, "role": "edit", "label": "Taxes"}])
+        self.assertEqual((action.kind, action.text), ("keys", "enter"))
+        btn = parse_action('press #2 "Enter"', [{"id": 2, "role": "button", "label": "Enter"}])
+        self.assertEqual((btn.kind, btn.index), ("press", 2))
+
+    def test_fuzzy_wake_phrase_and_polite_stop(self):
+        from skyfall.activation import Conversation
+        conv = Conversation("Hey cursor", clock=lambda: 10)
+        self.assertEqual(conv.accept("Okay, hey cursor open Paint"), "open Paint")
+        conv.idle()
+        self.assertEqual(conv.accept("Hey curser, open Notepad"), "open Notepad")
+        self.assertEqual(conv.accept("Stop please.", busy=True), "Stop please.")
+        conv.idle()
+        self.assertIsNone(conv.accept("Can you pass the salt?"))
+
+    def test_type_on_menuitem_does_not_burn_written_guard(self):
+        host = Mock()
+        menu = {"id": 1, "role": "menuitem", "label": "Folder", "runtime": "rt_menu", "x": 10, "y": 10}
+        host.snapshot.return_value = {"status": "ok", "hwnd": 5, "revision": "r1", "window": "Desktop - File Explorer",
+                                      "browser": False, "elements": [menu]}
+        host.request.side_effect = lambda op, **kw: {"names": []} if op == "catalog" else {"status": "ok"}
+        host.act.return_value = {"status": "dispatched"}
+        agent = Mock(desktop=host, pointer=None)
+        agent.chat.side_effect = [
+            json.dumps("D"),
+            json.dumps("current"),
+            json.dumps({"app": "", "effect": "other", "target": "", "state": ""}),
+            'type #1 "Taxes"',
+            'press #1 "Folder"',
+            'done "done"',
+        ]
+        with ModelStop() as stop:
+            ok, reply, _ = run_general(agent, "Create a folder called Taxes", stop, max_turns=3)
+        self.assertFalse(ok)
+        self.assertNotIn("already sent", reply.lower())
+        host.act.assert_called_once()
+
+    def test_browser_address_bar_blocks_search_query(self):
+        host = Mock()
+        addr = {"id": 1, "role": "edit", "label": "Address and search bar", "value": "youtube.com",
+                "runtime": "rt_addr", "content": False, "x": 10, "y": 10}
+        host.snapshot.return_value = {"status": "ok", "hwnd": 5, "revision": "r1", "window": "YouTube - Chrome",
+                                      "browser": True, "elements": [addr]}
+        host.request.return_value = {"names": []}
+        agent = Mock(desktop=host, pointer=None)
+        agent.chat.side_effect = [
+            json.dumps("D"),
+            json.dumps("current"),
+            json.dumps({"app": "", "effect": "playback", "target": "", "state": ""}),
+            'type #1 "lofi music"',
+            'type #1 "lofi music"',
+            'type #1 "lofi music"',
+        ]
+        with ModelStop() as stop:
+            ok, reply, _ = run_general(agent, "Search YouTube for lofi music", stop, max_turns=4)
+        self.assertFalse(ok)
+        self.assertIn("address bar", reply.lower())
+        self.assertNotIn("typeAny", [c.args[0] for c in host.request.call_args_list])
+
 
 if __name__ == "__main__":
     unittest.main()

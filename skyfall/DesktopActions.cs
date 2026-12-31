@@ -664,6 +664,11 @@ static partial class DesktopHost {
         if (e==null || e.Current.IsPassword || !e.Current.HasKeyboardFocus)
             return Blocked("Cannot verify focus.");
         bool editor=e.Current.ControlType==ControlType.Document || e.Current.ControlType==ControlType.Edit;
+        if (!editor && e.Current.ControlType==ControlType.ComboBox) {
+            object vp;
+            if (e.TryGetCurrentPattern(ValuePattern.Pattern, out vp) && !((ValuePattern)vp).Current.IsReadOnly)
+                editor=true;
+        }
         if (value.Contains("\n") && e.Current.ControlType!=ControlType.Document)
             return Blocked("Newlines require a document editor.");
         string before=editor ? Lines(Read(e,32768)) : null;
@@ -774,12 +779,42 @@ static partial class DesktopHost {
                 startX=start.X, startY=start.Y, endX=end.X, endY=end.Y};
         }
     }
+    static bool IsBrowserWindow(IntPtr h) {
+        IntPtr p = OpenProcess(0x1000, false, Pid(h));
+        if (p == Zero) return false;
+        try {
+            var image = new System.Text.StringBuilder(2048);
+            int count = image.Capacity;
+            if (!QueryFullProcessImageName(p, 0, image, ref count)) return false;
+            string name = Path.GetFileNameWithoutExtension(image.ToString()).ToLowerInvariant();
+            return name == "chrome" || name == "msedge" || name == "firefox" ||
+                   name == "brave" || name == "vivaldi" || name == "opera";
+        } finally { CloseHandle(p); }
+    }
     static object GotoUrl(string raw) {
         Uri uri;
         if (!Uri.TryCreate(raw, UriKind.Absolute, out uri) || (uri.Scheme!="https" && uri.Scheme!="http") || uri.UserInfo.Length>0)
             return Blocked("Expected a valid http or https URL.");
         try {
+            IntPtr prior = GetForegroundWindow();
+            var before = new Dictionary<IntPtr, string>();
+            foreach (IntPtr h in Windows()) before[h] = Title(h);
             Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute=true });
+            var timer = Stopwatch.StartNew();
+            while (timer.ElapsedMilliseconds < 2500) {
+                Thread.Sleep(150);
+                IntPtr front = GetForegroundWindow();
+                string ft;
+                if (front != prior && Visible(front) && IsBrowserWindow(front) && (!before.TryGetValue(front, out ft) || ft != Title(front)))
+                    break;
+                foreach (IntPtr h in Windows()) {
+                    string old;
+                    if (IsBrowserWindow(h) && (!before.TryGetValue(h, out old) || old != Title(h)) && Title(h).Length > 0) {
+                        Focus(h);
+                        return new {status="dispatched", verified=false, url=uri.AbsoluteUri};
+                    }
+                }
+            }
             return new {status="dispatched", verified=false, url=uri.AbsoluteUri};
         } catch (Exception) {
             return Failed("Windows could not open that URL.");

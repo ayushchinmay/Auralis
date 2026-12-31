@@ -256,7 +256,14 @@ class DesktopBar:
     def drag(self, event):
         self._panel_origin = None
         x, y = self.offset
-        self.root.geometry(f"+{max(0,event.x_root-x)}+{max(0,event.y_root-y)}")
+        # Support multi-monitor layouts where secondary displays sit left of or above primary (0, 0).
+        vx = self.user.GetSystemMetrics(76)
+        vy = self.user.GetSystemMetrics(77)
+        vw = self.user.GetSystemMetrics(78) or self.root.winfo_screenwidth()
+        vh = self.user.GetSystemMetrics(79) or self.root.winfo_screenheight()
+        nx = max(vx, min(vx + vw - self.width, event.x_root - x))
+        ny = max(vy, min(vy + vh - self.height, event.y_root - y))
+        self.root.geometry(f"+{nx}+{ny}")
         if self.pointer:
             self.pointer.park()
 
