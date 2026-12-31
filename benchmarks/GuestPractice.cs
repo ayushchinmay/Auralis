@@ -17,7 +17,7 @@ class Practice : Form {
         Environment.SpecialFolder.LocalApplicationData), "AuralisLab");
     static readonly string token = "Practice-" + Guid.NewGuid().ToString("N").Substring(0,10);
     static readonly string path = Path.Combine(home, token + ".txt");
-    static readonly string history = Path.Combine(home, "experience-v1.tsv");
+    static readonly string history = Path.Combine(home, "experience-v2.tsv");
     static readonly string stop = Path.Combine(home, "STOP");
     static IntPtr editor;
     static int pid;
@@ -178,6 +178,31 @@ class Practice : Form {
             state,verified,tasks,first,retries,moves,typed,records-loaded,loaded,last);
         status.BeginInvoke(new Action(()=>status.Text=info));
     }
+    // Inspect the actual selection before mutating text. A rejected proposal is
+    // useful negative feedback without appending another copy of the payload.
+    [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")]
+    static extern IntPtr SelectionMessage(IntPtr h,uint msg,IntPtr x,IntPtr y,
+        uint flags,uint timeout,out IntPtr result);
+    static bool PlanInsertion(string before,string target,out string insert) {
+        insert=null;
+        IntPtr result;
+        if (SelectionMessage(Document(),0xB0,IntPtr.Zero,IntPtr.Zero,2,1500,out result)==IntPtr.Zero)
+            throw new Exception("Selection timeout");
+        int left=(int)(result.ToInt64()&65535);
+        int right=(int)((result.ToInt64()>>16)&65535);
+        // Standard Edit counts CRLF as two units. RichEdit counts one.
+        if (right>before.Length && right==before.Replace("\n","\r\n").Length) {
+            if (left==right) left=before.Length;
+            right=before.Length;
+        }
+        if (left>right || right>before.Length || before!=Read()) return false;
+        string head=before.Substring(0,left),tail=before.Substring(right);
+        if (head.Length+tail.Length>=target.Length ||
+            !target.StartsWith(head,StringComparison.Ordinal) ||
+            !target.EndsWith(tail,StringComparison.Ordinal)) return false;
+        insert=target.Substring(left,target.Length-head.Length-tail.Length);
+        return true;
+    }
     static void Trial(string target) {
         var tried = new HashSet<string>();
         for (int i=0;i<6;i++) {
@@ -186,8 +211,7 @@ class Practice : Form {
             bool prefix=target.StartsWith(before,StringComparison.Ordinal);
             bool suffix=target.EndsWith(before,StringComparison.Ordinal);
             string context=prefix?"prefix":suffix?"suffix":"different";
-            string delta=prefix?target.Substring(before.Length):
-                suffix?target.Substring(0,target.Length-before.Length):target;
+            string delta;
             string a=actions.Keys.Where(k=>!tried.Contains(context+k))
                 .OrderByDescending(k=>Score(context,k)).FirstOrDefault();
             if (a==null) break;
@@ -195,15 +219,16 @@ class Practice : Form {
             if (i>0) retries++;
             Report("attempt "+(i+1));
             actions[a]();
-            Type(delta);
+            bool allowed=PlanInsertion(before,target,out delta);
+            if (allowed) Type(delta);
             string actual=Read();
-            for(int j=0;j<6 && actual!=target;j++) {
+            for(int j=0;allowed && j<12 && actual!=target;j++) {
                 Thread.Sleep(180);
                 string next=Read();
-                if (next==actual && actual!=before) break;
+                if (next==actual && actual!=before && j>=4) break;
                 actual=next;
             }
-            bool ok=actual==target;
+            bool ok=allowed && actual==target;
             if (ok) {
                 Chord(83);
                 ok=false;
@@ -224,6 +249,7 @@ class Practice : Form {
             File.AppendAllText(history,String.Join("\t",DateTime.UtcNow.ToString("o"),
                 context,a,ok?"1":"0",token,tasks.ToString(),i.ToString())+"\r\n");
             Learn(context,a,ok);
+            if (!ok && actual!=before) throw new Exception("Unexpected edit - no blind retry");
             if (ok) {
                 verified++;
                 if (i==0) first++;
