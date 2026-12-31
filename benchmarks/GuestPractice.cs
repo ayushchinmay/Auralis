@@ -109,7 +109,7 @@ partial class Practice : Form {
         Send(new Input{kind=1,a=17},new Input{kind=1,a=key},
              new Input{kind=1,a=key,b=2},new Input{kind=1,a=17,b=2});
     }
-    static void Type(string text) {
+    static void SendText(string text) {
         var list = new List<Input>();
         foreach (char ch in text) {
             int code = ch=='\n' ? 13 : ch<<16;
@@ -118,11 +118,57 @@ partial class Practice : Form {
             list.Add(new Input{kind=1,a=code,b=flag|2});
         }
         Document();
-        for(int offset=0;offset<list.Count;offset+=32) {
-            Document();
-            Send(list.Skip(offset).Take(32).ToArray());
+        Send(list.ToArray());
+    }
+    static int checkedBatches;
+    // A successful SendInput only acknowledges queuing. Require the exact
+    // intermediate document and a compatible insertion range before continuing.
+    static string TypeChecked(string before,string target,string delta,int start,bool slow,string original) {
+        int offset=0;
+        while(offset<delta.Length) {
+            string remaining;
+            int caret;
+            if (Read()!=before || !PlanInsertion(before,target,out remaining,out caret) ||
+                caret!=start+offset || remaining!=delta.Substring(offset))
+                throw new Exception("Selection changed before input");
+            int n=1;
+            if (!slow && offset>0 && remaining[0]!='\n')
+                while(n<remaining.Length && n<12 && remaining[n]!='\n') n++;
+            string batch=remaining.Substring(0,n);
+            string expected=target.Remove(start+offset+n,remaining.Length-n);
+            SendText(batch);
+            string observed=Read();
+            for(int wait=0;observed!=expected && wait<20;wait++) {
+                Thread.Sleep(150);
+                observed=Read();
+            }
+            if(observed!=expected) {
+                int match=0;
+                while(match<Math.Min(expected.Length,observed.Length) &&
+                      observed[match]==expected[match]) match++;
+                Log(String.Format("batch mismatch offset={0} length={1} expected={2} actual={3} prefix={4}",
+                    offset,n,expected.Length,observed.Length,match));
+                // Only an isolated synthetic buffer can be replanned. Both
+                // unchanged sides must be intact. Account for each typed unit.
+                string head=expected.Substring(0,start+offset);
+                string tail=expected.Substring(start+offset+n);
+                int length=observed.Length-head.Length-tail.Length;
+                if(!slow && length>0 && length<=n && observed!=before &&
+                    observed.StartsWith(head,StringComparison.Ordinal) &&
+                    observed.EndsWith(tail,StringComparison.Ordinal) &&
+                    Read()==observed && Normalize(File.ReadAllText(path))==original) {
+                    var sent=batch.ToList();
+                    if(observed.Substring(head.Length,length).All(c=>sent.Remove(c)))
+                        return observed;
+                }
+                throw new Exception("Batch mismatch at "+offset+", matched "+match);
+            }
+            checkedBatches++;
+            before=expected;
+            offset+=n;
         }
         typed++;
+        return null;
     }
     [StructLayout(LayoutKind.Sequential)]
     struct Gui {
@@ -198,7 +244,7 @@ partial class Practice : Form {
     static void Report(string state) {
         string info = String.Format("Auralis    {0}    |    saved {1}/{2}    first {3}    retries {4}    mouse {5}    keyboard {6}    memory {7} (+{8} loaded)\n{9}",
             state,verified,tasks,first,retries,moves,typed,records-loaded,loaded,last);
-        info+="\n"+(folderScore==""?previous:folderScore)+"    |    Save retries: "+saveRetries;
+        info+="\n"+(folderScore==""?previous:folderScore)+"    |    Batches "+checkedBatches+"  Save retries "+saveRetries;
         status.BeginInvoke(new Action(()=>status.Text=info));
     }
     // Inspect the actual selection before mutating text. A rejected proposal is
@@ -206,7 +252,8 @@ partial class Practice : Form {
     [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")]
     static extern IntPtr SelectionMessage(IntPtr h,uint msg,IntPtr x,IntPtr y,
         uint flags,uint timeout,out IntPtr result);
-    static bool PlanInsertion(string before,string target,out string insert) {
+    static bool PlanInsertion(string before,string target,out string insert,out int start) {
+        start=0;
         insert=null;
         IntPtr result;
         if (SelectionMessage(Document(),0xB0,IntPtr.Zero,IntPtr.Zero,2,1500,out result)==IntPtr.Zero)
@@ -223,15 +270,17 @@ partial class Practice : Form {
         if (head.Length+tail.Length>=target.Length ||
             !target.StartsWith(head,StringComparison.Ordinal) ||
             !target.EndsWith(tail,StringComparison.Ordinal)) return false;
+        start=left;
         insert=target.Substring(left,target.Length-head.Length-tail.Length);
         return true;
     }
     static void Trial(string target) {
         var tried = new HashSet<string>();
         string original=Read();
-        bool repairing=false;
+        string partial=null;
         for (int i=0;i<6;i++) {
             string before=Read();
+            if (before!=(partial??original)) throw new Exception("Unexpected change between attempts");
             if (before==target) throw new Exception("Unexpected prior match");
             bool prefix=target.StartsWith(before,StringComparison.Ordinal);
             bool suffix=target.EndsWith(before,StringComparison.Ordinal);
@@ -245,18 +294,15 @@ partial class Practice : Form {
             phase="selection "+a;
             Report((evaluation?"test ":"practice ")+(i+1));
             actions[a]();
-            bool allowed=PlanInsertion(before,target,out delta);
+            int start;
+            bool allowed=PlanInsertion(before,target,out delta,out start);
             phase="input "+a;
-            if (allowed) Type(delta);
+            string mismatch=allowed ? TypeChecked(before,target,delta,start,partial!=null,original) : null;
             phase="readback "+a;
             string actual=Read();
-            for(int j=0;allowed && j<12 && actual!=target;j++) {
-                Thread.Sleep(180);
-                string next=Read();
-                // A busy editor can expose partial text for multiple reads.
-                actual=next;
-            }
-            bool ok=allowed && actual==target;
+            if(actual!=(allowed ? (mismatch??target) : before))
+                throw new Exception("Unexpected change during readback");
+            bool ok=allowed && mismatch==null && actual==target;
             if (ok) {
                 phase="saving";
                 if (Read()!=target || Normalize(File.ReadAllText(path))!=original)
@@ -288,17 +334,10 @@ partial class Practice : Form {
                 Learn(context,a,ok);
             }
             Log(ok?"accepted":allowed?"write-mismatch":"rejected-position");
-            if (!ok && actual!=before) {
-                int matched=0;
-                foreach(char c in target)
-                    if (matched<actual.Length && c==actual[matched]) matched++;
-                if (repairing || !allowed || actual.Length==0 || actual.Length>=target.Length ||
-                    matched!=actual.Length || target.Length-actual.Length>4 || Read()!=actual ||
-                    Normalize(File.ReadAllText(path))!=original)
-                    throw new Exception("Unexpected document change");
-                repairing=true;
+            if (mismatch!=null) {
+                partial=mismatch;
                 tried.Clear();
-                Log("partial write - replan");
+                Log("partial write - replan with single-character checks");
             }
             if (ok) {
                 verified++;

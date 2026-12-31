@@ -161,13 +161,32 @@ def _contains(texts, label):
     return any(re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", line, re.I) for line in texts)
 
 
+def _ordered_receipt(texts, selections):
+    """Require a single ordered record, including repeated labels."""
+    for line in texts:
+        offset = 0
+        for label in selections:
+            match = re.compile(r"(?<!\w)" + re.escape(label) + r"(?!\w)", re.I).search(line, offset)
+            if not match:
+                break
+            offset = match.end()
+        else:
+            return True
+    return False
+
+
 def _same(screen, identity):
     return (screen.get("status") == "ok" and not screen.get("protectedContent")
             and not screen.get("browser") and not screen.get("fileDialog")
             and (screen.get("pid"), screen.get("hwnd")) == identity)
 
 
-def select_options(agent, goal, screen, stop, max_turns, risk, report):
+def select_options(agent, goal, screen, stop, max_turns, risk, report, *, handoffs=()):
+    """Optional ordered (pid, hwnd) pairs come only from a trusted session owner.
+    They are never supplied by UI text, the request or model output.
+    """
+    pending = tuple(handoffs)
+    transferring = bool(pending)
     goal = _CLOCK.sub(_normalize_clock, goal)
     host = agent.desktop
     identity = screen["pid"], screen["hwnd"]
@@ -204,7 +223,22 @@ def select_options(agent, goal, screen, stop, max_turns, risk, report):
             stop.check()
             after = host.snapshot()
             if not _same(after, identity):
-                return fail("Window changed during selection.")
+                if not pending or not _same(after, pending[0]):
+                    return fail("Window changed during selection.")
+                # Only a known next window with a matching visible record can
+                # continue. Never activate, search for or retry a missing window.
+                receipt = _texts(after)
+                if not group(after) or not _ordered_receipt(receipt, selections):
+                    return fail("Missing selection history in the next window.")
+                stop.cancelled.wait(.18)
+                stop.check()
+                stable = host.snapshot()
+                if (not _same(stable, pending[0]) or receipt != _texts(stable)
+                        or [e["label"] for e in group(after)] != [e["label"] for e in group(stable)]):
+                    return fail("Destination changed during verification.")
+                identity, pending = pending[0], pending[1:]
+                screen = stable
+                break
             texts = _texts(after)
             changed = [line for line in texts if line not in headings]
             # Adjacent fields can share labels. Require a different field heading
@@ -217,6 +251,8 @@ def select_options(agent, goal, screen, stop, max_turns, risk, report):
                 break
         else:
             return fail("No new visible record of the selection.")
+    if pending:
+        return fail("Requested destination did not appear.")
     if not selections or _buttons(screen["elements"]):
         return fail("Unfinished options remain.")
     # Independently derive the requested set without showing the model what was clicked.
@@ -230,6 +266,7 @@ If any requested outcome is missing, ambiguous or not a choice, return an empty 
     final = host.snapshot()
     if (expected != selections or not _same(final, identity) or _buttons(final["elements"])
             or _texts(screen) != _texts(final)
+            or (transferring and not _ordered_receipt(_texts(final), selections))
             or not all(_contains(_texts(final), label) for label in selections)):
         return fail("Could not verify all requested selections.")
     return True, "Visible selections: " + ", ".join(selections), trace

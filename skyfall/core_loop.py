@@ -337,7 +337,8 @@ def _visual_lookup(agent, host, screen, target_label, stop, progress):
     return checked, ""
 
 
-def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progress=None, inspect_only=False):
+def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progress=None,
+                inspect_only=False, handoffs=()):
     """Execute one general-purpose observe->decide->act->verify loop."""
     host = agent.desktop
     report = progress or (lambda msg: None)
@@ -362,7 +363,8 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
         if route == "select":
             def risk(view, control):
                 return _is_risky(Action("press", index=control["id"]), view, {control["id"]: control})
-            return choices.select_options(agent, goal, current, stop, max_turns, risk, report)
+            return choices.select_options(agent, goal, current, stop, max_turns, risk, report,
+                                          handoffs=handoffs)
     if inspect_only or mode in ("answer", "filter"):
         report("Reading the foreground window locally…")
         if inspect_only and mode not in ("answer", "filter"):
