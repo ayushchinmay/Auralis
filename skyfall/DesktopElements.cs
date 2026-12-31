@@ -28,6 +28,15 @@ static partial class DesktopHost {
             Object.ReferenceEquals(privacy,AutomationElement.NotSupported);
         return (Object.Equals(privacy,false) || button) && e.Current.IsEnabled && !e.Current.IsOffscreen;
     }
+    // A legacy static label may omit IsPassword. Only expose its visible name,
+    // never its Value or TextPattern, and keep StillCurrent fail-closed for actions.
+    static bool DisplayLabel(AutomationElement e) {
+        return e.Current.ControlType==ControlType.Text && !e.Current.IsKeyboardFocusable &&
+            !e.Current.IsPassword && !e.Current.IsOffscreen && e.Current.IsEnabled &&
+            Object.ReferenceEquals(e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty,true),
+                                   AutomationElement.NotSupported) &&
+            Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsValuePatternAvailableProperty),false);
+    }
     static string Read(AutomationElement e, int limit) {
         if (!CanRead(e)) return null;
         object p;
@@ -104,7 +113,7 @@ static partial class DesktopHost {
                     // Static fragments must not consume the budget for executable controls.
                     string label=content && role=="text" ? e.Current.Name??"" : null;
                     bool fragment=role=="tooltip" || (label!=null && (label.Length<=1 || ++textCount>52));
-                    if (!fragment && CanRead(e)) {
+                    if (!fragment && (CanRead(e) || (!content && DisplayLabel(e)))) {
                         if (label==null) label=e.Current.Name??"";
                         var bounds=e.Current.BoundingRectangle;
                         if (!bounds.IsEmpty && bounds.Width>0 && bounds.Height>0 &&

@@ -9,6 +9,7 @@ import os
 import re
 from time import monotonic, strftime
 
+from . import choices
 from .drawing import draw, palette
 from .reasoning import answer_screen
 from .scope import scope
@@ -353,6 +354,12 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
     report("Understanding the request…")
     mode = scope(agent, goal)
     stop.check()
+    if not inspect_only and mode in ("act", "answer"):
+        current = host.snapshot()
+        if choices.group(current) and choices.selection_request(agent, goal):
+            def risk(view, control):
+                return _is_risky(Action("press", index=control["id"]), view, {control["id"]: control})
+            return choices.select_options(agent, goal, current, stop, max_turns, risk, report)
     if inspect_only or mode in ("answer", "filter"):
         report("Reading the foreground window locally…")
         if inspect_only and mode not in ("answer", "filter"):
