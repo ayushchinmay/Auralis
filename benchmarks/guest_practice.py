@@ -111,7 +111,10 @@ def run_lengths(data):
         yield sum(1 for _ in items), value
 
 
-def capture(machine, seed, fresh=False):
+def guest_frame(machine):
+    """Capture only the isolated guest. No access to the host desktop."""
+    if str(uuid.UUID(machine)) != machine:
+        raise ValueError("Expected a canonical machine UUID")
     def vbox(*args):
         return subprocess.check_output([str(VBOX), *args], timeout=15)
     info = dict(line.split("=", 1) for line in
@@ -130,7 +133,11 @@ def capture(machine, seed, fresh=False):
         vbox("controlvm", machine, "screenshotpng", str(target))
         raw = target.read_bytes()
     with Image.open(io.BytesIO(raw)) as frame:
-        rgb = frame.convert("RGB")
+        return frame.convert("RGB")
+
+
+def capture(machine, seed, fresh=False):
+    with guest_frame(machine) as rgb:
         check_page(rgb, seed, fresh)
         rgb.thumbnail((1500, 1100))
         out = io.BytesIO()
