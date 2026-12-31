@@ -15,8 +15,9 @@ partial class Practice : Form {
     static readonly Random rng = new Random();
     static readonly string home = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "AuralisLab");
-    static readonly string token = "Practice-" + Guid.NewGuid().ToString("N").Substring(0,10);
-    static readonly string path = Path.Combine(home, token + ".txt");
+    static readonly string sessionId=Guid.NewGuid().ToString("N");
+    static string token = "Practice-" + Guid.NewGuid().ToString("N").Substring(0,10);
+    static string path = Path.Combine(home, token + ".txt");
     static readonly string history = Path.Combine(home, "experience-v2.tsv");
     static readonly string stop = Path.Combine(home, "STOP");
     static IntPtr editor;
@@ -31,7 +32,7 @@ partial class Practice : Form {
 
     static void Log(string outcome) {
         if (!ready) return;
-        File.AppendAllText(events,String.Join("\t",DateTime.UtcNow.ToString("o"),token,
+        File.AppendAllText(events,String.Join("\t",DateTime.UtcNow.ToString("o"),sessionId,
             tasks.ToString(),evaluation?"test":"practice",phase,outcome,verified.ToString(),
             first.ToString(),retries.ToString(),typed.ToString(),saveRetries.ToString())+"\r\n");
     }
@@ -194,26 +195,10 @@ partial class Practice : Form {
     static string Sample() {
         return Guid.NewGuid().ToString("N").Substring(0,rng.Next(4,11));
     }
-    static string Goal(string start) {
-        if (evaluation) {
-            // New interior replacements. Keep these outcomes out of the training table.
-            int at=rng.Next(1,start.Length-1);
-            int length=rng.Next(1,start.Length-at);
-            return start.Substring(0,at)+" ("+Sample()+")\n"+start.Substring(at+length);
-        }
-        var part = Sample() + (rng.Next(2)==0 ? "\n" : " \"") + Sample();
-        if (part.Contains('"')) part+="\"";
-        switch (start.Length>90 ? 0 : rng.Next(3)) {
-            case 1: return part+"\n"+start;
-            case 2: return start+"\n"+part;
-            default: return part;
-        }
-    }
     static void Report(string state) {
         string info = String.Format("Auralis    {0}    |    saved {1}/{2}    first {3}    retries {4}    mouse {5}    keyboard {6}    memory {7} (+{8} loaded)\n{9}",
             state,verified,tasks,first,retries,moves,typed,records-loaded,loaded,last);
-        info+="\n"+(folderScore==""?previous:folderScore)+"    |    Tests: "+passed+"/"+tested+" verified, "+unaided+
-            " first    |    Save retries: "+saveRetries;
+        info+="\n"+(folderScore==""?previous:folderScore)+"    |    Save retries: "+saveRetries;
         status.BeginInvoke(new Action(()=>status.Text=info));
     }
     // Inspect the actual selection before mutating text. A rejected proposal is
@@ -243,6 +228,8 @@ partial class Practice : Form {
     }
     static void Trial(string target) {
         var tried = new HashSet<string>();
+        string original=Read();
+        bool repairing=false;
         for (int i=0;i<6;i++) {
             string before=Read();
             if (before==target) throw new Exception("Unexpected prior match");
@@ -272,7 +259,7 @@ partial class Practice : Form {
             bool ok=allowed && actual==target;
             if (ok) {
                 phase="saving";
-                if (Read()!=target || Normalize(File.ReadAllText(path))!=before)
+                if (Read()!=target || Normalize(File.ReadAllText(path))!=original)
                     throw new Exception("Editor or file changed before save");
                 Chord(83);
                 ok=false;
@@ -281,7 +268,7 @@ partial class Practice : Form {
                     try {
                         string disk=Normalize(File.ReadAllText(path));
                         if (disk==target && Read()==target) { ok=true; break; }
-                        if (j==23 && disk==before && Read()==target) {
+                        if (j==23 && disk==original && Read()==target) {
                             saveRetries++;
                             Log("retry-save");
                             Chord(83);
@@ -297,11 +284,22 @@ partial class Practice : Form {
             }
             if (!evaluation) {
                 File.AppendAllText(history,String.Join("\t",DateTime.UtcNow.ToString("o"),
-                    context,a,ok?"1":"0",token,tasks.ToString(),i.ToString())+"\r\n");
+                    context,a,ok?"1":"0",sessionId,tasks.ToString(),i.ToString())+"\r\n");
                 Learn(context,a,ok);
             }
             Log(ok?"accepted":allowed?"write-mismatch":"rejected-position");
-            if (!ok && actual!=before) throw new Exception(String.Format("Unexpected edit, wanted {0}, got {1} chars. Stopped.",target.Length,actual.Length));
+            if (!ok && actual!=before) {
+                int matched=0;
+                foreach(char c in target)
+                    if (matched<actual.Length && c==actual[matched]) matched++;
+                if (repairing || !allowed || actual.Length==0 || actual.Length>=target.Length ||
+                    matched!=actual.Length || target.Length-actual.Length>4 || Read()!=actual ||
+                    Normalize(File.ReadAllText(path))!=original)
+                    throw new Exception("Unexpected document change");
+                repairing=true;
+                tried.Clear();
+                Log("partial write - replan");
+            }
             if (ok) {
                 verified++;
                 if (i==0) first++;
@@ -323,37 +321,7 @@ partial class Practice : Form {
             if (File.Exists(stop)) throw new Exception("STOP present");
             ready=true;
             Restore();
-            ExplorerTest();
-            phase="editor startup";
-            Log("start");
-            string seed=Sample();
-            using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write))
-            using(var writer=new StreamWriter(stream)) writer.Write(seed);
-            Report("opening scratch");
-            Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
-            for(int i=0;i<180 && !closing;i++) {
-                Thread.Sleep(500);
-                editor=GetForegroundWindow();
-                if (Bound(editor)) break;
-            }
-            if (!Bound(editor)) throw new Exception("No foreground scratch in Notepad");
-            GetWindowThreadProcessId(editor,out pid);
-            Thread.Sleep(1200);
-            if (Read()!=seed) throw new Exception("Initial editor readback mismatch");
-            while (!closing) {
-                Guard();
-                var state=Read();
-                if (state!=Normalize(File.ReadAllText(path))) throw new Exception("External edit");
-                tasks++;
-                evaluation=tasks%4==0;
-                if (evaluation) tested++;
-                phase="click";
-                Log("begin");
-                PointClick(.25+rng.NextDouble()*.5,.35+rng.NextDouble()*.4);
-                Trial(Goal(state));
-                phase="waiting";
-                for(int tick=0;tick<24;tick++) { Thread.Sleep(250); Guard(); }
-            }
+            LongPractice();
         } catch (Exception ex) {
             if (!closing) {
                 last=phase+" - "+ex.Message;
