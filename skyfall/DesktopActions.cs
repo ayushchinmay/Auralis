@@ -219,8 +219,16 @@ static partial class DesktopHost {
         }
         return Blocked("I can’t read that control. Please select it yourself.");
     }
-    static object Capture(string token,bool contentOnly=false) {
-        if (!Current(token) || protectedContent) return Blocked("The window is unavailable or protected.");
+    static bool Observing(string token) {
+        var front=GetForegroundWindow();
+        return token.Length>0 && token==revision && requireFront && !protectedContent &&
+            (front==captured || (Pid(front)==owner && Target()==captured)) &&
+            Visible(captured) && !IsIconic(captured) && Pid(captured)==capturedPid;
+    }
+    static object Capture(string token,bool contentOnly=false,bool observe=false) {
+        if (observe) readOnly=true;
+        if (!(observe ? Observing(token) : Current(token)) || protectedContent)
+            return Blocked("The window is unavailable or protected.");
         var root=AutomationElement.FromHandle(captured);
         if(root.FindFirst(TreeScope.Descendants, new PropertyCondition(
                 AutomationElement.IsPasswordProperty,true))!=null)
@@ -234,7 +242,7 @@ static partial class DesktopHost {
             IntPtr dc=g.GetHdc();
             bool ok;
             try { ok=PrintWindow(captured,dc,2); } finally { g.ReleaseHdc(dc); }
-            if(!ok || !Current(token) || Frame()!=b) return Blocked("Window capture failed.");
+            if(!ok || !(observe ? Observing(token) : Current(token)) || Frame()!=b) return Blocked("Window capture failed.");
             var crop=new Rectangle(0,0,b.Width,b.Height);
             if (contentOnly) {
                 var doc=targets.Where(t=>t.Content && t.Role=="document")
@@ -360,10 +368,12 @@ static partial class DesktopHost {
             return Blocked("The canvas is covered.");
         // Distinguish a verified nonempty canvas from an unverified target.
         bool blank=true;
+        Color background;
         using(var pixels=Crop(area)) {
             var data=pixels.LockBits(new Rectangle(Point.Empty,pixels.Size),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
             try {
                 int color=Marshal.ReadInt32(data.Scan0);
+                background=Color.FromArgb(color);
                 int[] row=new int[pixels.Width];
                 for(int i=0;i<pixels.Height;i++) {
                     Marshal.Copy(IntPtr.Add(data.Scan0,i*data.Stride),row,0,row.Length);
@@ -373,7 +383,11 @@ static partial class DesktopHost {
         }
         if(!Current(token) || !StillCurrent(t) || area!=SketchArea(t))
             return Blocked("The drawing surface changed.");
-        return new {status="ok",blank=blank};
+        var lowContrast=targets.Where(Swatch).Where(sw=>{
+            var ink=Color.FromName(sw.Label.Replace(" ",""));
+            return Math.Abs(background.R-ink.R)+Math.Abs(background.G-ink.G)+Math.Abs(background.B-ink.B)<120;
+        }).Select(sw=>sw.Label).ToArray();
+        return new {status="ok",blank=blank,lowContrast=lowContrast};
     }
 
     static object Stroke(string token,int id,string value) {

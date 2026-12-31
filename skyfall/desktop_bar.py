@@ -217,7 +217,19 @@ class DesktopBar:
             if panel:
                 gdi.CombineRgn(w.HANDLE(pill), w.HANDLE(pill), w.HANDLE(panel), 2)
                 gdi.DeleteObject(w.HANDLE(panel))
-        self.root.geometry(f"{width}x{h}")
+        # Keep long responses and the options panel above the bottom of the monitor.
+        y = self.root.winfo_y()
+        lower = self.root.winfo_screenheight() - self.px(52)
+        if extra is None and getattr(self, "_panel_origin", None) is not None:
+            self.root.geometry(f"{width}x{h}+{self.root.winfo_x()}+{self._panel_origin}")
+            self._panel_origin = None
+        elif extra is not None and y > 0 and y + h > lower:
+            if getattr(self, "_panel_origin", None) is None:
+                self._panel_origin = y
+            self.root.geometry(f"{width}x{h}+{self.root.winfo_x()}+{max(0, lower-h)}")
+        else:
+            self.root.geometry(f"{width}x{h}")
+        self.root.update_idletasks()
         if pill and not self.user.SetWindowRgn(w.HWND(self.hwnd), w.HANDLE(pill), True):
             gdi.DeleteObject(w.HANDLE(pill))
 
@@ -242,6 +254,7 @@ class DesktopBar:
         self.entry.focus_set()
 
     def drag(self, event):
+        self._panel_origin = None
         x, y = self.offset
         self.root.geometry(f"+{max(0,event.x_root-x)}+{max(0,event.y_root-y)}")
         if self.pointer:
@@ -259,6 +272,12 @@ class DesktopBar:
             row("Double Esc stops a running request.", theme.MUTED, 12)
             self.vision = tk.BooleanVar(self.root, value=False)
             tk.Checkbutton(self.options, text="Double-check named buttons visually", variable=self.vision,
+                           fg=theme.TEXT, bg=theme.SURFACE, activeforeground=theme.ACCENT,
+                           activebackground=theme.SURFACE, selectcolor=theme.SELECTED,
+                           bd=0, highlightthickness=0, font=("Segoe UI", -self.px(13)),
+                           anchor="w").pack(fill="x", pady=self.px(3))
+            self.inspect_only = tk.BooleanVar(self.root, value=False)
+            tk.Checkbutton(self.options, text="Explain only · no desktop actions", variable=self.inspect_only,
                            fg=theme.TEXT, bg=theme.SURFACE, activeforeground=theme.ACCENT,
                            activebackground=theme.SURFACE, selectcolor=theme.SELECTED,
                            bd=0, highlightthickness=0, font=("Segoe UI", -self.px(13)),
@@ -441,7 +460,7 @@ class DesktopBar:
                     if ok and isinstance(message, list):
                         self.show_windows(message)
                     else:
-                        self.notify(message, 2400 if ok else 5500)
+                        self.notify(message, min(24000, max(2400 if ok else 5500, 55 * len(message))))
                 self.refresh()
                 continue
             if stage == "failed":
@@ -513,6 +532,7 @@ class DesktopBar:
         self.last_escape = 0.0
         if self.preview:
             self.launcher.visual_check = self.vision.get()
+            self.launcher.inspect_only = self.inspect_only.get()
         self.launcher.start(name)
         if self.preview:
             self.notify(request[:105], 12000)
