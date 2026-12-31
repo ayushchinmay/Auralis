@@ -16,6 +16,7 @@ class Preview(Launcher):
         self.ready = False
         self.visual_check = False
         self.general = general
+        self.inspect_only = False
         self.history = []
         self.history_until = 0.0
 
@@ -52,7 +53,8 @@ class Preview(Launcher):
         super().close()
 
     def open(self, host, ticket, request):
-        subject = launch_name(request)
+        inspect_only = self.general and self.inspect_only
+        subject = "" if inspect_only else launch_name(request)
         if subject.lower().startswith("https://"):
             self.agent.memory.clear()
             return super().open(host, ticket, subject)
@@ -98,7 +100,7 @@ class Preview(Launcher):
                         self.history = []
                     ok, answer, _trace = run_general(
                         self.agent, request, job, max_turns=14,
-                        history=self.history, progress=progress,
+                        history=self.history, progress=progress, inspect_only=inspect_only,
                     )
                     job.check()
                     if ok:

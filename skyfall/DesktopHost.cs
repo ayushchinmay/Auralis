@@ -242,6 +242,8 @@ static partial class DesktopHost {
             case "search": return Search(data["revision"], value);
             case "content": return Capture(data["revision"],true);
             case "checkControl": return CheckControl(data["revision"],Int32.Parse(data["id"]));
+            case "observe": return Capture(data["revision"],false,true);
+            case "observing": return new {status="ok",current=Observing(data["revision"])};
             case "capture": return Capture(data["revision"]);
             case "pointLabel": return PointLabel(data["revision"],value);
             case "blank": return BlankSurface(data["revision"],Int32.Parse(data["id"]));
@@ -250,7 +252,7 @@ static partial class DesktopHost {
             case "describe": return Describe(Int32.Parse(data["id"]),data["revision"]);
             case "address": return Address(value);
             case "windows": return ListWindows();
-            case "type": case "press": case "equals": case "undoTyping": return Act(cmd,Int32.Parse(data["id"]),value,data["revision"]);
+            case "select": case "type": case "press": case "equals": case "undoTyping": return Act(cmd,Int32.Parse(data["id"]),value,data["revision"]);
             case "keys": return SendKeysCombo(data["revision"], value);
             case "typeAny": return TypeAny(data["revision"], Int32.Parse(data["id"]), value);
             case "typeFocused": return TypeFocused(data["revision"], value);

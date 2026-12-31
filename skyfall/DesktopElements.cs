@@ -178,6 +178,12 @@ static partial class DesktopHost {
         return pending;
     }
 
+    static bool Swatch(TargetInfo t) {
+        if (t.Content || t.Role!="listitem" || t.Width<12 || t.Width>90 ||
+            Math.Abs(t.Width-t.Height)>4 || String.IsNullOrEmpty(t.Label)) return false;
+        var color=System.Drawing.Color.FromName(t.Label.Replace(" ",""));
+        return color.IsKnownColor && !color.IsSystemColor && color.A==255;
+    }
     static string State(TargetInfo t) {
         object p;
         try {
@@ -252,7 +258,7 @@ static partial class DesktopHost {
         bool dialog=cls.ToString()=="#32770" && !protectedContent &&
             targets.Any(t=>t.Role=="edit" && t.Element.Current.AutomationId=="1001");
         var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role, runtime=t.Runtime,
-            fileName=dialog && t.Role=="edit" && t.Element.Current.AutomationId=="1001",
+            swatch=Swatch(t), fileName=dialog && t.Role=="edit" && t.Element.Current.AutomationId=="1001",
             label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused, state=State(t),
             value=dialog && t.Role=="toolbar" && t.Label.Contains(": ") ? t.Label.Substring(t.Label.IndexOf(": ")+2) : TextRole(t.Role) || t.Role=="combobox" || t.Role=="custom" ? new string((Read(t.Element,650)??"").Take(650).ToArray()) : "",
             webLink=t.Link.Length>0, heading=t.Heading, nav=t.Nav, link=t.Link, content=t.Content, tab=t.Tab, surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
@@ -406,6 +412,16 @@ static partial class DesktopHost {
         if (cmd=="equals" && TextRole(t.Role))
             return new {status="ok",matches=Read(t.Element,2048)==value};
         if (cmd=="undoTyping" && TextRole(t.Role)) return UndoTyping(t);
+        if (cmd=="select") {
+            object selection,toggle;
+            if (protectedContent || t.Content || (t.Role!="listitem" && t.Role!="tabitem" && t.Role!="treeitem")
+                || t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out toggle)
+                || !t.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern,out selection)
+                || ((SelectionItemPattern)selection).Current.IsSelected)
+                return Blocked("Only unselected navigation items can be selected.");
+            ((SelectionItemPattern)selection).Select();
+            return new {status="dispatched",verified=false};
+        }
         if (cmd=="press") return Press(t);
         if (cmd=="type") return TypeText(t,value);
         return Blocked("Unsupported control.");

@@ -9,6 +9,9 @@ import os
 import re
 from time import monotonic, strftime
 
+from .drawing import draw, palette
+from .reasoning import answer_screen
+from .scope import scope
 from .outcomes import FileProof, playing, interpret, toggle, numeric_binding, enclosing_item, countdown
 
 
@@ -87,6 +90,11 @@ def parse_action(raw, elements):
         verb = "press"
     if verb == "wait":
         return Action("wait")
+    if verb == "compose" and rest.lstrip("#").isdecimal():
+        idx = int(rest.lstrip("#"))
+        if any(e["id"] == idx and e.get("surface") for e in elements):
+            return Action("compose", index=idx)
+        return None
     if verb == "stroke":
         ref, _, data = rest.partition(" ")
         if not ref.lstrip("#").isdigit():
@@ -328,7 +336,7 @@ def _visual_lookup(agent, host, screen, target_label, stop, progress):
     return checked, ""
 
 
-def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progress=None):
+def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progress=None, inspect_only=False):
     """Execute one general-purpose observe->decide->act->verify loop."""
     host = agent.desktop
     report = progress or (lambda msg: None)
@@ -342,10 +350,20 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
     navigated = False
     completed_hint = ""
 
+    report("Understanding the request…")
+    mode = scope(agent, goal)
+    stop.check()
+    if inspect_only or mode in ("answer", "filter"):
+        report("Reading the foreground window locally…")
+        if inspect_only and mode not in ("answer", "filter"):
+            goal = "Explain how I could do this myself. Do not act: " + goal
+        answer = answer_screen(agent, host.snapshot(), goal, stop, history, mode=mode)
+        return bool(answer), answer or "Unable to inspect this window.", trace
+
     report("Checking installed capabilities…")
     names = host.request("catalog").get("names", [])
     intent = interpret(agent, goal, [n for n in names if len(n) <= 64][:500])
-    effect = intent["effect"]
+    effect = "navigate" if mode == "navigate" else intent["effect"]
     file_proof = FileProof()
     written = set()
     toggled = set()
@@ -398,10 +416,15 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 footer += f'\nThe requested {field["label"]} value {value} is verified. Leave other fields unchanged.'
             else:
                 footer += f'\nOnly set {field["label"]}: type #{field["id"]} "{value}". One command only.'
+        if mode == "navigate":
+            footer += ("\nNavigation only. You may open the suggested app, select an unselected tab or "
+                       "list entry or scroll. Stop when the destination is visible. No edits or commands.")
         if effect == "drawing":
             surfaces = [e for e in elements if e.get("surface")]
+            if surfaces and palette(screen) and not drawing:
+                footer += "\nFor a multicolor or multipart drawing choose compose #N on a blank canvas. This command plans and draws multiple real strokes. For a single outline use stroke #N."
             if surfaces:
-                footer += "\nUse stroke on a drawing surface: " + ", ".join(f'#{e["id"]} {e["label"]}' for e in surfaces)
+                footer += "\nDrawing surfaces: " + ", ".join(f'#{e["id"]} {e["label"]}' for e in surfaces)
         user_msg = (
             f"Request: {goal}{prior}\n"
             f"Steps done:\n" + ("\n".join(f"{i+1}. {s}" for i, s in enumerate(steps[-12:])) or "(none)")
@@ -434,7 +457,25 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             if no_progress_streak >= 3:
                 return False, f"Repeated control ID/label mismatch ({action.text}).", trace
             continue
+        if mode == "navigate":
+            target = by_id.get(action.index, {})
+            if action.kind == "press" and not (
+                    target.get("role") in ("listitem", "tabitem", "treeitem")
+                    and target.get("state") == "not selected" and not target.get("content")):
+                if getattr(agent, "pointer", None) and target:
+                    agent.point(target, stop)
+                return False, "Stopped before activating an unverified control.", trace
+            if ((action.kind == "open" and (action.text != intent["app"] or opened))
+                    or action.kind not in ("open", "scroll", "press", "done", "say", "wait")):
+                return False, "Navigation only. No further action sent.", trace
         if action.kind in ("say", "done"):
+            if mode == "navigate":
+                selected = [e for e in elements if e.get("state") == "selected"
+                            and e["role"] in ("listitem", "treeitem", "tabitem")
+                            and e.get("label") and e["label"].casefold() == intent["target"].casefold()]
+                if len(selected) == 1:
+                    return True, f'{selected[0]["label"]} is selected.', trace
+                return False, "I stopped before making changes. Destination unconfirmed.", trace
             if effect == "question" and action.kind == "say" and not steps and not file_proof.path:
                 return True, action.text, trace
             if effect == "file" or file_proof.path:
@@ -473,6 +514,15 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             if key in written:
                 return False, "Text was already sent to this field. Check it before continuing.", trace
             written.add(key)
+        if action.kind == "compose":
+            if effect != "drawing" or drawing or screen.get("protectedContent"):
+                return False, "No available blank drawing surface.", trace
+            result = draw(agent, screen, by_id[action.index], goal, stop, report)
+            if result is None:
+                return False, "Could not verify a blank canvas, palette and usable plan.", trace
+            ok, message, evidence = result
+            trace.extend(evidence)
+            return ok, message, trace
         if action.kind == "stroke":
             el = by_id[action.index]
             if effect != "drawing" or not el.get("surface") or screen.get("protectedContent"):
@@ -702,7 +752,10 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             if getattr(agent, "pointer", None) and "x" in el:
                 agent.point(el, stop)
             parent = enclosing_item(elements, el) if el["role"] == "button" else None
-            result = host.act(screen, "press", action.index)
+            if mode == "navigate":
+                result = host.request("select", revision=screen["revision"], id=str(action.index))
+            else:
+                result = host.act(screen, "press", action.index)
             if result.get("status") == "uncertain":
                 uncertain = result["reason"]
             selected_item = parent["runtime"] if parent and result.get("status") == "dispatched" else None
