@@ -272,7 +272,25 @@ partial class Practice {
             phase="return to folder";
             Guard();
             if(!ShowWindowAsync(editor,6)) throw new Exception("Cannot minimize scratch");
-            for(int i=0;i<40 && GetForegroundWindow()==editor;i++) Thread.Sleep(200);
+            // Minimize is asynchronous. A transient null foreground handle
+            // says nothing about whether the original shell view is ready.
+            var expected=(IntPtr)(long)window.HWND;
+            int stable=0;
+            for(int i=0;i<40 && !closing;i++) {
+                Thread.Sleep(200);
+                if(File.Exists(stop) || GetAsyncKeyState(27)<0)
+                    throw new Exception("Stopped while returning");
+                IntPtr foreground=GetForegroundWindow();
+                if (foreground==editor || foreground==IntPtr.Zero) { stable=0; continue; }
+                if (foreground!=expected) throw new Exception("Different foreground after save");
+                try {
+                    CheckView(window,dir);
+                    if (Selected(window)==path) {
+                        if (++stable==2) break;
+                    } else stable=0;
+                } catch(COMException) { stable=0; }
+            }
+            if(stable!=2) throw new Exception("Original folder and selection did not settle");
             CheckView(window,dir);
             if(Selected(window)!=path) throw new Exception("Selection changed after save");
             while(dir!=fixture) {
