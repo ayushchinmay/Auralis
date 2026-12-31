@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Open Computer Use fixture action v1",
+  "title": "Auralis fixture action v1",
   "description": "One action referencing an opaque fixture control and an expected window revision. No text, shell commands, coordinates or privilege grants.",
   "type": "object",
   "additionalProperties": false,

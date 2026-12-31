@@ -8,9 +8,9 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Open Computer Use")]
-[assembly: AssemblyProduct("Open Computer Use")]
-[assembly: AssemblyDescription("Open Computer Use for Windows")]
+[assembly: AssemblyTitle("Auralis")]
+[assembly: AssemblyProduct("Auralis")]
+[assembly: AssemblyDescription("Auralis for Windows")]
 
 static class WindowsHost
 {
@@ -167,8 +167,8 @@ static class WindowsHost
         catch (Exception)
         {
             if (args.Length == 0)
-                MessageBox.Show("Open Computer Use could not start. Verify your download, temporary folder access and free disk space.",
-                                "Open Computer Use", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Auralis could not start. Verify your download, temporary folder access and free disk space.",
+                                "Auralis", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 2;
         }
     }

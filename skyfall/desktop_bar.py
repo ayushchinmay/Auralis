@@ -38,7 +38,7 @@ class DesktopBar:
         self.root = root
         root.withdraw()
         self.preview = preview
-        root.title("Open Computer Use Preview" if preview else "Open Computer Use")
+        root.title("Auralis Preview" if preview else "Auralis")
         self.user = c.WinDLL("user32")
         self.user.GetAncestor.argtypes = (w.HWND, w.UINT)
         self.user.GetAncestor.restype = w.HWND
@@ -332,7 +332,7 @@ class DesktopBar:
     def refresh(self):
         if self.preview:
             state = "Mic ready" if self.mic_ready else ("Mic starting" if self.ticket else "Mic off")
-            self.root.title("Open Computer Use Preview · " + self.model_label + " · " + state)
+            self.root.title("Auralis Preview · " + self.model_label + " · " + state)
         typed, active = bool(self.text.get().strip()), self.ticket is not None
         running = bool(self.launcher.current)
         self.mic.configure(text="\ue71a" if running else "\ue74a" if typed else "\ue720",

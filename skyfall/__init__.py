@@ -1,1 +1,1 @@
-"""Open Computer Use. Importing the package performs no I/O."""
+"""Auralis. Importing the package performs no I/O."""

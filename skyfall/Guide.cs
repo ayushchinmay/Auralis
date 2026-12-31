@@ -1,5 +1,5 @@
 // Per-pixel alpha drawing shared by UIA hints and the desktop annotation tool.
-// The DIB contains Open Computer Use's own ink only. No background image is acquired.
+// The DIB contains Auralis's own ink only. No background image is acquired.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;

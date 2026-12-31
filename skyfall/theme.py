@@ -1,4 +1,4 @@
-"""Open Computer Use window colors. Leave system and other applications' themes alone."""
+"""Auralis window colors. Leave system and other applications' themes alone."""
 import os
 import tkinter as tk
 from tkinter import ttk
