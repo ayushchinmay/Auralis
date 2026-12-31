@@ -292,6 +292,87 @@ static partial class DesktopHost {
         }
         return Blocked("I cannot read that point. Please select the control yourself.");
     }
+    static object PointerControl(string token) {
+        if (!Observing(token) || protectedContent)
+            return Blocked("The window is unavailable or protected.");
+        Point pt;
+        if (!GetCursorPos(out pt)) return Blocked("Cursor position unavailable.");
+        if (GetAncestor(WindowFromPoint(pt), 2) != captured)
+            return Blocked("Pointer is not over the observed window.");
+        AutomationElement e = null;
+        try { e = AutomationElement.FromPoint(new System.Windows.Point(pt.X, pt.Y)); }
+        catch (ElementNotAvailableException) { return Blocked("Control unavailable."); }
+        object fallback = null;
+        for (int i = 0; i < 8 && e != null; i++) {
+            try {
+                if (e.Current.IsPassword) return Blocked("Protected control.");
+                var ct = e.Current.ControlType;
+                string role = ct == null ? "custom" : ct.ProgrammaticName.Substring(12).ToLowerInvariant();
+                string name = (e.Current.Name ?? "").Trim();
+                bool interactive = role == "button" || role == "hyperlink" || role == "menuitem" ||
+                    role == "tabitem" || role == "checkbox" || role == "radiobutton" ||
+                    role == "combobox" || role == "slider" || role == "togglebutton" ||
+                    role == "splitbutton" || role == "edit";
+                if (name.Length > 0 && role != "window" && role != "pane" && role != "group" &&
+                    (CanRead(e) || DisplayLabel(e))) {
+                    var info = new {status="ok", label=name.Substring(0, Math.Min(name.Length, 160)),
+                        role=role, runtime=Runtime(e), x=pt.X, y=pt.Y};
+                    if (interactive) return info;
+                    if (fallback == null) fallback = info;
+                }
+                e = TreeWalker.ControlViewWalker.GetParent(e);
+            } catch (ElementNotAvailableException) { break; }
+        }
+        return fallback ?? Blocked("No readable control under pointer.");
+    }
+    static object ClickPoint(string token, string point) {
+        if (!Current(token) || protectedContent || imageFrame.IsEmpty || Frame() != imageFrame)
+            return Blocked("The window changed.");
+        var root = AutomationElement.FromHandle(captured);
+        if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(
+                AutomationElement.IsPasswordProperty, true)) != null)
+            return Blocked("Visual click disabled on windows with password fields.");
+        int[] xy = Json.Deserialize<int[]>(point);
+        if (xy == null || xy.Length != 2 || xy.Any(v => v < 0 || v >= 1000))
+            return Blocked("Invalid point.");
+        Point pt = new Point(
+            imageFrame.Left + xy[0] * imageFrame.Width / 1000,
+            imageFrame.Top + xy[1] * imageFrame.Height / 1000);
+        if (GetAncestor(WindowFromPoint(pt), 2) != captured)
+            return Blocked("Point is covered by another window.");
+        var hit = AutomationElement.FromPoint(new System.Windows.Point(pt.X, pt.Y));
+        if (hit != null) {
+            if (hit.Current.IsPassword || InToolbar(hit))
+                return Blocked("Visual click is limited to page or canvas surfaces.");
+            var ct = hit.Current.ControlType;
+            if ((ct == ControlType.Button || ct == ControlType.Hyperlink || ct == ControlType.MenuItem)
+                && !String.IsNullOrWhiteSpace(hit.Current.Name))
+                return Blocked("Point is a named UI control; use accessible press instead.");
+        }
+        Rectangle patch = Rectangle.Intersect(imageFrame, new Rectangle(pt.X - 18, pt.Y - 18, 36, 36));
+        if (patch.Width < 12 || patch.Height < 12) return Blocked("Point near window boundary.");
+        using (var before = Crop(patch)) {
+            if (!Move(pt, 0)) return Failed("Windows refused cursor movement.");
+            Thread.Sleep(25);
+            if (!Current(token) || Frame() != imageFrame || GetAncestor(WindowFromPoint(pt), 2) != captured)
+                return Blocked("The target changed before clicking.");
+            revision = "";
+            if (!Move(pt, 2)) return Failed("Windows refused mouse press.");
+            Thread.Sleep(25);
+            Move(pt, 4);
+            Thread.Sleep(280);
+            int changed = 0, sampled = 0;
+            using (var after = Crop(patch)) {
+                for (int y = 0; y < patch.Height; y += 3) {
+                    for (int x = 0; x < patch.Width; x += 3) {
+                        sampled++;
+                        if (before.GetPixel(x, y) != after.GetPixel(x, y)) changed++;
+                    }
+                }
+            }
+            return new {status="ok", verified=changed >= 8, changed=changed, sampled=sampled, x=pt.X, y=pt.Y};
+        }
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     struct Mouse { public int x,y; public uint data,flags,time; public UIntPtr tag; }
@@ -512,6 +593,13 @@ static partial class DesktopHost {
         return new {status="dispatched", verified=false};
     }
     static object TypeAny(string token, int id, string value) {
+        try {
+            return TypeAnyInner(token, id, value);
+        } catch (InvalidOperationException) {
+            return Blocked("Target changed before typing.");
+        }
+    }
+    static object TypeAnyInner(string token, int id, string value) {
         if (!Current(token) || id<1 || id>targets.Count) return Blocked("The window changed.");
         var t = targets[id-1];
         if (t.Role=="custom" && !protectedContent && StillCurrent(t)) {
@@ -531,9 +619,12 @@ static partial class DesktopHost {
             }
         }
         if (!TextRole(t.Role) && t.Role!="combobox") return Blocked("Target is not an editable field.");
-        if (!StillCurrent(t) || protectedContent) return Blocked("Invalid or protected target.");
-        t.Element.SetFocus();
-        Thread.Sleep(60);
+        if (protectedContent) return Blocked("Protected target.");
+        if (!StillCurrent(t)) return Blocked("Target changed before typing.");
+        if (!t.Element.Current.HasKeyboardFocus) {
+            t.Element.SetFocus();
+            Thread.Sleep(60);
+        }
         if (!StillCurrent(t) || !t.Element.Current.HasKeyboardFocus)
             return Blocked("Could not focus the text field.");
         return TypeFocused(token,value);
@@ -555,6 +646,13 @@ static partial class DesktopHost {
         return text==null ? null : text.Replace("\r\n","\n").Replace('\r','\n');
     }
     static object TypeFocused(string token, string value) {
+        try {
+            return TypeFocusedInner(token, value);
+        } catch (InvalidOperationException) {
+            return Blocked("Target changed before typing.");
+        }
+    }
+    static object TypeFocusedInner(string token, string value) {
         value=Lines(value);
         if (!Current(token) || protectedContent || value.Length==0 || value.Length>600 ||
             value.Any(c=>c<' ' && c!='\n'))
@@ -595,13 +693,14 @@ static partial class DesktopHost {
             if (GetForegroundWindow()!=captured || !e.Current.HasKeyboardFocus) break;
             string after=Lines(Read(e,32768));
             if (after==value && before!=value)
-                return new {status="ok",verified=true,value=after,runtime=Runtime(e),label=e.Current.Name};
+                return new {status="ok",verified=true,replaced=true,beforeEmpty=before.Length==0,beforeLength=before.Length,
+                            value=after,runtime=Runtime(e),label=e.Current.Name};
             if (after==null || after.Length!=before.Length+value.Length) continue;
             int at=after.IndexOf(value,StringComparison.Ordinal);
             while (at>=0) {
                 if (after.Remove(at,value.Length)==before)
-                    return new {status="ok",verified=true,value=after.Length<=650 ? after : value,
-                                runtime=Runtime(e),label=e.Current.Name};
+                    return new {status="ok",verified=true,replaced=false,beforeEmpty=before.Length==0,beforeLength=before.Length,
+                                value=after.Length<=650 ? after : value,runtime=Runtime(e),label=e.Current.Name};
                 at=after.IndexOf(value,at+1,StringComparison.Ordinal);
             }
         }

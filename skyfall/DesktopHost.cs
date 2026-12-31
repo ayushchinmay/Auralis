@@ -109,9 +109,24 @@ static partial class DesktopHost {
         public bool Matches(IntPtr h) {
             if (!Visible(h) || (GetWindowLong(h,-20)&0x80)!=0 || GetWindow(h,4)!=Zero) return false;
             if (MatchesProcess(Pid(h))) return true;
-            // Packaged apps can own the content while the OS owns the top-level frame.
             var cls=new StringBuilder(128);
             GetClassName(h,cls,cls.Capacity);
+            // File Explorer folder windows run as CabinetWClass inside explorer.exe without an AUMID.
+            if (cls.ToString()=="CabinetWClass" &&
+                (String.Equals(Id,"Microsoft.Windows.Explorer",StringComparison.OrdinalIgnoreCase) ||
+                 String.Equals(Name,"File Explorer",StringComparison.OrdinalIgnoreCase))) {
+                IntPtr p=OpenProcess(0x1000,false,Pid(h));
+                if (p!=Zero) {
+                    try {
+                        var image=new StringBuilder(2048);
+                        int count=image.Capacity;
+                        string explorer=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
+                        if (QueryFullProcessImageName(p,0,image,ref count) &&
+                            String.Equals(image.ToString(),explorer,StringComparison.OrdinalIgnoreCase)) return true;
+                    } finally { CloseHandle(p); }
+                }
+            }
+            // Packaged apps can own the content while the OS owns the top-level frame.
             if (cls.ToString()!="ApplicationFrameWindow") return false;
             bool match=false;
             EnumChildWindows(h,(child,unused)=>{
@@ -246,6 +261,13 @@ static partial class DesktopHost {
             case "observing": return new {status="ok",current=Observing(data["revision"])};
             case "capture": return Capture(data["revision"]);
             case "pointLabel": return PointLabel(data["revision"],value);
+            case "pointerControl": return PointerControl(data["revision"]);
+            case "clickPoint": return ClickPoint(data["revision"],value);
+            case "windowOpen": {
+                long raw;
+                if (!Int64.TryParse(value,out raw) || raw==0) return new {status="ok",open=false};
+                return new {status="ok",open=Visible(new IntPtr(raw))};
+            }
             case "blank": return BlankSurface(data["revision"],Int32.Parse(data["id"]));
             case "stroke": return Stroke(data["revision"],Int32.Parse(data["id"]),value);
             case "inspect": return Inspect(value);

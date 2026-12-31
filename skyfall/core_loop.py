@@ -15,7 +15,8 @@ from .reasoning import answer_screen
 from .scope import scope
 from .navigation import select_tab
 from .outcomes import duration_item, duration_seconds
-from .outcomes import FileProof, playing, interpret, toggle, numeric_binding, enclosing_item, countdown
+from .outcomes import (FileProof, playing, interpret, toggle, numeric_binding,
+                       enclosing_item, countdown, apps_light_theme, host_matches_url)
 
 
 def _trace(record):
@@ -39,7 +40,7 @@ press #N "label"       click element #N. Copy the intended visible label exactly
 type #N "text"         type text into editable element #N
 write "text"           send keystrokes directly to the currently focused window (use for calculators, terminals, or apps without editable boxes)
 keys ctrl+s            press a keyboard shortcut (e.g. ctrl+s, ctrl+a, ctrl+w, ctrl+t, enter, escape, backspace, alt+left)
-look "target label"    locate a visible control visually if it is missing from the Screen list
+look "target label"    locate and click a visible control visually if it is missing from the Screen list (works on canvases too)
 stroke #N [[x,y],[x,y],...]   draw ONE continuous freehand outline on a listed canvas. Coordinates 0-1000 inside the canvas square. Repeat first point last to close.
 drag x1 y1 x2 y2       drag the mouse inside the active window (normalized 0-1000 coordinates; for sliders, selecting text, canvas lines)
 scroll up|down         scroll the current window
@@ -53,6 +54,7 @@ Rules:
 - Use only element numbers #N from the current Screen list. Never invent element numbers.
 - If the requested app is not in front, call `open "App name"` first (never reply that it is not open). Once it is in front, do NOT open it again.
 - Prefer [result] links over [nav] or [app] chrome for ordinal link/result requests on web pages.
+- Never type a page search query into `[browser address bar]`; use the page's own search field/combobox instead (or `goto` for a URL).
 - To close a tab without closing the whole window, click the [inside tab] Close button or use `keys ctrl+w` (NOT the window's outer Close button).
 - When the needed feature is hidden, reveal navigation before entering an unrelated onboarding flow. Use a new item for a new configuration. Never modify an unrelated preset.
 - Treat visible configuration dialogs as modal. Use type #N to set numeric fields directly. Check each value before committing.
@@ -80,7 +82,8 @@ class Action:
 
 
 def parse_action(raw, elements):
-    line = raw.strip()
+    raw_lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    line = raw_lines[0] if raw_lines else ""
     line = re.sub(r"^```[a-zA-Z]*\s*", "", line)
     line = re.sub(r"\s*```$", "", line)
     line = line.replace("“", '"').replace("”", '"')
@@ -219,7 +222,12 @@ def format_screen(screen, limit=150):
         if e["role"] == "custom" and val.isdecimal():
             parts.append("(numeric field: type #N to set value)")
         if e["role"] in ("edit", "document"):
-            parts.append("(editable)")
+            if screen.get("browser") and not e.get("content") and e["role"] == "edit":
+                parts.append("[browser address bar]")
+            elif val and (e["role"] == "edit" or not screen.get("browser")):
+                parts.append("(editable, non-empty; send keys ctrl+a before type #N to replace instead of appending)")
+            elif not screen.get("browser") or e["role"] == "edit":
+                parts.append("(editable)")
         if e["role"] == "button":
             parent = enclosing_item(els, e)
             if parent:
@@ -314,13 +322,13 @@ def _parse_xy(raw):
 
 
 def _visual_lookup(agent, host, screen, target_label, stop, progress):
-    """Single-model visual fallback (same resident VLM). Always re-verifies label via UIA before click."""
+    """Single-model visual fallback (same resident VLM). Uses UIA label check first, else returns coordinates for canvas click."""
     if screen.get("protectedContent"):
-        return None, "Visual lookup disabled on protected windows."
+        return None, None, "Visual lookup disabled on protected windows."
     progress(f'Looking for "{target_label[:40]}"…')
     cap = host.request("capture", revision=screen["revision"])
     if cap.get("status") != "ok" or not cap.get("image"):
-        return None, cap.get("reason", "Screen capture unavailable.")
+        return None, None, cap.get("reason", "Screen capture unavailable.")
     stop.check()
     prompt = (
         f'Find the center of "{target_label}" in this screenshot. '
@@ -329,14 +337,17 @@ def _visual_lookup(agent, host, screen, target_label, stop, progress):
     raw = agent.chat("", prompt, tokens=48, image=cap["image"])
     xy = _parse_xy(raw)
     if not xy:
-        return None, f'Could not visually locate "{target_label[:40]}".'
+        return None, None, f'Could not visually locate "{target_label[:40]}".'
     stop.check()
     checked = host.request("pointLabel", revision=screen["revision"], value=json.dumps(xy))
-    if checked.get("status") != "ok":
-        return None, checked.get("reason", "Point label could not be verified.")
-    if checked.get("label", "").strip().casefold() != target_label.strip().casefold():
-        return None, "The visible label differs from the requested target."
-    return checked, ""
+    if checked.get("status") == "ok":
+        if checked.get("label", "").strip().casefold() != target_label.strip().casefold():
+            return None, None, "The visible label differs from the requested target."
+        return checked, xy, ""
+    reason = checked.get("reason", "Point label could not be verified.")
+    if "cannot read that point" in reason.casefold():
+        return None, xy, ""
+    return None, None, reason
 
 
 def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progress=None,
@@ -380,7 +391,7 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
 
     report("Checking installed capabilities…")
     names = host.request("catalog").get("names", [])
-    intent = interpret(agent, goal, [n for n in names if len(n) <= 64][:500])
+    intent = interpret(agent, goal, [n for n in names if len(n) <= 64][:500], has_prior=bool(history))
     effect = "navigate" if mode == "navigate" else intent["effect"]
     file_proof = FileProof()
     written = set()
@@ -392,6 +403,12 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
     selected_item = None
     uncertain = None
     configured = None
+    start_screen = host.snapshot()
+    initial_hwnd = start_screen.get("hwnd") if start_screen.get("status") == "ok" else None
+    initial_title = start_screen.get("window", "") if start_screen.get("status") == "ok" else ""
+    initial_theme = apps_light_theme()
+    last_goto = ""
+    visual_clicked = None
     for turn in range(max_turns):
         stop.check()
         screen = host.snapshot()
@@ -415,7 +432,16 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             if file_proof.path and file_proof.verify(stop):
                 return True, f"Verified changed file: {file_proof.path.name}", trace
             return False, uncertain, trace
-        sparse_note = "\n(Note: few accessibility controls exposed; use `look \"label\"` to find a control visually if needed.)" if screen.get("status") == "ok" and len(elements) < 5 and not screen.get("protectedContent") else ""
+        no_content_controls = (
+            screen.get("status") == "ok" and screen.get("browser") and not screen.get("protectedContent")
+            and not any(e.get("content") and e["role"] in ("button", "hyperlink", "edit", "menuitem") for e in elements)
+        )
+        if screen.get("status") == "ok" and not screen.get("protectedContent") and len(elements) < 5:
+            sparse_note = "\n(Note: few accessibility controls exposed; use `look \"label\"` to find and click a control visually if needed.)"
+        elif no_content_controls:
+            sparse_note = "\n(Note: page content exposes no interactive accessibility controls — likely a canvas or custom surface; use `look \"label\"` to locate and click a visible control.)"
+        else:
+            sparse_note = ""
         footer = ""
         if steps:
             footer = f"\nLast step result: {steps[-1]}"
@@ -506,14 +532,51 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 notes.append("Opening software alone does not achieve the goal. Choose a control to create or configure the requested item.")
                 no_progress_streak += 1
                 continue
+            if no_content_controls and not steps and effect != "question" and no_progress_streak < 1:
+                notes.append("No interactive controls appear inside page content. If the requested control is visible on a canvas or custom surface, use look \"label\" to locate and click it.")
+                no_progress_streak += 1
+                continue
             if selected_item and configured and effect in ("other", "toggle"):
                 evidence = countdown(host, screen, selected_item, stop)
                 if evidence:
                     return True, evidence, trace
+            if last_goto and steps:
+                toolbar_urls = [e.get("value", "") for e in elements if e["role"] == "edit" and not e.get("content") and e.get("value")]
+                matched_url = next((u for u in toolbar_urls if host_matches_url(u, last_goto)), "")
+                if matched_url:
+                    return True, f"Opened {matched_url}.", trace
+            if visual_clicked and visual_clicked[1].get("verified"):
+                return True, f'Clicked "{visual_clicked[0]}" (verified pixel change).', trace
+            current_theme = apps_light_theme()
+            if initial_theme is not None and current_theme is not None and current_theme != initial_theme and steps:
+                ok_theme = False
+                try:
+                    ok_theme = json.loads(agent.chat(
+                        "Did changing Windows app theme satisfy the user's request? Reply true or false only.",
+                        json.dumps({"request": goal, "before": "light" if initial_theme else "dark",
+                                    "after": "light" if current_theme else "dark"}),
+                        schema={"type": "boolean"}, tokens=8)) is True
+                except (ValueError, TypeError):
+                    ok_theme = False
+                if ok_theme:
+                    return True, f'App theme changed to {"light" if current_theme else "dark"} mode.', trace
+            if initial_hwnd and steps and screen.get("hwnd") != initial_hwnd:
+                win_check = host.request("windowOpen", value=str(initial_hwnd))
+                if isinstance(win_check, dict) and win_check.get("status") == "ok" and win_check.get("open") is False:
+                    ok_close = False
+                    try:
+                        ok_close = json.loads(agent.chat(
+                            "Did closing the previously active window satisfy the user's request? Reply true or false only.",
+                            json.dumps({"request": goal, "closed_window": initial_title}),
+                            schema={"type": "boolean"}, tokens=8)) is True
+                    except (ValueError, TypeError):
+                        ok_close = False
+                    if ok_close:
+                        return True, f'Closed "{initial_title[:60]}".', trace
             if effect == "other" and observed:
                 return False, f"Goal unconfirmed. Last observation: {observed[:105]}", trace
             return False, "I could not verify the requested outcome.", trace
-        if effect == "question":
+        if effect == "question" and not (mode == "act" and action.kind == "goto"):
             return False, "Read-only question. No input sent.", trace
         if action.kind == "press":
             el = by_id[action.index]
@@ -615,16 +678,25 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             url = action.text if "://" in action.text else "https://" + action.text
             report(f'→ Opening {url[:45]}…')
             result = host.request("goto", value=url)
-            deadline = monotonic() + 3.0
+            if result.get("status") in ("ok", "dispatched"):
+                last_goto = url
+            deadline = monotonic() + 4.5
             after = screen
             desc = "NOTHING CHANGED"
+            title_changed = False
             while monotonic() < deadline:
                 stop.check()
                 stop.cancelled.wait(0.2)
                 after = host.snapshot()
                 desc = _changed_desc(screen, after, action, result)
                 if after.get("status") == "ok" and after.get("window") and after.get("window") != screen.get("window"):
-                    break
+                    if not title_changed:
+                        title_changed = True
+                        # Give SPA/video pages a brief settle for content controls to mount.
+                        deadline = min(deadline, monotonic() + 1.4)
+                    if not after.get("browser") or any(e.get("content") for e in after.get("elements", ())):
+                        if len([e for e in after.get("elements", ()) if e.get("content")]) >= 2:
+                            break
             steps.append(f'goto "{url}" -> {desc}')
             _trace({"event": "step", "turn": turn + 1, "outcome": steps[-1]})
             no_progress_streak = 0 if "NOTHING CHANGED" not in desc and "FAILED" not in desc else no_progress_streak + 1
@@ -687,6 +759,9 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             if before_tabs > after_tabs and after_tabs >= 1:
                 desc = f'closed active tab; now showing "{after.get("window", "")[:70]}" ({after_tabs} tab(s) remain)'
                 completed_hint = "The active tab is already closed. If the user only asked to close it, reply `done \"summary\"` immediately — do NOT close the remaining tab."
+            elif action.text == "ctrl+a" and result.get("status") == "dispatched":
+                desc = "selected all text in focused control"
+                completed_hint = "All text is selected. Now send the replacement text with type #N."
             steps.append(f"keys {action.text} -> {desc}")
             _trace({"event": "step", "turn": turn + 1, "outcome": steps[-1]})
             last_no_change = sig if "NOTHING CHANGED" in desc or "FAILED" in desc else None
@@ -708,6 +783,11 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             desc = _changed_desc(screen, after, action, result)
             steps.append(f"{action.kind} -> {desc}")
             if result.get("status") not in ("ok", "dispatched"):
+                if "changed before typing" in result.get("reason", "").casefold() and no_progress_streak < 2:
+                    written.discard((screen.get("hwnd"), (by_id.get(action.index) or {}).get("runtime")))
+                    notes.append("The target field changed before typing; re-check Screen and try once on the fresh control.")
+                    no_progress_streak += 1
+                    continue
                 return False, desc, trace
             if result.get("verified"):
                 if binding and action.kind == "type" and action.index == field["id"]:
@@ -715,33 +795,76 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 if effect == "editor" and any(e["role"] == "document" and
                         e.get("runtime") == result["runtime"] and e.get("focused")
                         for e in after.get("elements", ())):
-                    return True, f"Verified one insertion ({len(action.text)} characters).", trace
+                    replaced = result.get("replaced", result.get("value") == action.text)
+                    was_empty = result.get("beforeEmpty", True)
+                    if replaced or was_empty:
+                        return True, f"Verified one insertion ({len(action.text)} characters).", trace
+                    ok_edit = False
+                    try:
+                        ok_edit = json.loads(agent.chat(
+                            "Did this edit satisfy the user's request? Note: existing text was NOT replaced; "
+                            "the new text was appended to it. Reply true or false only.",
+                            json.dumps({"request": goal, "before_length": result.get("beforeLength"),
+                                        "after": result.get("value", "")}),
+                            schema={"type": "boolean"}, tokens=8)) is True
+                    except (ValueError, TypeError):
+                        ok_edit = False
+                    if ok_edit:
+                        return True, f"Verified editor text: {result['value']!r}", trace
+                    return False, f"Text was appended instead of replaced ({result['value']!r}).", trace
                 completed_hint = "Text verified. Do not type it again. Submit the field if required."
             continue
         if action.kind == "look":
-            hit, err = _visual_lookup(agent, host, screen, action.text, stop, report)
-            if not hit:
+            label_words = set(re.findall(r"[a-z]+", action.text.casefold()))
+            if label_words & _CONSEQUENTIAL_ACTION_WORDS:
+                risk = f'Stopped before visually clicking sensitive control "{action.text[:60]}".'
+                if not (confirm and confirm(risk)):
+                    return False, risk, trace
+            hit, xy, err = _visual_lookup(agent, host, screen, action.text, stop, report)
+            if not hit and xy is None:
                 steps.append(f'look "{action.text}" -> BLOCKED: {err}')
                 last_no_change = sig
                 no_progress_streak += 1
                 continue
-            # Run the same effect-based safety check on the verified UIA control at the visual point.
-            risk = _is_risky(Action("press", index=hit["id"]), screen, {hit["id"]: hit})
-            if risk:
-                if not (confirm and confirm(risk)):
-                    return False, risk, trace
-            report(f'Clicking "{hit.get("label", action.text)[:36]}"…')
-            if getattr(agent, "pointer", None) and "x" in hit:
-                agent.point(hit, stop)
-            result = host.act(screen, "press", hit["id"])
-            if result.get("status") == "uncertain":
-                uncertain = result["reason"]
-            stop.cancelled.wait(0.35)
-            after = host.snapshot()
-            desc = _changed_desc(screen, after, Action("press", index=hit["id"]), result)
-            steps.append(f'look+press "{hit.get("label", "")[:40]}" -> {desc}')
-            last_no_change = sig if "NOTHING CHANGED" in desc or "FAILED" in desc else None
-            no_progress_streak = 0 if last_no_change is None else no_progress_streak + 1
+            if hit:
+                # Run the same effect-based safety check on the verified UIA control at the visual point.
+                risk = _is_risky(Action("press", index=hit["id"]), screen, {hit["id"]: hit})
+                if risk:
+                    if not (confirm and confirm(risk)):
+                        return False, risk, trace
+                report(f'Clicking "{hit.get("label", action.text)[:36]}"…')
+                if getattr(agent, "pointer", None) and "x" in hit:
+                    agent.point(hit, stop)
+                result = host.act(screen, "press", hit["id"])
+                if result.get("status") == "uncertain":
+                    uncertain = result["reason"]
+                stop.cancelled.wait(0.35)
+                after = host.snapshot()
+                desc = _changed_desc(screen, after, Action("press", index=hit["id"]), result)
+                steps.append(f'look+press "{hit.get("label", "")[:40]}" -> {desc}')
+                last_no_change = sig if "NOTHING CHANGED" in desc or "FAILED" in desc else None
+                no_progress_streak = 0 if last_no_change is None else no_progress_streak + 1
+                continue
+            # Non-UIA surface fallback (e.g. HTML5 canvas or custom rendered control).
+            report(f'Clicking visible "{action.text[:36]}"…')
+            result = host.request("clickPoint", revision=screen["revision"], value=json.dumps(xy))
+            if result.get("status") == "ok" and getattr(agent, "pointer", None) and "x" in result:
+                agent.point(result, stop)
+            if result.get("status") == "ok" and result.get("verified"):
+                visual_clicked = (action.text, result)
+                desc = f'clicked visible point; {result.get("changed", 0)}/{result.get("sampled", 0)} pixels changed'
+                completed_hint = f'Clicked "{action.text}" and verified visual change. Reply `done "summary"` if finished.'
+                last_no_change = None
+                no_progress_streak = 0
+            elif result.get("status") == "ok":
+                desc = f'clicked visible point; no verified pixel change ({result.get("changed", 0)}/{result.get("sampled", 0)})'
+                last_no_change = sig
+                no_progress_streak += 1
+            else:
+                desc = f'FAILED: {result.get("reason", "visual click failed")}'
+                last_no_change = sig
+                no_progress_streak += 1
+            steps.append(f'look+click "{action.text[:40]}" -> {desc}')
             continue
         if action.kind == "drag":
             if effect == "drawing":
