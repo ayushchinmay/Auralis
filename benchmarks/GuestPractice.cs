@@ -24,7 +24,33 @@ class Practice : Form {
     static volatile bool closing;
     static Label status = new Label();
     static int first, verified, tasks, retries, moves, typed, loaded, records;
-    static string last = "";
+    static string last = "", previous = "No previous session", phase = "initializing";
+    static bool ready, evaluation;
+    static int tested, passed, unaided, saveRetries;
+    static readonly string events = Path.Combine(home, "sessions.tsv");
+
+    static void Log(string outcome) {
+        if (!ready) return;
+        File.AppendAllText(events,String.Join("\t",DateTime.UtcNow.ToString("o"),token,
+            tasks.ToString(),evaluation?"test":"practice",phase,outcome,verified.ToString(),
+            first.ToString(),retries.ToString(),typed.ToString(),saveRetries.ToString())+"\r\n");
+    }
+
+    static void Restore() {
+        string session=null;
+        int successes=0, immediate=0, attempts=0;
+        if (File.Exists(history)) foreach (string line in File.ReadLines(history)) {
+            var f=line.Split('\t');
+            if (f.Length!=7 || !actions.ContainsKey(f[2]) || (f[3]!="1" && f[3]!="0")) continue;
+            Learn(f[1],f[2],f[3]=="1");
+            if (session!=f[4]) { session=f[4]; successes=immediate=attempts=0; }
+            attempts++;
+            if (f[3]=="1") { successes++; if(f[6]=="0") immediate++; }
+        }
+        loaded=records;
+        if (session!=null) previous=String.Format("Last training log: {0} saves, {1} first, {2} attempts",
+            successes,immediate,attempts);
+    }
 
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
@@ -155,6 +181,7 @@ class Practice : Form {
     }
     static double Score(string context,string action) {
         var s = Stat(context+"|"+action);
+        if (evaluation) return (s[1]+1.0)/(s[0]+2);
         return (s[1]+1.0)/(s[0]+2)+Math.Sqrt(Math.Log(records+2)/(s[0]+1)) + rng.NextDouble()*0.01;
     }
     static readonly Dictionary<string,Action> actions = new Dictionary<string,Action>{
@@ -165,6 +192,12 @@ class Practice : Form {
         return Guid.NewGuid().ToString("N").Substring(0,rng.Next(4,11));
     }
     static string Goal(string start) {
+        if (evaluation) {
+            // New interior replacements. Keep these outcomes out of the training table.
+            int at=rng.Next(1,start.Length-1);
+            int length=rng.Next(1,start.Length-at);
+            return start.Substring(0,at)+" ("+Sample()+")\n"+start.Substring(at+length);
+        }
         var part = Sample() + (rng.Next(2)==0 ? "\n" : " \"") + Sample();
         if (part.Contains('"')) part+="\"";
         switch (start.Length>90 ? 0 : rng.Next(3)) {
@@ -176,6 +209,8 @@ class Practice : Form {
     static void Report(string state) {
         string info = String.Format("Auralis    {0}    |    saved {1}/{2}    first {3}    retries {4}    mouse {5}    keyboard {6}    memory {7} (+{8} loaded)\n{9}",
             state,verified,tasks,first,retries,moves,typed,records-loaded,loaded,last);
+        info+="\n"+previous+"    |    Tests: "+passed+"/"+tested+" verified, "+unaided+
+            " first    |    Save retries: "+saveRetries;
         status.BeginInvoke(new Action(()=>status.Text=info));
     }
     // Inspect the actual selection before mutating text. A rejected proposal is
@@ -217,26 +252,37 @@ class Practice : Form {
             if (a==null) break;
             tried.Add(context+a);
             if (i>0) retries++;
-            Report("attempt "+(i+1));
+            phase="selection "+a;
+            Report((evaluation?"test ":"practice ")+(i+1));
             actions[a]();
             bool allowed=PlanInsertion(before,target,out delta);
+            phase="input "+a;
             if (allowed) Type(delta);
+            phase="readback "+a;
             string actual=Read();
             for(int j=0;allowed && j<12 && actual!=target;j++) {
                 Thread.Sleep(180);
                 string next=Read();
-                if (next==actual && actual!=before && j>=4) break;
+                // A busy editor can expose partial text for multiple reads.
                 actual=next;
             }
             bool ok=allowed && actual==target;
             if (ok) {
+                phase="saving";
+                if (Read()!=target || Normalize(File.ReadAllText(path))!=before)
+                    throw new Exception("Editor or file changed before save");
                 Chord(83);
                 ok=false;
-                for(int j=0;j<30;j++) {
+                for(int j=0;j<48;j++) {
                     Guard();
                     try {
                         string disk=Normalize(File.ReadAllText(path));
                         if (disk==target && Read()==target) { ok=true; break; }
+                        if (j==23 && disk==before && Read()==target) {
+                            saveRetries++;
+                            Log("retry-save");
+                            Chord(83);
+                        }
                     } catch (IOException) {}
                     Thread.Sleep(200);
                 }
@@ -246,15 +292,21 @@ class Practice : Form {
                         target.Length,Read().Length,disk.Length));
                 }
             }
-            File.AppendAllText(history,String.Join("\t",DateTime.UtcNow.ToString("o"),
-                context,a,ok?"1":"0",token,tasks.ToString(),i.ToString())+"\r\n");
-            Learn(context,a,ok);
+            if (!evaluation) {
+                File.AppendAllText(history,String.Join("\t",DateTime.UtcNow.ToString("o"),
+                    context,a,ok?"1":"0",token,tasks.ToString(),i.ToString())+"\r\n");
+                Learn(context,a,ok);
+            }
+            Log(ok?"accepted":allowed?"write-mismatch":"rejected-position");
             if (!ok && actual!=before) throw new Exception("Unexpected edit - no blind retry");
             if (ok) {
                 verified++;
                 if (i==0) first++;
+                if (evaluation) { passed++; if (i==0) unaided++; }
+                phase="verified";
+                Log("saved");
                 last="Verified UI + file   "+context+" / "+a+"    "+target.Replace("\n"," | ");
-                Report("active");
+                Report(evaluation?"test saved":"active");
                 return;
             }
         }
@@ -266,11 +318,9 @@ class Practice : Form {
             if (!IsGuest()) throw new Exception("Wrong guest or media");
             Directory.CreateDirectory(home);
             if (File.Exists(stop)) throw new Exception("STOP present");
-            if (File.Exists(history)) foreach (string line in File.ReadLines(history)) {
-                var f=line.Split('\t');
-                if (f.Length==7 && (f[3]=="1"||f[3]=="0")) Learn(f[1],f[2],f[3]=="1");
-            }
-            loaded=records;
+            ready=true;
+            Restore();
+            Log("start");
             string seed=Sample();
             using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write))
             using(var writer=new StreamWriter(stream)) writer.Write(seed);
@@ -290,16 +340,21 @@ class Practice : Form {
                 var state=Read();
                 if (state!=Normalize(File.ReadAllText(path))) throw new Exception("External edit");
                 tasks++;
+                evaluation=tasks%4==0;
+                if (evaluation) tested++;
+                phase="click";
+                Log("begin");
                 PointClick(.25+rng.NextDouble()*.5,.35+rng.NextDouble()*.4);
                 Trial(Goal(state));
-                for(int tick=0;tick<40;tick++) { Thread.Sleep(250); Guard(); }
+                phase="waiting";
+                for(int tick=0;tick<24;tick++) { Thread.Sleep(250); Guard(); }
             }
         } catch (Exception ex) {
             if (!closing) {
-                last=ex.GetType().Name+" "+ex.Message;
+                last=phase+" - "+ex.Message;
+                try { Log("halt "+ex.GetType().Name+" "+ex.Message.Replace('\n',' ')); }
+                catch (IOException) { last+=" (log unavailable)"; }
                 Report("halted");
-                Thread.Sleep(30000);
-                if (!closing) Application.Exit();
             }
         }
     }
@@ -309,7 +364,7 @@ class Practice : Form {
             if (!owner) return;
             SetProcessDPIAware();
             var form=new Practice{FormBorderStyle=FormBorderStyle.None,TopMost=true,
-                StartPosition=FormStartPosition.Manual,Bounds=new Rectangle(0,0,Screen.PrimaryScreen.Bounds.Width,60)};
+                StartPosition=FormStartPosition.Manual,Bounds=new Rectangle(0,0,Screen.PrimaryScreen.Bounds.Width,82)};
             status.Dock=DockStyle.Fill;
             status.Font=new Font("Segoe UI",11);
             status.BackColor=Color.MidnightBlue;
