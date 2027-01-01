@@ -6,6 +6,60 @@ from unittest.mock import Mock
 
 from skyfall.preview import Preview
 from skyfall.capabilities import direct_operation
+from skyfall import checkboxes
+from skyfall.ollama import ModelStop
+
+
+class NativeStates(unittest.TestCase):
+    def setUp(self):
+        self.agent = Mock()
+        self.agent.chat.return_value = '{"request":"set","0":"On","1":"Off"}'
+        self.host = self.agent.desktop
+        self.host.request.return_value = {"status": "dispatched"}
+
+    def view(self, states="010", hwnd=5):
+        return dict(status="ok", pid=8, hwnd=hwnd, revision=states, elements=[
+            dict(id=i+1, runtime=str(i), role="checkbox", label=name,
+                 state="On" if states[i]=="1" else "Off")
+            for i, name in enumerate(("Alpha", "Beta", "Gamma"))])
+
+    def execute(self, view=None):
+        return checkboxes.run(self.agent, "Check Alpha and uncheck Beta", view or self.view(),
+                              ModelStop(), lambda _: None, 5)
+
+    def test_ambiguous(self):
+        screen = self.view()
+        screen["elements"][2]["label"] = "Alpha"
+        self.assertFalse(self.execute(screen)[0])
+        self.agent.chat.assert_not_called()
+
+    def test_explanation_is_not_permission(self):
+        for goal in ("Explain how to turn on Alpha.", "Should I check Alpha?",
+                     "Check Alpha if it is safe", "Check Alpha and erase the rest"):
+            result = checkboxes.run(self.agent, goal, self.view(), ModelStop(), None, 5)
+            self.assertFalse(result[0])
+        self.agent.chat.assert_not_called()
+        self.host.request.assert_not_called()
+
+    def test_window_changed(self):
+        self.host.snapshot.return_value = self.view(hwnd=9)
+        self.assertFalse(self.execute()[0])
+        self.host.request.assert_not_called()
+
+    def test_unrelated_change(self):
+        self.host.snapshot.side_effect = [self.view(), self.view("111")]
+        self.assertFalse(self.execute()[0])
+        self.assertEqual(self.host.request.call_count, 1)
+
+    def test_already_satisfied(self):
+        self.host.snapshot.return_value = self.view("100")
+        self.assertTrue(self.execute(self.view("100"))[0])
+        self.host.request.assert_not_called()
+
+    def test_missing_field(self):
+        self.agent.chat.return_value = '{"request":"set","0":"On"}'
+        self.assertFalse(self.execute()[0])
+        self.host.request.assert_not_called()
 
 
 class Compound(unittest.TestCase):

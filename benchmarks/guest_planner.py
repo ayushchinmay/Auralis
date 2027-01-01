@@ -1,0 +1,133 @@
+"""Offline VirtualBox planner smoke. Only the guest bootstrap can launch it."""
+import contextlib
+import ctypes
+import http.client
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+
+disc = Path(sys.executable).parent
+if os.environ.get("AURALIS_GUEST_PROBE") != "1" or disc != Path(__file__).parent:
+    raise SystemExit("Launch the guest DVD")
+sys.stdout.reconfigure(line_buffering=True)
+
+
+def request(path, data=None):
+    connection = http.client.HTTPConnection("127.0.0.1", 18549, timeout=100 if data else 2)
+    try:
+        connection.request("POST" if data else "GET", path, json.dumps(data) if data else None,
+                           {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        body = json.loads(response.read())
+        if response.status != 200:
+            raise RuntimeError(str(body)[:200])
+        return body
+    finally:
+        connection.close()
+
+
+def chat(system, content, *, tokens=80, schema=None, **unused):
+    prompt = f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{content}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    data = dict(prompt=prompt, temperature=0, n_predict=tokens, stop=["<|im_end|>"])
+    if schema:
+        data["json_schema"] = schema
+    raw = request("/completion", data)["content"].strip()
+    print("Model", raw)
+    return raw
+
+
+@contextlib.contextmanager
+def process(exe, *args, **options):
+    proc = subprocess.Popen([str(disc / exe), *args], creationflags=subprocess.CREATE_NO_WINDOW, **options)
+    try:
+        yield proc
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+        proc.wait(timeout=10)
+
+
+def smoke():
+    from skyfall import host, preview
+    from queue import SimpleQueue
+    from threading import Event
+    import unittest
+    import test_compound
+    tests = unittest.defaultTestLoader.loadTestsFromModule(test_compound)
+    if not unittest.TextTestRunner().run(tests).wasSuccessful():
+        raise AssertionError("Routing regression")
+    host.compiled_helper = lambda *_: contextlib.nullcontext(str(disc / "DesktopHost.exe"))
+    with process("Panel.exe", stdout=subprocess.PIPE, text=True) as panel, host.Desktop() as desktop:
+        assert panel.stdout.readline().strip() == "ready"
+        time.sleep(.5)
+        screen = desktop.snapshot()
+        if screen.get("window") != "Layout options":
+            raise RuntimeError("Panel not in front")
+        boxes = [(e["label"], e["state"]) for e in screen["elements"] if e["role"]=="checkbox"]
+        print("Controls", boxes)
+        if len(boxes) != 4:
+            raise AssertionError(boxes)
+        request_host = desktop.request
+        def only_panel(op, **params):
+            if op not in ("snapshot", "setCheck"):
+                raise AssertionError(f"Unexpected operation {op}")
+            result = request_host(op, **params)
+            if op == "snapshot" and result.get("pid") != panel.pid:
+                raise AssertionError("Lost test panel")
+            return result
+        desktop.request = only_panel
+        session = preview.Preview(SimpleQueue(), general=True)
+        session.agent.chat = chat
+        actions = []
+        ok, reply = session.open(desktop, Event(), "Explain how to turn on Guides in this window.")
+        if ok:
+            raise AssertionError("Explanation treated as action")
+        print("Explanation declined", reply)
+        for goal in ("Turn off Margins and turn on Guides in this window.",
+                     "Check Rulers and uncheck Grid lines in this window.",
+                     "Make sure Grid lines is off and Rulers is on in this window.",
+                     "Turn off Guides and Rulers."):
+            ok, reply = session.open(desktop, Event(), goal)
+            print(goal, ok, reply)
+            if not ok:
+                raise AssertionError(f"{goal} {reply}")
+            actions.append(reply)
+        time.sleep(3)
+        panel.terminate()
+        history = panel.communicate(timeout=5)[0].splitlines()
+        if (len(history)!=6 or history[0] not in ("0111","0001") or history[1]!="0011"
+                or history[2] not in ("1011","0010") or history[3]!="1010"
+                or history[4] not in ("0010","1000") or history[5]!="0000"):
+            raise AssertionError(f"Unexpected panel transitions {history}")
+        return "\n".join(actions + [str(history), "PASS 4 goals, 6 changes"])
+
+
+print("Starting local CPU inference")
+with tempfile.TemporaryFile() as log:
+    try:
+        with process("llama-server.exe", "-m", str(disc/"model.gguf"), "--host", "127.0.0.1",
+                     "--port", "18549", "-c", "2048", "-t", "3", "-ngl", "0", "-np", "1",
+                     stdout=log, stderr=log) as server:
+            deadline = time.monotonic()+360
+            while True:
+                if server.poll() is not None or time.monotonic()>deadline:
+                    raise RuntimeError(f"Runner unavailable {server.returncode}")
+                try:
+                    if request("/health").get("status") == "ok":
+                        break
+                except (OSError, RuntimeError):
+                    time.sleep(.5)
+            print("Runner ready")
+            summary = smoke()
+    except Exception:
+        log.seek(max(0,log.seek(0,2)-420))
+        summary = traceback.format_exc()[-500:]+"\n"+log.read().decode(errors="replace")
+        ctypes.windll.user32.MessageBoxW(0, summary, "Planner failure", 0x50000)
+        raise
+print(summary)
+ctypes.windll.user32.MessageBoxW(0, summary, "Planner probe", 0x50000)

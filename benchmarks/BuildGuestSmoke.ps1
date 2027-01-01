@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack)
+param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner)
 $ErrorActionPreference="Stop"
 $fw="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $root=(New-Item -ItemType Directory -Force "$PWD\build\route").FullName
@@ -14,6 +14,13 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices.ComTypes;
 public class LabDisc {
+ [System.Runtime.InteropServices.DllImport("shlwapi.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,PreserveSig=false)]
+ public static extern void SHCreateStreamOnFileEx(string path,uint mode,uint attrs,bool create,IStream template,out IStream result);
+ public static IStream Open(string path) {
+  IStream result;
+  SHCreateStreamOnFileEx(path,32,0,false,null,out result);
+  return result;
+ }
  public static void Write(object source, string path, long size) {
   IStream stream = (IStream)source;
   byte[] buffer = new byte[2048];
@@ -33,21 +40,35 @@ $disc.VolumeName='AURALIS'
 $files=Get-Content "$root\manifest.txt"
 $files += "DesktopHost.exe","Probe.exe"
 $sources=@{}
+if($Planner){
+    $lib=Join-Path (Split-Path (Get-Command ollama.exe).Source) 'lib/ollama'
+    $model=Get-Content -Raw (Join-Path $env:OLLAMA_MODELS 'manifests/registry.ollama.ai/library/qwen3.5/2b') | ConvertFrom-Json
+    $weight=$model.layers | Where-Object mediaType -eq 'application/vnd.ollama.image.model'
+    if($weight.digest -notmatch '^sha256:[a-f0-9]{64}$'){throw "Model missing"}
+    $sources['model.gguf']=Join-Path $env:OLLAMA_MODELS ('blobs/'+$weight.digest.Replace(':','-'))
+    if((Get-Item -LiteralPath $sources['model.gguf']).Length -ne $weight.size){throw 'Incomplete model'}
+    foreach($runner in Get-ChildItem -LiteralPath $lib -File){
+        if($runner.Extension -eq '.dll' -or $runner.Name -eq 'llama-server.exe'){
+            $sources[$runner.Name]=$runner.FullName
+        }
+    }
+    $sources['check.py']=(Resolve-Path benchmarks/guest_planner.py).Path
+    & "$fw\csc.exe" /nologo /platform:x64 /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$root\Panel.exe" benchmarks\GuestPanel.cs
+    if($LASTEXITCODE){throw "Panel build failed"}
+    $files += 'Panel.exe'
+}
 if($SpeechPack){
     $sources['parakeet_cpu.py']=(Resolve-Path skyfall/parakeet_cpu.py).Path
     foreach($name in 'tokens.txt','decoder.int8.onnx','encoder.int8.onnx','joiner.int8.onnx','sherpa_onnx_core-2.0.4-py3-none-win_amd64.whl','sherpa_onnx-2.0.4-cp314-cp314-win_amd64.whl'){
         $sources[$name]=(Resolve-Path -LiteralPath (Join-Path $SpeechPack $name)).Path
     }
-    $files += @($sources.Keys)
 }
+$files += @($sources.Keys | Where-Object {$_ -notin $files})
 $bytes=0
 foreach($n in $files){
 $source=if($sources.ContainsKey($n)){$sources[$n]}else{Join-Path $root $n}
 $bytes+=(Get-Item -LiteralPath $source).Length
-$stream=New-Object -ComObject ADODB.Stream
-$stream.Type=1
-$stream.Open()
-$stream.LoadFromFile($source)
+$stream=[LabDisc]::Open($source)
 $disc.Root.AddFile("$n",$stream)
 }
 $result=$disc.CreateResultImage()

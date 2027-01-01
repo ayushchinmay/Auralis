@@ -295,6 +295,7 @@ static partial class DesktopHost {
             case "describe": return Describe(Int32.Parse(data["id"]),data["revision"]);
             case "address": return Address(value);
             case "windows": return ListWindows();
+            case "setCheck":
             case "select": case "type": case "press": case "equals": case "undoTyping": return Act(cmd,Int32.Parse(data["id"]),value,data["revision"]);
             case "keys": return SendKeysCombo(data["revision"], value);
             case "typeAny": return TypeAny(data["revision"], Int32.Parse(data["id"]), value);

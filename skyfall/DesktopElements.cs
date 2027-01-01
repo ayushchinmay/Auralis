@@ -444,6 +444,18 @@ static partial class DesktopHost {
         revision="";
         var t=targets[id-1];
         if (Interrupted() || !StillCurrent(t)) return Blocked("The window or control changed.");
+        if (cmd=="setCheck") {
+            object pattern;
+            if (protectedContent || t.Content || t.Role!="checkbox" || (value!="On" && value!="Off") ||
+                !t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out pattern))
+                return Blocked("Cannot verify a native checkbox.");
+            var check=(TogglePattern)pattern;
+            var prior=check.Current.ToggleState;
+            if (prior==ToggleState.Indeterminate || prior.ToString()==value || Interrupted() || !StillCurrent(t))
+                return Blocked("Checkbox changed before dispatch.");
+            check.Toggle();
+            return new {status="dispatched",verified=false};
+        }
         if (cmd=="equals" && TextRole(t.Role))
             return new {status="ok",matches=Read(t.Element,2048)==value};
         if (cmd=="undoTyping" && TextRole(t.Role)) return UndoTyping(t);

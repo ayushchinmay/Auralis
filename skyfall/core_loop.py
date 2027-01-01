@@ -393,6 +393,11 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
     completed_hint = ""
 
     report("Understanding the request…")
+    if not inspect_only:
+        from . import checkboxes
+        result = checkboxes.run(agent, goal, host.snapshot(), stop, report, max_turns)
+        if result is not None:
+            return result
     mode, where = classify(agent, goal, has_prior=bool(history))
     stop.check()
     if not inspect_only and mode == "navigate":

@@ -65,6 +65,37 @@ query, confirmed by a fresh address read. Preview returned failure with an
 offline explanation as expected. This is one successful guest run, with
 no evidence yet for Chrome, online results or microphone capture.
 
+## Offline planner smoke
+
+Build the DVD with `-Planner` instead of `-SpeechPack`. Requires the local
+Qwen3.5 2B Ollama model, OLLAMA_MODELS and the CPU llama-server binaries
+bundled with Ollama. The guest runs the model on its loopback interface
+and uses a test adapter for Agent.chat. There is no host inference.
+Cold loading from optical media can take several minutes. Keep the generated
+ISO out of Git and detach it before deletion.
+
+The panel shuffles its native checkboxes and emits a state vector after
+each change in fixed order (Rulers, Margins, Guides, Grid lines). The
+test starts at 0101 and requires 0011 then 1010 then 0000, exactly six changes.
+An explanation request and an already satisfied goal must cause no input.
+The model receives only the request and the matching labels. The host
+checks the window, control identities and observed state before continuing.
+
+Early probes exposed a routing error (a change request classified as
+filtering) and an unintended change on an explanation request. A bounded
+English instruction check now precedes checkbox planning. Unsupported
+wording that mentions these controls can be declined. This path covers
+named native checkboxes only. It does not verify browser forms, other
+control types, or the production Ollama transport.
+
+The first successful run used three requests in which the desired pair
+was always On then Off. It passed all 14 regression tests and the panel
+reported 0111, 0011, 1011, 1010. The expanded test reverses two requests
+and adds a shared instruction to turn off both remaining checked boxes.
+On the reshuffled panel the expanded run passed all four goals and all
+14 regression tests. The independent panel log was 0001, 0011, 1011,
+1010, 1000, 0000. The explanation was declined without an action.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build
