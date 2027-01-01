@@ -52,33 +52,51 @@ def process(exe, *args, **options):
         proc.wait(timeout=10)
 
 
-def smoke():
-    from skyfall import host, preview
-    from queue import SimpleQueue
-    from threading import Event
+def preflight():
     import unittest
     import test_compound
     tests = unittest.defaultTestLoader.loadTestsFromModule(test_compound)
-    if not unittest.TextTestRunner().run(tests).wasSuccessful():
+    result = unittest.TextTestRunner().run(tests)
+    if not result.wasSuccessful():
         raise AssertionError("Routing regression")
+    return result.testsRun
+
+
+def smoke(count):
+    from skyfall import host, preview
+    from queue import SimpleQueue
+    from threading import Event
     host.compiled_helper = lambda *_: contextlib.nullcontext(str(disc / "DesktopHost.exe"))
     with process("Panel.exe", stdout=subprocess.PIPE, text=True) as panel, host.Desktop() as desktop:
-        assert panel.stdout.readline().strip() == "ready"
+        ready, initial, first, second = panel.stdout.readline().split()
+        assert ready == "ready"
         time.sleep(.5)
         screen = desktop.snapshot()
         if screen.get("window") != "Layout options":
             raise RuntimeError("Panel not in front")
         boxes = [(e["label"], e["state"]) for e in screen["elements"] if e["role"]=="checkbox"]
-        print("Controls", boxes)
+        print("Controls", boxes, [(e["label"], e["state"]) for e in screen["elements"] if e["role"]=="radiobutton"])
         if len(boxes) != 4:
             raise AssertionError(boxes)
         request_host = desktop.request
+        seen = {}
         def only_panel(op, **params):
-            if op not in ("snapshot", "setCheck"):
+            if op not in ("snapshot", "setCheck", "select"):
                 raise AssertionError(f"Unexpected operation {op}")
             result = request_host(op, **params)
-            if op == "snapshot" and result.get("pid") != panel.pid:
-                raise AssertionError("Lost test panel")
+            if op == "snapshot" and (result.get("pid") != panel.pid or result.get("hwnd") != screen["hwnd"]
+                                     or result.get("protectedContent") or not result.get("revision")):
+                raise AssertionError(("Lost panel",screen["hwnd"],{k:result.get(k) for k in
+                                      ("pid","hwnd","window","status","reason","protectedContent")}))
+            if op != "snapshot":
+                print(op, params.get("id"), result)
+            else:
+                now = {e["label"]:(e["runtime"],e["state"]) for e in result["elements"]
+                       if e["role"] in ("checkbox","radiobutton")}
+                if now != seen:
+                    print("Diff", sorted(seen.items() ^ now.items()))
+                    seen.clear()
+                    seen.update(now)
             return result
         desktop.request = only_panel
         session = preview.Preview(SimpleQueue(), general=True)
@@ -97,19 +115,31 @@ def smoke():
             if not ok:
                 raise AssertionError(f"{goal} {reply}")
             actions.append(reply)
-        time.sleep(3)
+        print("Baseline passed. Mixed controls", initial, first, second)
+        for goal in (f"Select {first} and turn on Rulers.",
+                     f"Uncheck Rulers and choose {second}.",
+                     f"Choose {second} and uncheck Rulers."):
+            ok, reply = session.open(desktop, Event(), goal)
+            print(goal, ok, reply)
+            if not ok:
+                raise AssertionError((goal, reply, [(e["label"],e["state"]) for e in screen["elements"] if e["role"]=="radiobutton"]))
+            actions.append(reply)
+        time.sleep(2)
         panel.terminate()
         history = panel.communicate(timeout=5)[0].splitlines()
-        if (len(history)!=6 or history[0] not in ("0111","0001") or history[1]!="0011"
+        if (len(history)!=10 or history[0] not in ("0111","0001") or history[1]!="0011"
                 or history[2] not in ("1011","0010") or history[3]!="1010"
-                or history[4] not in ("0010","1000") or history[5]!="0000"):
+                or history[4] not in ("0010","1000") or history[5]!="0000"
+                or history[6:] != ["mode="+first,"1000","0000","mode="+second]):
             raise AssertionError(f"Unexpected panel transitions {history}")
-        return "\n".join(actions + [str(history), "PASS 4 goals, 6 changes"])
+        return "\n".join(actions + [str(history), f"PASS {count} checks, 7 goals, 10 changes"])
 
 
-print("Starting local CPU inference")
+print("Mixed controls preflight")
 with tempfile.TemporaryFile() as log:
     try:
+        count = preflight()
+        print("Starting local CPU inference")
         with process("llama-server.exe", "-m", str(disc/"model.gguf"), "--host", "127.0.0.1",
                      "--port", "18549", "-c", "2048", "-t", "3", "-ngl", "0", "-np", "1",
                      stdout=log, stderr=log) as server:
@@ -123,11 +153,11 @@ with tempfile.TemporaryFile() as log:
                 except (OSError, RuntimeError):
                     time.sleep(.5)
             print("Runner ready")
-            summary = smoke()
+            summary = smoke(count)
     except Exception:
-        log.seek(max(0,log.seek(0,2)-420))
-        summary = traceback.format_exc()[-500:]+"\n"+log.read().decode(errors="replace")
-        ctypes.windll.user32.MessageBoxW(0, summary, "Planner failure", 0x50000)
+        summary = traceback.format_exc()[-550:]
+        print(summary)
+        ctypes.windll.user32.MessageBoxW(0, summary, "Mixed controls failed", 0x50000)
         raise
 print(summary)
-ctypes.windll.user32.MessageBoxW(0, summary, "Planner probe", 0x50000)
+ctypes.windll.user32.MessageBoxW(0, summary, "Mixed controls verified", 0x50000)

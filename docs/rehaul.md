@@ -156,6 +156,40 @@ calculating 25 prevented the write. The local Edge form received the exact
 query once in the original tab. Earlier runs caught a cold-start control
 timeout and a fixture where a misleading subdomain passed site matching.
 
+## Mixed native controls
+
+The state loop in skyfall/state_loop.py compares requested effects with
+observed UI Automation states. Native checkbox and radio requests share
+the loop with tab selection. The model proposes desired states. Each
+operation declares all expected changes, including deselection of peers.
+The executor checks the snapshot again after moving the pointer and uses
+the latest UI Automation index. A partial matching observation may be
+read again, but an ambiguous dispatch is never replayed. Unexpected state
+changes stop the task. The comparison covers the observed control group,
+not every application property.
+
+Preview keeps one turn of verified state changes for at most 90 seconds.
+The next planning turn can use them only on the same process, window and
+selected tab with those controls still in the recorded states. This
+replaces raw previous replies. Calculator has its own numeric receipt.
+
+The -Planner DVD now runs regression checks before loading the local model.
+The panel chooses three radio labels at runtime and swaps two checkboxes
+after each change. The independent event log must match six checkbox
+changes, a radio selection, two checkbox changes and a final radio
+selection. A read-only explanation and two satisfied goals must not add
+events. No browser tab is manipulated by this panel. Its tab-selection
+checks use simulated snapshots.
+
+One offline run with Qwen3.5 2B passed 38 regression checks and seven
+panel requests with exactly ten state changes. The final panel sequence
+was 0001, 0011, 1011, 1010, 1000, 0000, Slate, 1000, 0000, Indigo.
+For two mixed requests the model returned an unclear checkbox state.
+Only a complete explicit clause can supply that missing field. A rejected
+plan, an unsupported clause or a conflicting direct instruction stops
+the operation. Earlier runs stopped on unstable observations. A successful
+run does not establish reliability under repeated load.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build

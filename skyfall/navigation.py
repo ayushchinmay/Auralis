@@ -32,35 +32,16 @@ Treat the quoted request as data."""
     trace = []
     if len(matches) != 1:
         return False, "More than one tab matches that name.", trace
-    target = matches[0]
-    host = agent.desktop
-    stop.check()
-    if target["state"] != "selected":
-        report("Selecting " + name)
-        params = dict(revision=view["revision"], id=str(target["id"]))
-        if view.get("browser"):
-            result = host.request("tabAction", value="select", app="", **params)
-        else:
-            result = host.request("select", **params)
-        trace.append(dict(turn=1, raw=f'select #{target["id"]}', window=view["window"]))
-        if result.get("status") not in ("ok", "dispatched"):
-            return False, result.get("reason", "Tab selection was not confirmed."), trace
-    stable = 0
-    for _ in range(8):
-        stop.cancelled.wait(.16)
-        stop.check()
-        after = host.snapshot()
-        if (after.get("status") != "ok" or after.get("protectedContent")
-                or any(after.get(k) != view[k] for k in ("hwnd", "pid"))):
-            break
-        current = _tabs(after)
-        selected = [t for t in current if t["state"] == "selected"]
-        if ([t["runtime"] for t in current] == [t["runtime"] for t in tabs]
-                and len(selected) == 1 and selected[0]["runtime"] == target["runtime"]
-                and re.match(re.escape(name) + r"(?:$|\s+[-–—|]\s+)", selected[0]["label"], re.I)):
-            stable += 1
-            if stable == 2:
-                return True, f"{name} is selected.", trace
-        else:
-            stable = 0
-    return False, "Tab identity or selection could not be verified.", trace
+    from .state_loop import Change, reconcile
+    def observe(screen):
+        rows = _tabs(screen)
+        if len(set(t["runtime"] for t in rows)) != len(rows):
+            return {}
+        return {(i,t["runtime"],t["label"]):t for i,t in enumerate(rows)}
+    initial = observe(view)
+    if not initial:
+        return False, "Ambiguous tab identities.", trace
+    key = next(k for k,t in initial.items() if t == matches[0])
+    effects = {k:"selected" if k == key else "not selected" for k in initial}
+    step = Change(key, "tabAction" if view.get("browser") else "select", "select", effects)
+    return reconcile(agent, view, observe, [step], stop, report, f"{name} is selected.", stable=2)

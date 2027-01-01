@@ -421,6 +421,8 @@ class DesktopBar:
         if self.conversation:
             self.conversation.idle()
             self.launcher.agent.memory.clear()
+            self.launcher.context.clear()
+            self.launcher.agent.receipt = None
         self.voice_status = ""
         self.refresh()
 

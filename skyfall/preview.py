@@ -7,6 +7,7 @@ from .agent import Agent
 from . import capabilities
 from .ollama import ModelStop, ProbeError
 from .runner import Launcher, launch_name, matching_app
+from .session import VerifiedContext
 
 
 class Preview(Launcher):
@@ -18,8 +19,7 @@ class Preview(Launcher):
         self.visual_check = False
         self.general = general
         self.inspect_only = False
-        self.history = []
-        self.history_until = 0.0
+        self.context = VerifiedContext()
         self.pending = None
 
     def defer(self, ticket, text):
@@ -39,6 +39,7 @@ class Preview(Launcher):
 
     def cancel(self):
         self.pending = None
+        self.context.clear()
         self.agent.receipt = None
         super().cancel()
 
@@ -87,21 +88,23 @@ class Preview(Launcher):
             self.agent.receipt = None
         if ticket.is_set() or emergency(request):
             self.pending = None
+            self.context.clear()
             return False, "Stopped"
         if self.general and not inspect_only:
             closed = close_request(host, request, ticket)
             if closed is not None:
-                self.history = []
+                self.context.clear()
                 return closed
         subject = "" if inspect_only else launch_name(request)
         if subject.lower().startswith("https://"):
+            self.context.clear()
             self.agent.memory.clear()
             return super().open(host, ticket, subject)
         if subject:
             choice = host.request("resolve", value=subject)
             if matching_app(choice, subject):
                 self.agent.memory.clear()
-                self.history = []
+                self.context.clear()
                 ok, message = super().open(host, ticket, subject)
                 if ok and self.thread is not None:
                     point = host.request("anchor")
@@ -138,31 +141,24 @@ class Preview(Launcher):
             with ModelStop() as job:
                 job.cancelled = ticket
                 if task:
+                    self.context.clear()
                     result = capabilities.execute(self.agent, task, request, job, progress)
                     job.check()
                     if result is not None:
-                        self.history = []
                         return result
                 if self.general:
                     from .core_loop import run_general
-                    if monotonic() >= self.history_until:
-                        self.history = []
                     ok, answer, _trace = run_general(
                         self.agent, request, job, max_turns=14,
-                        history=self.history, progress=progress, inspect_only=inspect_only,
+                        context=self.context, progress=progress, inspect_only=inspect_only,
                     )
                     job.check()
-                    if ok:
-                        self.history = [*self.history[-2:], (request[:160], str(answer)[:160])]
-                        self.history_until = monotonic() + 90.0
-                    else:
-                        self.history = []
                     return ok, answer
                 answer = self.agent.run(request, job, progress, preview=True)
                 job.check()
                 return self.agent.verified, self.agent.window_titles or answer
         except InterruptedError as error:
-            self.history = []
+            self.context.clear()
             return False, str(error)
         except ProbeError as error:
             if ticket.is_set():

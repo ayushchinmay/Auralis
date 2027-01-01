@@ -27,7 +27,7 @@ static partial class DesktopHost {
         var info=cached ? e.Cached : e.Current;
         // Legacy providers may omit IsPassword on push buttons. Never infer it for input fields.
         var type=info.ControlType;
-        bool legacy=(type==ControlType.Button || type==ControlType.TabItem || type==ControlType.CheckBox)
+        bool legacy=(type==ControlType.Button || type==ControlType.TabItem || type==ControlType.CheckBox || type==ControlType.RadioButton)
             && !info.IsPassword && Object.ReferenceEquals(privacy,AutomationElement.NotSupported)
             && (type==ControlType.Button ||
                 (Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsValuePatternAvailableProperty),false)
@@ -119,6 +119,8 @@ static partial class DesktopHost {
         var clock=Stopwatch.StartNew();
         int chromeBudget=650;
         int docBudget=650;
+        // Give small native forms time to finish the first sibling group
+        // under CPU contention. Keep the original cap for large pages.
         while((queue.Count>0 || documents.Count>0) && results.Count<150 && (chromeBudget>0 || docBudget>0) && clock.ElapsedMilliseconds<1800) {
             bool fromDoc = queue.Count==0 || chromeBudget<=0;
             if (fromDoc && (documents.Count==0 || docBudget<=0)) break;
@@ -126,7 +128,8 @@ static partial class DesktopHost {
             AutomationElement parent=branch.Item1;
             try {
                 var e=walker.GetFirstChild(parent,cache);
-                while(e!=null && results.Count<150 && clock.ElapsedMilliseconds<1800) {
+                while(e!=null && results.Count<150 && clock.ElapsedMilliseconds<
+                      (parent==root && results.Count<16 ? 3600 : 1800)) {
                     if (fromDoc) { if (--docBudget<=0) break; }
                     else { if (--chromeBudget<=0) break; }
                     if (e.Cached.IsPassword) { protectedContent=true; e=walker.GetNextSibling(e,cache); continue; }
@@ -222,6 +225,8 @@ static partial class DesktopHost {
     static string State(TargetInfo t) {
         object p;
         try {
+            if (t.Role=="radiobutton" && t.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern,out p))
+                return ((SelectionItemPattern)p).Current.IsSelected ? "selected" : "not selected";
             if (t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out p))
                 return ((TogglePattern)p).Current.ToggleState.ToString();
             if (t.Role=="button" || t.Role=="listitem" || t.Role=="custom") {
@@ -462,8 +467,8 @@ static partial class DesktopHost {
         if (cmd=="undoTyping" && TextRole(t.Role)) return UndoTyping(t);
         if (cmd=="select") {
             object selection,toggle;
-            if (protectedContent || t.Content || (t.Role!="listitem" && t.Role!="tabitem" && t.Role!="treeitem")
-                || t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out toggle)
+            if (protectedContent || t.Content || (t.Role!="listitem" && t.Role!="tabitem" && t.Role!="treeitem" && t.Role!="radiobutton")
+                || (t.Role!="radiobutton" && t.Element.TryGetCurrentPattern(TogglePattern.Pattern,out toggle))
                 || !t.Element.TryGetCurrentPattern(SelectionItemPattern.Pattern,out selection)
                 || ((SelectionItemPattern)selection).Current.IsSelected)
                 return Blocked("Only unselected navigation items can be selected.");

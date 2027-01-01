@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from skyfall.preview import Preview
 from skyfall.capabilities import direct_operation
-from skyfall import checkboxes, transfer
+from skyfall import control_goals, transfer
 from skyfall.ollama import ModelStop
 
 
@@ -128,7 +128,7 @@ class NativeStates(unittest.TestCase):
             for i, name in enumerate(("Alpha", "Beta", "Gamma"))])
 
     def execute(self, view=None):
-        return checkboxes.run(self.agent, "Check Alpha and uncheck Beta", view or self.view(),
+        return control_goals.run(self.agent, "Check Alpha and uncheck Beta", view or self.view(),
                               ModelStop(), lambda _: None, 5)
 
     def test_ambiguous(self):
@@ -140,7 +140,7 @@ class NativeStates(unittest.TestCase):
     def test_explanation_is_not_permission(self):
         for goal in ("Explain how to turn on Alpha.", "Should I check Alpha?",
                      "Check Alpha if it is safe", "Check Alpha and erase the rest"):
-            result = checkboxes.run(self.agent, goal, self.view(), ModelStop(), None, 5)
+            result = control_goals.run(self.agent, goal, self.view(), ModelStop(), None, 5)
             self.assertFalse(result[0])
         self.agent.chat.assert_not_called()
         self.host.request.assert_not_called()
@@ -151,7 +151,7 @@ class NativeStates(unittest.TestCase):
         self.host.request.assert_not_called()
 
     def test_unrelated_change(self):
-        self.host.snapshot.side_effect = [self.view(), self.view("111")]
+        self.host.snapshot.side_effect = [self.view(), self.view(), self.view("111")]
         self.assertFalse(self.execute()[0])
         self.assertEqual(self.host.request.call_count, 1)
 
@@ -164,6 +164,87 @@ class NativeStates(unittest.TestCase):
         self.agent.chat.return_value = '{"request":"set","0":"On"}'
         self.assertFalse(self.execute()[0])
         self.host.request.assert_not_called()
+
+    def test_changed_during_motion(self):
+        self.host.snapshot.side_effect = [self.view(), self.view("000")]
+        self.assertFalse(self.execute()[0])
+        self.host.request.assert_not_called()
+
+    def test_partial_observation_rebinds_without_replay(self):
+        partial = self.view()
+        partial["elements"].pop()
+        self.host.snapshot.side_effect = [partial, self.view(), self.view(), self.view("110"),
+                                          self.view("110"), self.view("100")]
+        self.assertTrue(self.execute()[0])
+        self.assertEqual(self.host.request.call_count, 2)
+
+    def test_inverted_proposal(self):
+        self.agent.chat.return_value = '{"request":"set","0":"Off","1":"On"}'
+        self.assertFalse(self.execute()[0])
+        self.host.request.assert_not_called()
+
+    def test_unclear_requires_explicit_clause(self):
+        self.agent.chat.return_value = '{"request":"set","0":"On","1":"unclear"}'
+        self.host.snapshot.return_value = self.view("100")
+        self.assertTrue(self.execute(self.view("100"))[0])
+        result = control_goals.run(self.agent, "Check Alpha and Beta", self.view(), ModelStop(), Mock(), 4)
+        self.assertFalse(result[0])
+        self.host.request.assert_not_called()
+
+    def test_rebind_after_motion(self):
+        moved = self.view()
+        moved["elements"][0]["id"] = 8
+        self.host.snapshot.side_effect = [self.view(), moved, self.view("110"), self.view("110"), self.view("100")]
+        ok, _, trace = self.execute()
+        self.assertTrue(ok and len(trace)==2 and all(row["verified"] for row in trace))
+        self.assertEqual(self.host.request.call_args_list[0].kwargs["id"], "8")
+
+    def test_unacknowledged_action(self):
+        self.host.snapshot.return_value = self.view()
+        self.host.request.return_value = {"status":"uncertain"}
+        self.assertFalse(self.execute()[0])
+        self.assertEqual(self.host.request.call_count, 1)
+
+
+class SharedLoop(unittest.TestCase):
+    def view(self, selected="North", role="tabitem"):
+        return dict(status="ok", pid=8, hwnd=7, revision="r", browser=role=="tabitem", elements=[
+            dict(role=role, id=i+1, runtime=name, label=name, tab=name,
+                 state="selected" if name==selected else "not selected")
+            for i,name in enumerate(("North","South"))])
+
+    def test_tab_and_context(self):
+        from skyfall.navigation import select_tab
+        from skyfall.session import VerifiedContext
+        agent = Mock()
+        agent.chat.return_value = '"South"'
+        after = self.view("South")
+        agent.desktop.snapshot.side_effect = [self.view(), self.view(), after, after]
+        agent.desktop.request.return_value = {"status":"ok"}
+        ok, _, trace = select_tab(agent, "Switch to South", self.view(), ModelStop(), Mock())
+        self.assertTrue(ok)
+        agent.desktop.request.assert_called_once_with("tabAction", revision="r", id="2", app="", value="select")
+        memory = VerifiedContext()
+        memory.remember(after, trace)
+        self.assertTrue(memory.consume(after))
+        self.assertFalse(memory.consume(after))
+        for changed in (self.view(), dict(after, pid=99), dict(after, protectedContent=True)):
+            memory.remember(after, trace)
+            self.assertFalse(memory.consume(changed))
+
+    def test_mixed_controls(self):
+        def screen(selected, state):
+            view = self.view(selected, "radiobutton")
+            view["elements"].append(dict(id=3, runtime="z", role="checkbox", label="Outline", state=state))
+            return view
+        agent = Mock()
+        agent.chat.return_value = '{"request":"set","0":"selected","1":"On"}'
+        before, mid, end = screen("North","Off"), screen("South","Off"), screen("South","On")
+        agent.desktop.snapshot.side_effect = [before, before, mid, mid, end]
+        agent.desktop.request.return_value = {"status":"dispatched"}
+        ok, _, trace = control_goals.run(agent, "Choose South and check Outline", before, ModelStop(), Mock(), 3)
+        self.assertTrue(ok)
+        self.assertEqual([row["action"] for row in trace], ["select","setCheck"])
 
 
 class Compound(unittest.TestCase):

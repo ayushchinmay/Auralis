@@ -377,14 +377,22 @@ def _folder_candidate(host, screen, name):
     return None
 
 
-def run_general(agent, goal, stop, **options):
+def run_general(agent, goal, stop, *, context=None, **options):
     from .authority import WindowScope
     original = agent.desktop
     try:
         agent.desktop = WindowScope(original, stop)
-        agent.desktop.snapshot()
-        return _plan(agent, goal, stop, **options)
+        initial = agent.desktop.snapshot()
+        if context is not None:
+            options["history"] = context.consume(initial)
+        result = _plan(agent, goal, stop, **options)
+        stop.check()
+        if context is not None and result[0] and not options.get("inspect_only"):
+            context.remember(agent.desktop.view, result[2])
+        return result
     except InterruptedError as error:
+        if context is not None:
+            context.clear()
         return False, str(error), []
     finally:
         agent.desktop = original
@@ -407,8 +415,8 @@ def _plan(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progre
 
     report("Understanding the request…")
     if not inspect_only:
-        from . import checkboxes
-        result = checkboxes.run(agent, goal, host.snapshot(), stop, report, max_turns)
+        from . import control_goals
+        result = control_goals.run(agent, goal, host.snapshot(), stop, report, max_turns)
         if result is not None:
             return result
     mode, where = classify(agent, goal, has_prior=bool(history))

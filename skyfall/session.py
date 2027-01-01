@@ -19,6 +19,46 @@ def scope(screen):
     return screen["hwnd"], screen.get("pid"), tab
 
 
+class VerifiedContext:
+    """One-use reference to state we actually observed, never model prose."""
+    def __init__(self, clock=monotonic):
+        self.clock = clock
+        self.clear()
+
+    def clear(self):
+        self.identity, self.effects, self.until = None, (), 0
+
+    @staticmethod
+    def identity_of(view):
+        if (view.get("status") != "ok" or not view.get("pid") or view.get("fileDialog")
+                or not scope(view)):
+            return None
+        tabs = [e for e in view["elements"] if e["role"] == "tabitem" and not e.get("content")]
+        selected = [e.get("runtime") for e in tabs if e.get("state") == "selected"]
+        if tabs and (len(selected) != 1 or not selected[0]):
+            return None
+        return scope(view), tuple(selected)
+
+    def remember(self, view, trace):
+        self.clear()
+        if not trace or not all(e.get("verified") and e.get("runtime") and
+                                e.get("action") in ("setCheck", "select", "tabAction") for e in trace):
+            return
+        self.identity = self.identity_of(view)
+        self.effects = tuple((e["runtime"], e["target"], e["state"]) for e in trace)
+        self.until = self.clock() + 90
+
+    def consume(self, view):
+        identity, effects, until = self.identity, self.effects, self.until
+        self.clear()
+        if not identity or self.clock() >= until or self.identity_of(view) != identity:
+            return ()
+        live = {(e.get("runtime"), e.get("label"), e.get("state")) for e in view["elements"]}
+        if not all(effect in live for effect in effects):
+            return ()
+        return tuple(("Verified control", f"{name}: {state}") for _,name,state in effects)
+
+
 class Memory:
     def __init__(self, clock=monotonic):
         self.clock = clock
