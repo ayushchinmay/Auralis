@@ -258,7 +258,7 @@ def select_options(agent, goal, screen, stop, max_turns, risk, report, *, handof
         if compact:
             if not remaining:
                 return fail("Unexpected additional field.")
-            choice, clause = decide(agent, remaining, headings[-1], labels)
+            choice, clause = decide(agent, remaining, headings[-1], labels, stop)
         else:
             choice = choose(agent, goal, headings, labels, selections)
         if not choice:

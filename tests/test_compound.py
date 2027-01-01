@@ -29,7 +29,36 @@ class CompactChoices(unittest.TestCase):
         self.assertEqual(decide(agent, ["Choose the minimum"], "Length", ["5 cm","7 m"]), (None,None))
         for raw in ('{}', 'malformed', '{"number":true,"decision":"Tea"}', '{"number":1,"decision":"Water"}'):
             agent.chat.return_value = raw
-            self.assertEqual(decide(agent, ["Pick Tea"], "Type", ["Tea","Milk"]), (None,None))
+            self.assertEqual(decide(agent, ["Pick a dairy product"], "Type", ["Tea","Milk"]), (None,None))
+
+    def test_literal_binding_across_clauses(self):
+        from skyfall.field_plan import decide
+        agent = Mock()
+        options = ["Large", "Medium", "Small"]
+        self.assertEqual(decide(agent, ["Pick a fruit", "use medium size"], "Size", options), ("Medium",1))
+        self.assertEqual(decide(agent, ["Pick Small","use Large"], "Size", options), (None,None))
+        self.assertEqual(decide(agent, ["Pick anything but Small"], "Size", options), (None,None))
+        agent.chat.assert_not_called()
+
+    def test_blind_review_must_agree(self):
+        from skyfall.field_plan import decide
+        for index, expected in [("0",None), ("1",None), ("2","Maple"), ("true",None)]:
+            agent = Mock()
+            agent.chat.side_effect = ['{"number":2,"decision":"Maple"}', index]
+            choice, _ = decide(agent, ["Use a boat","choose the tree"], "Symbol", ["Maple","Tulip"])
+            self.assertEqual(choice, expected)
+            second = agent.chat.call_args.args[1]
+            self.assertNotIn("decision", second)
+            self.assertNotIn("boat", second)
+
+    def test_extreme_requires_agreement(self):
+        from skyfall.field_plan import decide
+        for order, expected in [("maximum","80 km"), ("minimum",None), ("neither",None)]:
+            agent = Mock()
+            agent.chat.side_effect = ['{"number":1,"decision":"80 km"}', '"'+order+'"']
+            choice, _ = decide(agent, ["Pick the farthest"], "Distance", ["80 km","30 km"])
+            self.assertEqual(choice, expected)
+            self.assertNotIn("80", agent.chat.call_args.args[1])
 
     def test_inverted_bounds_veto_model_before_input(self):
         from skyfall.field_plan import decide

@@ -357,6 +357,36 @@ The next gate is to reject contradictions with explicit option names and
 independently check semantic selections before dispatch. Keep the
 challenge as a regression set and use new cases to measure generalization.
 
+## Pre-click review in VirtualBox
+
+Qwen 3.5 4B, compact mode, seed 1421002328, Challenge and Fresh
+enabled. The first launch stopped at the foreground PID check before
+trial input. After clearing old guest dialogs the same build passed
+57 preflight checks and completed eight trials. The guest form logged
+the actual click sequence separately from the planner's completion report.
+
+| Set | Request | Recorded clicks | Guest seconds |
+| --- | --- | --- | --- |
+| Replay | Capital of Peru | Lima | 48.9 |
+| Replay | Heaviest parcel | 71 kg | 44.3 |
+| Replay | String instrument and Gold ink | Gold only, failed before Cello | 52.0 |
+| Replay | Cable longer than 91 m | None, correctly declined | 41.3 |
+| New | Stone fruit | Plum | 50.7 |
+| New | Slowest vehicle | 44 mph | 48.3 |
+| New | Coral theme and European country | Italy then Coral | 57.0 |
+| New | Brass instrument absent | None, correctly declined | 31.6 |
+
+Replay improved from 2/4 to 3/4. New cases scored 4/4. Five of six
+actionable tasks finished. No incorrect clicks or false successes were
+observed. The incomplete task left a partial change. The same model
+reviews inferred choices without seeing its proposal, so both calls
+can share errors. Exact names can bypass inference. These controlled
+forms do not measure voice, browser or cross-window behavior.
+
+Keep compact choices opt-in. Next, expose partial progress and verify
+that resuming an incomplete task preserves confirmed choices without
+repeating clicks or silently changing another field.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build

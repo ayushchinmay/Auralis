@@ -102,6 +102,30 @@ def challenge(rng):
            [field("Cable length", [f"{n} m" for n in [length, *rng.sample(range(1, length), 3)]])], [])
 
 
+def review_cases(rng):
+    """Separate holdout for the pre-dispatch review experiment."""
+    def field(name, labels):
+        rng.shuffle(labels)
+        return "|".join([name, *labels])
+
+    fruit = rng.choice(["Peach", "Mango", "Plum"])
+    yield ("Pick the stone fruit.", [field("Produce", ["Lettuce", "Radish", fruit, "Onion"])], [fruit])
+
+    speeds = rng.sample(range(21, 99), 4)
+    yield ("Select the slowest vehicle.",
+           [field("Speed", [f"{n} mph" for n in speeds])], [f"{min(speeds)} mph"])
+
+    names = ["Jade", "Cobalt", "Coral"]
+    theme = rng.choice(names)
+    land = rng.choice(["Spain", "Norway", "Italy"])
+    pair = [(field("Theme", names), theme), (field("Destination", [land, "Chile", "India"]), land)]
+    rng.shuffle(pair)
+    yield (f"Set the theme to {theme} and choose the European country.",
+           [p for p, _ in pair], [v for _, v in pair])
+
+    yield ("Pick the brass instrument.", [field("Sound", ["Piano", "Guitar", "Oboe", "Cello"])], [])
+
+
 def evaluate(count, disc, chat, process):
     from skyfall import host, preview
     host.compiled_helper = lambda *_: contextlib.nullcontext(str(disc / "DesktopHost.exe"))
@@ -109,8 +133,9 @@ def evaluate(count, disc, chat, process):
     seed = config["seed"] or int.from_bytes(os.urandom(4))
     suite = challenge if config["challenge"] else cases
     trials = list(suite(random.Random(seed)))
-    if config["fresh"] and not config["challenge"]:
-        trials.extend(fresh_cases(random.Random(seed)))
+    if config["fresh"]:
+        additional = review_cases if config["challenge"] else fresh_cases
+        trials.extend(additional(random.Random(seed)))
     print("Seed", seed)
     lines = []
     for goal, fields, expected in trials:
