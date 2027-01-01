@@ -1,6 +1,8 @@
 """Bind in-page actions to browser-owned evidence, never just a title."""
 import re
 from urllib.parse import parse_qs, urlsplit
+from .interaction import sensitive
+from .websites import SITES
 
 
 def address(view):
@@ -32,11 +34,102 @@ def selected(view):
 
 def link_arrived(before, after, item):
     dest, actual = url(item.get("link", "")), url(address(after))
-    return bool(dest and actual and address(before) != address(after) and dest.port == actual.port
+    return bool(dest and actual and same_tab(before, after) and address(before) != address(after) and dest.port == actual.port
                 and dest.scheme == actual.scheme
                 and dest.hostname.removeprefix("www.") == actual.hostname.removeprefix("www.")
                 and dest.path.rstrip("/") == actual.path.rstrip("/")
-                and (not dest.query or dest.query == actual.query))
+                and dest.query == actual.query and dest.fragment == actual.fragment)
+
+
+def same_tab(before, after):
+    return bool(after.get("status") == "ok" and after.get("browser") and not after.get("protectedContent")
+                and selected(before) and selected(before) == selected(after)
+                and all(before.get(k) and before[k] == after.get(k) for k in ("hwnd", "pid")))
+
+
+def link_request(text):
+    return re.fullmatch(r"(?:please )?(?:click|open|follow) (?:on )?(?:the )?"
+                        r"(?:(first|second|third|leftmost|rightmost|left|right|top|bottom) )?"
+                        r"(link|result)(?: (?:named|called) (.+?)| to open (.+))?",
+                        text.strip().rstrip(".!?"), re.I)
+
+
+def choose(view, match):
+    order, role, name, site = (s.casefold() if s else "" for s in match.groups())
+    links = [e for e in view["elements"] if e["role"] == "hyperlink" and e.get("content")
+             and not e.get("nav") and e.get("width", 0)>0 and e.get("height", 0)>0]
+    headings = [e for e in links if e.get("heading")]
+    if role == "result" or (order in ("first","second","third") and headings):
+        links = headings
+    if name:
+        links = [e for e in links if e["label"].strip().casefold() == name.strip('"“”')]
+    if not links or (not order and len(links) != 1):
+        return None
+    if order in ("first", "second", "third"):
+        links.sort(key=lambda e:(e["y"]-e["height"]//2, e["x"]-e["width"]//2))
+        index = ("first","second","third").index(order)
+        if index >= len(links):
+            return None
+        item = links[index]
+        if sum((e["x"],e["y"]) == (item["x"],item["y"]) for e in links) != 1:
+            return None
+    else:
+        axis = "x" if order.startswith(("left","right")) else "y"
+        links.sort(key=lambda e:e[axis], reverse=order.startswith(("right","bottom")))
+        item = links[0]
+        if len(links)>1 and item[axis] == links[1][axis]:
+            return None
+    dest = url(item.get("link", ""))
+    if not dest or not item.get("runtime") or sensitive(item["label"]):
+        return None
+    if site:
+        expected = next((url(v) for k,v in SITES.items() if k.casefold() == site), None)
+        if (not expected or dest.hostname.removeprefix("www.") != expected.hostname.removeprefix("www.")
+                or (expected.path and dest.path.rstrip("/") != expected.path.rstrip("/"))):
+            return None
+    return item
+
+
+def dispatch(host, view, item):
+    raw, tab = address(view), selected(view)
+    if (not tab or not url(raw) or not url(item.get("link","")) or not item.get("content")
+            or sensitive(item["label"]) or view.get("protectedContent")):
+        return dict(status="blocked", reason="Could not verify the tab or link.")
+    return host.request("pageLink", revision=view["revision"], id=str(item["id"]),
+                        value=item["link"], address=raw, tab=tab)
+
+
+def follow(agent, before, request, stop, progress):
+    match = link_request(request)
+    item = choose(before, match) if match else None
+    if not item or not same_tab(before, before) or not url(address(before)):
+        return False, "No unambiguous link matches in this tab."
+    progress("Checking the link…")
+    agent.point(item, stop)
+    stop.check()
+    current = agent.desktop.snapshot()
+    if not same_tab(before, current) or address(current) != address(before):
+        return False, "The page changed. Nothing clicked."
+    target = choose(current, match)
+    if not target or any(item[k] != target[k] for k in ("runtime","label","link")):
+        return False, "The requested link changed. Nothing clicked."
+    stop.check()
+    result = dispatch(agent.desktop, current, target)
+    if result.get("status") != "dispatched":
+        return False, result.get("reason", "Link activation unconfirmed.")
+    return verify_navigation(agent.desktop, current, target, stop)
+
+
+def verify_navigation(host, current, target, stop):
+    for _ in range(10):
+        stop.cancelled.wait(.18)
+        stop.check()
+        after = host.snapshot()
+        if not same_tab(current, after):
+            break
+        if link_arrived(current, after, target):
+            return True, "Link destination verified in this tab."
+    return False, "Link activated once. Destination unconfirmed."
 
 
 def search(agent, view, query, stop, progress):

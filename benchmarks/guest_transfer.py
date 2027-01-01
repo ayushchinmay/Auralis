@@ -31,12 +31,19 @@ def browser_smoke(desktop, session):
     from urllib.parse import parse_qs, urlsplit
     from skyfall.page_context import address, selected
     received = []
+    visits = []
     class Page(BaseHTTPRequestHandler):
         def do_GET(self):
             uri = urlsplit(self.path)
             if uri.path == "/results":
                 received.append(parse_qs(uri.query))
             body = b'<title>Local library</title><form action="/results"><input name="q" aria-label="Search"><button>Find</button></form>'
+            if uri.path == "/results":
+                body += b'''<style>a{display:inline-block;font-size:26px;margin:12px}</style>
+                    <div dir="rtl" style="width:320px"><a href="/chosen">Listen</a><a href="/other">Listen</a></div>'''
+            if uri.path in ("/chosen","/other"):
+                visits.append(uri.path)
+                body = b"<title>Playback</title><h1>" + uri.path.encode() + b"</h1>"
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.end_headers()
@@ -45,7 +52,13 @@ def browser_smoke(desktop, session):
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             site = "127.0.0.1:" + str(server.server_port)
-            os.startfile("microsoft-edge:http://" + site + "/")
+            # Keep the guest pointer away from browser tab preview popups.
+            ctypes.windll.user32.SetCursorPos(380, 350)
+            import subprocess
+            edge = next(Path(os.environ[root]) / "Microsoft/Edge/Application/msedge.exe"
+                        for root in ("ProgramFiles(x86)", "ProgramFiles")
+                        if (Path(os.environ[root]) / "Microsoft/Edge/Application/msedge.exe").is_file())
+            subprocess.Popen([str(edge), "--new-window", "http://" + site + "/"])
             for _ in range(18):
                 time.sleep(.5)
                 before = desktop.snapshot()
@@ -53,13 +66,41 @@ def browser_smoke(desktop, session):
                     e["label"] == "Search" and e.get("content") for e in before["elements"]):
                     break
             else:
-                raise AssertionError(("Local page unavailable",address(before),describe(before) if before.get("elements") else ""))
+                raise AssertionError(("Local page unavailable",address(before),len(before.get("elements", [])),
+                                      describe(before)[-3:] if before.get("elements") else before.get("reason")))
             ok, reply = session.open(desktop, Event(), "Search for chill lo fi beats.")
             after = desktop.snapshot()
             if (not ok or selected(after) != selected(before) or after["hwnd"] != before["hwnd"]
                     or received != [{"q":["chill lo fi beats"]}]):
-                raise AssertionError((reply, address(after), received, selected(before),selected(after)))
+                raise AssertionError((reply, address(after), received, selected(before),selected(after),
+                                      [(e["role"],e["label"],e["x"],e["y"],e["value"][:30])
+                                       for e in after.get("elements",[]) if e["content"]][:5]))
             print("Same-tab search verified", received)
+            for _ in range(8):
+                page = desktop.snapshot()
+                links = [e for e in page.get("elements",[]) if e["role"]=="hyperlink"]
+                if len(links)==2:
+                    break
+                time.sleep(.25)
+            print("Links", [(e["label"],e["x"],e["link"]) for e in links])
+            attempts = []
+            raw = desktop.request
+            def monitor(op, **params):
+                if op != "snapshot":
+                    attempts.append(op)
+                return raw(op, **params)
+            desktop.request = monitor
+            try:
+                if session.open(desktop, Event(), "Click the link named Listen.")[0] or attempts:
+                    raise AssertionError(("Ambiguous link", attempts))
+                ok, reply = session.open(desktop, Event(), "Click the rightmost link named Listen.")
+            finally:
+                desktop.request = raw
+            end = desktop.snapshot()
+            if (not ok or visits != ["/chosen"] or attempts != ["pageLink"]
+                    or selected(end)!=selected(before) or end.get("hwnd")!=before["hwnd"]):
+                raise AssertionError((reply, visits, attempts, [(e["label"],e["x"],e["link"]) for e in links]))
+            print("Visual order verified", visits)
         finally:
             server.shutdown()
 
@@ -69,6 +110,14 @@ def smoke(desktop):
     tests = unittest.TextTestRunner().run(suite)
     if not tests.wasSuccessful():
         raise AssertionError("Regression checks failed")
+    if (disc/"browser.only").exists():
+        session = preview.Preview(SimpleQueue(), general=True)
+        def no_model(*args, **kwargs):
+            raise AssertionError("Unexpected planner fallback")
+        session.agent.chat = no_model
+        browser_smoke(desktop, session)
+        return (f"PASS {tests.testsRun} checks\nEdge same-tab search received once.\n"
+                "Ambiguous link declined. Rightmost link verified once.")
     opened = desktop.request("open", value="Notepad")
     print(opened)
     screen = desktop.snapshot()

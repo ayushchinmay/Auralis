@@ -41,7 +41,7 @@ press #N "label"       click element #N. Copy the intended visible label exactly
 type #N "text"         type text into editable element #N
 write "text"           send keystrokes directly to the currently focused window (use for calculators, terminals, or apps without editable boxes)
 keys ctrl+s            press a keyboard shortcut (e.g. ctrl+s, ctrl+a, ctrl+w, ctrl+t, enter, escape, backspace, alt+left)
-look "target label"    locate and click a visible control visually if it is missing from the Screen list (works on canvases too)
+look "target label"    locate a unique accessible button by its exact label and visual position
 stroke #N [[x,y],[x,y],...]   draw ONE continuous freehand outline on a listed canvas. Coordinates 0-1000 inside the canvas square. Repeat first point last to close.
 drag x1 y1 x2 y2       drag the mouse inside the active window (normalized 0-1000 coordinates; for sliders, selecting text, canvas lines)
 scroll up|down         scroll the current window
@@ -319,16 +319,18 @@ def _changed_desc(before, after, action, result):
 
 
 def _parse_xy(raw):
-    m = re.search(r'"?x"?\s*[:=]\s*(\d+(?:\.\d+)?)\D+"?y"?\s*[:=]\s*(\d+(?:\.\d+)?)', raw, re.I)
-    if m:
-        x, y = int(round(float(m.group(1)))), int(round(float(m.group(2))))
-        if 0 <= x < 1000 and 0 <= y < 1000:
-            return [x, y]
+    try:
+        point = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    if (isinstance(point, dict) and point.keys() == {"x", "y"}
+            and all(type(v) is int and 0 <= v < 1000 for v in point.values())):
+        return [point["x"], point["y"]]
     return None
 
 
 def _visual_lookup(agent, host, screen, target_label, stop, progress):
-    """Single-model visual fallback (same resident VLM). Uses UIA label check first, else returns coordinates for canvas click."""
+    """A model point is a lookup hint and cannot authorize a coordinate click."""
     if screen.get("protectedContent"):
         return None, None, "Visual lookup disabled on protected windows."
     progress(f'Looking for "{target_label[:40]}"…')
@@ -338,7 +340,7 @@ def _visual_lookup(agent, host, screen, target_label, stop, progress):
     stop.check()
     prompt = (
         f'Find the center of "{target_label}" in this screenshot. '
-        'Reply with JSON only using normalized 0-1000 coordinates: {"x": number, "y": number}.'
+        'Use JSON with normalized integer coordinates from 0 through 999, keys "x" and "y".'
     )
     raw = agent.chat("", prompt, tokens=48, image=cap["image"])
     xy = _parse_xy(raw)
@@ -347,12 +349,13 @@ def _visual_lookup(agent, host, screen, target_label, stop, progress):
     stop.check()
     checked = host.request("pointLabel", revision=screen["revision"], value=json.dumps(xy))
     if checked.get("status") == "ok":
-        if checked.get("label", "").strip().casefold() != target_label.strip().casefold():
-            return None, None, "The visible label differs from the requested target."
+        matches = [e for e in screen["elements"] if e["role"] == "button" and
+                   e["label"].strip().casefold() == target_label.strip().casefold()]
+        if (len(matches) != 1 or matches[0]["id"] != checked.get("id")
+                or checked.get("label") != matches[0]["label"] or checked.get("role") != "button"):
+            return None, None, "The visible button could not be uniquely verified."
         return checked, xy, ""
     reason = checked.get("reason", "Point label could not be verified.")
-    if "cannot read that point" in reason.casefold():
-        return None, xy, ""
     return None, None, reason
 
 
@@ -464,7 +467,6 @@ def _plan(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progre
     initial_title = ""
     initial_theme = apps_light_theme()
     last_goto = ""
-    visual_clicked = None
     folder_candidate = None
     prior_options = None
     preset_nudged = False
@@ -501,7 +503,7 @@ def _plan(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progre
         if screen.get("status") == "ok" and not screen.get("protectedContent") and len(elements) < 5:
             sparse_note = "\n(Note: few accessibility controls exposed; use `look \"label\"` to find and click a control visually if needed.)"
         elif no_content_controls:
-            sparse_note = "\n(Note: page content exposes no interactive accessibility controls — likely a canvas or custom surface; use `look \"label\"` to locate and click a visible control.)"
+            sparse_note = "\nPage controls are unavailable. Do not guess a point or use toolbar controls instead."
         else:
             sparse_note = ""
         footer = ""
@@ -603,10 +605,6 @@ def _plan(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progre
                 notes.append("Opening software alone does not achieve the goal. Choose a control to create or configure the requested item.")
                 no_progress_streak += 1
                 continue
-            if no_content_controls and not steps and effect != "question" and no_progress_streak < 1:
-                notes.append("No interactive controls appear inside page content. If the requested control is visible on a canvas or custom surface, use look \"label\" to locate and click it.")
-                no_progress_streak += 1
-                continue
             if selected_item and configured and effect in ("other", "toggle"):
                 evidence = countdown(host, screen, selected_item, stop)
                 if evidence:
@@ -616,8 +614,6 @@ def _plan(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progre
                 matched_url = next((u for u in toolbar_urls if host_matches_url(u, last_goto)), "")
                 if matched_url:
                     return True, f"Opened {matched_url}.", trace
-            if visual_clicked and visual_clicked[1].get("verified"):
-                return True, f'Clicked "{visual_clicked[0]}" (verified pixel change).', trace
             current_theme = apps_light_theme()
             if initial_theme is not None and current_theme is not None and current_theme != initial_theme and steps:
                 ok_theme = False
@@ -954,50 +950,26 @@ def _plan(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progre
                 if not (confirm and confirm(risk)):
                     return False, risk, trace
             hit, xy, err = _visual_lookup(agent, host, screen, action.text, stop, report)
-            if not hit and xy is None:
-                steps.append(f'look "{action.text}" -> BLOCKED: {err}')
-                last_no_change = sig
-                no_progress_streak += 1
-                continue
-            if hit:
-                # Run the same effect-based safety check on the verified UIA control at the visual point.
-                risk = _is_risky(Action("press", index=hit["id"]), screen, {hit["id"]: hit})
-                if risk:
-                    if not (confirm and confirm(risk)):
-                        return False, risk, trace
-                report(f'Clicking "{hit.get("label", action.text)[:36]}"…')
-                if getattr(agent, "pointer", None) and "x" in hit:
-                    agent.point(hit, stop)
-                result = host.act(screen, "press", hit["id"])
-                if result.get("status") == "uncertain":
-                    uncertain = result["reason"]
-                stop.cancelled.wait(0.35)
-                after = host.snapshot()
-                desc = _changed_desc(screen, after, Action("press", index=hit["id"]), result)
-                steps.append(f'look+press "{hit.get("label", "")[:40]}" -> {desc}')
-                last_no_change = sig if "NOTHING CHANGED" in desc or "FAILED" in desc else None
-                no_progress_streak = 0 if last_no_change is None else no_progress_streak + 1
-                continue
-            # Non-UIA surface fallback (e.g. HTML5 canvas or custom rendered control).
-            report(f'Clicking visible "{action.text[:36]}"…')
-            result = host.request("clickPoint", revision=screen["revision"], value=json.dumps(xy))
-            if result.get("status") == "ok" and getattr(agent, "pointer", None) and "x" in result:
-                agent.point(result, stop)
-            if result.get("status") == "ok" and result.get("verified"):
-                visual_clicked = (action.text, result)
-                desc = f'clicked visible point; {result.get("changed", 0)}/{result.get("sampled", 0)} pixels changed'
-                completed_hint = f'Clicked "{action.text}" and verified visual change. Reply `done "summary"` if finished.'
-                last_no_change = None
-                no_progress_streak = 0
-            elif result.get("status") == "ok":
-                desc = f'clicked visible point; no verified pixel change ({result.get("changed", 0)}/{result.get("sampled", 0)})'
-                last_no_change = sig
-                no_progress_streak += 1
-            else:
-                desc = f'FAILED: {result.get("reason", "visual click failed")}'
-                last_no_change = sig
-                no_progress_streak += 1
-            steps.append(f'look+click "{action.text[:40]}" -> {desc}')
+            if not hit:
+                return False, err, trace
+            risk = _is_risky(Action("press", index=hit["id"]), screen, {hit["id"]: hit})
+            if risk and not (confirm and confirm(risk)):
+                return False, risk, trace
+            report(f'Clicking "{hit["label"][:36]}"…')
+            if getattr(agent, "pointer", None) and "x" in hit:
+                agent.point(hit, stop)
+            stop.check()
+            if host.request("pointLabel", revision=screen["revision"], value=json.dumps(xy)) != hit:
+                return False, "Visual target changed. Nothing pressed.", trace
+            result = host.act(screen, "press", hit["id"])
+            if result.get("status") != "dispatched":
+                return False, result.get("reason", "Button activation unconfirmed."), trace
+            stop.cancelled.wait(.35)
+            after = host.snapshot()
+            desc = _changed_desc(screen, after, Action("press", index=hit["id"]), result)
+            steps.append(f'look+press "{hit["label"][:40]}" -> {desc}')
+            last_no_change = sig if "NOTHING CHANGED" in desc or "FAILED" in desc else None
+            no_progress_streak = no_progress_streak + 1 if last_no_change else 0
             continue
         if action.kind == "drag":
             if effect == "drawing":

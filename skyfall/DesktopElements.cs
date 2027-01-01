@@ -97,7 +97,7 @@ static partial class DesktopHost {
         } catch (ElementNotAvailableException) {}
         return false;
     }
-    static IEnumerable<TargetInfo> Scan(IntPtr h) {
+    static IEnumerable<TargetInfo> Scan(IntPtr h, bool browserRetry=false) {
         // Batch metadata per node. Action checks still read live properties.
         var cache=new CacheRequest();
         cache.Add(AutomationElement.ControlTypeProperty);
@@ -119,17 +119,22 @@ static partial class DesktopHost {
         var clock=Stopwatch.StartNew();
         int chromeBudget=650;
         int docBudget=650;
+        int nativeMs=browserRetry ? 3200 : 1800;
+        int documentMs=0;
         // Give small native forms time to finish the first sibling group
         // under CPU contention. Keep the original cap for large pages.
-        while((queue.Count>0 || documents.Count>0) && results.Count<150 && (chromeBudget>0 || docBudget>0) && clock.ElapsedMilliseconds<1800) {
-            bool fromDoc = queue.Count==0 || chromeBudget<=0;
+        while((queue.Count>0 || documents.Count>0) && results.Count<150 && (chromeBudget>0 || docBudget>0)) {
+            bool fromDoc = queue.Count==0 || chromeBudget<=0 || clock.ElapsedMilliseconds>=nativeMs;
             if (fromDoc && (documents.Count==0 || docBudget<=0)) break;
+            if (fromDoc && documentMs==0)
+                documentMs=Math.Max(nativeMs,(int)clock.ElapsedMilliseconds+1000);
+            if (fromDoc && clock.ElapsedMilliseconds>=documentMs) break;
             var branch=fromDoc ? documents.Dequeue() : queue.Dequeue();
             AutomationElement parent=branch.Item1;
             try {
                 var e=walker.GetFirstChild(parent,cache);
                 while(e!=null && results.Count<150 && clock.ElapsedMilliseconds<
-                      (parent==root && results.Count<16 ? 3600 : 1800)) {
+                      (fromDoc ? documentMs : parent==root && results.Count<16 ? 3600 : nativeMs)) {
                     if (fromDoc) { if (--docBudget<=0) break; }
                     else { if (--chromeBudget<=0) break; }
                     if (e.Cached.IsPassword) { protectedContent=true; e=walker.GetNextSibling(e,cache); continue; }
@@ -286,10 +291,8 @@ static partial class DesktopHost {
         }
         // Some browsers create the page provider asynchronously after the first UIA request.
         if (Browser() && !targets.Any(t=>t.Content)) {
-            for(int wait=0;wait<3 && !targets.Any(t=>t.Content);wait++) {
-                Thread.Sleep(125);
-                targets=Scan(captured).ToList();
-            }
+            Thread.Sleep(200);
+            targets=Scan(captured,true).ToList();
         }
         if ((requireFront && Target()!=captured) || !Visible(captured) || IsIconic(captured) ||
             Pid(captured)!=capturedPid) return Failed("The active window changed.");

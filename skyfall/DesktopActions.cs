@@ -152,6 +152,36 @@ static partial class DesktopHost {
                                         query,StringComparison.OrdinalIgnoreCase);
         });
     }
+    static object PageLink(string token,int id,string destination,string address,string tab) {
+        if (!Current(token) || protectedContent || !Browser() || id<1 || id>targets.Count ||
+            tab.Length==0 || address.Length==0 || destination.Length==0)
+            return Blocked("No verified page.");
+        var item=targets[id-1];
+        object pattern;
+        if (item.Role!="hyperlink" || !item.Content || item.Link!=destination || item.Runtime.Length==0 ||
+            !item.Element.TryGetCurrentPattern(InvokePattern.Pattern,out pattern))
+            return Blocked("No directly invokable link.");
+        if (!PageHit(item) || !targets.Any(t=>TabMatch(t,tab)) ||
+            !targets.Any(t=>!t.Content && t.Role=="edit" && InToolbar(t.Element)
+                && !t.Element.Current.HasKeyboardFocus && Read(t.Element,2048)==address) ||
+            !StillCurrent(item) || !Current(token))
+            return Blocked("The page or link changed or is covered.");
+        revision="";
+        ((InvokePattern)pattern).Invoke();
+        return new {status="dispatched",verified=false,link=destination};
+    }
+    static bool PageHit(TargetInfo item) {
+        var pt=new Point(item.Left+item.Width/2,item.Top+item.Height/2);
+        if (!item.Content || item.Runtime.Length==0 || GetAncestor(WindowFromPoint(pt),2)!=captured) return false;
+        var node=AutomationElement.FromPoint(new System.Windows.Point(pt.X,pt.Y));
+        for(int depth=0;node!=null && depth<8;depth++) {
+            if(node.Current.IsPassword) break;
+            if(Runtime(node)==item.Runtime) return true;
+            if(node.Current.ControlType==ControlType.Document) break;
+            node=TreeWalker.ControlViewWalker.GetParent(node);
+        }
+        return false;
+    }
     static object PageSearch(string token,int id,string query,string address,string tab) {
         if (!Current(token) || !Browser() || protectedContent || query.Length<1 || query.Length>160 ||
             query.Any(Char.IsControl) || id<1 || id>targets.Count || tab.Length==0 || address.Length==0)
@@ -162,22 +192,53 @@ static partial class DesktopHost {
         var selected=targets.Where(t=>TabMatch(t,tab)).ToList();
         if (bars.Count!=1 || selected.Count!=1 || !field.Content ||
             (field.Role!="edit" && field.Role!="combobox") || !StillCurrent(field) ||
-            Read(field.Element,512)!="" || !Current(token))
+            Read(field.Element,512)!="" || !PageHit(field) || !Current(token))
             return Blocked("Page or search field changed.");
         Func<bool> same=()=>Current(token) && StillCurrent(field) && field.Element.Current.HasKeyboardFocus
             && TabMatch(selected[0],tab) && Read(bars[0].Element,2048)==address;
         field.Element.SetFocus();
         Thread.Sleep(80);
         if (!same() || Read(field.Element,512)!="") return Blocked("Search field not empty or focus changed.");
-        foreach(char c in query) {
-            if (!Current(token) || !field.Element.Current.HasKeyboardFocus ||
-                SendInput(2,new[]{Unicode(c,false),Unicode(c,true)},Marshal.SizeOf(typeof(Input)))!=2)
-                return Blocked("Typing interrupted.");
-            Thread.Sleep(18);
+        object writer;
+        if (field.Element.TryGetCurrentPattern(ValuePattern.Pattern,out writer) &&
+            !((ValuePattern)writer).Current.IsReadOnly) {
+            var edit=(ValuePattern)writer;
+            if (!same() || edit.Current.Value!="") return Blocked("Search field changed.");
+            edit.SetValue(query);
+        } else {
+            foreach(char c in query) {
+                if (!Current(token) || !field.Element.Current.HasKeyboardFocus ||
+                    SendInput(2,new[]{Unicode(c,false),Unicode(c,true)},Marshal.SizeOf(typeof(Input)))!=2)
+                    return Blocked("Typing interrupted.");
+                Thread.Sleep(18);
+            }
         }
-        Thread.Sleep(100);
-        if (Read(field.Element,512)!=query || !same() || !KeyPair(13,false))
-            return Blocked("Could not verify search text. Nothing submitted.");
+        // The browser may publish accessibility values after the input queue drains.
+        // Wait only for an exact prefix to catch up. Never repeat the input.
+        for (int attempt=0;attempt<12;attempt++) {
+            Thread.Sleep(100);
+            if (!same()) return Blocked("Page or focus changed. Nothing submitted.");
+            string typed=Read(field.Element,512);
+            if (typed==query) break;
+            if (typed==null || !query.StartsWith(typed,StringComparison.Ordinal))
+                return Blocked("Search text differed. Nothing submitted.");
+            if (attempt==11) return Blocked("Search text incomplete. Nothing submitted.");
+        }
+        var buttons=targets.Where(t=>t.Content && t.Role=="button" &&
+            (String.Equals(t.Label,"Search",StringComparison.OrdinalIgnoreCase) ||
+             String.Equals(t.Label,"Find",StringComparison.OrdinalIgnoreCase)) &&
+            Math.Abs(t.Top+t.Height/2-field.Top-field.Height/2)<field.Height/2 &&
+            Math.Abs(t.Left-field.Left-field.Width)<=field.Height).ToList();
+        object submit;
+        if (buttons.Count==1 && buttons[0].Element.TryGetCurrentPattern(InvokePattern.Pattern,out submit)) {
+            var button=buttons[0];
+            if (!StillCurrent(button) || !PageHit(button) || !PageHit(field) || !same() ||
+                Read(field.Element,512)!=query || !Current(token))
+                return Blocked("Search controls changed. Nothing submitted.");
+            revision="";
+            ((InvokePattern)submit).Invoke();
+        } else if (!PageHit(field) || !same() || Read(field.Element,512)!=query || !KeyPair(13,false))
+            return Blocked("Could not verify search submission.");
         revision="";
         return new {status="dispatched"};
     }

@@ -95,6 +95,9 @@ def bind(host, request, subject):
 
 
 def _single(host, request, subject):
+    from .page_context import link_request
+    if link_request(request):
+        return Task(None, Step("link", request))
     if not subject:
         action = contextual(request) or direct_operation(request)
         return Task(None, action) if action else None
@@ -147,12 +150,15 @@ def execute(agent, task, request, job, progress):
             return False, "The active window changed before the next step."
         if screen.get("status") != "ok" or screen.get("protectedContent"):
             return False, "I couldn’t verify the active window."
-        ready = (screen.get("browser") if operation.kind in ("search", "web")
+        ready = (screen.get("browser") if operation.kind in ("search", "web", "link")
                  else operations.standard_keys(screen, operation.text))
         if ready or monotonic() >= deadline:
             break
         job.cancelled.wait(.15)
     if ready:
+        if operation.kind == "link":
+            from . import page_context
+            return page_context.follow(agent, screen, request, job, progress)
         if operation.kind == "search" and not app and not task.hwnd:
             from . import page_context
             return page_context.search(agent, screen, operation.text, job, progress)

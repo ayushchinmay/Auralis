@@ -90,9 +90,21 @@ class WindowScope:
                 or (op == "tabAction" and params.get("value") != "select")):
             self.deny("Shortcut or tab action outside the request scope.")
         if op in {"press", "select", "typeAny", "setCheck"}:
-            item = next((e for e in self.view["elements"] if str(e["id"]) == params.get("id")), None)
+            item = next((e for e in self.view["elements"] if str(e.get("id")) == params.get("id")), None)
             if not item or re.search(r"\b(close|quit|exit|shut down)\b", item["label"], re.I):
                 self.deny("Unverified control or close action. Stopped.")
+            if self.view.get("browser") and item["role"] == "hyperlink":
+                from .page_context import dispatch, verify_navigation
+                if op != "press":
+                    self.deny("Only verified link activation is allowed.")
+                result = dispatch(self.host, self.view, item)
+                if result.get("status") != "dispatched":
+                    self.deny(result.get("reason", "Link activation unconfirmed."))
+                verified, message = verify_navigation(self.host, self.view, item, self.stop)
+                if not verified:
+                    self.deny(message)
+                self.view = None
+                return result
             if op == "typeAny" and (item["role"] not in ("edit", "document") or item.get("value") != ""):
                 self.deny("No empty editor verified.")
         return self.host.request(op, **params)

@@ -10,6 +10,27 @@ from skyfall import control_goals, transfer
 from skyfall.ollama import ModelStop
 
 
+class VisualHint(unittest.TestCase):
+    def test_integer_coordinates_only(self):
+        from skyfall.core_loop import _parse_xy
+        for raw in ('{"x":true,"y":1}', '{"x":0.5,"y":5}', '{"x":1000,"y":0}',
+                    '{"x":1,"y":1,"click":1}', 'Click here'):
+            self.assertIsNone(_parse_xy(raw))
+
+    def test_require_unique_live_button(self):
+        from skyfall.core_loop import _visual_lookup
+        button = dict(id=3, role="button", label="Play")
+        for count, hit, allowed in [(1, button, True), (2, button, False),
+                                    (1, {}, False), (1, dict(button, id=4), False)]:
+            agent, host = Mock(), Mock()
+            agent.chat.return_value = '{"x":40,"y":50}'
+            host.request.side_effect = [dict(status="ok", image="fake"), dict(status="ok", **hit)]
+            view = dict(revision="r", elements=[button] * count)
+            result, _, _ = _visual_lookup(agent, host, view, "Play", Mock(), Mock())
+            self.assertEqual(bool(result), allowed)
+            self.assertEqual([c.args[0] for c in host.request.call_args_list], ["capture", "pointLabel"])
+
+
 class ActionScope(unittest.TestCase):
     def setUp(self):
         from skyfall.authority import WindowScope
@@ -314,6 +335,60 @@ class Compound(unittest.TestCase):
         before = self.page("www.google.com/search?q=youtube")
         self.assertTrue(link_arrived(before, self.page(), item))
         self.assertFalse(link_arrived(before, self.page("youtube.com.example.org"), item))
+        self.assertFalse(link_arrived(before, self.page(tab="other"), item))
+
+    def links(self):
+        page = self.page("www.google.com/search?q=youtube")
+        for i,name in enumerate(("youtube.com","example.org")):
+            page["elements"].append(dict(role="hyperlink",content=True,heading=True, label="Watch",
+                x=50+i*100, y=50+i*60, width=70, height=34, runtime=name, link="https://"+name+"/",id=i+6))
+        return page
+
+    def test_first_link_to_named_site(self):
+        self.host.snapshot.side_effect = [self.links(),self.links(),self.page()]
+        self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")
+        ok, reply = self.session.open(self.host, Event(), "Click the first link to open YouTube.")
+        self.assertTrue(ok,reply)
+        self.host.request.assert_called_once_with("pageLink", revision="test",id="6",
+            value="https://youtube.com/",address="www.google.com/search?q=youtube",tab="a")
+
+    def test_planner_stops_on_tab_change(self):
+        from skyfall.authority import WindowScope
+        page = self.links()
+        self.host.snapshot.side_effect = [page, self.page(tab="b")]
+        self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")
+        scope = WindowScope(self.host, ModelStop())
+        scope.snapshot()
+        for _ in range(2):
+            with self.assertRaises(InterruptedError):
+                scope.act(page, "press", 6)
+        self.assertEqual(self.host.request.call_count, 1)
+        self.assertEqual(self.host.request.call_args.args, ("pageLink",))
+
+    def test_wrong_first_link(self):
+        page = self.links()
+        page["elements"][-2]["link"] = "https://youtube.com.example.org/"
+        self.host.snapshot.return_value = page
+        self.assertFalse(self.session.open(self.host,Event(),"Click the first link to open YouTube.")[0])
+        self.host.request.assert_not_called()
+
+    def test_moving_link(self):
+        moved = self.links()
+        moved["elements"][-1]["x"] = 20
+        self.host.snapshot.side_effect = [self.links(),moved]
+        self.assertFalse(self.session.open(self.host, Event(),"Click the rightmost link named Watch.")[0])
+        self.host.request.assert_not_called()
+
+    def test_ambiguous_link(self):
+        self.host.snapshot.return_value = self.links()
+        self.assertFalse(self.session.open(self.host, Event(),"Click the link named Watch.")[0])
+        self.host.request.assert_not_called()
+
+    def test_link_no_retry(self):
+        self.host.snapshot.side_effect = [self.links(), self.links(), self.page(tab="b")]
+        self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")
+        self.assertFalse(self.session.open(self.host,Event(),"Click the first link.")[0])
+        self.assertEqual(self.host.request.call_count,1)
 
     def test_stale_result(self):
         from skyfall.capabilities import Receipt

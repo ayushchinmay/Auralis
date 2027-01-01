@@ -54,7 +54,7 @@ class Desktop:
                 self.kernel.ResetEvent(self.stop_event)
                 self.drawing = ticket
             if op in ("open", "press", "setCheck", "select", "type", "undoTyping", "close", "search",
-                      "pageSearch", "refocus", "switch", "scroll", "tabAction", "clickPoint", "keys"):
+                      "pageSearch", "pageLink", "refocus", "switch", "scroll", "tabAction", "clickPoint", "keys"):
                 self.dispatching = ticket
             try:
                 if ticket is not None and ticket.is_set():

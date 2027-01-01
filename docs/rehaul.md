@@ -190,6 +190,23 @@ plan, an unsupported clause or a conflicting direct instruction stops
 the operation. Earlier runs stopped on unstable observations. A successful
 run does not establish reliability under repeated load.
 
+## Browser interaction
+
+The VirtualBox guest ran the `-Browser` suite in a fresh Edge window on
+a loopback HTTP server. All 46 routing and safety checks passed. Preview
+sent one search for "chill lo fi beats" in the original tab. Two links
+named Listen appeared in reversed reading order. The ambiguous request
+sent no action. Selecting the rightmost link sent one pageLink operation
+and the server observed one visit to /chosen. The window, tab and address
+were checked. The probe rejects any fallback to the language model.
+
+Earlier runs in a reused browser window failed at foreground selection,
+page discovery, text readback or submission. Even after adding hit tests,
+one run could not identify a unique empty search field. Reliability in
+that setting remains unresolved. Moving controls and visual model hints
+were tested with simulated observations. This run did not exercise live
+Chrome, YouTube, voice recognition or a vision model.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build
