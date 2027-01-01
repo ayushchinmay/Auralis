@@ -1,4 +1,5 @@
-param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner, [switch]$Transfer, [switch]$Browser, [switch]$Unseen)
+param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner, [switch]$Transfer, [switch]$Browser, [switch]$Unseen,
+      [ValidateSet("2b","4b")][string]$Size="2b", [uint32]$Seed)
 if($Unseen){$Planner=$true}
 $ErrorActionPreference="Stop"
 $fw="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
@@ -36,7 +37,7 @@ public class LabDisc {
 '@
 $disc=New-Object -ComObject IMAPI2FS.MsftFileSystemImage
 $disc.FreeMediaBlocks=2200000
-$disc.FileSystemsToCreate=3
+$disc.FileSystemsToCreate=if($Planner -and $Size -eq '4b'){4}else{3}
 $disc.VolumeName='AURALIS'
 $files=Get-Content "$root\manifest.txt"
 $files += "DesktopHost.exe","Probe.exe"
@@ -48,7 +49,7 @@ if($Transfer -or $Browser){
 }
 if($Planner){
     $lib=Join-Path (Split-Path (Get-Command ollama.exe).Source) 'lib/ollama'
-    $model=Get-Content -Raw (Join-Path $env:OLLAMA_MODELS 'manifests/registry.ollama.ai/library/qwen3.5/2b') | ConvertFrom-Json
+    $model=Get-Content -Raw (Join-Path $env:OLLAMA_MODELS "manifests/registry.ollama.ai/library/qwen3.5/$Size") | ConvertFrom-Json
     $weight=$model.layers | Where-Object mediaType -eq 'application/vnd.ollama.image.model'
     if($weight.digest -notmatch '^sha256:[a-f0-9]{64}$'){throw "Model missing"}
     $sources['model.gguf']=Join-Path $env:OLLAMA_MODELS ('blobs/'+$weight.digest.Replace(':','-'))
@@ -63,6 +64,9 @@ if($Planner){
     if($Unseen){
         $panel="benchmarks\GuestChoices.cs"
         $sources['unseen.py']=(Resolve-Path benchmarks/guest_unseen.py).Path
+        $settings=@{size=$Size;seed=$Seed}
+        $settings | ConvertTo-Json | Set-Content "$root/trial.json" -Encoding Ascii
+        $files += 'trial.json'
     }
     & "$fw\csc.exe" /nologo /platform:x64 /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$root\Panel.exe" $panel
     if($LASTEXITCODE){throw "Panel build failed"}

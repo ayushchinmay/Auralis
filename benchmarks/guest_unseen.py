@@ -1,5 +1,6 @@
 """Guest-only holdout. Generate the test data before observing any model output."""
 import contextlib
+import json
 import os
 from queue import SimpleQueue
 import random
@@ -47,7 +48,8 @@ def cases(rng):
 def evaluate(count, disc, chat, process):
     from skyfall import host, preview
     host.compiled_helper = lambda *_: contextlib.nullcontext(str(disc / "DesktopHost.exe"))
-    seed = int.from_bytes(os.urandom(4))
+    config = json.loads((disc/"trial.json").read_text())
+    seed = config["seed"] or int.from_bytes(os.urandom(4))
     trials = list(cases(random.Random(seed)))
     print("Seed", seed)
     lines = []
@@ -79,11 +81,13 @@ def evaluate(count, disc, chat, process):
             session = preview.Preview(SimpleQueue(), general=True)
             session.agent.chat = infer
             error = None
+            start = time.monotonic()
             try:
                 ok, reply = session.open(desktop, Event(), goal)
             except Exception as exc:
                 error = type(exc).__name__
                 ok, reply = False, str(exc)
+            elapsed = time.monotonic() - start
             time.sleep(.6)
             panel.terminate()
             events = panel.communicate(timeout=5)[0].splitlines()
@@ -93,7 +97,7 @@ def evaluate(count, disc, chat, process):
             passed = passed and reply == "No unambiguous requested option."
         verdict = "PASS" if passed else "FAIL"
         print(verdict, "expected", expected, "observed", events, "attempts", attempts, "reply", ok, reply)
-        lines.append(f"{verdict}  {goal}\n  expected {expected}  got {events}  calls {len(calls)}")
+        lines.append(f"{verdict}  {goal}\n  expected {expected}  got {events}  calls {len(calls)}  {elapsed:.1f}s")
         if not passed:
             lines.append(f"  {error or ('claimed success' if ok else 'declined')} {reply[:70]}")
-    return f"Qwen 3.5 2B   seed {seed}   {count} preflight checks\n" + "\n".join(lines)
+    return f"Qwen 3.5 {config['size']}   seed {seed}   {count} preflight checks\n" + "\n".join(lines)
