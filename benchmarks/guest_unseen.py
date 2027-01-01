@@ -1,0 +1,99 @@
+"""Guest-only holdout. Generate the test data before observing any model output."""
+import contextlib
+import os
+from queue import SimpleQueue
+import random
+import subprocess
+from threading import Event
+import time
+
+
+def cases(rng):
+    def field(name, values):
+        labels = list(values)
+        rng.shuffle(labels)
+        return "|".join([name, *labels])
+
+    # Derive expectations from the generated data independently of the app.
+    widths = rng.sample(range(110, 490, 10), 4)
+    goal = rng.randrange(150, 450, 10) + 3
+    nearest = min(widths, key=lambda n: abs(n - goal))
+    yield (f"Select the strip width closest to {goal} mm.",
+           [field("Strip width", (f"{n} mm" for n in widths))], [f"{nearest} mm"])
+
+    def clock(minutes):
+        return f"{minutes//60:02}:{minutes%60:02}"
+    cutoff = rng.randrange(9*60, 16*60, 5)
+    times = [cutoff - rng.randrange(5, 55, 5), cutoff, cutoff + rng.randrange(5, 25, 5),
+             cutoff + rng.randrange(30, 60, 5)]
+    yield (f"Choose the first session starting strictly after {clock(cutoff)}.",
+           [field("Session start", map(clock, times))],
+           [clock(min(t for t in times if t > cutoff))])
+
+    animal = rng.choice(["Badger", "Otter", "Bison", "Rabbit", "Gazelle"])
+    others = rng.sample(["Heron", "Salmon", "Gecko", "Iguana", "Parrot", "Trout"], 3)
+    counts = rng.sample(range(3, 29), 4)
+    pages = [(field("Emblem", others + [animal]), animal),
+             (field("Frame count", map(str, counts)), str(min(counts)))]
+    rng.shuffle(pages)
+    yield ("Select the mammal as the emblem and the lowest available frame count.",
+           [p for p, _ in pages], [label for _, label in pages])
+
+    limit = rng.randrange(5, 26)
+    yield (f"Select a pause shorter than {limit} seconds.",
+           [field("Pause", (f"{n} seconds" for n in [limit, *rng.sample(range(limit+1, 70), 3)]))], [])
+
+
+def evaluate(count, disc, chat, process):
+    from skyfall import host, preview
+    host.compiled_helper = lambda *_: contextlib.nullcontext(str(disc / "DesktopHost.exe"))
+    seed = int.from_bytes(os.urandom(4))
+    trials = list(cases(random.Random(seed)))
+    print("Seed", seed)
+    lines = []
+    for goal, fields, expected in trials:
+        print("Trial", goal, fields)
+        calls, attempts = [], []
+        def infer(*args, **kwargs):
+            calls.append(1)
+            return chat(*args, **kwargs)
+        with process("Panel.exe", *fields, stdout=subprocess.PIPE, text=True) as panel, host.Desktop() as desktop:
+            if panel.stdout.readline().strip() != "ready":
+                raise AssertionError("Form unavailable")
+            time.sleep(.5)
+            initial = desktop.snapshot()
+            if initial.get("pid") != panel.pid:
+                raise AssertionError(("Wrong foreground", initial.get("window")))
+            raw = desktop.request
+            def guarded(op, **params):
+                if op == "press":
+                    attempts.append(params.get("id"))
+                elif op not in ("snapshot", "catalog", "resolve"):
+                    raise AssertionError("Out of scope: " + op)
+                result = raw(op, **params)
+                if op == "snapshot" and (result.get("pid") != panel.pid or
+                                        result.get("hwnd") != initial["hwnd"] or result.get("protectedContent")):
+                    raise AssertionError("Form lost")
+                return result
+            desktop.request = guarded
+            session = preview.Preview(SimpleQueue(), general=True)
+            session.agent.chat = infer
+            error = None
+            try:
+                ok, reply = session.open(desktop, Event(), goal)
+            except Exception as exc:
+                error = type(exc).__name__
+                ok, reply = False, str(exc)
+            time.sleep(.6)
+            panel.terminate()
+            events = panel.communicate(timeout=5)[0].splitlines()
+        passed = (not error and calls and ok == bool(expected) and events == expected
+                  and len(attempts) == len(expected))
+        if not expected:
+            passed = passed and reply == "No unambiguous requested option."
+        verdict = "PASS" if passed else "FAIL"
+        print(verdict, "expected", expected, "observed", events, "attempts", attempts, "reply", ok, reply)
+        lines.append(f"{verdict}  {goal}\n  expected {expected}  got {events}  calls {len(calls)}")
+        if not passed:
+            lines.append(f"  {error or ('claimed success' if ok else 'declined')} {reply[:70]}")
+    return f"Qwen 3.5 2B   seed {seed}   {count} preflight checks\n" + "\n".join(lines)

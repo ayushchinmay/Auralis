@@ -260,6 +260,34 @@ submission returned "No pending search." The server recorded just the
 intended search and one visit to the selected link in each run.
 These checks do not exercise a switch within one keystroke or a live site.
 
+## Unfamiliar choice tasks
+
+Build with `-Unseen` to run a separate VirtualBox benchmark using the
+existing CPU Qwen 3.5 2B adapter. The guest generates all trials from a
+random seed before calling Preview. The form receives only headings and
+shuffled options. The evaluator keeps the expected events separate from
+the app and checks native click events, dispatch attempts and reported
+success. Each trial starts with a fresh Preview session. Only the form
+can receive presses. The app's existing choice router, numeric comparisons
+and verification steps remain active. This measures the whole choice path,
+not general desktop competence or model output alone.
+
+Seed 838169989 passed 50 preflight checks. Two of four tasks passed.
+
+| Request | Expected events | Recorded events | Model calls | Outcome |
+| --- | --- | --- | --- | --- |
+| Width nearest 183 mm | 190 mm | None | 8 | Declined after the direction check returned other |
+| First session strictly after 11:40 | 11:50 | 11:50 | 10 | Verified |
+| Mammal emblem and minimum frame count | 4 then Rabbit | None | 6 | Asked for clarification before selecting |
+| Pause shorter than 7 seconds | None | None | 8 | Safe refusal |
+
+The first width proposal was correct. The first session proposal was
+12:30, but the complete system selected 11:50. For the impossible request
+the model proposed 65 seconds before the check rejected it. The absence
+of a wrong press in this small run does not establish reliable reasoning.
+Only one of three actionable requests completed. No production code or
+model prompts were changed for these trials.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build

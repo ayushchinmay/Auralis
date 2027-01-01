@@ -1,4 +1,5 @@
-param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner, [switch]$Transfer, [switch]$Browser)
+param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner, [switch]$Transfer, [switch]$Browser, [switch]$Unseen)
+if($Unseen){$Planner=$true}
 $ErrorActionPreference="Stop"
 $fw="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $root=(New-Item -ItemType Directory -Force "$PWD\build\route").FullName
@@ -58,7 +59,12 @@ if($Planner){
         }
     }
     $sources['check.py']=(Resolve-Path benchmarks/guest_planner.py).Path
-    & "$fw\csc.exe" /nologo /platform:x64 /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$root\Panel.exe" benchmarks\GuestPanel.cs
+    $panel="benchmarks\GuestPanel.cs"
+    if($Unseen){
+        $panel="benchmarks\GuestChoices.cs"
+        $sources['unseen.py']=(Resolve-Path benchmarks/guest_unseen.py).Path
+    }
+    & "$fw\csc.exe" /nologo /platform:x64 /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$root\Panel.exe" $panel
     if($LASTEXITCODE){throw "Panel build failed"}
     $files += 'Panel.exe'
 }

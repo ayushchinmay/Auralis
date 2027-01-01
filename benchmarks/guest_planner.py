@@ -135,7 +135,9 @@ def smoke(count):
         return "\n".join(actions + [str(history), f"PASS {count} checks, 7 goals, 10 changes"])
 
 
-print("Mixed controls preflight")
+unseen = (disc/"unseen.py").exists()
+title = "Unfamiliar tasks" if unseen else "Mixed controls"
+print(title, "preflight")
 with tempfile.TemporaryFile() as log:
     try:
         count = preflight()
@@ -153,11 +155,15 @@ with tempfile.TemporaryFile() as log:
                 except (OSError, RuntimeError):
                     time.sleep(.5)
             print("Runner ready")
-            summary = smoke(count)
+            if unseen:
+                from unseen import evaluate
+                summary = evaluate(count, disc, chat, process)
+            else:
+                summary = smoke(count)
     except Exception:
         summary = traceback.format_exc()[-550:]
         print(summary)
-        ctypes.windll.user32.MessageBoxW(0, summary, "Mixed controls failed", 0x50000)
+        ctypes.windll.user32.MessageBoxW(0, summary, title + " failed", 0x50000)
         raise
 print(summary)
-ctypes.windll.user32.MessageBoxW(0, summary, "Mixed controls verified", 0x50000)
+ctypes.windll.user32.MessageBoxW(0, summary, title + (" results" if unseen else " verified"), 0x50000)
