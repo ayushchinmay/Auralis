@@ -94,8 +94,8 @@ class Desktop:
             raise RuntimeError("Desktop helper disconnected.")
         return result
 
-    def snapshot(self):
-        return self.request("snapshot")
+    def snapshot(self, *, links=False):
+        return self.request("snapshot", value="links") if links else self.request("snapshot")
 
     def act(self, snapshot, op, index, text=""):
         if op not in ("press", "type", "equals", "undoTyping"):

@@ -414,6 +414,41 @@ references in the same observation. Check the browser's active document
 and prove field identity before any write. Never treat a matching role
 alone as permission to enter text.
 
+## 2027-01-01 — Live browser and vision measurements
+
+Page search now validates the focused editor using process, role, label,
+rectangle, window ownership and accessibility identity. A second provider
+can report a different runtime ID at the same point. In that case the live
+focus and point must agree, and the original field must still have focus.
+The empty-field check, exact query readback, selected tab, original address
+and single-use submission grant remain required.
+
+In Auralis-Lab with NAT, a transcript sent through Preview entered
+`chill lo fi beats` on public YouTube in Edge InPrivate. The results URL
+and rendered videos were visible. The first test failed to verify a video
+link through its limited tree scan. The updated `-LiveBrowser` probe asks
+for separate read-only link evidence and checks window and tab identity.
+It starts the browser itself and rejects model fallback. This exercises
+neither browser launch by voice nor planner quality.
+
+After a single submission or history action, poll read-only observations
+for up to 12 seconds between snapshot calls. A missing toolbar or tab is
+inconclusive. Stop on a different known window, process, selected tab or
+protected page. Require the original tab and verified address to succeed.
+For history only, a hidden toolbar button permits one window-scoped
+WM_APPCOMMAND. Never retry a dispatched action. A live run verified
+the search, a video link and Back. Forward displayed the expected results
+but returned unconfirmed. A regression case now covers a missing toolbar
+with the original selected tab still visible.
+
+The `-Vision` probe uses a local projector and Qwen3.5 4B in the CPU-only
+guest. After 62 preflight checks, the full-window attempt timed out at
+600 seconds. The 448-pixel overview returned no usable point after 151.6
+guest seconds. No crop was attempted and no click was sent. Neither run
+establishes a speedup or predicts GPU performance. Leave `small_grid_first`
+off. When enabled for button lookup, one neighboring-cell crop may refine
+a missed point. The live control must still match before dispatch.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build

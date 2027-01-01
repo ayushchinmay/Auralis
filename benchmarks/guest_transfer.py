@@ -279,22 +279,39 @@ def browser_smoke(desktop, session):
 
 def live_browser(desktop, session):
     import subprocess
+    from ctypes import wintypes as w
     from urllib.parse import parse_qs
     from skyfall.page_context import address, url, same_tab, selected
     edge = next(Path(os.environ[root]) / "Microsoft/Edge/Application/msedge.exe"
                 for root in ("ProgramFiles(x86)", "ProgramFiles")
                 if (Path(os.environ[root]) / "Microsoft/Edge/Application/msedge.exe").is_file())
-    def page(predicate):
+    user = ctypes.windll.user32
+    callback = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def edge_windows():
+        windows=set()
+        @callback
+        def collect(hwnd, unused):
+            cls=ctypes.create_unicode_buffer(256)
+            user.GetClassNameW(w.HWND(hwnd),cls,len(cls))
+            if user.IsWindowVisible(w.HWND(hwnd)) and cls.value=="Chrome_WidgetWin_1":
+                windows.add(hwnd)
+            return True
+        user.EnumWindows(collect,0)
+        return windows
+    def page(predicate, *, links=False):
         for _ in range(16):
             time.sleep(1)
-            view = desktop.snapshot()
+            view = desktop.snapshot(links=links)
+            if view.get("hwnd")!=target:
+                raise AssertionError(("Lost test window", view.get("window")))
             loc = url(address(view))
             print("Read", view.get("status"), address(view)[:100], selected(view),
                   len(view.get("elements", [])), flush=True)
             if loc and loc.scheme == "https" and selected(view) and predicate(view, loc):
                 return view
         raise AssertionError(("Page not verified", address(view)[:100], view.get("window"),
-                              selected(view), [(e["role"], e["label"][:35]) for e in view.get("elements", [])
+                              selected(view), len(view.get("evidence") or []),
+                              [(e["role"], e["label"][:35]) for e in view.get("elements", [])
                                if e.get("content") and e["role"] in ("edit","combobox","document")][:6]))
     def command(text):
         print("Request", text)
@@ -302,10 +319,28 @@ def live_browser(desktop, session):
         print(ok, reply)
         if not ok:
             raise AssertionError(reply)
+    existing=edge_windows()
+    console=user.GetForegroundWindow()
+    title=ctypes.create_unicode_buffer(512)
+    user.GetWindowTextW(w.HWND(console),title,len(title))
     subprocess.Popen([str(edge), "--new-window", "--inprivate", "https://www.youtube.com/"])
+    for _ in range(40):
+        time.sleep(1)
+        created=edge_windows()-existing
+        if len(created)==1 and user.GetForegroundWindow()==console and title.value.lower()==r"d:\probe.exe":
+            user.ShowWindowAsync(w.HWND(console),6)
+            user.SetForegroundWindow(w.HWND(next(iter(created))))
+        if len(created)==1 and user.GetForegroundWindow() in created:
+            break
+    else:
+        raise AssertionError(("No unique new foreground browser", len(existing), len(created)))
+    target=created.pop()
+    print("New Edge window", target)
     # Let the initial renderer start before timing the already-open-page task.
-    time.sleep(90)
-    start = page(lambda v, u: u.hostname in ("youtube.com", "www.youtube.com") and u.path in ("", "/")
+    time.sleep(35)
+    if user.GetForegroundWindow()!=target:
+        raise AssertionError("New Edge window not in front")
+    start = page(lambda v, u: v.get("browser") and u.hostname in ("youtube.com", "www.youtube.com") and u.path in ("", "/")
                  and any(e.get("content") and e["role"] in ("edit", "combobox")
                          and e["label"].lower().startswith("search") for e in v["elements"]))
     print("YouTube search field visible", address(start))
@@ -313,10 +348,12 @@ def live_browser(desktop, session):
     def results(view, loc):
         return (loc.hostname in ("youtube.com", "www.youtube.com") and loc.path == "/results"
                 and parse_qs(loc.query).get("search_query") == ["chill lo fi beats"]
-                and any(e.get("content") and e["role"] == "hyperlink"
-                        and "/watch?" in e.get("link", "") and e.get("label")
-                        for e in view["elements"]))
-    found = page(results)
+                and any(e.get("label") and (dest := url(e.get("link","")))
+                        and dest.hostname in ("www.youtube.com","youtube.com") and dest.path == "/watch"
+                        and parse_qs(dest.query).get("v")
+                        for e in [*(view.get("evidence") or []),
+                                  *(e for e in view["elements"] if e.get("content") and e["role"]=="hyperlink")]))
+    found = page(results, links=True)
     if not same_tab(start, found):
         raise AssertionError("Search changed tab")
     command("Go back.")
@@ -324,7 +361,7 @@ def live_browser(desktop, session):
     if not same_tab(start, back):
         raise AssertionError("Back changed tab")
     command("Go forward.")
-    if not same_tab(start, page(results)):
+    if not same_tab(start, page(results, links=True)):
         raise AssertionError("Forward changed tab")
     return "Live YouTube in Edge: search, video links, Back and Forward verified in one tab."
 

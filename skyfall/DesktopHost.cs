@@ -271,7 +271,7 @@ static partial class DesktopHost {
             case "catalog": return new {status="ok", names=Apps().OrderByDescending(a=>a.Id.Contains("!")).Select(a=>a.Name).Distinct().ToArray()};
             case "prepare": return new {status="ok", count=Apps().Count};
             case "resolve": case "open": return Open(value,cmd=="resolve",data.ContainsKey("pid") ? Int32.Parse(data["pid"]) : 0);
-            case "snapshot": return Snapshot();
+            case "snapshot": return Snapshot(value=="links");
             case "tabAction": return TabAction(data["revision"],Int32.Parse(data["id"]),value,data["app"]);
             case "switch": return SwitchExisting(value,data.ContainsKey("hwnd") ? data["hwnd"] : null);
             case "scroll": return ScrollTarget(data["revision"],value);
@@ -287,6 +287,8 @@ static partial class DesktopHost {
             case "observe": return Capture(data["revision"],false,true);
             case "observing": return new {status="ok",current=Observing(data["revision"])};
             case "capture": return Capture(data["revision"]);
+            case "overview": return Capture(data["revision"],overview:true);
+            case "zone": return Capture(data["revision"],zone:Int32.Parse(value));
             case "pointLabel": return PointLabel(data["revision"],value);
             case "pointerControl": return PointerControl(data["revision"]);
             case "clickPoint": return ClickPoint(data["revision"],value);

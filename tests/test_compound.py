@@ -84,6 +84,42 @@ class CompactChoices(unittest.TestCase):
 
 
 class VisualHint(unittest.TestCase):
+    def test_resident_vision_model_reused(self):
+        from skyfall.grounding import visual_turn
+        agent = Mock(tag="resident", router_digest="a"*64)
+        agent.config = {"roles": {"roi_grounder": {"candidates":["resident"]},
+                                  "reflex_router": {"keep_alive":"5m","num_ctx":8192}}}
+        agent.client.models.return_value = {"resident": {"digest":agent.router_digest}}
+        with visual_turn(agent) as request:
+            self.assertEqual(request["model"], agent.tag)
+        agent.client.call.assert_not_called()
+
+    def test_zone_remap_and_rejection(self):
+        from skyfall.grounding import refine
+        host, stop = Mock(), Mock()
+        host.request.return_value = dict(status="ok", image="crop", size=[1280,800],
+                                         crop=[960,533,320,267])
+        self.assertEqual(refine(host, "original", [999,999], lambda _: [500,500], stop), [875,833])
+        host.request.assert_called_once_with("zone",revision="original",value="47")
+        self.assertIsNone(refine(host, "original", [999,999], lambda _: [True,500], stop))
+        host.request.return_value = dict(status="blocked")
+        self.assertIsNone(refine(host, "stale", [0,0], self.fail, stop))
+
+    def test_refined_button_still_requires_matching_id(self):
+        from skyfall.core_loop import _visual_lookup
+        for hit_id in (5,6):
+            agent, host = Mock(), Mock()
+            agent.config = {"roles":{"roi_grounder":{"small_grid_first":True}}}
+            agent.chat.side_effect = ['{"x":500,"y":500}', '{"x":400,"y":200}']
+            view = dict(revision="r", elements=[dict(id=5, role="button", label="Play")])
+            host.request.side_effect = [dict(status="ok", image="whole", size=[800,600]),
+                                        dict(status="blocked"),
+                                        dict(status="ok", image="crop", size=[800,600], crop=[300,200,300,300]),
+                                        dict(status="ok", id=hit_id, role="button", label="Play")]
+            result, _, _ = _visual_lookup(agent, host, view, "Play", Mock(), Mock())
+            self.assertEqual(bool(result), hit_id==5)
+            self.assertEqual(host.request.call_args.kwargs["value"], "[525, 433]")
+
     def test_integer_coordinates_only(self):
         from skyfall.core_loop import _parse_xy
         for raw in ('{"x":true,"y":1}', '{"x":0.5,"y":5}', '{"x":1000,"y":0}',
@@ -391,6 +427,21 @@ class Compound(unittest.TestCase):
                 call("pageSearch", id="12", value="chill lo fi beats", revision="test",
                      address="www.youtube.com", tab="a"), call("pageSubmit", value="once")])
             self.host.request.reset_mock()
+
+    def test_loading_renderer_does_not_repeat_submission(self):
+        self.host.snapshot.side_effect = [self.page(), self.page(tab=None),
+                                          self.page("www.youtube.com/results?q=birds")]
+        self.host.request.side_effect = [dict(status="ready", grant="once"), dict(status="dispatched")]
+        self.assertTrue(self.session.open(self.host, Event(), "Search for birds.")[0])
+        self.assertEqual(self.host.request.call_count, 2)
+
+    def test_history_waits_for_toolbar_in_same_window(self):
+        loading = dict(self.page(), browser=False)
+        loading["elements"] = loading["elements"][1:]
+        self.host.snapshot.side_effect = [self.page(), loading, self.page("example.org")]
+        self.host.request.side_effect = [dict(status="dispatched")]
+        self.assertTrue(self.session.open(self.host, Event(), "Go forward.")[0])
+        self.host.request.assert_called_once()
 
     def test_history_stops_on_tab_switch(self):
         self.host.snapshot.side_effect = [self.page(), self.page("example.org", "b")]

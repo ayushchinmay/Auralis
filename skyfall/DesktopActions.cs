@@ -152,21 +152,32 @@ static partial class DesktopHost {
                                         query,StringComparison.OrdinalIgnoreCase);
         });
     }
+    [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")]
+    static extern IntPtr SendHistory(IntPtr hwnd,uint message,IntPtr source,IntPtr command,
+                                     uint flags,uint timeout,out IntPtr result);
     static object PageHistory(string token,string direction,string address,string tab) {
         if (!Current(token) || protectedContent || !Browser() || tab.Length==0 || address.Length==0 ||
             (direction!="back" && direction!="forward")) return Blocked("No verified browser history action.");
         var buttons=targets.Where(t=>!t.Content && t.Role=="button" &&
             String.Equals(t.Label,direction,StringComparison.OrdinalIgnoreCase) && InToolbar(t.Element)).ToList();
-        object pattern;
-        if (buttons.Count!=1 || !buttons[0].Element.Current.IsEnabled ||
-            !buttons[0].Element.TryGetCurrentPattern(InvokePattern.Pattern,out pattern))
+        object pattern=null;
+        if (buttons.Count>1 || (buttons.Count==1 && (!buttons[0].Element.Current.IsEnabled ||
+            !buttons[0].Element.TryGetCurrentPattern(InvokePattern.Pattern,out pattern))))
             return Blocked("Browser history button unavailable.");
         if (targets.Count(t=>!t.Content && t.Role=="edit" && InToolbar(t.Element) &&
                 !t.Element.Current.HasKeyboardFocus && Read(t.Element,2048)==address)!=1 ||
-            !targets.Any(t=>TabMatch(t,tab)) || !StillCurrent(buttons[0]) || !Current(token))
+            !targets.Any(t=>TabMatch(t,tab)) || (buttons.Count==1 && !StillCurrent(buttons[0])) ||
+            !Current(token) || !Browser() || Pid(captured)!=capturedPid)
             return Blocked("Browser page changed before navigation.");
         revision="";
-        ((InvokePattern)pattern).Invoke();
+        if (buttons.Count==1) ((InvokePattern)pattern).Invoke();
+        else {
+            // Hidden toolbar control. Send one WM_APPCOMMAND to the verified window only.
+            IntPtr result;
+            if (SendHistory(captured,0x0319,captured,new IntPtr((direction=="back"?1:2)<<16),
+                            2,1500,out result)==IntPtr.Zero)
+                return Blocked("History command unconfirmed.");
+        }
         return new {status="dispatched"};
     }
     static object PageLink(string token,int id,string destination,string address,string tab) {
@@ -202,6 +213,28 @@ static partial class DesktopHost {
         }
         return false;
     }
+    // A keyboard action is bound to the live focused editor. A point hit
+    // can come from a different UIA provider than the document scan.
+    static bool EditorAt(TargetInfo field,AutomationElement node) {
+        if(node==null || !CanRead(node) || field.Runtime.Length==0) return false;
+        var a=field.Element.Current;
+        var b=node.Current;
+        var rect=a.BoundingRectangle;
+        return !rect.IsEmpty && rect.Width>0 && rect.Height>0 &&
+            a.ProcessId!=0 && a.ProcessId==b.ProcessId && a.ControlType==b.ControlType &&
+            field.Label.Length>0 && b.Name==field.Label && rect==b.BoundingRectangle &&
+            GetAncestor(WindowFromPoint(new Point((int)(rect.Left+rect.Width/2),
+                (int)(rect.Top+rect.Height/2))),2)==captured;
+    }
+    static bool SearchFocus(TargetInfo field) {
+        if (!field.Element.Current.HasKeyboardFocus) return false;
+        var focus=AutomationElement.FocusedElement;
+        if (!EditorAt(field,focus) || !focus.Current.HasKeyboardFocus) return false;
+        if (Runtime(focus)==field.Runtime) return true;
+        var rect=focus.Current.BoundingRectangle;
+        var hit=AutomationElement.FromPoint(new System.Windows.Point(rect.Left+rect.Width/2,rect.Top+rect.Height/2));
+        return hit!=null && Runtime(hit)==Runtime(focus) && field.Element.Current.HasKeyboardFocus;
+    }
     static Func<string,object> pendingSearch;
     static object PageSearch(string token,int id,string query,string address,string tab) {
         if (!Current(token) || !Browser() || protectedContent || query.Length<1 || query.Length>160 ||
@@ -219,15 +252,15 @@ static partial class DesktopHost {
             var rect=field.Element.Current.BoundingRectangle;
             if(rect.IsEmpty) return Blocked("Search field no longer visible.");
             var hit=AutomationElement.FromPoint(new System.Windows.Point(rect.Left+rect.Width/2,rect.Top+rect.Height/2));
-            return Blocked("Search "+field.Role+" covered or moved. Hit "+hit.Current.ControlType.ProgrammaticName+".");
+            if(!EditorAt(field,hit)) return Blocked("Search field geometry, owner or label changed.");
         }
         var initial=Read(field.Element,512);
         if (!String.IsNullOrEmpty(initial)) return Blocked("Search field already contains text.");
         // Some providers expose a value only after focus. Require an actual
         // empty string after focus, before either write path can run.
         if (!Current(token)) return Blocked("Search window changed.");
-        Func<bool> same=()=>Current(token) && StillCurrent(field) && field.Element.Current.HasKeyboardFocus
-            && TabMatch(selected[0],tab) && Read(bars[0].Element,2048)==address;
+        Func<bool> same=()=>Current(token) && StillCurrent(field) && TabMatch(selected[0],tab)
+            && Read(bars[0].Element,2048)==address && SearchFocus(field) && Current(token);
         field.Element.SetFocus();
         Thread.Sleep(80);
         if (!same()) return Blocked("Search field focus or tab changed.");
@@ -267,7 +300,7 @@ static partial class DesktopHost {
         return new {status="ready",grant=grant};
     }
     static object SubmitSearch(string token,TargetInfo field,string query,Func<bool> same) {
-        if (!same() || Read(field.Element,512)!=query || !PageHit(field))
+        if (!same() || Read(field.Element,512)!=query)
             return Blocked("Search field changed. Nothing submitted.");
         var buttons=targets.Where(t=>t.Content && t.Role=="button" &&
             (String.Equals(t.Label,"Search",StringComparison.OrdinalIgnoreCase) ||
@@ -278,12 +311,12 @@ static partial class DesktopHost {
         if (buttons.Count>1) return Blocked("Ambiguous search buttons. Nothing submitted.");
         if (buttons.Count==1 && buttons[0].Element.TryGetCurrentPattern(InvokePattern.Pattern,out submit)) {
             var button=buttons[0];
-            if (!StillCurrent(button) || !PageHit(button) || !PageHit(field) || !same() ||
+            if (!StillCurrent(button) || !PageHit(button) || !same() ||
                 Read(field.Element,512)!=query || !Current(token))
                 return Blocked("Search controls changed. Nothing submitted.");
             revision="";
             ((InvokePattern)submit).Invoke();
-        } else if (!PageHit(field) || !same() || Read(field.Element,512)!=query || !KeyPair(13,false))
+        } else if (Read(field.Element,512)!=query || !same() || !KeyPair(13,false))
             return Blocked("Could not verify search submission.");
         revision="";
         return new {status="dispatched"};
@@ -345,6 +378,7 @@ static partial class DesktopHost {
         return new Rectangle((int)b.Left,(int)b.Top,(int)b.Width,(int)b.Height);
     }
     static Rectangle imageFrame;
+    static string imageRevision;
     static object CheckControl(string token,int id) {
         if (!Current(token) || protectedContent || id<1 || id>targets.Count)
             return Blocked("The window changed.");
@@ -371,7 +405,7 @@ static partial class DesktopHost {
             (front==captured || (Pid(front)==owner && Target()==captured)) &&
             Visible(captured) && !IsIconic(captured) && Pid(captured)==capturedPid;
     }
-    static object Capture(string token,bool contentOnly=false,bool observe=false) {
+    static object Capture(string token,bool contentOnly=false,bool observe=false,int? zone=null,bool overview=false) {
         if (observe) readOnly=true;
         if (!(observe ? Observing(token) : Current(token)) || protectedContent)
             return Blocked("The window is unavailable or protected.");
@@ -379,8 +413,9 @@ static partial class DesktopHost {
         if(root.FindFirst(TreeScope.Descendants, new PropertyCondition(
                 AutomationElement.IsPasswordProperty,true))!=null)
             return Blocked("Visual lookup disabled on windows with password fields.");
-        imageFrame=Frame();
-        var b=imageFrame;
+        var b=Frame();
+        if(zone.HasValue && (zone.Value<0 || zone.Value>=48 || token!=imageRevision || b!=imageFrame))
+            return Blocked("Zone unavailable or window moved.");
         if(b.Width<100 || b.Height<70 || b.Width>6000 || b.Height>4000) return Blocked("Resize this window first.");
         // Print only this window into memory. Never capture the whole desktop or overlay.
         using(var pixels=new Bitmap(b.Width,b.Height))
@@ -390,6 +425,13 @@ static partial class DesktopHost {
             try { ok=PrintWindow(captured,dc,2); } finally { g.ReleaseHdc(dc); }
             if(!ok || !(observe ? Observing(token) : Current(token)) || Frame()!=b) return Blocked("Window capture failed.");
             var crop=new Rectangle(0,0,b.Width,b.Height);
+            if(zone.HasValue) {
+                // 8 by 6 cells. Include one adjacent cell on each side so
+                // controls crossing a boundary keep their surrounding context.
+                int col=zone.Value%8, row=zone.Value/8;
+                crop=Rectangle.FromLTRB(Math.Max(0,col-1)*b.Width/8,Math.Max(0,row-1)*b.Height/6,
+                    Math.Min(8,col+2)*b.Width/8,Math.Min(6,row+2)*b.Height/6);
+            }
             if (contentOnly) {
                 var doc=targets.Where(t=>t.Content && t.Role=="document")
                                .OrderByDescending(t=>(long)t.Width*t.Height).FirstOrDefault();
@@ -397,13 +439,17 @@ static partial class DesktopHost {
                 crop.Intersect(new Rectangle(doc.Left-b.Left,doc.Top-b.Top,doc.Width,doc.Height));
                 if(crop.Width<100 || crop.Height<70) return Blocked("Document too small.");
             }
-            double scale=Math.Min(1,(contentOnly?1050.0:1500.0)/Math.Max(crop.Width,crop.Height));
+            double scale=Math.Min(1,(overview?448.0:contentOnly?1050.0:1500.0)/Math.Max(crop.Width,crop.Height));
             using(var source=pixels.Clone(crop,pixels.PixelFormat))
             using(var scaled=new Bitmap(source,(int)(crop.Width*scale),(int)(crop.Height*scale)))
             using(var stream=new MemoryStream()) {
                 scaled.Save(stream,ImageFormat.Jpeg);
                 if (stream.Length>700000) return Blocked("Image too large.");
-                return new {status="ok", image=Convert.ToBase64String(stream.ToArray())};
+                imageFrame=b;
+                imageRevision=contentOnly || observe ? null : token;
+                return new {status="ok", image=Convert.ToBase64String(stream.ToArray()),
+                    size=new[]{b.Width,b.Height}, origin=new[]{b.Left,b.Top},
+                    crop=new[]{crop.X,crop.Y,crop.Width,crop.Height}};
             }
         }
     }

@@ -1,5 +1,6 @@
 """Bind in-page actions to browser-owned evidence, never just a title."""
 import re
+import time
 from urllib.parse import parse_qs, urlsplit
 from .interaction import sensitive
 from .websites import SITES
@@ -120,13 +121,26 @@ def follow(agent, before, request, stop, progress):
     return verify_navigation(agent.desktop, current, target, stop)
 
 
-def verify_navigation(host, current, target, stop):
-    for _ in range(10):
-        stop.cancelled.wait(.18)
+def navigation_observations(host, before, stop):
+    """Poll after a single dispatch. A loading renderer can omit the tab."""
+    deadline = time.monotonic() + 12
+    for attempt in range(24):
+        stop.cancelled.wait(min(.15 + attempt * .1, .6))
         stop.check()
         after = host.snapshot()
-        if not same_tab(current, after):
+        stop.check()
+        if same_tab(before, after):
+            yield after
+        elif (after.get("protectedContent") or
+              any(after.get(k) is not None and after[k] != before.get(k) for k in ("hwnd", "pid")) or
+              (selected(after) and selected(after) != selected(before))):
+            return
+        if time.monotonic() >= deadline:
             break
+
+
+def verify_navigation(host, current, target, stop):
+    for after in navigation_observations(host, current, stop):
         if link_arrived(current, after, target):
             return True, "Link destination verified in this tab."
     return False, "Link activated once. Destination unconfirmed."
@@ -141,12 +155,7 @@ def history(host, view, direction, stop):
                           address=raw, tab=selected(view))
     if result.get("status") != "dispatched":
         return False, result.get("reason", "Browser history unavailable.")
-    for _ in range(10):
-        stop.cancelled.wait(.18)
-        stop.check()
-        after = host.snapshot()
-        if not same_tab(view, after):
-            break
+    for after in navigation_observations(host, view, stop):
         new = address(after)
         if url(new) and url(new) != url(raw):
             return True, f"Browser {direction} invoked. Address changed in this tab."
@@ -191,13 +200,7 @@ def search(agent, view, query, stop, progress):
     result = agent.desktop.request("pageSubmit", value=result["grant"])
     if result.get("status") != "dispatched":
         return False, result.get("reason", "Search stopped.")
-    for _ in range(8):
-        stop.cancelled.wait(.2)
-        stop.check()
-        after = agent.desktop.snapshot()
-        if (after.get("status") != "ok" or after.get("protectedContent") or selected(after) != tab
-                or any(after.get(k) != view[k] for k in ("pid", "hwnd"))):
-            break
+    for after in navigation_observations(agent.desktop, view, stop):
         new = url(address(after))
         if new and (new.scheme,new.hostname,new.port) == (page.scheme,page.hostname,page.port) and address(after) != raw:
             if any(query in values for values in parse_qs(new.query).values()):

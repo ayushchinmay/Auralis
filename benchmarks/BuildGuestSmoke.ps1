@@ -1,6 +1,7 @@
 param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner, [switch]$Transfer, [switch]$Browser, [switch]$Unseen,
       [ValidateSet("2b","4b")][string]$Size="2b", [uint32]$Seed, [switch]$Compact, [switch]$Fresh, [switch]$Challenge,
-      [switch]$LiveBrowser)
+      [switch]$LiveBrowser, [switch]$Vision)
+if($Vision){$Planner=$true}
 if($Compact -or $Fresh -or $Challenge){$Unseen=$true}
 if($Unseen){$Planner=$true}
 $ErrorActionPreference="Stop"
@@ -53,6 +54,13 @@ if($Transfer -or $Browser -or $LiveBrowser){
 if($Planner){
     $lib=Join-Path (Split-Path (Get-Command ollama.exe).Source) 'lib/ollama'
     $model=Get-Content -Raw (Join-Path $env:OLLAMA_MODELS "manifests/registry.ollama.ai/library/qwen3.5/$Size") | ConvertFrom-Json
+    if($Vision){
+        if($Unseen){throw "Select one smoke suite."}
+        $projector=$model.layers | Where-Object mediaType -eq 'application/vnd.ollama.image.projector'
+        if($projector.digest -notmatch '^sha256:[a-f0-9]{64}$'){throw "Missing projector"}
+        $sources['vision.gguf']=Join-Path $env:OLLAMA_MODELS ('blobs/'+$projector.digest.Replace(':','-'))
+        if((Get-Item -LiteralPath $sources['vision.gguf']).Length -ne $projector.size){throw 'Incomplete projector'}
+    }
     $weight=$model.layers | Where-Object mediaType -eq 'application/vnd.ollama.image.model'
     if($weight.digest -notmatch '^sha256:[a-f0-9]{64}$'){throw "Model missing"}
     $sources['model.gguf']=Join-Path $env:OLLAMA_MODELS ('blobs/'+$weight.digest.Replace(':','-'))

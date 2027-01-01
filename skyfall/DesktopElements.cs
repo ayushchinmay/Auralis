@@ -306,11 +306,11 @@ static partial class DesktopHost {
         return Snapshot(windows.Count==1 ? windows[0] : GetForegroundWindow(),true);
     }
 
-    static object Snapshot() {
+    static object Snapshot(bool links=false) {
         // Retry observation, including serialization of values from transient providers.
         // Never replay an input after an ambiguous COM failure.
         for (int i=0;i<3;i++) {
-            try { return Snapshot(Zero,false); }
+            try { return Snapshot(Zero,false,links); }
             catch (ElementNotAvailableException) {}
             catch (InvalidOperationException) {}
             catch (COMException) {}
@@ -319,7 +319,37 @@ static partial class DesktopHost {
         }
         return Failed("Accessibility provider unavailable. Refresh the window.");
     }
-    static object Snapshot(IntPtr requested, bool inspect) {
+    // Loaded document links can be below the fold. Never use these as click targets.
+    // Keep evidence separate from numbered, dispatchable targets.
+    static List<object> DocumentLinks() {
+        var rows=new List<object>();
+        var docs=targets.Where(t=>t.Content && t.Role=="document").ToList();
+        if (protectedContent || docs.Count!=1 || !Browser()) return rows;
+        var filter=new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Hyperlink),
+            new PropertyCondition(AutomationElement.IsPasswordProperty,false));
+        var cache=new CacheRequest();
+        cache.Add(AutomationElement.NameProperty);
+        cache.Add(AutomationElement.IsOffscreenProperty);
+        cache.Add(AutomationElement.BoundingRectangleProperty);
+        cache.Add(ValuePattern.ValueProperty);
+        using(cache.Activate()) {
+            foreach(AutomationElement e in docs[0].Element.FindAll(TreeScope.Descendants,filter)) {
+                var rect=e.Cached.BoundingRectangle;
+                string name=e.Cached.Name;
+                var raw=e.GetCachedPropertyValue(ValuePattern.ValueProperty,true) as string;
+                Uri uri;
+                if (rect.IsEmpty || rect.Width<=0 || rect.Height<=0 || String.IsNullOrWhiteSpace(name) ||
+                    !Uri.TryCreate(raw,UriKind.Absolute,out uri) || uri.UserInfo.Length!=0 ||
+                    (uri.Scheme!="https" && uri.Scheme!="http")) continue;
+                rows.Add(new {label=name.Substring(0,Math.Min(name.Length,160)),link=uri.AbsoluteUri,
+                              offscreen=e.Cached.IsOffscreen});
+                if(rows.Count==32) break;
+            }
+        }
+        return rows;
+    }
+    static object Snapshot(IntPtr requested, bool inspect, bool links=false) {
         revision="";
         readOnly=inspect;
         requireFront=requested==Zero;
@@ -339,6 +369,7 @@ static partial class DesktopHost {
             Thread.Sleep(200);
             targets=Scan(captured,true).ToList();
         }
+        var evidence=links ? DocumentLinks() : null;
         if ((requireFront && Target()!=captured) || !Visible(captured) || IsIconic(captured) ||
             Pid(captured)!=capturedPid) return Failed("The active window changed.");
         var cls=new System.Text.StringBuilder(64);
@@ -353,7 +384,7 @@ static partial class DesktopHost {
             value=dialog && t.Role=="toolbar" && t.Label.Contains(": ") ? t.Label.Substring(t.Label.IndexOf(": ")+2) : TextRole(t.Role) || t.Role=="combobox" || t.Role=="custom" ? new string((Read(t.Element,650)??"").Take(650).ToArray()) : "",
             webLink=t.Link.Length>0, heading=t.Heading, nav=t.Nav, link=t.Link, content=t.Content, tab=t.Tab, surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
         revision=Guid.NewGuid().ToString("N");
-        return new {status="ok", revision=revision, hwnd=captured.ToInt64(), pid=capturedPid, window=Title(captured), elements=rows, fileDialog=dialog,
+        return new {status="ok", revision=revision, hwnd=captured.ToInt64(), pid=capturedPid, window=Title(captured), elements=rows, evidence=evidence, fileDialog=dialog,
             localDrives=dialog ? System.IO.DriveInfo.GetDrives().Where(d=>d.DriveType==System.IO.DriveType.Fixed)
                 .Select(d=>d.Name.Substring(0,2).ToLowerInvariant()).ToArray() : new string[0], browser=Browser(), protectedContent=protectedContent};
     }
