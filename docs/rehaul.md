@@ -207,6 +207,31 @@ that setting remains unresolved. Moving controls and visual model hints
 were tested with simulated observations. This run did not exercise live
 Chrome, YouTube, voice recognition or a vision model.
 
+## Reused Edge window
+
+The standalone `-Browser` suite now loads eight local pages with the same
+title and search form. It opens the target in a ninth tab of that window,
+checks that the original tab identities survive, and records submissions
+to a separate endpoint for the background forms. The combined `-Transfer`
+suite retains the one-tab browser scenario.
+
+An initial observation timed out during startup. Browser snapshots now
+batch name, toggle and selection reads and skip hidden document trees.
+The probe also waits for the eight pages to reach the server before
+inspecting the window. The individual contributions of these changes
+to timing were not measured. Search can refresh a missing field twice
+on the same page. It stops on ambiguous matches or a changed tab.
+
+In the offline guest, the 48 regression checks and nine-tab scenario
+passed twice on the same build. Each run recorded one query and one
+visit to the rightmost link.
+A second DesktopHost process switched to a background tab immediately
+before the original helper received the next search action. The original
+helper blocked the request. Both search boxes were empty and the server
+observed no new submission. This covers a controlled tab switch before
+dispatch. It does not cover a switch during typing, sleeping tabs, live
+sites, audio or inference.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build

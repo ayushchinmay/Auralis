@@ -107,6 +107,12 @@ static partial class DesktopHost {
         cache.Add(AutomationElement.BoundingRectangleProperty);
         cache.Add(AutomationElement.HasKeyboardFocusProperty);
         cache.Add(AutomationElement.LocalizedControlTypeProperty);
+        bool browserWindow=IsBrowserWindow(h);
+        if (browserWindow) {
+            cache.Add(SelectionItemPattern.IsSelectedProperty);
+            cache.Add(TogglePattern.ToggleStateProperty);
+            cache.Add(AutomationElement.NameProperty);
+        }
         var results=new List<TargetInfo>();
         var root=AutomationElement.FromHandle(h);
         var walker=TreeWalker.ControlViewWalker;
@@ -141,14 +147,19 @@ static partial class DesktopHost {
                     var control=e.Cached.ControlType;
                     string role=control==null ? "custom" : control.ProgrammaticName.Substring(12).ToLowerInvariant();
                     bool isDoc = role=="document";
+                    // A hidden renderer must not contribute controls to the visible tab.
+                    if (browserWindow && isDoc && e.Cached.IsOffscreen) {
+                        e=walker.GetNextSibling(e,cache);
+                        continue;
+                    }
                     bool content=branch.Item2 || isDoc;
                     string tab=content ? "" : (role=="tabitem" ? Runtime(e) : branch.Item3);
                     // Animated or styled pages can expose one UIA Text node per glyph.
                     // Static fragments must not consume the budget for executable controls.
-                    string label=content && role=="text" ? e.Current.Name??"" : null;
+                    string label=content && role=="text" ? (browserWindow ? e.Cached.Name : e.Current.Name)??"" : null;
                     bool fragment=role=="tooltip" || (label!=null && (label.Length<=1 || ++textCount>52));
                     if (!fragment && (CanRead(e,true) || (!content && (DisplayLabel(e) || (role=="pane" && LegacyCanvas(e)))))) {
-                        if (label==null) label=e.Current.Name??"";
+                        if (label==null) label=(browserWindow ? e.Cached.Name : e.Current.Name)??"";
                         var bounds=e.Cached.BoundingRectangle;
                         if (!bounds.IsEmpty && bounds.Width>0 && bounds.Height>0 &&
                             (label.Length>0 || TextRole(role))) {
@@ -227,6 +238,17 @@ static partial class DesktopHost {
         var color=System.Drawing.Color.FromName(t.Label.Replace(" ",""));
         return color.IsKnownColor && !color.IsSystemColor && color.A==255;
     }
+    // Browser snapshots use the same observation for all state fields. Dispatch
+    // still uses State() to check the live selection immediately before input.
+    static string BrowserState(TargetInfo t) {
+        if (t.Role=="tabitem" || t.Role=="listitem" || t.Role=="radiobutton" || t.Role=="treeitem") {
+            var selected=t.Element.GetCachedPropertyValue(SelectionItemPattern.IsSelectedProperty,true);
+            if (selected is bool) return (bool)selected ? "selected" : "not selected";
+            if (t.Role=="tabitem") return State(t);
+        }
+        var toggle=t.Element.GetCachedPropertyValue(TogglePattern.ToggleStateProperty,true);
+        return toggle is ToggleState ? toggle.ToString() : "";
+    }
     static string State(TargetInfo t) {
         object p;
         try {
@@ -300,10 +322,11 @@ static partial class DesktopHost {
         GetClassName(captured,cls,64);
         bool dialog=cls.ToString()=="#32770" && !protectedContent &&
             targets.Any(t=>t.Role=="edit" && t.Element.Current.AutomationId=="1001");
+        bool browserWindow=IsBrowserWindow(captured);
         var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role, runtime=t.Runtime,
             toolbar=t.Role=="edit" && !t.Content && InToolbar(t.Element),
             swatch=Swatch(t), fileName=dialog && t.Role=="edit" && t.Element.Current.AutomationId=="1001",
-            label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused, state=State(t),
+            label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused, state=browserWindow ? BrowserState(t) : State(t),
             value=dialog && t.Role=="toolbar" && t.Label.Contains(": ") ? t.Label.Substring(t.Label.IndexOf(": ")+2) : TextRole(t.Role) || t.Role=="combobox" || t.Role=="custom" ? new string((Read(t.Element,650)??"").Take(650).ToArray()) : "",
             webLink=t.Link.Length>0, heading=t.Heading, nav=t.Nav, link=t.Link, content=t.Content, tab=t.Tab, surface=Surface(t), width=t.Width, height=t.Height, x=t.Left+t.Width/2, y=t.Top+t.Height/2}).ToArray();
         revision=Guid.NewGuid().ToString("N");

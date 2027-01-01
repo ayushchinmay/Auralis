@@ -318,6 +318,23 @@ class Compound(unittest.TestCase):
                                                       revision="test", address="www.youtube.com", tab="a")
             self.host.request.reset_mock()
 
+    def test_late_field_uses_new_revision(self):
+        loading = self.page()
+        loading["elements"].pop()
+        ready = dict(self.page(), revision="ready")
+        self.host.snapshot.side_effect = [loading, ready, self.page("www.youtube.com/results?q=birds")]
+        self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")
+        self.assertTrue(self.session.open(self.host, Event(), "Search for birds")[0])
+        self.host.request.assert_called_once_with("pageSearch", revision="ready", id="12",
+                                                  value="birds", address="www.youtube.com", tab="a")
+
+    def test_switch_while_waiting_for_field(self):
+        loading = self.page()
+        loading["elements"].pop()
+        self.host.snapshot.side_effect = [loading, self.page(tab="b")]
+        self.assertFalse(self.session.open(self.host, Event(), "Search for birds")[0])
+        self.host.request.assert_not_called()
+
     def test_wrong_tab_no_retry(self):
         self.host.snapshot.side_effect = [self.page(), self.page("www.youtube.com/results?q=birds", "b")]
         self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")

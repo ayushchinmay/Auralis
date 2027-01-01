@@ -135,15 +135,28 @@ def verify_navigation(host, current, target, stop):
 def search(agent, view, query, stop, progress):
     raw, tab = address(view), selected(view)
     page = url(raw)
-    fields = [e for e in view["elements"] if e.get("content") and e["role"] in ("edit", "combobox")
-              and re.match(r"^search\b", e["label"], re.I)]
     qualifier = re.fullmatch(r"(.+?) (?:on|in) ([\w.-]+)", query, re.I)
     if qualifier:
         query, site = qualifier.groups()
         name = page.hostname.removeprefix("www.") if page else ""
         if site.casefold() not in (name, name.split(".")[0] if name.count(".")==1 else ""):
             return False, "The requested site isn't verified in this tab."
-    if not page or not tab or len(fields) != 1 or fields[0].get("value") != "":
+    if not page or not tab:
+        return False, "I couldn't verify the active page."
+    # A new renderer can expose the toolbar before its controls. Only wait
+    # for absence. Never retry an ambiguous field or an action.
+    for attempt in range(3):
+        fields = [e for e in view["elements"] if e.get("content") and e["role"] in ("edit", "combobox")
+                  and re.match(r"^search\b", e["label"], re.I)]
+        if fields or attempt == 2:
+            break
+        stop.cancelled.wait(.15)
+        stop.check()
+        fresh = agent.desktop.snapshot()
+        if not same_tab(view, fresh) or address(fresh) != raw:
+            return False, "Page changed before search. Nothing submitted."
+        view = fresh
+    if len(fields) != 1 or fields[0].get("value") != "":
         return False, "No unique empty page search field. Try an explicit web search."
     field = fields[0]
     progress("Searching on " + page.hostname + "…")

@@ -32,18 +32,27 @@ def browser_smoke(desktop, session):
     from skyfall.page_context import address, selected
     received = []
     visits = []
+    backgrounds = set()
+    def tabs(view):
+        return {e["runtime"] for e in view.get("elements", ())
+                if e["role"] == "tabitem" and not e.get("content")}
     class Page(BaseHTTPRequestHandler):
         def do_GET(self):
             uri = urlsplit(self.path)
             if uri.path == "/results":
                 received.append(parse_qs(uri.query))
             body = b'<title>Local library</title><form action="/results"><input name="q" aria-label="Search"><button>Find</button></form>'
+            if uri.path.startswith("/background/"):
+                backgrounds.add(uri.path)
+                body = body.replace(b"/results", b"/wrong")
+            if uri.path == "/wrong":
+                visits.append(uri.path)
             if uri.path == "/results":
                 body += b'''<style>a{display:inline-block;font-size:26px;margin:12px}</style>
                     <div dir="rtl" style="width:320px"><a href="/chosen">Listen</a><a href="/other">Listen</a></div>'''
             if uri.path in ("/chosen","/other"):
                 visits.append(uri.path)
-                body = b"<title>Playback</title><h1>" + uri.path.encode() + b"</h1>"
+                body += b"<h1>" + uri.path.encode() + b"</h1>"
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.end_headers()
@@ -58,16 +67,35 @@ def browser_smoke(desktop, session):
             edge = next(Path(os.environ[root]) / "Microsoft/Edge/Application/msedge.exe"
                         for root in ("ProgramFiles(x86)", "ProgramFiles")
                         if (Path(os.environ[root]) / "Microsoft/Edge/Application/msedge.exe").is_file())
-            subprocess.Popen([str(edge), "--new-window", "http://" + site + "/"])
+            base = "http://" + site
+            multi = (disc/"browser.only").exists()
+            if multi:
+                subprocess.Popen([str(edge), "--new-window",
+                                  *(base + "/background/" + str(i) for i in range(8))])
+                for _ in range(20):
+                    time.sleep(.5)
+                    if len(backgrounds) < 8 and _ < 19:
+                        continue
+                    seed = desktop.snapshot()
+                    if site in address(seed) and selected(seed) and len(tabs(seed)) == 8 and len(backgrounds) == 8:
+                        break
+                else:
+                    raise AssertionError(("Seed window", address(seed), len(tabs(seed)), len(backgrounds)))
+                subprocess.Popen([str(edge), base + "/active"])
+            else:
+                subprocess.Popen([str(edge), "--new-window", base + "/active"])
             for _ in range(18):
                 time.sleep(.5)
                 before = desktop.snapshot()
-                if site in address(before) and selected(before) and any(
+                if address(before).endswith(site + "/active") and selected(before) and any(
                     e["label"] == "Search" and e.get("content") for e in before["elements"]):
                     break
             else:
                 raise AssertionError(("Local page unavailable",address(before),len(before.get("elements", [])),
                                       describe(before)[-3:] if before.get("elements") else before.get("reason")))
+            if multi and (seed["hwnd"] != before["hwnd"] or tabs(before) != tabs(seed) | {selected(before)}
+                          or selected(before) in tabs(seed)):
+                raise AssertionError(("Wrong window or tab", len(tabs(before))))
             ok, reply = session.open(desktop, Event(), "Search for chill lo fi beats.")
             after = desktop.snapshot()
             if (not ok or selected(after) != selected(before) or after["hwnd"] != before["hwnd"]
@@ -98,9 +126,54 @@ def browser_smoke(desktop, session):
                 desktop.request = raw
             end = desktop.snapshot()
             if (not ok or visits != ["/chosen"] or attempts != ["pageLink"]
-                    or selected(end)!=selected(before) or end.get("hwnd")!=before["hwnd"]):
+                    or selected(end)!=selected(before) or end.get("hwnd")!=before["hwnd"]
+                    or tabs(end) != tabs(before)):
                 raise AssertionError((reply, visits, attempts, [(e["label"],e["x"],e["link"]) for e in links]))
             print("Visual order verified", visits)
+            if multi:
+                # A second helper changes the real selected tab without invalidating
+                # the first helper's snapshot token. The native guard must stop it.
+                other = selected(seed)
+                def switch_to(driver, source, dest):
+                    view = driver.snapshot()
+                    if not other or view.get("hwnd") != end["hwnd"] or selected(view) != source:
+                        raise AssertionError("Unexpected tab before switch")
+                    item = next(e for e in view["elements"] if e["role"] == "tabitem"
+                                and not e["content"] and e["runtime"] == dest)
+                    change = driver.request("tabAction", revision=view["revision"],
+                                            id=str(item["id"]), value="select", app="")
+                    if not change.get("verified"):
+                        raise AssertionError(change)
+
+                def check_empty(view, expected):
+                    values = [e["value"] for e in view["elements"] if e["content"] and
+                              e["role"] == "edit" and e["label"] == "Search"]
+                    if selected(view) != expected or tabs(view) != tabs(end) or values != [""]:
+                        raise AssertionError(("Unexpected search state", selected(view), values))
+
+                with host.Desktop() as driver:
+                    outcomes = []
+                    def interrupt(op, **params):
+                        if op == "snapshot":
+                            return raw(op, **params)
+                        if op != "pageSearch" or outcomes:
+                            raise AssertionError(("Unexpected action", op))
+                        switch_to(driver, selected(end), other)
+                        result = raw(op, **params)
+                        outcomes.append(result.get("status"))
+                        return result
+                    desktop.request = interrupt
+                    try:
+                        ok, reply = session.open(desktop, Event(), "Search for afternoon jazz.")
+                    finally:
+                        desktop.request = raw
+                    if ok or outcomes != ["blocked"]:
+                        raise AssertionError((reply, outcomes))
+                    check_empty(driver.snapshot(), other)
+                    switch_to(driver, other, selected(end))
+                    check_empty(desktop.snapshot(), selected(end))
+                    if received != [{"q":["chill lo fi beats"]}] or visits != ["/chosen"]:
+                        raise AssertionError(("Unexpected submission", received, visits))
         finally:
             server.shutdown()
 
@@ -116,8 +189,9 @@ def smoke(desktop):
             raise AssertionError("Unexpected planner fallback")
         session.agent.chat = no_model
         browser_smoke(desktop, session)
-        return (f"PASS {tests.testsRun} checks\nEdge same-tab search received once.\n"
-                "Ambiguous link declined. Rightmost link verified once.")
+        return (f"PASS {tests.testsRun} checks\n9 tabs preserved. Same-tab search received once.\n"
+                "Ambiguous link declined. Rightmost link verified once.\n"
+                "Tab switch blocked stale search. Both fields empty.")
     opened = desktop.request("open", value="Notepad")
     print(opened)
     screen = desktop.snapshot()
