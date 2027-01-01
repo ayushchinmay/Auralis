@@ -74,13 +74,42 @@ def fresh_cases(rng):
            [field("Speed", [f"{n} rpm" for n in (target - offset, target + offset, target + 15)])], [])
 
 
+def challenge(rng):
+    """Four independent cases reserved for the frozen candidate."""
+    def field(name, labels):
+        rng.shuffle(labels)
+        return "|".join([name, *labels])
+
+    countries = {"Portugal":"Lisbon","Peru":"Lima","Japan":"Tokyo","Greece":"Athens"}
+    country = rng.choice(list(countries))
+    yield (f"Please choose the capital of {country}.",
+           [field("City", list(countries.values()))], [countries[country]])
+
+    weights = rng.sample(range(10, 90), 4)
+    yield ("Pick the heaviest parcel.",
+           [field("Weight", [f"{n} kg" for n in weights])], [f"{max(weights)} kg"])
+
+    color = rng.choice(["Violet", "Scarlet", "Gold"])
+    instrument = rng.choice(["Harp", "Violin", "Cello"])
+    fields = [(field("Ink", ["Violet", "Scarlet", "Gold"]), color),
+              (field("Icon", ["Trumpet", "Drum", instrument, "Flute"]), instrument)]
+    rng.shuffle(fields)
+    yield (f"Select the string instrument and use {color} ink.",
+           [x for x, _ in fields], [v for _, v in fields])
+
+    length = rng.randrange(50, 100)
+    yield (f"Choose a cable longer than {length} m.",
+           [field("Cable length", [f"{n} m" for n in [length, *rng.sample(range(1, length), 3)]])], [])
+
+
 def evaluate(count, disc, chat, process):
     from skyfall import host, preview
     host.compiled_helper = lambda *_: contextlib.nullcontext(str(disc / "DesktopHost.exe"))
     config = json.loads((disc/"trial.json").read_text())
     seed = config["seed"] or int.from_bytes(os.urandom(4))
-    trials = list(cases(random.Random(seed)))
-    if config["fresh"]:
+    suite = challenge if config["challenge"] else cases
+    trials = list(suite(random.Random(seed)))
+    if config["fresh"] and not config["challenge"]:
         trials.extend(fresh_cases(random.Random(seed)))
     print("Seed", seed)
     lines = []

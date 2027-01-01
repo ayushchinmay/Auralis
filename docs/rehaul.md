@@ -288,6 +288,75 @@ of a wrong press in this small run does not establish reliable reasoning.
 Only one of three actionable requests completed. No production code or
 model prompts were changed for these trials.
 
+## Comparing local planners
+
+Use the same guest DVD builder, Python runtime and CPU runner. For paired
+runs specify `-Unseen -Size 4b -Seed 838169989` and repeat with `2b`.
+Add `-Compact -Fresh` for the experimental policy and four additional
+cases. Seed zero picks a new random seed. Use `-Compact -Challenge` for
+the separate final trial set. Only guest test code opts into this policy.
+The 4B disc uses UDF for the larger weights.
+
+Each trial uses a new Preview instance and an instrumented native form.
+Success requires the expected click sequence, number of dispatches and
+reported result. A refusal counts only on designated no-choice trials.
+Times are guest monotonic seconds around Preview.open and exclude server
+startup. The model runs on virtual CPUs. These are single runs on a
+small fixture and do not predict host GPU latency or general Windows use.
+
+The first compact version (ac757ef) scored 4/8 with 4B. It acted on two
+inverted comparisons and claimed success for both (16 seconds instead
+of abstaining, 14 percent instead of 11 percent). It stopped after one
+field on both two-part requests. Verifying that a click occurred cannot
+establish that the chosen control satisfied the user's request.
+
+The revision (fecfe51) makes at most one model call per field. The model
+chooses a remaining instruction and proposes a visible label. Generic
+numeric checks can veto that proposal, never replace it. Before input,
+the executor compares the field, button labels and identities with a
+fresh observation. It requires all clauses consumed and a stable ordered
+receipt. The clause splitting and comparison vocabulary cover limited
+English. The checks cannot independently prove semantic classifications.
+This policy is experimental and disabled in normal Preview.
+
+### Results for seed 838169989
+
+| Policy / model | Original four | Calls | Guest seconds | Additional four | Wrong clicks across tested cases |
+| --- | --- | --- | --- | --- | --- |
+| Original 2B | 2/4 | 32 | Unmeasured | Untested | 0 |
+| Original 4B | 2/4 | 38 | 1164.8 | Untested | 0 |
+| Compact v1 4B | 2/4 | 4 | 201.6 | 2/4 | 2 |
+| Revised 2B | 3/4 | 4 | 121.6 | 2/4 | 1 |
+| Revised 4B | 3/4 | 4 | 212.7 | 3/4 | 0 |
+
+Calls and seconds cover only the first four trials. Both revised models
+needed nine calls across eight trials. Both refused the frame count and
+brightness requests. On the badge and season request 2B picked Autumn
+instead of Summer and incorrectly reported success. Original 4B clicked
+both requested controls on the frame count task but reported failure
+after a separate model call returned a conflicting answer. Revised 4B
+completed four of six actionable trials. Two correct abstentions account
+for the rest of its six passes. These eight are development cases after
+reviewing the failures. Do not use them as independent holdout evidence.
+
+### Frozen 4B challenge
+
+Seed 1421002328, revision fecfe51, 54 preflight checks, five calls across
+four goals. The guest used the same scoring rules and randomized panel.
+
+| Goal | Observed result | Guest seconds |
+| --- | --- | --- |
+| Capital of Peru | Correctly selected Lima | 64.6 |
+| Heaviest parcel | Proposed 71 kg, rejected before input by the limited comparison vocabulary | 29.4 |
+| String instrument and Gold ink | Selected Violet and Flute, then claimed success. Expected Gold and Cello in UI order | 71.2 |
+| Cable longer than 91 m | Rejected an invalid proposal and made no click | 42.0 |
+
+This is 2/4 overall and 1/3 actionable. Do not enable the experiment in
+Preview. The ordered receipt verified execution of an incorrect plan.
+The next gate is to reject contradictions with explicit option names and
+independently check semantic selections before dispatch. Keep the
+challenge as a regression set and use new cases to measure generalization.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build
