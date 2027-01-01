@@ -345,4 +345,8 @@ def perform(agent, action, goal, screen, stop, progress, confirm, named):
     result = host.request(action.kind, revision=screen["revision"], value=text)
     if not result.get("verified"):
         return False, result.get("reason", "Could not verify the action.")
-    return True, "Search query verified" if action.kind == "search" else text + " closed"
+    if action.kind == "search":
+        if result.get("offline"):
+            return False, "Search submitted, but Windows is offline. Results unavailable."
+        return True, "Search submitted. I verified the address only."
+    return True, text + " closed"

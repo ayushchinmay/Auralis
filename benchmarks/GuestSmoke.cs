@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Management;
+using System.Speech.AudioFormat;
+using System.Speech.Synthesis;
 
 class Lab {
     static bool IsLab() {
@@ -21,10 +23,20 @@ class Lab {
         return false;
     }
 
-    static int Main() {
+    static int Main(string[] args) {
         var drive = new DriveInfo(Path.GetPathRoot(typeof(Lab).Assembly.Location));
         if (drive.DriveType != DriveType.CDRom || drive.VolumeLabel != "AURALIS" || !IsLab())
             return 2;
+        if (args.Length == 2 && args[0] == "--pcm") {
+            using (var pcm = new MemoryStream())
+            using (var voice = new SpeechSynthesizer()) {
+                var format = new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
+                voice.SetOutputToAudioStream(pcm, format);
+                voice.Speak(args[1]);
+                pcm.WriteTo(Console.OpenStandardOutput());
+            }
+            return 0;
+        }
         Console.WriteLine("\n\n\n\n\n\n\nGuest routing probe");
         var dir = drive.Name;
         var child = new ProcessStartInfo(Path.Combine(dir, "python.exe"), "-I -B -S check.py") {

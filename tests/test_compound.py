@@ -42,6 +42,14 @@ class Compound(unittest.TestCase):
         self.assertFalse(ok)
         self.assertNotIn("search", [c.args[0] for c in self.host.request.call_args_list])
 
+    def test_offline_submission_does_not_claim_results_or_retry(self):
+        self.host.request.side_effect = lambda op, **kw: (
+            dict(status="ok", verified=True, offline=True) if op == "search" else self.request(op, **kw))
+        ok, reply = self.session.open(self.host, Event(), "open chrome and search for gardens")
+        self.assertFalse(ok)
+        self.assertIn("offline", reply)
+        self.assertEqual([c.args[0] for c in self.host.request.call_args_list].count("search"), 1)
+
     def test_protected(self):
         self.host.snapshot.return_value["protectedContent"] = True
         self.assertFalse(self.session.open(self.host, Event(), "Search for trees")[0])
@@ -56,3 +64,21 @@ class Compound(unittest.TestCase):
     def test_question(self):
         self.assertIsNone(direct_operation("How do I multiply 4 by 5?"))
         self.assertIsNone(direct_operation("Multiply 9 by 7 and save it"))
+
+    def test_deferred_action_is_bound_and_consumed_once(self):
+        ticket = Event()
+        self.assertTrue(self.session.defer(ticket, "Search for maps"))
+        self.session.last_launch = (ticket, 7)
+        follow = self.session.take_followup(ticket, True)
+        self.assertFalse(self.session.open(self.host, Event(), follow)[0])
+        self.host.request.assert_not_called()
+        self.assertIsNone(self.session.take_followup(ticket, True))
+
+    def test_deferred_action_discarded_on_failure_or_stop(self):
+        for stopped in (False, True):
+            ticket = Event()
+            self.session.last_launch = (ticket, 8)
+            self.assertTrue(self.session.defer(ticket, "Multiply 8 by 3"))
+            if stopped:
+                ticket.set()
+            self.assertIsNone(self.session.take_followup(ticket, stopped))

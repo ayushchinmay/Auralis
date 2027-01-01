@@ -155,17 +155,26 @@ static partial class DesktopHost {
     static object Search(string token,string query) {
         if (query.Length<1 || query.Length>160 || query.Any(Char.IsControl) ||
             !Browser() || !Current(token)) return Blocked("A browser toolbar must be in front.");
-        var bar=targets.First(t=>t.Role=="edit" && InToolbar(t.Element)).Element;
-        int count=targets.Count(t=>t.Role=="tabitem");
+        int count=targets.Count(t=>t.Role=="tabitem" && !t.Content);
         if (!Current(token) || !KeyPair(84,true)) return Failed("Could not open a new tab.");
-        for (int i=0;i<15 && Current(token);i++) {
-            Thread.Sleep(90);
-            if (CanRead(bar) && bar.Current.HasKeyboardFocus && Read(bar,512)=="") break;
+        // Toolbar providers can be replaced during navigation. Retry observation only.
+        TargetInfo field=null;
+        int tabs=0;
+        for (int i=0;i<3 && Current(token);i++) {
+            Thread.Sleep(180);
+            try {
+                var fresh=Scan(captured).ToList();
+                tabs=fresh.Count(t=>t.Role=="tabitem" && !t.Content);
+                var candidate=fresh.FirstOrDefault(t=>!t.Content && t.Role=="edit" && InToolbar(t.Element)
+                    && t.Element.Current.HasKeyboardFocus);
+                if (tabs==count+1 && candidate!=null && Read(candidate.Element,512)=="") {
+                    field=candidate;
+                    break;
+                }
+            } catch (ElementNotAvailableException) {}
         }
-        var fresh=Scan(captured).ToList();
-        var field=fresh.FirstOrDefault(t=>t.Role=="edit" && t.Focused && InToolbar(t.Element));
-        if (field==null || fresh.Count(t=>t.Role=="tabitem")<=count || !Current(token) ||
-            Read(field.Element,512)!="") return Blocked("Could not verify an empty new tab.");
+        if (field==null || !Current(token) || protectedContent)
+            return Blocked("Could not verify an empty new tab ("+count+" to "+tabs+" tabs).");
         // Use the browser's search mode so text is never interpreted as a command or URL.
         if(!KeyPair(75,true))return Blocked("Search shortcut failed.");
         Thread.Sleep(120);
@@ -189,7 +198,8 @@ static partial class DesktopHost {
             Thread.Sleep(120);
             if (CanRead(field.Element) && !field.Element.Current.HasKeyboardFocus &&
                 InToolbar(field.Element) && SearchResult(Read(field.Element,2048),query))
-                return new {status="ok", verified=true};
+                return new {status="ok", verified=true,
+                    offline=!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()};
         }
         return Failed("Search sent once. Could not confirm the results address.");
     }

@@ -33,6 +33,7 @@ class Launcher:
         self.events = events
         self.inbox = SimpleQueue()
         self.thread = self.current = self.host = None
+        self.last_launch = None
 
     def prepare(self):
         if self.thread is None:
@@ -78,6 +79,7 @@ class Launcher:
             return False, result["reason"]
         if host.request("front")["hwnd"] != result["hwnd"]:
             return False, "Another window came to the front."
+        self.last_launch = (ticket, result["hwnd"])
         return True, result["app"] + " is in front"
 
     def work(self):

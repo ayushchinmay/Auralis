@@ -14,6 +14,13 @@ from .runner import launch_clauses, matching_app
 class Task:
     app: str | None
     operation: Step
+    hwnd: int | None = None
+
+
+@dataclass(frozen=True)
+class Followup:
+    request: str
+    hwnd: int
 
 
 def direct_operation(text):
@@ -60,11 +67,12 @@ def execute(agent, task, request, job, progress):
         opened = host.request("open", value=app)
         if opened.get("status") != "ok":
             return False, opened.get("reason", "Unable to open the requested app.")
-    deadline = monotonic() + (4 if app else 0)
+    target = opened["hwnd"] if app else task.hwnd
+    deadline = monotonic() + (4 if target else 0)
     while True:
         job.check()
         screen = host.snapshot()
-        if app and screen.get("hwnd") != opened["hwnd"]:
+        if target is not None and screen.get("hwnd") != target:
             return False, "The active window changed before the next step."
         if screen.get("status") != "ok" or screen.get("protectedContent"):
             return False, "I couldn’t verify the active window."
@@ -78,4 +86,6 @@ def execute(agent, task, request, job, progress):
                                   progress, None, named)
     if app:
         return False, f"Opened {app}, but could not verify the required controls."
+    if task.hwnd is not None:
+        return False, "I couldn't verify the controls for the follow-up."
     return None

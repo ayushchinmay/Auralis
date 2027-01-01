@@ -58,6 +58,7 @@ class DesktopBar:
         self.esc_down = False
         self.last_escape = 0.0
         self.submitted = ""
+        self.spoken_launch = None
         self.lifetime, self.ticket = Event(), None
         self.thread = self.clear_note = self.leave_timer = None
         self.voice_status = ""
@@ -410,6 +411,9 @@ class DesktopBar:
             self.thread.start()
 
     def mute(self):
+        self.spoken_launch = None
+        if self.preview:
+            self.launcher.pending = None
         if self.ticket:
             self.ticket.set()
         self.ticket = None
@@ -455,6 +459,14 @@ class DesktopBar:
                     continue
                 self.launcher.current = None
                 ok, message = value
+                if self.preview and ticket is self.spoken_launch:
+                    self.spoken_launch = None
+                    follow = self.launcher.take_followup(ticket, ok)
+                    if follow and self.ticket and not self.ticket.is_set() and not self.text.get():
+                        self.launcher.start(follow)
+                        self.step = "Working…"
+                        self.refresh()
+                        continue
                 draft, self.submitted = self.submitted, ""
                 if not ok and draft and not self.text.get():
                     self.text.set(draft)
@@ -531,6 +543,9 @@ class DesktopBar:
             if not (self.preview and spoken):
                 self.notify("A request is already waiting. Ask again after it finishes.")
                 return "break"
+            if self.launcher.current is self.spoken_launch and self.launcher.defer(self.launcher.current, request):
+                self.notify("Waiting for the app to open…")
+                return "break"
             self.launcher.cancel()
         self.submitted = request if spoken is None else ""
         self.text.set("")
@@ -541,6 +556,7 @@ class DesktopBar:
             self.launcher.visual_check = self.vision.get()
             self.launcher.inspect_only = self.inspect_only.get()
         self.launcher.start(name)
+        self.spoken_launch = self.launcher.current if self.preview and spoken and launch_name(name) else None
         if self.preview:
             self.notify(request[:105], 12000)
         else:

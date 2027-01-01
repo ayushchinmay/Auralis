@@ -20,6 +20,22 @@ class Preview(Launcher):
         self.inspect_only = False
         self.history = []
         self.history_until = 0.0
+        self.pending = None
+
+    def defer(self, ticket, text):
+        """Keep one literal follow-up while a spoken launch is in flight."""
+        if ticket.is_set() or self.inspect_only or not capabilities.direct_operation(text):
+            return False
+        if self.pending and self.pending[0] is ticket:
+            return False
+        self.pending = (ticket, text)
+        return True
+
+    def take_followup(self, ticket, ok):
+        pending, self.pending = self.pending, None
+        if (ok and not ticket.is_set() and pending and pending[0] is ticket
+                and self.last_launch and self.last_launch[0] is ticket):
+            return capabilities.Followup(pending[1], self.last_launch[1])
 
     def prepare(self):
         if self.thread is None:
@@ -55,6 +71,11 @@ class Preview(Launcher):
 
     def open(self, host, ticket, request):
         inspect_only = self.general and self.inspect_only
+        follow = isinstance(request, capabilities.Followup)
+        if follow:
+            target, request = request.hwnd, request.request
+            if inspect_only or not target or not capabilities.direct_operation(request):
+                return False, "Follow-up cancelled."
         subject = "" if inspect_only else launch_name(request)
         if subject.lower().startswith("https://"):
             self.agent.memory.clear()
@@ -71,6 +92,8 @@ class Preview(Launcher):
                         self.events.put((ticket, "point", (point["x"],point["y"])))
                 return ok, message
         task = capabilities.bind(host, request, subject) if self.general and not inspect_only else None
+        if follow:
+            task = capabilities.Task(None, capabilities.direct_operation(request), target)
 
         def progress(message):
             if not ticket.is_set():
