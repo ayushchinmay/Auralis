@@ -180,6 +180,29 @@ static partial class DesktopHost {
                 }
             } catch (ElementNotAvailableException) {}
         }
+        // A breadth-first walk may exhaust its budget before reaching nested
+        // fields. Ask the document provider for editable descendants in one call.
+        if (browserWindow && !protectedContent && results.Count<150 &&
+            !results.Any(t=>t.Content && (t.Role=="edit" || t.Role=="combobox"))) {
+            var docs=results.Where(t=>t.Content && t.Role=="document").ToList();
+            if (docs.Count==1) {
+                var filter=new OrCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.ComboBox));
+                using(cache.Activate()) {
+                    var fields=docs[0].Element.FindAll(TreeScope.Descendants,filter);
+                    if(fields.Count<=150-results.Count) foreach(AutomationElement field in fields) {
+                        if(field.Cached.IsPassword) { protectedContent=true; continue; }
+                        var rect=field.Cached.BoundingRectangle;
+                        if(!CanRead(field,true) || rect.IsEmpty || rect.Width<=0 || rect.Height<=0) continue;
+                        results.Add(new TargetInfo {Element=field,Content=true,Runtime=Runtime(field),
+                            Role=field.Cached.ControlType==ControlType.Edit ? "edit" : "combobox",
+                            Label=field.Cached.Name??"",Focused=field.Cached.HasKeyboardFocus,
+                            Left=(int)rect.Left,Top=(int)rect.Top,Width=(int)rect.Width,Height=(int)rect.Height});
+                    }
+                }
+            }
+        }
         return results.OrderBy(t=>t.Role=="menuitem" ? 0 : 1).ThenBy(t=>t.Top).ThenBy(t=>t.Left);
     }
     static bool AddressMatches(string address, Uri expected) {

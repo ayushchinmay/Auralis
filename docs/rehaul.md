@@ -387,6 +387,33 @@ Keep compact choices opt-in. Next, expose partial progress and verify
 that resuming an incomplete task preserves confirmed choices without
 repeating clicks or silently changing another field.
 
+## Live browser check in Auralis-Lab
+
+The lab now uses NAT with clipboard sharing disabled. Use the offline
+configuration above only for offline suites. Build with `-LiveBrowser`
+for a separate public-site test. The test opens YouTube in Edge InPrivate,
+allows 90 seconds for startup and runs the transcript through Preview
+without model fallback. Confirm Edge has foreground during setup. The
+console can retain focus when an existing Edge instance handles the URL.
+Do not interact after the first observation.
+
+The search must produce the requested query and visible video links.
+Back and Forward must restore the respective addresses in the original
+tab. The website and expected results belong to the test only.
+
+**Failed on live YouTube.** Early observations timed out. With a longer
+read deadline and nested field lookup, the search reached the native
+guard. The selected field and the element at its center were both combo
+boxes, but the hit check failed. The test did not reach entry, submission
+or history navigation. One separate setup attempt observed the console
+instead of Edge. The 59 passing preflight checks are separate evidence.
+No Chrome launch, live microphone or model-planning result is implied.
+
+Next, capture the window ownership and accessibility ancestry for both
+references in the same observation. Check the browser's active document
+and prove field identity before any write. Never treat a matching role
+alone as permission to enter text.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build

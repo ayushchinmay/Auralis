@@ -132,6 +132,27 @@ def verify_navigation(host, current, target, stop):
     return False, "Link activated once. Destination unconfirmed."
 
 
+def history(host, view, direction, stop):
+    raw = address(view)
+    if not same_tab(view, view) or not url(raw):
+        return False, "I couldn't verify the active page."
+    stop.check()
+    result = host.request("pageHistory", revision=view["revision"], value=direction,
+                          address=raw, tab=selected(view))
+    if result.get("status") != "dispatched":
+        return False, result.get("reason", "Browser history unavailable.")
+    for _ in range(10):
+        stop.cancelled.wait(.18)
+        stop.check()
+        after = host.snapshot()
+        if not same_tab(view, after):
+            break
+        new = address(after)
+        if url(new) and url(new) != url(raw):
+            return True, f"Browser {direction} invoked. Address changed in this tab."
+    return False, "History action sent once. Page change unconfirmed."
+
+
 def search(agent, view, query, stop, progress):
     raw, tab = address(view), selected(view)
     page = url(raw)

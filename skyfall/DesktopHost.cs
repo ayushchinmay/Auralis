@@ -281,6 +281,7 @@ static partial class DesktopHost {
             case "pageSearch": return PageSearch(data["revision"],Int32.Parse(data["id"]),value,data["address"],data["tab"]);
             case "pageSubmit": return submit==null ? Blocked("No pending search.") : submit(value);
             case "pageLink": return PageLink(data["revision"],Int32.Parse(data["id"]),value,data["address"],data["tab"]);
+            case "pageHistory": return PageHistory(data["revision"],value,data["address"],data["tab"]);
             case "content": return Capture(data["revision"],true);
             case "checkControl": return CheckControl(data["revision"],Int32.Parse(data["id"]));
             case "observe": return Capture(data["revision"],false,true);

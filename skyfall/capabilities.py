@@ -99,6 +99,16 @@ def _single(host, request, subject):
     if link_request(request):
         return Task(None, Step("link", request))
     if not subject:
+        text = re.sub(r"^(?:(?:good|ok(?:ay)?),?\s+)?(?:now\s+)?(?:please\s+|(?:can|could) you\s+)?",
+                      "", request.strip().rstrip(".!?"), flags=re.I)
+        history = re.fullmatch(r"go (back|forward)(?: one page)?", text, re.I)
+        if history:
+            return Task(None, Step("history", history[1].lower()))
+        search = re.fullmatch(r"search (?:the web )?for (.+)", text, re.I)
+        if search and search[1].strip():
+            if re.search(r"\b(?:and|then)\b.*\bsearch (?:the web )?for\b", search[1], re.I):
+                return Task(None, Step("compound_search"))
+            return Task(None, direct_operation(text))
         action = contextual(request) or direct_operation(request)
         return Task(None, action) if action else None
     for prefix, tail in launch_clauses(subject):
@@ -114,6 +124,8 @@ def execute(agent, task, request, job, progress):
     host = agent.desktop
     app, operation = task.app, task.operation
     job.check()
+    if operation.kind == "compound_search":
+        return False, "Please give one search at a time. Nothing submitted."
     if operation.kind in ("continue", "transfer"):
         from . import transfer
         prior = getattr(agent, "receipt", None)
@@ -150,12 +162,15 @@ def execute(agent, task, request, job, progress):
             return False, "The active window changed before the next step."
         if screen.get("status") != "ok" or screen.get("protectedContent"):
             return False, "I couldn’t verify the active window."
-        ready = (screen.get("browser") if operation.kind in ("search", "web", "link")
+        ready = (screen.get("browser") if operation.kind in ("search", "web", "link", "history")
                  else operations.standard_keys(screen, operation.text))
         if ready or monotonic() >= deadline:
             break
         job.cancelled.wait(.15)
     if ready:
+        if operation.kind == "history":
+            from . import page_context
+            return page_context.history(host, screen, operation.text, job)
         if operation.kind == "link":
             from . import page_context
             return page_context.follow(agent, screen, request, job, progress)

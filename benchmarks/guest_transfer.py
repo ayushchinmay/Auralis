@@ -138,7 +138,7 @@ def browser_smoke(desktop, session):
             if multi:
                 desktop.snapshot = delayed
             try:
-                ok, reply = session.open(desktop, Event(), "Search for chill lo fi beats.")
+                ok, reply = session.open(desktop, Event(), "Good, now search for chill lo fi beats.")
             finally:
                 desktop.snapshot = snapshot
             after = desktop.snapshot()
@@ -256,10 +256,77 @@ def browser_smoke(desktop, session):
                     check_field(desktop.snapshot(), selected(end), "afternoon jazz")
                     if received != [{"q":["chill lo fi beats"]}] or visits != ["/chosen"]:
                         raise AssertionError(("Unexpected submission", received, visits))
+                for direction, expected in (("back", address(after)), ("forward", address(end))):
+                    attempts.clear()
+                    desktop.request = monitor
+                    try:
+                        ok, reply = session.open(desktop, Event(), f"Go {direction}.")
+                    finally:
+                        desktop.request = raw
+                    current = desktop.snapshot()
+                    if (not ok or attempts != ["pageHistory"] or address(current) != expected
+                            or selected(current) != selected(end) or tabs(current) != tabs(end)
+                            or current["hwnd"] != end["hwnd"]):
+                        raise AssertionError((direction, reply, attempts, address(current), expected,
+                                              [e["label"] for e in current["elements"]
+                                               if not e["content"] and e["role"]=="button"][:10]))
+                    print("History verified", direction, expected)
         finally:
             reveal.set()
             move.set()
             server.shutdown()
+
+
+def live_browser(desktop, session):
+    import subprocess
+    from urllib.parse import parse_qs
+    from skyfall.page_context import address, url, same_tab, selected
+    edge = next(Path(os.environ[root]) / "Microsoft/Edge/Application/msedge.exe"
+                for root in ("ProgramFiles(x86)", "ProgramFiles")
+                if (Path(os.environ[root]) / "Microsoft/Edge/Application/msedge.exe").is_file())
+    def page(predicate):
+        for _ in range(16):
+            time.sleep(1)
+            view = desktop.snapshot()
+            loc = url(address(view))
+            print("Read", view.get("status"), address(view)[:100], selected(view),
+                  len(view.get("elements", [])), flush=True)
+            if loc and loc.scheme == "https" and selected(view) and predicate(view, loc):
+                return view
+        raise AssertionError(("Page not verified", address(view)[:100], view.get("window"),
+                              selected(view), [(e["role"], e["label"][:35]) for e in view.get("elements", [])
+                               if e.get("content") and e["role"] in ("edit","combobox","document")][:6]))
+    def command(text):
+        print("Request", text)
+        ok, reply = session.open(desktop, Event(), text)
+        print(ok, reply)
+        if not ok:
+            raise AssertionError(reply)
+    subprocess.Popen([str(edge), "--new-window", "--inprivate", "https://www.youtube.com/"])
+    # Let the initial renderer start before timing the already-open-page task.
+    time.sleep(90)
+    start = page(lambda v, u: u.hostname in ("youtube.com", "www.youtube.com") and u.path in ("", "/")
+                 and any(e.get("content") and e["role"] in ("edit", "combobox")
+                         and e["label"].lower().startswith("search") for e in v["elements"]))
+    print("YouTube search field visible", address(start))
+    command("Good, now search for chill lo fi beats in YouTube.")
+    def results(view, loc):
+        return (loc.hostname in ("youtube.com", "www.youtube.com") and loc.path == "/results"
+                and parse_qs(loc.query).get("search_query") == ["chill lo fi beats"]
+                and any(e.get("content") and e["role"] == "hyperlink"
+                        and "/watch?" in e.get("link", "") and e.get("label")
+                        for e in view["elements"]))
+    found = page(results)
+    if not same_tab(start, found):
+        raise AssertionError("Search changed tab")
+    command("Go back.")
+    back = page(lambda v, u: u == url(address(start)))
+    if not same_tab(start, back):
+        raise AssertionError("Back changed tab")
+    command("Go forward.")
+    if not same_tab(start, page(results)):
+        raise AssertionError("Forward changed tab")
+    return "Live YouTube in Edge: search, video links, Back and Forward verified in one tab."
 
 
 def smoke(desktop):
@@ -267,15 +334,18 @@ def smoke(desktop):
     tests = unittest.TextTestRunner().run(suite)
     if not tests.wasSuccessful():
         raise AssertionError("Regression checks failed")
-    if (disc/"browser.only").exists():
+    if (disc/"browser.only").exists() or (disc/"live.only").exists():
         session = preview.Preview(SimpleQueue(), general=True)
         def no_model(*args, **kwargs):
             raise AssertionError("Unexpected planner fallback")
         session.agent.chat = no_model
+        if (disc/"live.only").exists():
+            return live_browser(desktop, session)
         browser_smoke(desktop, session)
         return (f"PASS {tests.testsRun} checks\n9 tabs preserved. Same-tab search received once.\n"
                 "Late field found. Moved link blocked. Stable link verified.\n"
-                "Tab switches blocked submission. Replay rejected.")
+                "Tab switches blocked submission. Replay rejected.\n"
+                "Back and Forward verified once each in the original tab.")
     opened = desktop.request("open", value="Notepad")
     print(opened)
     screen = desktop.snapshot()
@@ -393,7 +463,7 @@ try:
 except Exception:
     result = traceback.format_exc()[-650:]
     print(result)
-    ctypes.windll.user32.MessageBoxW(0, result, "Transfer failure", 0x50000)
+    ctypes.windll.user32.MessageBoxW(0, result, "Guest test failure", 0x51000)
     raise
 print(result)
-ctypes.windll.user32.MessageBoxW(0, result, "Transfer verified", 0x50000)
+ctypes.windll.user32.MessageBoxW(0, result, "Guest test verified", 0x51000)

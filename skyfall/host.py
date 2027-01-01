@@ -54,7 +54,7 @@ class Desktop:
                 self.kernel.ResetEvent(self.stop_event)
                 self.drawing = ticket
             if op in ("open", "press", "setCheck", "select", "type", "undoTyping", "close", "search",
-                      "pageSearch", "pageSubmit", "pageLink", "refocus", "switch", "scroll", "tabAction", "clickPoint", "keys"):
+                      "pageSearch", "pageSubmit", "pageLink", "pageHistory", "refocus", "switch", "scroll", "tabAction", "clickPoint", "keys"):
                 self.dispatching = ticket
             try:
                 if ticket is not None and ticket.is_set():
@@ -84,7 +84,9 @@ class Desktop:
         self.proc.stdin.write(line + "\n")
         self.proc.stdin.flush()
         try:
-            result = self.replies.get(timeout=30 if op in ("typeAny", "typeFocused") else 14)
+            # Browser providers can stall while publishing a new accessibility tree.
+            # Allow a longer read without extending the deadline for sending input.
+            result = self.replies.get(timeout=30 if op in ("typeAny", "typeFocused", "snapshot") else 14)
         except Empty:
             self.proc.kill()
             raise TimeoutError("Windows stopped responding. No action was retried.") from None

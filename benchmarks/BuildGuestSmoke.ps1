@@ -1,5 +1,6 @@
 param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner, [switch]$Transfer, [switch]$Browser, [switch]$Unseen,
-      [ValidateSet("2b","4b")][string]$Size="2b", [uint32]$Seed, [switch]$Compact, [switch]$Fresh, [switch]$Challenge)
+      [ValidateSet("2b","4b")][string]$Size="2b", [uint32]$Seed, [switch]$Compact, [switch]$Fresh, [switch]$Challenge,
+      [switch]$LiveBrowser)
 if($Compact -or $Fresh -or $Challenge){$Unseen=$true}
 if($Unseen){$Planner=$true}
 $ErrorActionPreference="Stop"
@@ -43,9 +44,10 @@ $disc.VolumeName='AURALIS'
 $files=Get-Content "$root\manifest.txt"
 $files += "DesktopHost.exe","Probe.exe"
 $sources=@{}
-if($Transfer -or $Browser){
+if($Transfer -or $Browser -or $LiveBrowser){
     if($Planner -or $SpeechPack){throw "Select one smoke suite."}
     $sources['check.py']=(Resolve-Path benchmarks/guest_transfer.py).Path
+    if($LiveBrowser){$sources['live.only']=(Resolve-Path benchmarks/GuestSmoke.cs).Path}
     if($Browser){$sources['browser.only']=(Resolve-Path benchmarks/GuestSmoke.cs).Path}
 }
 if($Planner){

@@ -152,6 +152,23 @@ static partial class DesktopHost {
                                         query,StringComparison.OrdinalIgnoreCase);
         });
     }
+    static object PageHistory(string token,string direction,string address,string tab) {
+        if (!Current(token) || protectedContent || !Browser() || tab.Length==0 || address.Length==0 ||
+            (direction!="back" && direction!="forward")) return Blocked("No verified browser history action.");
+        var buttons=targets.Where(t=>!t.Content && t.Role=="button" &&
+            String.Equals(t.Label,direction,StringComparison.OrdinalIgnoreCase) && InToolbar(t.Element)).ToList();
+        object pattern;
+        if (buttons.Count!=1 || !buttons[0].Element.Current.IsEnabled ||
+            !buttons[0].Element.TryGetCurrentPattern(InvokePattern.Pattern,out pattern))
+            return Blocked("Browser history button unavailable.");
+        if (targets.Count(t=>!t.Content && t.Role=="edit" && InToolbar(t.Element) &&
+                !t.Element.Current.HasKeyboardFocus && Read(t.Element,2048)==address)!=1 ||
+            !targets.Any(t=>TabMatch(t,tab)) || !StillCurrent(buttons[0]) || !Current(token))
+            return Blocked("Browser page changed before navigation.");
+        revision="";
+        ((InvokePattern)pattern).Invoke();
+        return new {status="dispatched"};
+    }
     static object PageLink(string token,int id,string destination,string address,string tab) {
         if (!Current(token) || protectedContent || !Browser() || id<1 || id>targets.Count ||
             tab.Length==0 || address.Length==0 || destination.Length==0)
@@ -171,14 +188,17 @@ static partial class DesktopHost {
         return new {status="dispatched",verified=false,link=destination};
     }
     static bool PageHit(TargetInfo item) {
-        var pt=new Point(item.Left+item.Width/2,item.Top+item.Height/2);
-        if (!item.Content || item.Runtime.Length==0 || GetAncestor(WindowFromPoint(pt),2)!=captured) return false;
+        if (!item.Content || item.Runtime.Length==0) return false;
+        var rect=item.Element.Current.BoundingRectangle;
+        if(rect.IsEmpty || rect.Width<=0 || rect.Height<=0) return false;
+        var pt=new Point((int)(rect.Left+rect.Width/2),(int)(rect.Top+rect.Height/2));
+        if (GetAncestor(WindowFromPoint(pt),2)!=captured) return false;
         var node=AutomationElement.FromPoint(new System.Windows.Point(pt.X,pt.Y));
         for(int depth=0;node!=null && depth<8;depth++) {
             if(node.Current.IsPassword) break;
             if(Runtime(node)==item.Runtime) return true;
             if(node.Current.ControlType==ControlType.Document) break;
-            node=TreeWalker.ControlViewWalker.GetParent(node);
+            node=TreeWalker.RawViewWalker.GetParent(node);
         }
         return false;
     }
@@ -191,15 +211,29 @@ static partial class DesktopHost {
         var bars=targets.Where(t=>!t.Content && t.Role=="edit" && InToolbar(t.Element)
             && Read(t.Element,2048)==address).ToList();
         var selected=targets.Where(t=>TabMatch(t,tab)).ToList();
-        if (bars.Count!=1 || selected.Count!=1 || !field.Content ||
-            (field.Role!="edit" && field.Role!="combobox") || !StillCurrent(field) ||
-            Read(field.Element,512)!="" || !PageHit(field) || !Current(token))
-            return Blocked("Page or search field changed.");
+        if (bars.Count!=1) return Blocked("Search page address changed or unavailable.");
+        if (selected.Count!=1) return Blocked("Search tab changed.");
+        if (!field.Content || (field.Role!="edit" && field.Role!="combobox") || !StillCurrent(field))
+            return Blocked("Search field identity changed.");
+        if (!PageHit(field)) {
+            var rect=field.Element.Current.BoundingRectangle;
+            if(rect.IsEmpty) return Blocked("Search field no longer visible.");
+            var hit=AutomationElement.FromPoint(new System.Windows.Point(rect.Left+rect.Width/2,rect.Top+rect.Height/2));
+            return Blocked("Search "+field.Role+" covered or moved. Hit "+hit.Current.ControlType.ProgrammaticName+".");
+        }
+        var initial=Read(field.Element,512);
+        if (!String.IsNullOrEmpty(initial)) return Blocked("Search field already contains text.");
+        // Some providers expose a value only after focus. Require an actual
+        // empty string after focus, before either write path can run.
+        if (!Current(token)) return Blocked("Search window changed.");
         Func<bool> same=()=>Current(token) && StillCurrent(field) && field.Element.Current.HasKeyboardFocus
             && TabMatch(selected[0],tab) && Read(bars[0].Element,2048)==address;
         field.Element.SetFocus();
         Thread.Sleep(80);
-        if (!same() || Read(field.Element,512)!="") return Blocked("Search field not empty or focus changed.");
+        if (!same()) return Blocked("Search field focus or tab changed.");
+        var focusedValue=Read(field.Element,512);
+        if (focusedValue==null) return Blocked("Cannot read the focused search "+field.Role+".");
+        if (focusedValue!="") return Blocked("Focused search field already contains text.");
         object writer;
         if (field.Element.TryGetCurrentPattern(ValuePattern.Pattern,out writer) &&
             !((ValuePattern)writer).Current.IsReadOnly) {

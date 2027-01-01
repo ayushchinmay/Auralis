@@ -392,6 +392,18 @@ class Compound(unittest.TestCase):
                      address="www.youtube.com", tab="a"), call("pageSubmit", value="once")])
             self.host.request.reset_mock()
 
+    def test_history_stops_on_tab_switch(self):
+        self.host.snapshot.side_effect = [self.page(), self.page("example.org", "b")]
+        self.host.request.side_effect = [dict(status="dispatched")]
+        self.assertFalse(self.session.open(self.host, Event(), "Please go back.")[0])
+        self.host.request.assert_called_once_with("pageHistory", revision="test",
+                                                 value="back", address="www.youtube.com", tab="a")
+
+    def test_combined_search_is_not_one_query(self):
+        ok, _ = self.session.open(self.host, Event(), "Search for a library and in it search for books.")
+        self.assertFalse(ok)
+        self.host.request.assert_not_called()
+
     def test_late_field_uses_new_revision(self):
         loading = self.page()
         loading["elements"].pop()
