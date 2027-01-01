@@ -430,11 +430,18 @@ static partial class DesktopHost {
         using(var g=Graphics.FromImage(image))g.CopyFromScreen(b.Location,Point.Empty,b.Size);
         return image;
     }
+    static bool CurrentSurface(TargetInfo t) {
+        return StillCurrent(t) || (!t.Content && t.Role=="pane" && GetForegroundWindow()==captured &&
+            Pid(captured)==capturedPid && Visible(captured) && LegacyCanvas(t.Element) &&
+            t.Element.Current.Name==t.Label && Runtime(t.Element)==t.Runtime);
+    }
     static Rectangle SketchArea(TargetInfo t) {
         var bounds=t.Element.Current.BoundingRectangle;
         var b=Rectangle.Intersect(Frame(),new Rectangle((int)bounds.Left,(int)bounds.Top,(int)bounds.Width,(int)bounds.Height));
         if (b.Width<180 || b.Height<160 || b.Width>6000 || b.Height>4000) return Rectangle.Empty;
-        int side=Math.Min(800,Math.Min(b.Width,b.Height)*4/5);
+        // Legacy panes can include a workspace margin around the drawable sheet.
+        int extent=Math.Min(b.Width,b.Height);
+        int side=Math.Min(800,LegacyCanvas(t.Element) ? extent*2/3 : extent*4/5);
         return new Rectangle(b.X+(b.Width-side)/2,b.Y+(b.Height-side)/2,side,side);
     }
 
@@ -442,7 +449,7 @@ static partial class DesktopHost {
         if (!Current(token) || protectedContent || id<1 || id>targets.Count)
             return Blocked("The drawing surface changed.");
         var t=targets[id-1];
-        if (!Surface(t) || !StillCurrent(t) || t.Label.IndexOf("canvas",StringComparison.OrdinalIgnoreCase)<0)
+        if (!Surface(t) || !CurrentSurface(t) || t.Label.IndexOf("canvas",StringComparison.OrdinalIgnoreCase)<0)
             return Blocked("I couldn’t verify a drawing canvas.");
         var area=SketchArea(t);
         if (area.IsEmpty || !Over(t,new Point(area.Left+area.Width/2,area.Top+area.Height/2)))
@@ -462,7 +469,7 @@ static partial class DesktopHost {
                 }
             } finally { pixels.UnlockBits(data); }
         }
-        if(!Current(token) || !StillCurrent(t) || area!=SketchArea(t))
+        if(!Current(token) || !CurrentSurface(t) || area!=SketchArea(t))
             return Blocked("The drawing surface changed.");
         var lowContrast=targets.Where(Swatch).Where(sw=>{
             var ink=Color.FromName(sw.Label.Replace(" ",""));
@@ -474,7 +481,7 @@ static partial class DesktopHost {
     static object Stroke(string token,int id,string value) {
         if (!Current(token) || protectedContent || id<1 || id>targets.Count) return Blocked("The drawing surface changed.");
         var t=targets[id-1];
-        if (!Surface(t) || !StillCurrent(t)) return Blocked("No drawing surface in front.");
+        if (!Surface(t) || !CurrentSurface(t)) return Blocked("No drawing surface in front.");
         var bounds=t.Element.Current.BoundingRectangle;
         Rectangle b=SketchArea(t);
         if (b.IsEmpty) return Blocked("No visible drawing surface.");
@@ -484,7 +491,7 @@ static partial class DesktopHost {
         if (trail==null || trail.Count<5 || trail.Count>650) return Blocked("Path outside drawing limits.");
         foreach (var p in trail.Where((pt,i)=>i%15==0).Concat(new[]{trail.Last()}))
             if(!Over(t,p)) return Blocked("The canvas is covered. Clear the drawing area first.");
-        if (!Current(token) || !StillCurrent(t))return Blocked("The drawing surface changed.");
+        if (!Current(token) || !CurrentSurface(t))return Blocked("The drawing surface changed.");
         b.Inflate(4,4);
         using (var before=Crop(b)) {
             Point last=trail[0], pos;
@@ -507,7 +514,7 @@ static partial class DesktopHost {
                 SendInput(1,new[]{up},Marshal.SizeOf(typeof(Input)));
             }
             Thread.Sleep(175);
-            if(!StillCurrent(t) || bounds!=t.Element.Current.BoundingRectangle) return Failed("Canvas moved.");
+            if(!CurrentSurface(t) || bounds!=t.Element.Current.BoundingRectangle) return Failed("Canvas moved.");
             using(var after=Crop(b)) {
                 int changed=trail.Count(p=>Enumerable.Range(-2,5).Any(dx=>
                     Enumerable.Range(-2,5).Any(dy=>before.GetPixel(p.X-b.Left+dx,p.Y-b.Top+dy)!=

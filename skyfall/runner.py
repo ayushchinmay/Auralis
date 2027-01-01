@@ -18,6 +18,16 @@ def matching_app(choice, name):
         resolved == name.casefold() or resolved.endswith(" " + name.casefold()))
 
 
+def launch_clauses(subject):
+    """Yield candidate boundaries, preserving the original spelling of the payload."""
+    words = subject.split()
+    for i, word in enumerate(words[:-1]):
+        if word.casefold() == "and" and i:
+            yield " ".join(words[:i]).rstrip(","), " ".join(words[i+1:])
+        elif word.endswith((".", ";", ",")):
+            yield " ".join(words[:i+1])[:-1], " ".join(words[i+1:])
+
+
 class Launcher:
     def __init__(self, events):
         self.events = events

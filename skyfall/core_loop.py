@@ -6,13 +6,14 @@ One loop: observe live screen -> pick 1 primitive -> risk gate -> execute -> ver
 from dataclasses import dataclass
 import json
 import os
+from pathlib import Path
 import re
 from time import monotonic, strftime
 
 from . import choice_policy, choices
 from .drawing import draw, palette
 from .reasoning import answer_screen
-from .scope import scope
+from .scope import classify
 from .navigation import select_tab
 from .outcomes import duration_item, duration_seconds
 from .outcomes import (FileProof, playing, interpret, toggle, numeric_binding,
@@ -57,6 +58,7 @@ Rules:
 - Never type a page search query into `[browser address bar]`; use the page's own search field/combobox instead (or `goto` for a URL).
 - To close a tab without closing the whole window, click the [inside tab] Close button or use `keys ctrl+w` (NOT the window's outer Close button).
 - When the needed feature is hidden, reveal navigation before entering an unrelated onboarding flow. Use a new item for a new configuration. Never modify an unrelated preset.
+- For changing a single system setting (like dark/light mode, accent color, or volume), open the specific setting control (e.g. Colors -> Choose your mode) — avoid whole-theme preset tiles (such as "Windows (dark), 1 images") that overwrite custom wallpapers or themes.
 - Treat visible configuration dialogs as modal. Use type #N to set numeric fields directly. Check each value before committing.
 - Prefer direct controls and standard OS/app keyboard shortcuts (like `win+shift+s`, `ctrl+h`, `ctrl+l`, `ctrl+t`, `ctrl+w`, `ctrl+s`, `win+a`) over hunting through menus.
 - To replace existing text in an editor, send `keys ctrl+a`, then `keys backspace`, then `type #N "new text"`.
@@ -223,6 +225,8 @@ def format_screen(screen, limit=150):
             parts.append(f'value="{val}"')
         if e["role"] == "custom" and val.isdecimal():
             parts.append("(numeric field: type #N to set value)")
+        if e["role"] == "combobox" and e.get("content"):
+            parts.append(f'(page field: type #{e["id"]} if editable)')
         if e["role"] in ("edit", "document"):
             if screen.get("browser") and not e.get("content") and e["role"] == "edit":
                 parts.append("[browser address bar]")
@@ -352,6 +356,27 @@ def _visual_lookup(agent, host, screen, target_label, stop, progress):
     return None, None, reason
 
 
+def _folder_candidate(host, screen, name):
+    """Observe absence before typing so an existing folder can't prove creation."""
+    if (screen.get("browser") or not name or name in (".", "..") or name.endswith((" ", "."))
+            or any(c in name for c in '\\/:*?"<>|\0')):
+        return None
+    location = host.request("explorerPath", revision=screen["revision"])
+    if location.get("status") != "ok" or not location.get("path"):
+        return None
+    parent = Path(location["path"])
+    if not parent.is_absolute() or str(parent).startswith("\\\\"):
+        return None
+    candidate = parent / name
+    try:
+        candidate.lstat()
+    except FileNotFoundError:
+        return candidate
+    except OSError:
+        pass
+    return None
+
+
 def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progress=None,
                 inspect_only=False, handoffs=()):
     """Execute one general-purpose observe->decide->act->verify loop."""
@@ -368,7 +393,7 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
     completed_hint = ""
 
     report("Understanding the request…")
-    mode = scope(agent, goal)
+    mode, where = classify(agent, goal, has_prior=bool(history))
     stop.check()
     if not inspect_only and mode == "navigate":
         navigation = select_tab(agent, goal, host.snapshot(), stop, report)
@@ -393,7 +418,8 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
 
     report("Checking installed capabilities…")
     names = host.request("catalog").get("names", [])
-    intent = interpret(agent, goal, [n for n in names if len(n) <= 64][:500], has_prior=bool(history))
+    intent = interpret(agent, goal, [n for n in names if len(n) <= 64][:500],
+                       has_prior=bool(history), where=where)
     effect = "navigate" if mode == "navigate" else intent["effect"]
     file_proof = FileProof()
     written = set()
@@ -410,6 +436,9 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
     initial_theme = apps_light_theme()
     last_goto = ""
     visual_clicked = None
+    folder_candidate = None
+    prior_options = None
+    preset_nudged = False
     for turn in range(max_turns):
         stop.check()
         screen = host.snapshot()
@@ -438,7 +467,7 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             return False, uncertain, trace
         no_content_controls = (
             screen.get("status") == "ok" and screen.get("browser") and not screen.get("protectedContent")
-            and not any(e.get("content") and e["role"] in ("button", "hyperlink", "edit", "menuitem") for e in elements)
+            and not any(e.get("content") and e["role"] in ("button", "hyperlink", "edit", "combobox", "menuitem") for e in elements)
         )
         if screen.get("status") == "ok" and not screen.get("protectedContent") and len(elements) < 5:
             sparse_note = "\n(Note: few accessibility controls exposed; use `look \"label\"` to find and click a control visually if needed.)"
@@ -449,6 +478,13 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
         footer = ""
         if steps:
             footer = f"\nLast step result: {steps[-1]}"
+        if prior_options is not None:
+            options = [f'#{e["id"]} {json.dumps(e["label"][:60])}' for e in elements
+                       if e["role"] in ("listitem", "menuitem") and e.get("label")
+                       and e.get("state") != "selected" and e.get("runtime") not in prior_options]
+            if options and len(options) <= 12:
+                footer += "\nNew choices are visible. Use press on the matching option before typing or reopening the control: " + ", ".join(options)
+            prior_options = None
         if completed_hint:
             footer += f"\nNOTE: {completed_hint}"
             completed_hint = ""
@@ -579,6 +615,13 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                         ok_close = False
                     if ok_close:
                         return True, f'Closed "{initial_title[:60]}".', trace
+            if folder_candidate and any(
+                    (e.get("label") or "").casefold() == folder_candidate.name.casefold()
+                    and e["role"] in ("listitem", "edit", "text", "treeitem") for e in elements):
+                ep = host.request("explorerPath", revision=screen["revision"])
+                if (ep.get("status") == "ok" and ep.get("path") and Path(ep["path"]) == folder_candidate.parent
+                        and folder_candidate.is_dir()):
+                    return True, f'Created folder "{folder_candidate.name}" in {folder_candidate.parent.name}.', trace
             if effect == "other" and observed:
                 return False, f"Goal unconfirmed. Last observation: {observed[:105]}", trace
             return False, "I could not verify the requested outcome.", trace
@@ -586,6 +629,18 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             return False, "Read-only question. No input sent.", trace
         if action.kind == "press":
             el = by_id[action.index]
+            if (el["role"] == "listitem" and not el.get("content") and "theme" not in goal.casefold()
+                    and re.search(r",\s*\d+\s+images?$", (el.get("label") or "").strip(), re.I)):
+                if preset_nudged:
+                    return False, "Stopped before applying a whole theme.", trace
+                colors_nav = next((e for e in elements if e["role"] in ("listitem", "button", "hyperlink")
+                                   and (e.get("label") or "").strip().casefold() == "colors"), None)
+                preset_nudged = True
+                if colors_nav:
+                    notes.append(f'"{el.get("label", "")[:40]}" is a whole-theme preset that overwrites wallpaper/accent. Press #{colors_nav["id"]} "Colors" to change only the mode dropdown.')
+                else:
+                    notes.append(f'"{el.get("label", "")[:40]}" is a whole-theme preset that overwrites wallpaper/accent. Navigate to Colors (or scroll) and change only the mode dropdown — do NOT pick theme presets or Contrast themes.')
+                continue
             if el.get("state") in ("On", "Off"):
                 key = (screen["hwnd"], el["label"])
                 if key in toggled or (effect == "toggle" and el["state"] == intent["state"]):
@@ -599,7 +654,17 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
             target = by_id.get(action.index) or next((e for e in elements if e.get("focused")), {})
             if action.kind == "type" and target:
                 if target["role"] not in ("edit", "document", "combobox", "custom"):
-                    notes.append(f'#{action.index} "{(target.get("label") or "")[:40]}" is a {target["role"]}, not a text field. Click it first with press #{action.index} "{(target.get("label") or "")[:40]}".')
+                    label = (target.get("label") or "").strip()
+                    fields = [e for e in elements if e.get("content") and e["role"] in ("edit", "combobox")
+                              and (e.get("label") or "").strip().casefold() == label.casefold()]
+                    if target.get("content") and label and len(fields) == 1:
+                        notes.append(f'#{action.index} cannot take text. The matching page field is #{fields[0]["id"]}.')
+                        completed_hint = f'Use type #{fields[0]["id"]} with the requested text.'
+                    elif target["role"] == "menuitem":
+                        notes.append(f'#{action.index} "{label[:40]}" is a menu item. Use press #{action.index} "{label[:40]}" to select it before typing.')
+                        completed_hint = f'This menu needs press #{action.index} {json.dumps(label[:40])} before it can accept text.'
+                    else:
+                        notes.append(f'#{action.index} is a {target["role"]}. Recheck the screen for an editable field.')
                     no_progress_streak += 1
                     if no_progress_streak >= 3:
                         return False, f'Stopped: #{action.index} is not an editable field.', trace
@@ -795,12 +860,33 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 if getattr(agent, "pointer", None):
                     agent.point(el, stop)
             report("Typing…")
+            folder_candidate = _folder_candidate(host, screen, action.text) if effect == "other" else None
             result = host.request("typeAny" if action.kind == "type" else "typeFocused", **args)
             stop.check()
             after = host.snapshot()
             desc = _changed_desc(screen, after, action, result)
             steps.append(f"{action.kind} -> {desc}")
             if result.get("status") not in ("ok", "dispatched"):
+                if result.get("status") == "uncertain":
+                    # Read-only check after a transient ElementNotAvailableException: never re-type blindly.
+                    stop.cancelled.wait(0.3)
+                    stop.check()
+                    check_snap = host.snapshot()
+                    needle = action.text.strip().casefold()
+                    landed = (
+                        needle and target.get("runtime") and target.get("role") in ("edit", "combobox", "document")
+                        and needle not in (target.get("value") or "").casefold()
+                        and check_snap.get("status") == "ok" and not check_snap.get("protectedContent")
+                        and check_snap.get("hwnd") == screen.get("hwnd")
+                        and any(e.get("runtime") == target["runtime"] and e["role"] == target["role"]
+                                and (e.get("value") or "").strip().casefold() == needle
+                                for e in check_snap.get("elements", ()))
+                    )
+                    if landed:
+                        steps[-1] = f"{action.kind} -> text verified after control refresh: {action.text!r}"
+                        completed_hint = "Text landed before the control refreshed. Do not type it again; press keys enter to submit if needed."
+                        continue
+                    return False, desc, trace
                 if "changed before typing" in result.get("reason", "").casefold() and no_progress_streak < 2:
                     written.discard((screen.get("hwnd"), (by_id.get(action.index) or {}).get("runtime")))
                     notes.append("The target field changed before typing; re-check Screen and try once on the fresh control.")
@@ -916,6 +1002,9 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 result = host.request("select", revision=screen["revision"], id=str(action.index))
             else:
                 result = host.act(screen, "press", action.index)
+            if (result.get("status") == "dispatched" and not screen.get("browser")
+                    and el["role"] in ("button", "combobox", "menuitem", "splitbutton")):
+                prior_options = {e.get("runtime") for e in elements if e["role"] in ("listitem", "menuitem")}
             if result.get("status") == "uncertain":
                 uncertain = result["reason"]
             selected_item = parent["runtime"] if parent and result.get("status") == "dispatched" else None

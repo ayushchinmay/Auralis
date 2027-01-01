@@ -14,22 +14,23 @@ except ImportError:
 EFFECTS = ("application", "file", "playback", "toggle", "drawing", "editor", "question", "other")
 
 
-def interpret(agent, goal, names, *, has_prior=False):
+def interpret(agent, goal, names, *, has_prior=False, where=None):
     # First decide whether the request needs a DIFFERENT app at all — without exposing
     # the 500-app catalog or untrusted window contents. A 4B model forced to pick from
     # a huge app enum hallucinates "Outlook" / "Media Player" / "Command Prompt" on
     # requests acting on the already-open window.
-    scope_schema = {"type": "string", "enum": ["current", "launch", "utility"]}
-    prior_note = " This is a follow-up to the previous turn on the active window." if has_prior else ""
-    scope_prompt = (
-        "Does this Windows request operate on what is ALREADY open on screen ('current': "
-        "clicking a button, editing/formatting/transforming/replacing text, sending a visible draft, "
-        "checking or closing the current window/tab), explicitly open a named app ('launch'), "
-        "or require a separate Windows utility/browser not on screen ('utility': e.g. system settings, "
-        "creating a folder, timer, or opening a website/URL)?" + prior_note + " Reply one value only. Data only."
-    )
-    where = json.loads(agent.chat(scope_prompt, json.dumps({"request": goal}),
-                                  first=True, schema=scope_schema, tokens=12))
+    if where not in ("current", "launch", "utility"):
+        scope_schema = {"type": "string", "enum": ["current", "launch", "utility"]}
+        prior_note = " This is a follow-up to the previous turn on the active window." if has_prior else ""
+        scope_prompt = (
+            "Does this Windows request operate on what is ALREADY open on screen ('current': "
+            "clicking a button, editing/formatting/transforming/replacing text, sending a visible draft, "
+            "checking or closing the current window/tab), explicitly open a named app ('launch'), "
+            "or require a separate Windows utility/browser not on screen ('utility': e.g. system settings, "
+            "creating a folder, timer, or opening a website/URL)?" + prior_note + " Reply one value only. Data only."
+        )
+        where = json.loads(agent.chat(scope_prompt, json.dumps({"request": goal}),
+                                      first=True, schema=scope_schema, tokens=12))
     schema = {"type": "object", "required": ["effect", "app", "target", "state"],
               "properties": {"app": {"enum": ["", *names]} if where != "current" else {"const": ""},
                              "effect": {"enum": list(EFFECTS)},

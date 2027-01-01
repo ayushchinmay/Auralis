@@ -94,7 +94,26 @@ def number_in(text, answer):
     return False
 
 
+def standard_keys(screen):
+    """Bind a complete numeric keypad by its visible, unique accessibility labels."""
+    if (screen.get("browser") or screen.get("protectedContent") or screen.get("fileDialog")
+            or not any(any(c.isdecimal() for c in t) for t in labels(screen))
+            or any(e.get("focused") and e["role"] in ("edit", "document") for e in screen["elements"])):
+        return None
+    names = "zero one two three four five six seven eight nine plus minus multiply divide decimal equals"
+    bound = {}
+    for symbol, name in zip("0123456789+-*/.=", names.split()):
+        button = by_label(screen, symbol) or by_label(screen, name)
+        if not button:
+            return None
+        bound[symbol] = button["label"]
+    return bound
+
+
 def keypad(agent, screen, expr):
+    standard = standard_keys(screen)
+    if standard:
+        return [standard[c] for c in expr]
     # Bind once per observed button set. The model cannot drop or reorder repeated characters.
     buttons = [e["label"] for e in screen["elements"] if e["role"] == "button" and e["label"]]
     signature = tuple(sorted(set(buttons)))
@@ -168,7 +187,8 @@ def sequence(agent, screen, expression, stop, progress, confirm):
             stop.cancelled.wait(.07)
             stop.check()
             screen = host.snapshot()
-            if screen.get("hwnd") != before["hwnd"]:
+            if (screen.get("hwnd") != before["hwnd"] or screen.get("protectedContent")
+                    or screen.get("pid") != before.get("pid")):
                 return False, "The active window changed."
             if labels(screen) != labels(before):
                 break

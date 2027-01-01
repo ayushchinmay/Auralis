@@ -41,6 +41,17 @@ static partial class DesktopHost {
                                    AutomationElement.NotSupported) &&
             Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsValuePatternAvailableProperty),false);
     }
+    // Some native drawing panes omit IsPassword. Admit only their name and geometry
+    // for drawing, never a text/value provider or a generic input target.
+    static bool LegacyCanvas(AutomationElement e) {
+        return e.Current.ControlType==ControlType.Pane && !e.Current.IsPassword &&
+            !e.Current.IsOffscreen && e.Current.IsEnabled &&
+            (e.Current.Name??"").IndexOf("canvas",StringComparison.OrdinalIgnoreCase)>=0 &&
+            Object.ReferenceEquals(e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty,true),
+                                   AutomationElement.NotSupported) &&
+            Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsValuePatternAvailableProperty),false) &&
+            Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsTextPatternAvailableProperty),false);
+    }
     static string Read(AutomationElement e, int limit) {
         if (!CanRead(e)) return null;
         object p;
@@ -117,7 +128,7 @@ static partial class DesktopHost {
                     // Static fragments must not consume the budget for executable controls.
                     string label=content && role=="text" ? e.Current.Name??"" : null;
                     bool fragment=role=="tooltip" || (label!=null && (label.Length<=1 || ++textCount>52));
-                    if (!fragment && (CanRead(e) || (!content && DisplayLabel(e)))) {
+                    if (!fragment && (CanRead(e) || (!content && (DisplayLabel(e) || (role=="pane" && LegacyCanvas(e)))))) {
                         if (label==null) label=e.Current.Name??"";
                         var bounds=e.Current.BoundingRectangle;
                         if (!bounds.IsEmpty && bounds.Width>0 && bounds.Height>0 &&

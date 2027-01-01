@@ -241,6 +241,26 @@ static partial class DesktopHost {
         return Failed("Windows did not confirm the requested app in front.");
     }
 
+    static object ExplorerPath(string token) {
+        if (!Current(token))
+            return Blocked("Window changed.");
+        var cls = new StringBuilder(64);
+        GetClassName(captured, cls, cls.Capacity);
+        if (cls.ToString() != "CabinetWClass")
+            return Blocked("Not a File Explorer window.");
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+        foreach (dynamic win in shell.Windows()) {
+            try {
+                if (Convert.ToInt64(win.HWND) == captured.ToInt64()) {
+                    string p = Convert.ToString(win.Document.Folder.Self.Path) ?? "";
+                    if (p.Length > 0 && Path.IsPathRooted(p) && Current(token))
+                        return new { status = "ok", path = p };
+                }
+            } catch (COMException) {}
+              catch (InvalidCastException) {}
+        }
+        return Blocked("Folder path unavailable.");
+    }
     static object Run(Dictionary<string,string> data) {
         string cmd=data["op"];
         string value=data.ContainsKey("value") ? data["value"] : "";
@@ -263,6 +283,7 @@ static partial class DesktopHost {
             case "pointLabel": return PointLabel(data["revision"],value);
             case "pointerControl": return PointerControl(data["revision"]);
             case "clickPoint": return ClickPoint(data["revision"],value);
+            case "explorerPath": return ExplorerPath(data["revision"]);
             case "windowOpen": {
                 long raw;
                 if (!Int64.TryParse(value,out raw) || raw==0) return new {status="ok",open=false};
