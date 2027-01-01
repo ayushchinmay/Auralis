@@ -419,9 +419,15 @@ def _plan(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progre
     report("Understanding the request…")
     if not inspect_only:
         from . import control_goals
-        result = control_goals.run(agent, goal, host.snapshot(), stop, report, max_turns)
+        observed = host.snapshot()
+        result = control_goals.run(agent, goal, observed, stop, report, max_turns)
         if result is not None:
             return result
+        if getattr(agent, "compact_choices", False) is True and choices.group(observed):
+            def choice_risk(view, control):
+                return _is_risky(Action("press", index=control["id"]), view, {control["id"]: control})
+            return choices.select_options(agent, goal, observed, stop, max_turns, choice_risk,
+                                          report, handoffs=handoffs, compact=True)
     mode, where = classify(agent, goal, has_prior=bool(history))
     imperative = bool(re.match(r"^(?:please )?(?:click|press|open|select|type|write|copy|paste|search|multiply|divide|add|subtract|set|turn|scroll|draw|create)\b", goal.strip(), re.I))
     if imperative and not inspect_only and mode in ("answer", "filter"):

@@ -1,5 +1,6 @@
 param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner, [switch]$Transfer, [switch]$Browser, [switch]$Unseen,
-      [ValidateSet("2b","4b")][string]$Size="2b", [uint32]$Seed)
+      [ValidateSet("2b","4b")][string]$Size="2b", [uint32]$Seed, [switch]$Compact, [switch]$Fresh)
+if($Compact -or $Fresh){$Unseen=$true}
 if($Unseen){$Planner=$true}
 $ErrorActionPreference="Stop"
 $fw="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
@@ -64,7 +65,7 @@ if($Planner){
     if($Unseen){
         $panel="benchmarks\GuestChoices.cs"
         $sources['unseen.py']=(Resolve-Path benchmarks/guest_unseen.py).Path
-        $settings=@{size=$Size;seed=$Seed}
+        $settings=@{size=$Size;seed=$Seed;compact=[bool]$Compact;fresh=[bool]$Fresh}
         $settings | ConvertTo-Json | Set-Content "$root/trial.json" -Encoding Ascii
         $files += 'trial.json'
     }

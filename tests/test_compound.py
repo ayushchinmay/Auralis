@@ -10,6 +10,42 @@ from skyfall import control_goals, transfer
 from skyfall.ollama import ModelStop
 
 
+class CompactChoices(unittest.TestCase):
+    def test_ties_and_exclusions(self):
+        from skyfall.field_plan import _resolve
+        labels = ["a","b","c"]
+        self.assertIsNone(_resolve("nearest", labels, [2,4,8], 3))
+        self.assertIsNone(_resolve("only_above", labels, [2,4,8], 3))
+        self.assertIsNone(_resolve("last_below", labels, [2,4,8], 2))
+        self.assertEqual(_resolve("first_above", labels, [2,4,8], 4), "c")
+
+    def test_refuse_unconfirmed_choices(self):
+        from skyfall.field_plan import decide
+        agent = Mock()
+        for text in ("What's available?", "Do not choose one", "Select a format?"):
+            self.assertEqual(decide(agent, text, "Type", ["Tea","Milk"], []), (None,None))
+        self.assertEqual(decide(agent, "Choose the minimum", "Length", ["5 cm","7 m"], []), (None,None))
+        agent.chat.assert_not_called()
+        for raw in ('{}', 'malformed', '{"fields":true,"decision":"Tea"}', '{"fields":1,"decision":"Water"}'):
+            agent.chat.return_value = raw
+            self.assertEqual(decide(agent, "Pick Tea", "Type", ["Tea","Milk"], []), (None,None))
+
+    def test_control_replaced_during_inference(self):
+        from skyfall.choices import select_options
+        agent = Mock()
+        agent.chat.return_value = '{"fields":1,"decision":"Tea"}'
+        view = dict(status="ok", revision="a", hwnd=1, pid=2, elements=[
+            dict(role="text", y=10, label="Drink"),
+            dict(role="button", x=10, y=30, label="Tea", runtime="a", id=2),
+            dict(role="button", x=10, y=60, label="Milk", runtime="b", id=3)])
+        agent.desktop.snapshot.return_value = dict(view, elements=[
+            view["elements"][0], dict(view["elements"][1], runtime="new"), view["elements"][2]])
+        ok, reply, _ = select_options(agent, "Pick Tea", view, ModelStop(), 4, Mock(), Mock(), compact=True)
+        self.assertFalse(ok)
+        self.assertIn("form changed", reply)
+        agent.desktop.act.assert_not_called()
+
+
 class VisualHint(unittest.TestCase):
     def test_integer_coordinates_only(self):
         from skyfall.core_loop import _parse_xy

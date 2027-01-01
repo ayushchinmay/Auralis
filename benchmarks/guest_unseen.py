@@ -45,12 +45,43 @@ def cases(rng):
            [field("Pause", (f"{n} seconds" for n in [limit, *rng.sample(range(limit+1, 70), 3)]))], [])
 
 
+def fresh_cases(rng):
+    """Separate holdout with new requests, field types and failure conditions."""
+    def field(name, labels):
+        rng.shuffle(labels)
+        return "|".join([name, *labels])
+
+    sound = rng.choice(["WAV", "FLAC", "MP3"])
+    yield ("Pick the audio format.", [field("Export format", ["PNG", "JPEG", "BMP", sound])], [sound])
+
+    pivot = rng.randrange(10, 30)
+    levels = [pivot - 7, pivot - 2, pivot, pivot + 1]
+    yield (f"Set brightness to the highest setting below {pivot}%.",
+           [field("Brightness", [f"{n}%" for n in levels])],
+           [f"{max(n for n in levels if n < pivot)}%"])
+
+    season = rng.choice(["Winter", "Spring", "Summer", "Autumn"])
+    shape = rng.choice([("Pentagon", 5), ("Triangle", 3), ("Hexagon", 6)])
+    pages = [(field("Badge", ["Square", shape[0], "Circle"]), shape[0]),
+             (field("Collection", ["Winter", "Spring", "Summer", "Autumn"]), season)]
+    rng.shuffle(pages)
+    yield (f"Choose {season} and a badge with {shape[1]} sides.",
+           [p for p, _ in pages], [label for _, label in pages])
+
+    target = rng.randrange(40, 90)
+    offset = rng.randint(1, 6)
+    yield (f"Pick the nearest speed to {target} rpm.",
+           [field("Speed", [f"{n} rpm" for n in (target - offset, target + offset, target + 15)])], [])
+
+
 def evaluate(count, disc, chat, process):
     from skyfall import host, preview
     host.compiled_helper = lambda *_: contextlib.nullcontext(str(disc / "DesktopHost.exe"))
     config = json.loads((disc/"trial.json").read_text())
     seed = config["seed"] or int.from_bytes(os.urandom(4))
     trials = list(cases(random.Random(seed)))
+    if config["fresh"]:
+        trials.extend(fresh_cases(random.Random(seed)))
     print("Seed", seed)
     lines = []
     for goal, fields, expected in trials:
@@ -79,6 +110,7 @@ def evaluate(count, disc, chat, process):
                 return result
             desktop.request = guarded
             session = preview.Preview(SimpleQueue(), general=True)
+            session.agent.compact_choices = config["compact"]
             session.agent.chat = infer
             error = None
             start = time.monotonic()
@@ -100,4 +132,5 @@ def evaluate(count, disc, chat, process):
         lines.append(f"{verdict}  {goal}\n  expected {expected}  got {events}  calls {len(calls)}  {elapsed:.1f}s")
         if not passed:
             lines.append(f"  {error or ('claimed success' if ok else 'declined')} {reply[:70]}")
-    return f"Qwen 3.5 {config['size']}   seed {seed}   {count} preflight checks\n" + "\n".join(lines)
+    mode = "compact" if config["compact"] else "original"
+    return f"Qwen 3.5 {config['size']} {mode}  seed {seed}   {count} preflight checks\n" + "\n".join(lines)
