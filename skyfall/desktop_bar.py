@@ -491,6 +491,14 @@ class DesktopBar:
                 continue
             if stage == "ready":
                 self.mic_ready = True
+            if (stage == "speech" and self.preview and self.launcher.current
+                    and self.launcher.current is not self.spoken_launch and self.conversation.active):
+                # Revoke ongoing input on speech onset, before recognition catches up.
+                self.launcher.cancel()
+                self.launcher.pending = None
+                self.submitted = ""
+                self.conversation.activate()
+                self.notify("Interrupted by speech.", 1000)
             if stage in ("device", "end"):
                 self.mute()
                 self.notify("Microphone disconnected. Check Windows microphone access.")
@@ -501,7 +509,7 @@ class DesktopBar:
                 if self.conversation:
                     value = self.conversation.accept(value or "", bool(self.launcher.current))
                     self.voice_status = self.conversation.status
-                    if value is None or self.text.get() or not value:
+                    if not value or (self.text.get() and value != "stop"):
                         self.refresh()
                         continue
                 self.voice_status = "Listening…"
@@ -532,7 +540,11 @@ class DesktopBar:
         if not request:
             return "break"
         _bar_trace("bar_input", request)
-        if request.casefold().rstrip(".!?") == "stop":
+        from .activation import emergency
+        if emergency(request):
+            self.spoken_launch = None
+            if self.preview:
+                self.launcher.pending = None
             self.escape()
             return "break"
         name = request if self.preview else launch_name(request)

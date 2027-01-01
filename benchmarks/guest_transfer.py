@@ -25,6 +25,45 @@ def describe(screen):
             for e in screen["elements"] if e["role"] in ("edit","document","tabitem")]
 
 
+def browser_smoke(desktop, session):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+    from urllib.parse import parse_qs, urlsplit
+    from skyfall.page_context import address, selected
+    received = []
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            uri = urlsplit(self.path)
+            if uri.path == "/results":
+                received.append(parse_qs(uri.query))
+            body = b'<title>Local library</title><form action="/results"><input name="q" aria-label="Search"><button>Find</button></form>'
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(body)
+    with ThreadingHTTPServer(("127.0.0.1",0), Page) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            site = "127.0.0.1:" + str(server.server_port)
+            os.startfile("microsoft-edge:http://" + site + "/")
+            for _ in range(18):
+                time.sleep(.5)
+                before = desktop.snapshot()
+                if site in address(before) and selected(before) and any(
+                    e["label"] == "Search" and e.get("content") for e in before["elements"]):
+                    break
+            else:
+                raise AssertionError(("Local page unavailable",address(before),describe(before) if before.get("elements") else ""))
+            ok, reply = session.open(desktop, Event(), "Search for chill lo fi beats.")
+            after = desktop.snapshot()
+            if (not ok or selected(after) != selected(before) or after["hwnd"] != before["hwnd"]
+                    or received != [{"q":["chill lo fi beats"]}]):
+                raise AssertionError((reply, address(after), received, selected(before),selected(after)))
+            print("Same-tab search verified", received)
+        finally:
+            server.shutdown()
+
+
 def smoke(desktop):
     suite = unittest.defaultTestLoader.loadTestsFromModule(test_compound)
     tests = unittest.TextTestRunner().run(suite)
@@ -45,6 +84,42 @@ def smoke(desktop):
     def unexpected(*args, **kwargs):
         raise AssertionError("Unexpected planner fallback")
     session.agent.chat = unexpected
+    incident = "No, this is not it. Close this close the entire drone window."
+    if session.open(desktop, Event(), incident)[0] or desktop.snapshot()["hwnd"] != opened["hwnd"]:
+        raise AssertionError("Ambiguous close was not rejected")
+    if session.open(desktop, Event(), "Close Calculator")[0]:
+        raise AssertionError("Wrong foreground close was accepted")
+    ok, reply = session.open(desktop, Event(), "Open Calculator and multiply 9 by 7.")
+    if not ok or transfer.read_number(desktop.snapshot(), "9*7") != "63":
+        raise AssertionError(reply)
+    print("Calculator 63")
+    ok, reply = session.open(desktop, Event(), "Multiply that by 8.")
+    if not ok or transfer.read_number(desktop.snapshot(), "63*8") != "504":
+        raise AssertionError(reply)
+    print("Calculator 504", reply)
+    time.sleep(4)
+    source = desktop.snapshot()
+    ok, reply = session.open(desktop, Event(), "Copy this result and paste it in a new notepad.")
+    pasted = desktop.snapshot()
+    doc = transfer.document(pasted, "504")
+    if not ok or not doc or doc.tab == transfer.document(check).tab:
+        raise AssertionError((reply,describe(pasted)))
+    field = next(e for e in pasted["elements"] if e["role"]=="document")
+    if not desktop.act(pasted, "undoTyping", field["id"]).get("verified"):
+        raise AssertionError("Cleanup failed")
+    check = desktop.snapshot()
+    if transfer.document(check) != doc:
+        raise AssertionError("Tab not blank after undo")
+    print("New tab 504 verified and undone")
+    if desktop.request("switch", value="Calculator", hwnd=str(source["hwnd"])).get("hwnd") != source["hwnd"]:
+        raise AssertionError("Calculator unavailable")
+    ok, reply = session.open(desktop, Event(), "Close Calculator")
+    if not ok:
+        raise AssertionError(reply)
+    time.sleep(1)
+    if transfer.document(desktop.request("inspect", value="Notepad")) != transfer.document(check):
+        raise AssertionError("Notepad changed after Calculator closed")
+    print("Single close verified")
     command = "Open Calculator and multiply 12 by 7 then write the result in Notepad"
     raw = desktop.request
     evidence = []
@@ -100,7 +175,8 @@ def smoke(desktop):
     restored = desktop.request("switch", value="Notepad", hwnd=str(opened["hwnd"]))
     if restored.get("hwnd") != opened["hwnd"] or transfer.document(desktop.snapshot()) != transfer.document(check):
         raise AssertionError("Document changed after interruption")
-    return (f"PASS {tests.testsRun} checks\nCalculator 84, Notepad 84, insertion undone.\n"
+    browser_smoke(desktop, session)
+    return (f"PASS {tests.testsRun} checks\nEdge same-tab query received once.\n63 then 504. New tab 504 undone. Single close verified.\nCalculator 84, Notepad 84, insertion undone.\n"
             "Calculator 25, focus changed, no write attempted. Notepad blank.")
 
 

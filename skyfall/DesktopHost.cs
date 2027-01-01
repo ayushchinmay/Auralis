@@ -276,6 +276,7 @@ static partial class DesktopHost {
             case "refocus": return Refocus(data["revision"]);
             case "close": return CloseTarget(data["revision"], value);
             case "search": return Search(data["revision"], value);
+            case "pageSearch": return PageSearch(data["revision"],Int32.Parse(data["id"]),value,data["address"],data["tab"]);
             case "content": return Capture(data["revision"],true);
             case "checkControl": return CheckControl(data["revision"],Int32.Parse(data["id"]));
             case "observe": return Capture(data["revision"],false,true);

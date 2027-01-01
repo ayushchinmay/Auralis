@@ -377,7 +377,20 @@ def _folder_candidate(host, screen, name):
     return None
 
 
-def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progress=None,
+def run_general(agent, goal, stop, **options):
+    from .authority import WindowScope
+    original = agent.desktop
+    try:
+        agent.desktop = WindowScope(original, stop)
+        agent.desktop.snapshot()
+        return _plan(agent, goal, stop, **options)
+    except InterruptedError as error:
+        return False, str(error), []
+    finally:
+        agent.desktop = original
+
+
+def _plan(agent, goal, stop, *, max_turns=14, history=None, confirm=None, progress=None,
                 inspect_only=False, handoffs=()):
     """Execute one general-purpose observe->decide->act->verify loop."""
     host = agent.desktop
@@ -399,6 +412,9 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
         if result is not None:
             return result
     mode, where = classify(agent, goal, has_prior=bool(history))
+    imperative = bool(re.match(r"^(?:please )?(?:click|press|open|select|type|write|copy|paste|search|multiply|divide|add|subtract|set|turn|scroll|draw|create)\b", goal.strip(), re.I))
+    if imperative and not inspect_only and mode in ("answer", "filter"):
+        mode, where = "act", "current"
     stop.check()
     if not inspect_only and mode == "navigate":
         navigation = select_tab(agent, goal, host.snapshot(), stop, report)
@@ -535,12 +551,12 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
         if action and action.kind in ("done", "say"):
             report("Checking the result…")
         elif line:
-            report("Preparing text…" if action and action.kind in ("write", "type") else f"→ {line[:58]}")
+            report("Checking the next action…")
         if action is None:
             notes.append('Invalid or incomplete command. No action sent. Use a complete JSON string with a closing quote.')
             no_progress_streak += 1
             if no_progress_streak >= 3:
-                return False, f"Could not choose a valid next step ({line!r}).", trace
+                return False, "No valid action found. Stopped.", trace
             continue
         if action.kind == "mismatch":
             notes.append(f"ID/label mismatch: {action.text}. Re-check the exact #N from Screen.")
@@ -567,7 +583,7 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 if len(selected) == 1:
                     return True, f'{selected[0]["label"]} is selected.', trace
                 return False, "I stopped before making changes. Destination unconfirmed.", trace
-            if effect == "question" and action.kind == "say" and not steps and not file_proof.path:
+            if effect == "question" and not imperative and action.kind == "say" and not steps and not file_proof.path:
                 return True, action.text, trace
             if effect == "file" or file_proof.path:
                 if file_proof.verify(stop):
@@ -1022,6 +1038,11 @@ def run_general(agent, goal, stop, *, max_turns=14, history=None, confirm=None, 
                 stop.cancelled.wait(0.1)
                 after = host.snapshot()
                 desc = _changed_desc(screen, after, action, result)
+                if el.get("webLink") and result.get("status") == "dispatched":
+                    from .page_context import link_arrived
+                    if link_arrived(screen, after, el) and re.fullmatch(
+                            r"(?:please )?(?:click|open|follow) (?:the )?(?:(?:first|second|third) )?(?:link|result)(?: to open [\w.-]+)?[.!]?", goal, re.I):
+                        return True, "Link destination verified in the address bar.", trace
                 if after.get("status") == "ok" and "NOTHING CHANGED" not in desc and (not el.get("webLink") or after.get("window") != screen.get("window")):
                     break
             if selected_item and effect == "other" and mode == "act":

@@ -1,6 +1,15 @@
 """Wake gating happens locally, before any transcription can reach the planner."""
 from difflib import SequenceMatcher
 from time import monotonic
+import re
+
+
+def emergency(text):
+    words = re.findall(r"[a-z]+", text.casefold())
+    return (words.count("stop") >= 2 or words.count("cancel") >= 2
+            or re.search(r"\bno no no\b", " ".join(words)) is not None
+            or re.fullmatch(r"(?:(?:hey|no|please) )*(?:stop|cancel|abort)(?: (?:now|please|it|that|everything))*",
+                            " ".join(words)) is not None)
 
 
 class Conversation:
@@ -28,9 +37,9 @@ class Conversation:
         text = transcript.strip()
         if not text:
             return None
-        cleaned_stop = text.casefold().rstrip(".!?,… ").removesuffix(" please").strip()
-        if busy and cleaned_stop == "stop":
-            return text
+        if (busy or self.active) and emergency(text):
+            self.idle()
+            return "stop"
         phrase_words = self.phrase.split()
         count = len(phrase_words)
         words = text.split()
@@ -44,7 +53,7 @@ class Conversation:
                 if SequenceMatcher(None, candidate, target).ratio() >= .75:
                     self.activate()
                     remainder = " ".join(words[start + count:]).lstrip(",.!?:;… ")
-                    return remainder
+                    return "stop" if emergency(remainder) else remainder
         if not self.active and not (busy and self.deadline):
             return None
         self.activate()

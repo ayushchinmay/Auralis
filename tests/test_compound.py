@@ -10,6 +10,61 @@ from skyfall import checkboxes, transfer
 from skyfall.ollama import ModelStop
 
 
+class ActionScope(unittest.TestCase):
+    def setUp(self):
+        from skyfall.authority import WindowScope
+        self.host = Mock()
+        self.view = dict(status="ok", hwnd=1, pid=2, revision="a",
+                         elements=[dict(id=1, role="button", label="Close Calculator")])
+        self.host.snapshot.return_value = self.view
+        self.scope = WindowScope(self.host, ModelStop())
+        self.scope.snapshot()
+
+    def test_window_and_process_change_revoke_scope(self):
+        from skyfall.authority import WindowScope
+        for change in [dict(hwnd=9), dict(pid=7), dict(status="failed"), dict(protectedContent=True)]:
+            scoped = WindowScope(self.host, ModelStop())
+            self.host.snapshot.side_effect = [self.view, self.view | change, self.view]
+            scoped.snapshot()
+            with self.assertRaises(InterruptedError):
+                scoped.snapshot()
+            with self.assertRaises(InterruptedError):
+                scoped.request("scroll", revision="a", value="down")
+        self.host.request.assert_not_called()
+
+    def test_no_generic_close_or_blind_input(self):
+        from skyfall.authority import WindowScope
+        for op, value in [("press",""), ("close","Calculator"), ("keys","ctrl+w"),
+                          ("keys","alt+f4"), ("clickPoint",""), ("tabAction","close"),
+                          ("typeFocused","63"), ("open","Calculator")]:
+            scoped = WindowScope(self.host, ModelStop())
+            scoped.snapshot()
+            with self.assertRaises(InterruptedError):
+                scoped.request(op, id="1", revision="a", value=value)
+        self.host.request.assert_not_called()
+
+    def test_stale_revision(self):
+        with self.assertRaises(InterruptedError):
+            self.scope.request("scroll", revision="old", value="up")
+
+    def test_distress_preempts_wake_gate(self):
+        from skyfall.activation import Conversation
+        c = Conversation("Hey cursor")
+        for text in ["Hey, no no no no no no no stop stop stop what are you doing?",
+                     "Stop please!", "cancel now", "no no no"]:
+            self.assertEqual(c.accept(text, True), "stop")
+            self.assertFalse(c.active)
+        self.assertIsNone(c.accept("Search for bus stop", False))
+
+    def test_close_once_even_when_unverified(self):
+        p = Preview(SimpleQueue(), general=True)
+        p.agent.chat = Mock(side_effect=AssertionError("Unexpected fallback"))
+        self.host.request.side_effect = [dict(status="ok", app="Google Chrome"), dict(status="blocked")]
+        self.assertFalse(p.open(self.host, Event(), "Close the Chrome window.")[0])
+        self.host.request.assert_called_with("close", revision="a", value="Google Chrome")
+        self.assertEqual(self.host.request.call_count, 2)
+
+
 class ResultTransfer(unittest.TestCase):
     def setUp(self):
         self.agent = Mock()
@@ -144,6 +199,47 @@ class Compound(unittest.TestCase):
         ok, _ = self.session.open(self.host, Event(), "Open Chrome. Search for boats.")
         self.assertFalse(ok)
         self.assertNotIn("search", [c.args[0] for c in self.host.request.call_args_list])
+
+    def page(self, address="www.youtube.com", tab="a"):
+        return dict(status="ok", browser=True, hwnd=8, pid=4, revision="test", elements=[
+            dict(role="edit", toolbar=True, value=address),
+            dict(role="tabitem", state="selected", runtime=tab),
+            dict(role="edit", content=True, label="Search", value="", id=12)])
+
+    def test_page_search(self):
+        for suffix in ("", " in YouTube"):
+            self.host.snapshot.side_effect = [self.page(), self.page("www.youtube.com/results?search_query=chill+lo+fi+beats")]
+            self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")
+            ok, reply = self.session.open(self.host, Event(), "Search for chill lo fi beats" + suffix + ".")
+            self.assertTrue(ok, reply)
+            self.host.request.assert_called_once_with("pageSearch", id="12", value="chill lo fi beats",
+                                                      revision="test", address="www.youtube.com", tab="a")
+            self.host.request.reset_mock()
+
+    def test_wrong_tab_no_retry(self):
+        self.host.snapshot.side_effect = [self.page(), self.page("www.youtube.com/results?q=birds", "b")]
+        self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")
+        self.assertFalse(self.session.open(self.host, Event(), "Search for birds")[0])
+        self.assertEqual(self.host.request.call_count, 1)
+
+    def test_site_mismatch(self):
+        self.host.snapshot.return_value = self.page("youtube.com.example.org")
+        self.assertFalse(self.session.open(self.host, Event(), "Search for birds in YouTube")[0])
+        self.host.request.assert_not_called()
+
+    def test_link_evidence(self):
+        from skyfall.page_context import link_arrived
+        item = dict(link="https://www.youtube.com/")
+        before = self.page("www.google.com/search?q=youtube")
+        self.assertTrue(link_arrived(before, self.page(), item))
+        self.assertFalse(link_arrived(before, self.page("youtube.com.example.org"), item))
+
+    def test_stale_result(self):
+        from skyfall.capabilities import Receipt
+        for goal in ("Multiply that by 8.", "Copy this result and paste it in a new notepad."):
+            self.session.agent.receipt = Receipt(1, 2, "63", float("inf"))
+            self.assertFalse(self.session.open(self.host, Event(), goal)[0])
+            self.host.request.assert_not_called()
 
     def test_offline_submission_does_not_claim_results_or_retry(self):
         self.host.request.side_effect = lambda op, **kw: (

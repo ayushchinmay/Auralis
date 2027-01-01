@@ -293,6 +293,7 @@ static partial class DesktopHost {
         bool dialog=cls.ToString()=="#32770" && !protectedContent &&
             targets.Any(t=>t.Role=="edit" && t.Element.Current.AutomationId=="1001");
         var rows=targets.Select((t,i)=>new {id=i+1, role=t.Role, runtime=t.Runtime,
+            toolbar=t.Role=="edit" && !t.Content && InToolbar(t.Element),
             swatch=Swatch(t), fileName=dialog && t.Role=="edit" && t.Element.Current.AutomationId=="1001",
             label=t.Label.Substring(0,Math.Min(t.Label.Length,160)), focused=t.Focused, state=State(t),
             value=dialog && t.Role=="toolbar" && t.Label.Contains(": ") ? t.Label.Substring(t.Label.IndexOf(": ")+2) : TextRole(t.Role) || t.Role=="combobox" || t.Role=="custom" ? new string((Read(t.Element,650)??"").Take(650).ToArray()) : "",

@@ -152,6 +152,35 @@ static partial class DesktopHost {
                                         query,StringComparison.OrdinalIgnoreCase);
         });
     }
+    static object PageSearch(string token,int id,string query,string address,string tab) {
+        if (!Current(token) || !Browser() || protectedContent || query.Length<1 || query.Length>160 ||
+            query.Any(Char.IsControl) || id<1 || id>targets.Count || tab.Length==0 || address.Length==0)
+            return Blocked("Search context unavailable.");
+        var field=targets[id-1];
+        var bars=targets.Where(t=>!t.Content && t.Role=="edit" && InToolbar(t.Element)
+            && Read(t.Element,2048)==address).ToList();
+        var selected=targets.Where(t=>TabMatch(t,tab)).ToList();
+        if (bars.Count!=1 || selected.Count!=1 || !field.Content ||
+            (field.Role!="edit" && field.Role!="combobox") || !StillCurrent(field) ||
+            Read(field.Element,512)!="" || !Current(token))
+            return Blocked("Page or search field changed.");
+        Func<bool> same=()=>Current(token) && StillCurrent(field) && field.Element.Current.HasKeyboardFocus
+            && TabMatch(selected[0],tab) && Read(bars[0].Element,2048)==address;
+        field.Element.SetFocus();
+        Thread.Sleep(80);
+        if (!same() || Read(field.Element,512)!="") return Blocked("Search field not empty or focus changed.");
+        foreach(char c in query) {
+            if (!Current(token) || !field.Element.Current.HasKeyboardFocus ||
+                SendInput(2,new[]{Unicode(c,false),Unicode(c,true)},Marshal.SizeOf(typeof(Input)))!=2)
+                return Blocked("Typing interrupted.");
+            Thread.Sleep(18);
+        }
+        Thread.Sleep(100);
+        if (Read(field.Element,512)!=query || !same() || !KeyPair(13,false))
+            return Blocked("Could not verify search text. Nothing submitted.");
+        revision="";
+        return new {status="dispatched"};
+    }
     static object Search(string token,string query) {
         if (query.Length<1 || query.Length>160 || query.Any(Char.IsControl) ||
             !Browser() || !Current(token)) return Blocked("A browser toolbar must be in front.");

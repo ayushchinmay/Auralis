@@ -51,7 +51,8 @@ def read_number(view, expression):
                              e["label"].replace("−", "-"))
         if match:
             numbers.append(match[1].replace(",", ""))
-    if len(numbers) == 1 and Decimal(numbers[0]) == expected(expression):
+    wanted = Decimal(expression) if re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", expression) else expected(expression)
+    if len(numbers) == 1 and Decimal(numbers[0]) == wanted:
         return numbers[0]
     return None
 
@@ -68,6 +69,11 @@ def finish(agent, source, expression, destination, job, progress):
     switched = host.request("switch", value="Notepad", hwnd=str(destination.hwnd))
     if switched.get("status") != "ok" or switched.get("hwnd") != destination.hwnd:
         return False, "Notepad is no longer available. Nothing typed."
+    return insert(agent, destination, number, job)
+
+
+def insert(agent, destination, number, job):
+    host = agent.desktop
     view = host.snapshot()
     if document(view) != destination:
         return False, "The destination changed. Nothing typed."
@@ -85,3 +91,35 @@ def finish(agent, source, expression, destination, job, progress):
             or document(host.snapshot(), number) != destination):
         return False, "I couldn't verify the insertion in Notepad. I won't type it again."
     return True, f"Verified {number} in Notepad."
+
+
+def new_document(agent, number, job):
+    """Create a fresh tab, never replace the selected document."""
+    host = agent.desktop
+    job.check()
+    opened = host.request("open", value="Notepad")
+    if opened.get("status") != "ok":
+        return False, "Could not open Notepad."
+    before = host.snapshot()
+    if not safe(before) or before["hwnd"] != opened["hwnd"]:
+        return False, "Notepad changed before document creation."
+    if opened.get("launched") and document(before):
+        return insert(agent, document(before), number, job)
+    def tabs(view):
+        return {e["runtime"] for e in view["elements"] if e["role"] == "tabitem"}
+    prior = tabs(before)
+    if not prior or not all(prior):
+        return False, "No verified Notepad tab strip."
+    job.check()
+    if host.request("keys", revision=before["revision"], value="ctrl+t").get("status") != "dispatched":
+        return False, "Could not create a tab."
+    for _ in range(8):
+        job.cancelled.wait(.12)
+        job.check()
+        view = host.snapshot()
+        if not safe(view) or any(view[k] != before[k] for k in ("hwnd", "pid")):
+            break
+        target = document(view)
+        if target and tabs(view) - prior == {target.tab} and prior <= tabs(view):
+            return insert(agent, target, number, job)
+    return False, "Could not verify a new blank tab. Nothing typed."

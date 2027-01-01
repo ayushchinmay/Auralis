@@ -37,6 +37,11 @@ class Preview(Launcher):
                 and self.last_launch and self.last_launch[0] is ticket):
             return capabilities.Followup(pending[1], self.last_launch[1])
 
+    def cancel(self):
+        self.pending = None
+        self.agent.receipt = None
+        super().cancel()
+
     def prepare(self):
         if self.thread is None:
             self.thread = Thread(target=self.work, name="preview", daemon=True)
@@ -70,12 +75,24 @@ class Preview(Launcher):
         super().close()
 
     def open(self, host, ticket, request):
+        from .activation import emergency
+        from .authority import close_request
         inspect_only = self.general and self.inspect_only
         follow = isinstance(request, capabilities.Followup)
         if follow:
             target, request = request.hwnd, request.request
             if inspect_only or not target or not capabilities.direct_operation(request):
                 return False, "Follow-up cancelled."
+        if not capabilities.contextual(request) or ticket.is_set():
+            self.agent.receipt = None
+        if ticket.is_set() or emergency(request):
+            self.pending = None
+            return False, "Stopped"
+        if self.general and not inspect_only:
+            closed = close_request(host, request, ticket)
+            if closed is not None:
+                self.history = []
+                return closed
         subject = "" if inspect_only else launch_name(request)
         if subject.lower().startswith("https://"):
             self.agent.memory.clear()

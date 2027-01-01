@@ -117,6 +117,45 @@ The smoke exercises Preview from a transcript with model calls disabled.
 It does not exercise voice segmentation, the overlay, arbitrary documents
 or model-generated workflows.
 
+## Incident regression
+
+The manual session showed that an ambiguous close request could continue
+against each window uncovered by the previous action. A model proposal
+cannot authorize an application transition. WindowScope owns the planner's
+desktop interface for one request. It pins the initial window and process,
+requires the latest observation revision for input and revokes access on
+loss of identity. Blind typing, positional clicks, arbitrary shortcuts,
+launches and close operations are unavailable through that interface.
+This intentionally reduces the set of actions the general planner can take.
+
+Preview routes a named close to the native foreground matcher once. A tab
+close requires the selected tab's own close control and another remaining
+tab. An ambiguous close never goes to the model. Voice interruption uses
+speech onset during active tasks except pending spoken launches, which
+can receive a second segment. Repeated stop phrases cancel at transcription.
+No software cancel can recall input already delivered to Windows.
+
+Calculator follow-ups consume a recent verified display value. The receipt
+expires after 90 seconds and the window, process and number must still match.
+A request for a new Notepad document requires a fresh empty editor and
+verified insertion. Browser search within the current page requires one
+empty search control, an observed toolbar address and the selected tab.
+An explicit web search or a browser launch with search uses browser search.
+The query in a changed address proves submission only.
+
+Run the incident suite with the same -Transfer guest DVD. It exercises
+Preview at the transcript boundary with model fallback forbidden. The Edge
+fixture serves an HTML form on a temporary guest loopback port and counts
+the submitted queries. The fixture does not prove microphone responsiveness,
+live YouTube, Chrome or model planning. Never use this test as host clearance.
+
+One offline run passed 30 regression checks. The live guest displayed 63
+then 504 and verified 504 in a new Notepad tab before undo. Only Calculator
+closed. Reopening it and transferring 84 succeeded. Redirecting focus after
+calculating 25 prevented the write. The local Edge form received the exact
+query once in the original tab. Earlier runs caught a cold-start control
+timeout and a fixture where a misleading subdomain passed site matching.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build

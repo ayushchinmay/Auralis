@@ -150,7 +150,7 @@ def keypad(agent, screen, expr):
     return [agent.key_maps[signature][c] for c in expr]
 
 
-def sequence(agent, screen, expression, stop, progress, confirm):
+def sequence(agent, screen, expression, stop, progress, confirm, *, displayed=""):
     expr = "".join(expression.split()).replace("×", "*").replace("÷", "/")
     answer = expected(expr)
     if answer is None:
@@ -159,6 +159,12 @@ def sequence(agent, screen, expression, stop, progress, confirm):
         expr += "="
     progress("Matching visible buttons…")
     keys = keypad(agent, screen, expr)
+    if displayed:
+        from .transfer import read_number
+        if (not keys or not expr.startswith(displayed) or expr[len(displayed):][:1] not in {"+","-","*","/"}
+                or read_number(screen, displayed) != displayed):
+            return False, "Calculator's displayed operand changed."
+        keys = keys[len(displayed):]
     if keys is None:
         # On a smaller panel check that every character maps to a unique, consistent button.
         buttons = [e["label"] for e in screen["elements"] if e["role"] == "button"]
@@ -184,6 +190,13 @@ def sequence(agent, screen, expression, stop, progress, confirm):
             return False, "The available buttons changed."
         progress(f"{i}/{len(keys)}  ·  {key}")
         agent.point(t, stop)
+        if displayed and i == 1:
+            fresh = host.snapshot()
+            if (any(fresh.get(k) != screen[k] for k in ("hwnd", "pid"))
+                    or read_number(fresh, displayed) != displayed or not by_label(fresh, key)):
+                return False, "Calculator changed before the operation."
+            screen, t = fresh, by_label(fresh, key)
+        stop.check()
         result = host.act(screen, "press", t["id"])
         if result["status"] != "dispatched":
             return False, result["reason"]
