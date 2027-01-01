@@ -20,20 +20,28 @@ class CompactChoices(unittest.TestCase):
         self.assertEqual(_resolve("first_above", labels, [2,4,8], 4), "c")
 
     def test_refuse_unconfirmed_choices(self):
-        from skyfall.field_plan import decide
+        from skyfall.field_plan import clauses, decide
         agent = Mock()
         for text in ("What's available?", "Do not choose one", "Select a format?"):
-            self.assertEqual(decide(agent, text, "Type", ["Tea","Milk"], []), (None,None))
-        self.assertEqual(decide(agent, "Choose the minimum", "Length", ["5 cm","7 m"], []), (None,None))
+            self.assertEqual(decide(agent, clauses(text), "Type", ["Tea","Milk"]), (None,None))
         agent.chat.assert_not_called()
-        for raw in ('{}', 'malformed', '{"fields":true,"decision":"Tea"}', '{"fields":1,"decision":"Water"}'):
+        agent.chat.return_value = '{"number":1,"decision":"5 cm"}'
+        self.assertEqual(decide(agent, ["Choose the minimum"], "Length", ["5 cm","7 m"]), (None,None))
+        for raw in ('{}', 'malformed', '{"number":true,"decision":"Tea"}', '{"number":1,"decision":"Water"}'):
             agent.chat.return_value = raw
-            self.assertEqual(decide(agent, "Pick Tea", "Type", ["Tea","Milk"], []), (None,None))
+            self.assertEqual(decide(agent, ["Pick Tea"], "Type", ["Tea","Milk"]), (None,None))
+
+    def test_inverted_bounds_veto_model_before_input(self):
+        from skyfall.field_plan import decide
+        agent = Mock()
+        for goal, bad in [("Pick a weight under 9 kg", "15 kg"), ("Choose over 9 kg", "9 kg")]:
+            agent.chat.return_value = '{"number":1,"decision":"' + bad + '"}'
+            self.assertEqual(decide(agent, [goal], "Weight", ["7 kg","9 kg","15 kg"]), (None,None))
 
     def test_control_replaced_during_inference(self):
         from skyfall.choices import select_options
         agent = Mock()
-        agent.chat.return_value = '{"fields":1,"decision":"Tea"}'
+        agent.chat.return_value = '{"number":1,"decision":"Tea"}'
         view = dict(status="ok", revision="a", hwnd=1, pid=2, elements=[
             dict(role="text", y=10, label="Drink"),
             dict(role="button", x=10, y=30, label="Tea", runtime="a", id=2),

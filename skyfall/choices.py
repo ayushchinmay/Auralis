@@ -239,7 +239,11 @@ def select_options(agent, goal, screen, stop, max_turns, risk, report, *, handof
     host = agent.desktop
     identity = screen["pid"], screen["hwnd"]
     trace, selections, fields = [], [], []
-    total = None
+    if compact:
+        from .field_plan import clauses, decide
+        remaining = clauses(goal)
+        if not remaining:
+            return False, "No explicit selection request.", trace
 
     def fail(message):
         return False, message, trace
@@ -252,13 +256,9 @@ def select_options(agent, goal, screen, stop, max_turns, risk, report, *, handof
         labels = [e["label"] for e in rows]
         headings = _texts(screen)
         if compact:
-            from .field_plan import decide
-            if total is not None and len(selections) >= total:
+            if not remaining:
                 return fail("Unexpected additional field.")
-            choice, count = decide(agent, goal, headings[-1], labels, selections)
-            if total is not None and count != total:
-                return fail("Requested field count changed.")
-            total = count
+            choice, clause = decide(agent, remaining, headings[-1], labels)
         else:
             choice = choose(agent, goal, headings, labels, selections)
         if not choice:
@@ -289,6 +289,8 @@ def select_options(agent, goal, screen, stop, max_turns, risk, report, *, handof
         if facts:
             fields[-1]["arithmetic"] = facts
         selections.append(choice)
+        if compact:
+            remaining.pop(clause)
         for _ in range(8):
             stop.cancelled.wait(.16)
             stop.check()
@@ -329,7 +331,7 @@ def select_options(agent, goal, screen, stop, max_turns, risk, report, *, handof
     if compact:
         stop.check()
         final = host.snapshot()
-        if (total != len(selections) or not _same(final, identity) or _buttons(final["elements"])
+        if (remaining or not _same(final, identity) or _buttons(final["elements"])
                 or _texts(final) != _texts(screen) or not _ordered_receipt(_texts(final), selections)):
             return fail("Could not verify all requested selections.")
         return True, "Visible selections: " + ", ".join(selections), trace
