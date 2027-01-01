@@ -1,0 +1,81 @@
+"""Bind user-supplied actions to a fresh, verified foreground window.
+
+A declined match may go to planning. Once input is sent, failure is terminal.
+"""
+from dataclasses import dataclass
+from time import monotonic
+
+from . import operations
+from .agent import Step, named
+from .runner import launch_clauses, matching_app
+
+
+@dataclass(frozen=True)
+class Task:
+    app: str | None
+    operation: Step
+
+
+def direct_operation(text):
+    """Parse only complete, literal operands. Other language stays with the planner."""
+    words = text.strip().rstrip(".!").split()
+    if len(words) < 3:
+        return None
+    verb, arg = words[0].casefold(), words[1].casefold()
+    if (verb, arg) == ("search", "for"):
+        return Step("search", " ".join(words[2:]))
+    # Binary arithmetic grammar. Operand order is determined by the operator.
+    operators = {("add", "to"): "+", ("subtract", "from"): "-",
+                 ("multiply", "by"): "*", ("divide", "by"): "/"}
+    if len(words) == 4:
+        op = operators.get((verb, words[2].casefold()))
+        if op:
+            a, b = words[1], words[3]
+            if op == "-":
+                a, b = b, a
+            if all(n.isascii() and n.replace(".", "", 1).isdigit() for n in (a, b)):
+                return Step("sequence", a + op + b)
+    return None
+
+
+def bind(host, request, subject):
+    if not subject:
+        action = direct_operation(request)
+        return Task(None, action) if action else None
+    for prefix, tail in launch_clauses(subject):
+        action = direct_operation(tail)
+        if prefix and action:
+            choice = host.request("resolve", value=prefix)
+            if matching_app(choice, prefix):
+                return Task(choice["app"], action)
+    return None
+
+
+def execute(agent, task, request, job, progress):
+    host = agent.desktop
+    app, operation = task.app, task.operation
+    job.check()
+    if app:
+        progress(f"Opening {app}…")
+        opened = host.request("open", value=app)
+        if opened.get("status") != "ok":
+            return False, opened.get("reason", "Unable to open the requested app.")
+    deadline = monotonic() + (4 if app else 0)
+    while True:
+        job.check()
+        screen = host.snapshot()
+        if app and screen.get("hwnd") != opened["hwnd"]:
+            return False, "The active window changed before the next step."
+        if screen.get("status") != "ok" or screen.get("protectedContent"):
+            return False, "I couldn’t verify the active window."
+        ready = (screen.get("browser") if operation.kind == "search"
+                 else operations.standard_keys(screen, operation.text))
+        if ready or monotonic() >= deadline:
+            break
+        job.cancelled.wait(.15)
+    if ready:
+        return operations.perform(agent, operation, request, screen, job,
+                                  progress, None, named)
+    if app:
+        return False, f"Opened {app}, but could not verify the required controls."
+    return None

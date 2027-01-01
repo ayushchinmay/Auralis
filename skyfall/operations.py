@@ -94,24 +94,30 @@ def number_in(text, answer):
     return False
 
 
-def standard_keys(screen):
-    """Bind a complete numeric keypad by its visible, unique accessibility labels."""
+def standard_keys(screen, expression="+-*/."):
+    """Require a numeric keypad and unique controls for the requested operation."""
     if (screen.get("browser") or screen.get("protectedContent") or screen.get("fileDialog")
             or not any(any(c.isdecimal() for c in t) for t in labels(screen))
             or any(e.get("focused") and e["role"] in ("edit", "document") for e in screen["elements"])):
         return None
     names = "zero one two three four five six seven eight nine plus minus multiply divide decimal equals"
+    alternatives = {"*": {"×", "multiply by"}, "/": {"÷", "divide by"},
+                    "-": {"−"}, ".": {"decimal separator"}}
     bound = {}
     for symbol, name in zip("0123456789+-*/.=", names.split()):
-        button = by_label(screen, symbol) or by_label(screen, name)
-        if not button:
+        if symbol not in "0123456789=" and symbol not in expression:
+            continue
+        allowed = {symbol, name}.union(alternatives.get(symbol, ()))
+        matches = [e for e in screen["elements"] if e["role"] == "button"
+                   and e["label"].strip().casefold() in allowed]
+        if len(matches) != 1:
             return None
-        bound[symbol] = button["label"]
+        bound[symbol] = matches[0]["label"]
     return bound
 
 
 def keypad(agent, screen, expr):
-    standard = standard_keys(screen)
+    standard = standard_keys(screen, expr)
     if standard:
         return [standard[c] for c in expr]
     # Bind once per observed button set. The model cannot drop or reorder repeated characters.
@@ -195,7 +201,7 @@ def sequence(agent, screen, expression, stop, progress, confirm):
         else:
             return False, "No display change after " + key + ". I stopped."
     for label in labels(screen) - labels(before):
-        if number_in(label, answer):
+        if not label.rstrip().endswith("=") and number_in(label, answer):
             return True, f"{expr} {answer}  ·  Display verified"
     return False, "I couldn’t verify the displayed result."
 

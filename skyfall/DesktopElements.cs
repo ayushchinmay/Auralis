@@ -21,16 +21,18 @@ static partial class DesktopHost {
     static int capturedPid;
     static string Runtime(AutomationElement e) { return String.Join(".",e.GetRuntimeId()); }
     static bool TextRole(string role) { return role=="edit" || role=="document"; }
-    static bool CanRead(AutomationElement e) {
-        var privacy=e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty,true);
+    static bool CanRead(AutomationElement e, bool cached=false) {
+        var privacy=cached ? e.GetCachedPropertyValue(AutomationElement.IsPasswordProperty,true)
+                           : e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty,true);
+        var info=cached ? e.Cached : e.Current;
         // Legacy providers may omit IsPassword on push buttons. Never infer it for input fields.
-        var type=e.Current.ControlType;
+        var type=info.ControlType;
         bool legacy=(type==ControlType.Button || type==ControlType.TabItem || type==ControlType.CheckBox)
-            && !e.Current.IsPassword && Object.ReferenceEquals(privacy,AutomationElement.NotSupported)
+            && !info.IsPassword && Object.ReferenceEquals(privacy,AutomationElement.NotSupported)
             && (type==ControlType.Button ||
                 (Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsValuePatternAvailableProperty),false)
                  && Object.Equals(e.GetCurrentPropertyValue(AutomationElement.IsTextPatternAvailableProperty),false)));
-        return (Object.Equals(privacy,false) || legacy) && e.Current.IsEnabled && !e.Current.IsOffscreen;
+        return (Object.Equals(privacy,false) || legacy) && info.IsEnabled && !info.IsOffscreen;
     }
     // A legacy static label may omit IsPassword. Only expose its visible name,
     // never its Value or TextPattern, and keep StillCurrent fail-closed for actions.
@@ -96,6 +98,15 @@ static partial class DesktopHost {
         return false;
     }
     static IEnumerable<TargetInfo> Scan(IntPtr h) {
+        // Batch metadata per node. Action checks still read live properties.
+        var cache=new CacheRequest();
+        cache.Add(AutomationElement.ControlTypeProperty);
+        cache.Add(AutomationElement.IsPasswordProperty);
+        cache.Add(AutomationElement.IsEnabledProperty);
+        cache.Add(AutomationElement.IsOffscreenProperty);
+        cache.Add(AutomationElement.BoundingRectangleProperty);
+        cache.Add(AutomationElement.HasKeyboardFocusProperty);
+        cache.Add(AutomationElement.LocalizedControlTypeProperty);
         var results=new List<TargetInfo>();
         var root=AutomationElement.FromHandle(h);
         var walker=TreeWalker.ControlViewWalker;
@@ -114,12 +125,12 @@ static partial class DesktopHost {
             var branch=fromDoc ? documents.Dequeue() : queue.Dequeue();
             AutomationElement parent=branch.Item1;
             try {
-                var e=walker.GetFirstChild(parent);
+                var e=walker.GetFirstChild(parent,cache);
                 while(e!=null && results.Count<150 && clock.ElapsedMilliseconds<1800) {
                     if (fromDoc) { if (--docBudget<=0) break; }
                     else { if (--chromeBudget<=0) break; }
-                    if (e.Current.IsPassword) { protectedContent=true; e=walker.GetNextSibling(e); continue; }
-                    var control=e.Current.ControlType;
+                    if (e.Cached.IsPassword) { protectedContent=true; e=walker.GetNextSibling(e,cache); continue; }
+                    var control=e.Cached.ControlType;
                     string role=control==null ? "custom" : control.ProgrammaticName.Substring(12).ToLowerInvariant();
                     bool isDoc = role=="document";
                     bool content=branch.Item2 || isDoc;
@@ -128,9 +139,9 @@ static partial class DesktopHost {
                     // Static fragments must not consume the budget for executable controls.
                     string label=content && role=="text" ? e.Current.Name??"" : null;
                     bool fragment=role=="tooltip" || (label!=null && (label.Length<=1 || ++textCount>52));
-                    if (!fragment && (CanRead(e) || (!content && (DisplayLabel(e) || (role=="pane" && LegacyCanvas(e)))))) {
+                    if (!fragment && (CanRead(e,true) || (!content && (DisplayLabel(e) || (role=="pane" && LegacyCanvas(e)))))) {
                         if (label==null) label=e.Current.Name??"";
-                        var bounds=e.Current.BoundingRectangle;
+                        var bounds=e.Cached.BoundingRectangle;
                         if (!bounds.IsEmpty && bounds.Width>0 && bounds.Height>0 &&
                             (label.Length>0 || TextRole(role))) {
                             bool isWebHyperlink = content && role=="hyperlink";
@@ -139,14 +150,14 @@ static partial class DesktopHost {
                                 Link=dest,
                                 Heading=isWebHyperlink && dest.Length>0 && HeadingLink(e),
                                 Nav=isWebHyperlink && InNav(e),
-                                Content=content, Tab=tab, Focused=e.Current.HasKeyboardFocus, Top=(int)bounds.Top, Left=(int)bounds.Left,
+                                Content=content, Tab=tab, Focused=e.Cached.HasKeyboardFocus, Top=(int)bounds.Top, Left=(int)bounds.Left,
                                 Width=(int)bounds.Width, Height=(int)bounds.Height });
                         }
                     }
-                    bool isHeading = String.Equals(e.Current.LocalizedControlType,"heading",StringComparison.OrdinalIgnoreCase);
+                    bool isHeading = String.Equals(e.Cached.LocalizedControlType,"heading",StringComparison.OrdinalIgnoreCase);
                     if (role!="edit" && (role!="text" || isHeading))
                         ((content || isDoc) ? documents : queue).Enqueue(Tuple.Create(e,content,tab));
-                    e=walker.GetNextSibling(e);
+                    e=walker.GetNextSibling(e,cache);
                 }
             } catch (ElementNotAvailableException) {}
         }
