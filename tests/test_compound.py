@@ -2,7 +2,7 @@
 from queue import SimpleQueue
 from threading import Event
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 from skyfall.preview import Preview
 from skyfall.capabilities import direct_operation
@@ -311,11 +311,12 @@ class Compound(unittest.TestCase):
     def test_page_search(self):
         for suffix in ("", " in YouTube"):
             self.host.snapshot.side_effect = [self.page(), self.page("www.youtube.com/results?search_query=chill+lo+fi+beats")]
-            self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")
+            self.host.request.side_effect = [dict(status="ready", grant="once"), dict(status="dispatched")]
             ok, reply = self.session.open(self.host, Event(), "Search for chill lo fi beats" + suffix + ".")
             self.assertTrue(ok, reply)
-            self.host.request.assert_called_once_with("pageSearch", id="12", value="chill lo fi beats",
-                                                      revision="test", address="www.youtube.com", tab="a")
+            self.assertEqual(self.host.request.call_args_list, [
+                call("pageSearch", id="12", value="chill lo fi beats", revision="test",
+                     address="www.youtube.com", tab="a"), call("pageSubmit", value="once")])
             self.host.request.reset_mock()
 
     def test_late_field_uses_new_revision(self):
@@ -323,10 +324,28 @@ class Compound(unittest.TestCase):
         loading["elements"].pop()
         ready = dict(self.page(), revision="ready")
         self.host.snapshot.side_effect = [loading, ready, self.page("www.youtube.com/results?q=birds")]
-        self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")
+        self.host.request.side_effect = [dict(status="ready", grant="once"), dict(status="dispatched")]
         self.assertTrue(self.session.open(self.host, Event(), "Search for birds")[0])
-        self.host.request.assert_called_once_with("pageSearch", revision="ready", id="12",
-                                                  value="birds", address="www.youtube.com", tab="a")
+        self.assertEqual(self.host.request.call_args_list, [
+            call("pageSearch", revision="ready", id="12", value="birds", address="www.youtube.com", tab="a"),
+            call("pageSubmit", value="once")])
+
+    def test_missing_submit_grant(self):
+        self.host.snapshot.return_value = self.page()
+        self.host.request.side_effect = [dict(status="ready")]
+        self.assertFalse(self.session.open(self.host, Event(), "Search for birds")[0])
+        self.assertEqual(self.host.request.call_count, 1)
+
+    def test_stop_after_fill_never_submits(self):
+        ticket = Event()
+        def cancel(op, **params):
+            self.assertEqual(op, "pageSearch")
+            ticket.set()
+            return dict(status="ready", grant="once")
+        self.host.snapshot.return_value = self.page()
+        self.host.request.side_effect = cancel
+        self.assertEqual(self.session.open(self.host, ticket, "Search for birds"), (False, "Stopped"))
+        self.assertEqual(self.host.request.call_count, 1)
 
     def test_switch_while_waiting_for_field(self):
         loading = self.page()
@@ -337,9 +356,9 @@ class Compound(unittest.TestCase):
 
     def test_wrong_tab_no_retry(self):
         self.host.snapshot.side_effect = [self.page(), self.page("www.youtube.com/results?q=birds", "b")]
-        self.host.request.side_effect = lambda op, **kw: dict(status="dispatched")
+        self.host.request.side_effect = [dict(status="ready", grant="once"), dict(status="dispatched")]
         self.assertFalse(self.session.open(self.host, Event(), "Search for birds")[0])
-        self.assertEqual(self.host.request.call_count, 1)
+        self.assertEqual(self.host.request.call_count, 2)
 
     def test_site_mismatch(self):
         self.host.snapshot.return_value = self.page("youtube.com.example.org")

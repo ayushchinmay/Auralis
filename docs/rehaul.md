@@ -232,6 +232,34 @@ observed no new submission. This covers a controlled tab switch before
 dispatch. It does not cover a switch during typing, sleeping tabs, live
 sites, audio or inference.
 
+## Dynamic page and interrupted search
+
+Page search now requires two helper calls. The first fills the empty
+field and checks its value. The next call can submit once with a matching
+grant. Any intervening request discards it. Preview checks for cancellation
+between calls. The helper rechecks the selected tab, address, window,
+field, focus and text before submitting. When the tab changes after entry,
+the text remains in the original field. Auralis does not switch back to
+erase it.
+
+The initial eight-tab launch timed out while reading the window. The
+standalone VirtualBox probe now verifies one tab before opening seven
+more and adding the target. This still exercises nine tabs but leaves
+simultaneous cold startup under load unresolved.
+
+The loopback page initially hides the search field and reveals it after
+Preview's first observation. The results page swaps two links after the
+agent chooses the rightmost one. The probe triggers the swap through
+the pointer callback without animating the pointer. It requires zero
+activations until a fresh command selects the stable result. A separate
+helper changes tabs both before entry and between entry and submission.
+The probe checks the field in each tab and counts server requests.
+Both staged runs passed. The second passed 50 regression checks including
+simulated cancellation after fill. It confirmed that replaying the blocked
+submission returned "No pending search." The server recorded just the
+intended search and one visit to the selected link in each run.
+These checks do not exercise a switch within one keystroke or a live site.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build

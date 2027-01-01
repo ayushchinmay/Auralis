@@ -182,6 +182,7 @@ static partial class DesktopHost {
         }
         return false;
     }
+    static Func<string,object> pendingSearch;
     static object PageSearch(string token,int id,string query,string address,string tab) {
         if (!Current(token) || !Browser() || protectedContent || query.Length<1 || query.Length>160 ||
             query.Any(Char.IsControl) || id<1 || id>targets.Count || tab.Length==0 || address.Length==0)
@@ -207,7 +208,7 @@ static partial class DesktopHost {
             edit.SetValue(query);
         } else {
             foreach(char c in query) {
-                if (!Current(token) || !field.Element.Current.HasKeyboardFocus ||
+                if (!same() ||
                     SendInput(2,new[]{Unicode(c,false),Unicode(c,true)},Marshal.SizeOf(typeof(Input)))!=2)
                     return Blocked("Typing interrupted.");
                 Thread.Sleep(18);
@@ -224,12 +225,23 @@ static partial class DesktopHost {
                 return Blocked("Search text differed. Nothing submitted.");
             if (attempt==11) return Blocked("Search text incomplete. Nothing submitted.");
         }
+        // Only the immediately following request can submit this field and text.
+        string grant=Guid.NewGuid().ToString("N");
+        pendingSearch=key=>key==grant && Current(token) && TabMatch(selected[0],tab)
+            ? SubmitSearch(token,field,query,same)
+            : Blocked("Search context changed. Nothing submitted.");
+        return new {status="ready",grant=grant};
+    }
+    static object SubmitSearch(string token,TargetInfo field,string query,Func<bool> same) {
+        if (!same() || Read(field.Element,512)!=query || !PageHit(field))
+            return Blocked("Search field changed. Nothing submitted.");
         var buttons=targets.Where(t=>t.Content && t.Role=="button" &&
             (String.Equals(t.Label,"Search",StringComparison.OrdinalIgnoreCase) ||
              String.Equals(t.Label,"Find",StringComparison.OrdinalIgnoreCase)) &&
             Math.Abs(t.Top+t.Height/2-field.Top-field.Height/2)<field.Height/2 &&
             Math.Abs(t.Left-field.Left-field.Width)<=field.Height).ToList();
         object submit;
+        if (buttons.Count>1) return Blocked("Ambiguous search buttons. Nothing submitted.");
         if (buttons.Count==1 && buttons[0].Element.TryGetCurrentPattern(InvokePattern.Pattern,out submit)) {
             var button=buttons[0];
             if (!StillCurrent(button) || !PageHit(button) || !PageHit(field) || !same() ||

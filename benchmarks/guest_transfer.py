@@ -33,6 +33,8 @@ def browser_smoke(desktop, session):
     received = []
     visits = []
     backgrounds = set()
+    multi = (disc/"browser.only").exists()
+    reveal, visible, move, moved = Event(), Event(), Event(), Event()
     def tabs(view):
         return {e["runtime"] for e in view.get("elements", ())
                 if e["role"] == "tabitem" and not e.get("content")}
@@ -42,6 +44,18 @@ def browser_smoke(desktop, session):
             if uri.path == "/results":
                 received.append(parse_qs(uri.query))
             body = b'<title>Local library</title><form action="/results"><input name="q" aria-label="Search"><button>Find</button></form>'
+            if multi and uri.path == "/active":
+                body = body.replace(b"<form ", b"<form hidden ") + b"""<p>Library</p><script>
+                    fetch('/reveal').then(() => {
+                        document.forms[0].hidden=false;
+                        requestAnimationFrame(() => fetch('/visible'));
+                    });</script>"""
+            if uri.path in ("/reveal","/move"):
+                (reveal if uri.path == "/reveal" else move).wait(90)
+            if uri.path == "/visible":
+                visible.set()
+            if uri.path == "/moved":
+                moved.set()
             if uri.path.startswith("/background/"):
                 backgrounds.add(uri.path)
                 body = body.replace(b"/results", b"/wrong")
@@ -50,6 +64,12 @@ def browser_smoke(desktop, session):
             if uri.path == "/results":
                 body += b'''<style>a{display:inline-block;font-size:26px;margin:12px}</style>
                     <div dir="rtl" style="width:320px"><a href="/chosen">Listen</a><a href="/other">Listen</a></div>'''
+                if multi:
+                    body = body.replace(b'dir="rtl"', b'dir="ltr"') + b"""<script>
+                        fetch('/move').then(() => {
+                            document.querySelector('div').dir='rtl';
+                            requestAnimationFrame(() => fetch('/moved'));
+                        });</script>"""
             if uri.path in ("/chosen","/other"):
                 visits.append(uri.path)
                 body += b"<h1>" + uri.path.encode() + b"</h1>"
@@ -68,16 +88,25 @@ def browser_smoke(desktop, session):
                         for root in ("ProgramFiles(x86)", "ProgramFiles")
                         if (Path(os.environ[root]) / "Microsoft/Edge/Application/msedge.exe").is_file())
             base = "http://" + site
-            multi = (disc/"browser.only").exists()
             if multi:
-                subprocess.Popen([str(edge), "--new-window",
-                                  *(base + "/background/" + str(i) for i in range(8))])
+                subprocess.Popen([str(edge), "--new-window", base + "/background/0"])
+                for _ in range(20):
+                    time.sleep(.5)
+                    if not backgrounds:
+                        continue
+                    initial = desktop.snapshot()
+                    if address(initial).endswith(site + "/background/0") and len(tabs(initial)) == 1:
+                        break
+                else:
+                    raise AssertionError("Initial browser window unavailable")
+                subprocess.Popen([str(edge), *(base + "/background/" + str(i) for i in range(1,8))])
                 for _ in range(20):
                     time.sleep(.5)
                     if len(backgrounds) < 8 and _ < 19:
                         continue
                     seed = desktop.snapshot()
-                    if site in address(seed) and selected(seed) and len(tabs(seed)) == 8 and len(backgrounds) == 8:
+                    if (seed.get("hwnd") == initial["hwnd"] and site in address(seed)
+                            and selected(seed) and len(tabs(seed)) == 8 and len(backgrounds) == 8):
                         break
                 else:
                     raise AssertionError(("Seed window", address(seed), len(tabs(seed)), len(backgrounds)))
@@ -87,8 +116,8 @@ def browser_smoke(desktop, session):
             for _ in range(18):
                 time.sleep(.5)
                 before = desktop.snapshot()
-                if address(before).endswith(site + "/active") and selected(before) and any(
-                    e["label"] == "Search" and e.get("content") for e in before["elements"]):
+                if address(before).endswith(site + "/active") and selected(before) and (multi or any(
+                    e["label"] == "Search" and e.get("content") for e in before["elements"])):
                     break
             else:
                 raise AssertionError(("Local page unavailable",address(before),len(before.get("elements", [])),
@@ -96,7 +125,22 @@ def browser_smoke(desktop, session):
             if multi and (seed["hwnd"] != before["hwnd"] or tabs(before) != tabs(seed) | {selected(before)}
                           or selected(before) in tabs(seed)):
                 raise AssertionError(("Wrong window or tab", len(tabs(before))))
-            ok, reply = session.open(desktop, Event(), "Search for chill lo fi beats.")
+            snapshot = desktop.snapshot
+            def delayed():
+                view = snapshot()
+                if not reveal.is_set():
+                    if any(e["content"] and e["label"]=="Search" for e in view["elements"]):
+                        raise AssertionError("Field visible before reveal")
+                    reveal.set()
+                    if not visible.wait(8):
+                        raise AssertionError("Field did not appear")
+                return view
+            if multi:
+                desktop.snapshot = delayed
+            try:
+                ok, reply = session.open(desktop, Event(), "Search for chill lo fi beats.")
+            finally:
+                desktop.snapshot = snapshot
             after = desktop.snapshot()
             if (not ok or selected(after) != selected(before) or after["hwnd"] != before["hwnd"]
                     or received != [{"q":["chill lo fi beats"]}]):
@@ -121,6 +165,21 @@ def browser_smoke(desktop, session):
             try:
                 if session.open(desktop, Event(), "Click the link named Listen.")[0] or attempts:
                     raise AssertionError(("Ambiguous link", attempts))
+                if multi:
+                    point = session.agent.point
+                    def reorder(item, stop):
+                        if not item["link"].endswith("/other"):
+                            raise AssertionError("Expected original rightmost link")
+                        move.set()
+                        if not moved.wait(8):
+                            raise AssertionError("Links did not move")
+                    session.agent.point = reorder
+                    try:
+                        ok, reply = session.open(desktop, Event(), "Click the rightmost link named Listen.")
+                    finally:
+                        session.agent.point = point
+                    if ok or not moved.is_set() or attempts or visits or "requested link changed" not in reply:
+                        raise AssertionError(("Moved link", reply, attempts, visits))
                 ok, reply = session.open(desktop, Event(), "Click the rightmost link named Listen.")
             finally:
                 desktop.request = raw
@@ -145,10 +204,10 @@ def browser_smoke(desktop, session):
                     if not change.get("verified"):
                         raise AssertionError(change)
 
-                def check_empty(view, expected):
+                def check_field(view, expected, text=""):
                     values = [e["value"] for e in view["elements"] if e["content"] and
                               e["role"] == "edit" and e["label"] == "Search"]
-                    if selected(view) != expected or tabs(view) != tabs(end) or values != [""]:
+                    if selected(view) != expected or tabs(view) != tabs(end) or values != [text]:
                         raise AssertionError(("Unexpected search state", selected(view), values))
 
                 with host.Desktop() as driver:
@@ -169,12 +228,37 @@ def browser_smoke(desktop, session):
                         desktop.request = raw
                     if ok or outcomes != ["blocked"]:
                         raise AssertionError((reply, outcomes))
-                    check_empty(driver.snapshot(), other)
+                    check_field(driver.snapshot(), other)
                     switch_to(driver, other, selected(end))
-                    check_empty(desktop.snapshot(), selected(end))
+                    check_field(desktop.snapshot(), selected(end))
+                    outcomes.clear()
+                    def after_fill(op, **params):
+                        if op == "snapshot":
+                            return raw(op, **params)
+                        if op == "pageSubmit":
+                            switch_to(driver, selected(end), other)
+                        result = raw(op, **params)
+                        outcomes.append((op,result.get("status")))
+                        if op == "pageSubmit":
+                            replay = raw(op, **params)
+                            if replay.get("status") != "blocked" or replay.get("reason") != "No pending search.":
+                                raise AssertionError(("Submit grant not consumed", replay))
+                        return result
+                    desktop.request = after_fill
+                    try:
+                        ok, reply = session.open(desktop, Event(), "Search for afternoon jazz.")
+                    finally:
+                        desktop.request = raw
+                    if ok or outcomes != [("pageSearch","ready"),("pageSubmit","blocked")]:
+                        raise AssertionError((reply, outcomes))
+                    check_field(driver.snapshot(), other)
+                    switch_to(driver, other, selected(end))
+                    check_field(desktop.snapshot(), selected(end), "afternoon jazz")
                     if received != [{"q":["chill lo fi beats"]}] or visits != ["/chosen"]:
                         raise AssertionError(("Unexpected submission", received, visits))
         finally:
+            reveal.set()
+            move.set()
             server.shutdown()
 
 
@@ -190,8 +274,8 @@ def smoke(desktop):
         session.agent.chat = no_model
         browser_smoke(desktop, session)
         return (f"PASS {tests.testsRun} checks\n9 tabs preserved. Same-tab search received once.\n"
-                "Ambiguous link declined. Rightmost link verified once.\n"
-                "Tab switch blocked stale search. Both fields empty.")
+                "Late field found. Moved link blocked. Stable link verified.\n"
+                "Tab switches blocked submission. Replay rejected.")
     opened = desktop.request("open", value="Notepad")
     print(opened)
     screen = desktop.snapshot()

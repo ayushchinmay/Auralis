@@ -263,6 +263,8 @@ static partial class DesktopHost {
         return Blocked("Folder path unavailable.");
     }
     static object Run(Dictionary<string,string> data) {
+        var submit=pendingSearch;
+        pendingSearch=null;
         string cmd=data["op"];
         string value=data.ContainsKey("value") ? data["value"] : "";
         switch(cmd) {
@@ -277,6 +279,7 @@ static partial class DesktopHost {
             case "close": return CloseTarget(data["revision"], value);
             case "search": return Search(data["revision"], value);
             case "pageSearch": return PageSearch(data["revision"],Int32.Parse(data["id"]),value,data["address"],data["tab"]);
+            case "pageSubmit": return submit==null ? Blocked("No pending search.") : submit(value);
             case "pageLink": return PageLink(data["revision"],Int32.Parse(data["id"]),value,data["address"],data["tab"]);
             case "content": return Capture(data["revision"],true);
             case "checkControl": return CheckControl(data["revision"],Int32.Parse(data["id"]));

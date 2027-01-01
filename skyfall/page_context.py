@@ -164,6 +164,10 @@ def search(agent, view, query, stop, progress):
     stop.check()
     result = agent.desktop.request("pageSearch", revision=view["revision"], id=str(field["id"]),
                                    value=query, address=raw, tab=tab)
+    if result.get("status") != "ready" or not result.get("grant"):
+        return False, result.get("reason", "Search entry unconfirmed.")
+    stop.check()
+    result = agent.desktop.request("pageSubmit", value=result["grant"])
     if result.get("status") != "dispatched":
         return False, result.get("reason", "Search stopped.")
     for _ in range(8):
