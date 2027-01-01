@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner)
+param([Parameter(Mandatory)][string]$Python, [string]$SpeechPack, [switch]$Planner, [switch]$Transfer)
 $ErrorActionPreference="Stop"
 $fw="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $root=(New-Item -ItemType Directory -Force "$PWD\build\route").FullName
@@ -40,6 +40,10 @@ $disc.VolumeName='AURALIS'
 $files=Get-Content "$root\manifest.txt"
 $files += "DesktopHost.exe","Probe.exe"
 $sources=@{}
+if($Transfer){
+    if($Planner -or $SpeechPack){throw "Select one smoke suite."}
+    $sources['check.py']=(Resolve-Path benchmarks/guest_transfer.py).Path
+}
 if($Planner){
     $lib=Join-Path (Split-Path (Get-Command ollama.exe).Source) 'lib/ollama'
     $model=Get-Content -Raw (Join-Path $env:OLLAMA_MODELS 'manifests/registry.ollama.ai/library/qwen3.5/2b') | ConvertFrom-Json

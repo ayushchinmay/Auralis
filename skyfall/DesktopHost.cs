@@ -188,11 +188,12 @@ static partial class DesktopHost {
         }
         return exact.Count>0 ? exact : primary.Count>0 ? primary : partial;
     }
-    static object SwitchExisting(string query) {
+    static object SwitchExisting(string query, string expectedWindow=null) {
         var matches=Find(query.Trim());
         if (matches.Count!=1) return Blocked("Please specify one installed app.");
         var app=matches[0];
         var windows=Windows().FindAll(h=>app.Matches(h) && GetWindow(h,4)==Zero && (GetWindowLong(h,-20)&0x80)==0);
+        if (expectedWindow!=null) windows.RemoveAll(h=>h.ToInt64().ToString()!=expectedWindow);
         if (windows.Count==0) return Blocked("No running window found. Nothing was opened.");
         var hTarget=windows[0];
         if (windows.Count>1 && !windows.Contains(Target()))
@@ -270,7 +271,7 @@ static partial class DesktopHost {
             case "resolve": case "open": return Open(value,cmd=="resolve",data.ContainsKey("pid") ? Int32.Parse(data["pid"]) : 0);
             case "snapshot": return Snapshot();
             case "tabAction": return TabAction(data["revision"],Int32.Parse(data["id"]),value,data["app"]);
-            case "switch": return SwitchExisting(value);
+            case "switch": return SwitchExisting(value,data.ContainsKey("hwnd") ? data["hwnd"] : null);
             case "scroll": return ScrollTarget(data["revision"],value);
             case "refocus": return Refocus(data["revision"]);
             case "close": return CloseTarget(data["revision"], value);

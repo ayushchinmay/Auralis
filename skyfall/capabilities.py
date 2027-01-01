@@ -3,11 +3,12 @@
 A declined match may go to planning. Once input is sent, failure is terminal.
 """
 from dataclasses import dataclass
+import re
 from time import monotonic
 
 from . import operations
 from .agent import Step, named
-from .runner import launch_clauses, matching_app
+from .runner import launch_clauses, launch_name, matching_app
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,7 @@ class Task:
     app: str | None
     operation: Step
     hwnd: int | None = None
+    destination: str | None = None
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,19 @@ def direct_operation(text):
 
 
 def bind(host, request, subject):
+    clauses = re.split(r"\s+(?:and\s+)?then\s+", request.strip().rstrip(".!"), maxsplit=1, flags=re.I)
+    if len(clauses) == 2:
+        head = clauses[0].rstrip(",.;")
+        source = _single(host, head, launch_name(head))
+        if source and source.operation.kind == "sequence":
+            target = re.fullmatch(r"(?:write|type|put) (?:the )?(?:result|answer) (?:in|into) (.+)",
+                                  clauses[1], flags=re.I)
+            if target:
+                return Task(source.app, source.operation, destination=target[1])
+    return _single(host, request, subject)
+
+
+def _single(host, request, subject):
     if not subject:
         action = direct_operation(request)
         return Task(None, action) if action else None
@@ -62,6 +77,12 @@ def execute(agent, task, request, job, progress):
     host = agent.desktop
     app, operation = task.app, task.operation
     job.check()
+    if task.destination is not None:
+        from . import transfer
+        destination = transfer.prepare(host, task.destination)
+        if destination is None:
+            return False, "Bring one blank, untitled Notepad document to the front first."
+        job.check()
     if app:
         progress(f"Opening {app}…")
         opened = host.request("open", value=app)
@@ -82,10 +103,12 @@ def execute(agent, task, request, job, progress):
             break
         job.cancelled.wait(.15)
     if ready:
-        return operations.perform(agent, operation, request, screen, job,
-                                  progress, None, named)
+        result = operations.perform(agent, operation, request, screen, job, progress, None, named)
+        if result[0] and task.destination is not None:
+            return transfer.finish(agent, screen, operation.text, destination, job, progress)
+        return result
     if app:
         return False, f"Opened {app}, but could not verify the required controls."
-    if task.hwnd is not None:
+    if task.hwnd is not None or task.destination is not None:
         return False, "I couldn't verify the controls for the follow-up."
     return None

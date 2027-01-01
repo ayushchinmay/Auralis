@@ -45,8 +45,8 @@ class Lab {
         child.EnvironmentVariables["AURALIS_GUEST_PROBE"] = "1";
         using (var process = Process.Start(child)) {
             process.WaitForExit();
-            Console.WriteLine("Exit code {0}. Enter to exit.", process.ExitCode);
-            Console.ReadLine();
+            Console.WriteLine("Exit code {0}.", process.ExitCode);
+            System.Threading.Thread.Sleep(2500);
             return process.ExitCode;
         }
     }

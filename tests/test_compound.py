@@ -6,8 +6,57 @@ from unittest.mock import Mock
 
 from skyfall.preview import Preview
 from skyfall.capabilities import direct_operation
-from skyfall import checkboxes
+from skyfall import checkboxes, transfer
 from skyfall.ollama import ModelStop
+
+
+class ResultTransfer(unittest.TestCase):
+    def setUp(self):
+        self.agent = Mock()
+        self.host = self.agent.desktop
+        self.host.request.return_value = dict(status="ok", hwnd=7)
+        self.host.act.return_value = dict(status="ok", verified=True)
+        self.source = dict(status="ok", hwnd=1, pid=2, revision="source",
+                           elements=[dict(role="text", label="Display is 36")])
+        self.destination = transfer.document(self.editor())
+
+    def editor(self, value="", tab="original", revision="initial"):
+        return dict(status="ok", hwnd=7, pid=9, revision=revision, elements=[
+            dict(role="tabitem", label="Untitled, Unmodified", runtime=tab, state="selected"),
+            dict(role="document", value=value, id=2, runtime="field")])
+
+    def finish(self, *views):
+        self.host.snapshot.side_effect = [self.source, *views]
+        return transfer.finish(self.agent, self.source, "6*6", self.destination, ModelStop(), Mock())[0]
+
+    def test_change_between_point_and_type(self):
+        self.assertFalse(self.finish(self.editor(), self.editor(tab="other")))
+        self.host.act.assert_not_called()
+
+    def test_occupied_document(self):
+        self.assertFalse(self.finish(self.editor("draft")))
+        self.host.act.assert_not_called()
+
+    def test_no_replay_if_readback_differs(self):
+        self.assertFalse(self.finish(self.editor(), self.editor(), self.editor("3")))
+        self.assertEqual(self.host.act.call_count, 1)
+
+    def test_wrong_source(self):
+        self.source["elements"][0]["label"] = "Display is 63"
+        self.assertFalse(self.finish())
+        self.host.request.assert_not_called()
+
+    def test_stopped_during_pointer(self):
+        from skyfall.ollama import ProbeError
+        self.agent.point.side_effect = lambda field, job: job.stop()
+        with self.assertRaises(ProbeError):
+            self.finish(self.editor())
+        self.host.act.assert_not_called()
+
+    def test_verified_once(self):
+        latest = self.editor(revision="fresh")
+        self.assertTrue(self.finish(self.editor(), latest, self.editor("36")))
+        self.host.act.assert_called_once_with(latest, "type", 2, "36")
 
 
 class NativeStates(unittest.TestCase):

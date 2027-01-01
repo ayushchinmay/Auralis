@@ -96,6 +96,27 @@ On the reshuffled panel the expanded run passed all four goals and all
 14 regression tests. The independent panel log was 0001, 0011, 1011,
 1010, 1000, 0000. The explanation was declined without an action.
 
+## Cross-application smoke
+
+Build with `-Transfer` and run Probe.exe inside Auralis-Lab with a blank
+untitled Notepad tab available. The harness checks the literal request
+“Open Calculator and multiply 12 by 7 then write the result in Notepad”.
+It reads Calculator again at the switch, reads Notepad after typing and
+undoes only the verified insertion. The second case deliberately returns
+focus to Calculator between switching and typing. Any attempt to write
+after that point fails the test.
+
+The transfer uses the literal arithmetic parser and requires the user to
+name the output application. This implementation accepts an existing blank
+English-language Notepad tab. It binds the window, process, tab and editor
+before arithmetic. It verifies the displayed number against the expression
+and rechecks the destination after pointer movement. An uncertain insertion
+is terminal. It never saves a file or retries an insertion.
+
+The smoke exercises Preview from a transcript with model calls disabled.
+It does not exercise voice segmentation, the overlay, arbitrary documents
+or model-generated workflows.
+
 ## Cleanup
 
 Generated media, runtime copies and captures belong under ignored build
